@@ -77,6 +77,9 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: 构建前端
+        # macOS runner 默认约 2GB 堆上限，连续构建渲染层和主进程时会耗尽。
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: bun run build:web
 
       - name: 清理上次打包残留
