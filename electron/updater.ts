@@ -4,12 +4,14 @@ import log from 'electron-log'
 
 /** 推给渲染进程的更新状态，与 preload.ts 里的类型保持一致 */
 export type UpdateStatus =
-  | { state: 'checking' }
+  | { state: 'checking'; checkedAt: number }
   | { state: 'available'; version: string; checkedAt: number }
   | { state: 'not-available'; checkedAt: number }
   | {
       state: 'downloading'
+      version: string
       percent: number
+      checkedAt: number
       bytesPerSecond?: number
       transferred?: number
       total?: number
@@ -20,6 +22,31 @@ export type UpdateStatus =
 
 /** 内存中缓存最新的更新状态，方便新打开的窗口/设置面板立即读取 */
 let currentUpdateStatus: UpdateStatus | null = null
+let availableVersion: string | null = null
+let inFlightCheck: Promise<void> | null = null
+
+function now() {
+  return Date.now()
+}
+
+function checkForUpdatesOnce(): Promise<void> {
+  if (inFlightCheck) return inFlightCheck
+
+  broadcast({ state: 'checking', checkedAt: now() })
+  inFlightCheck = autoUpdater
+    .checkForUpdates()
+    .then(() => undefined)
+    .catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : '连接更新服务器失败'
+      log.warn('[updater] 检查更新失败:', error)
+      broadcast({ state: 'error', message, checkedAt: now() })
+    })
+    .finally(() => {
+      inFlightCheck = null
+    })
+
+  return inFlightCheck
+}
 
 function broadcast(status: UpdateStatus) {
   currentUpdateStatus = status
@@ -84,27 +111,10 @@ export function setupAutoUpdater() {
       broadcast(devStatus)
       return devStatus
     }
-    broadcast({ state: 'checking' })
-    try {
-      await autoUpdater.checkForUpdates()
 
-      /*
-       * 不把 checkForUpdates 的原始返回值交给 IPC：里面带着 CancellationToken
-       * 等不可结构化克隆的类实例，直接 return 会报 "An object could not be cloned"，
-       * 渲染层误以为检查失败，实际检查早已完成。真正的结论由事件广播
-       * （update-available / update-not-available / download-progress）带回，
-       * 这里只回执一个可序列化的确认。
-       */
-      return { state: 'checking' }
-    } catch (err: any) {
-      const errStatus: UpdateStatus = {
-        state: 'error',
-        message: err?.message || '连接更新服务器失败',
-        checkedAt: Date.now(),
-      }
-      broadcast(errStatus)
-      return errStatus
-    }
+    await checkForUpdatesOnce()
+    // 检查结论由事件推送；IPC 只回执检查已发起，不暴露 updater 的复杂对象。
+    return { state: 'started' as const }
   })
 
   // 立即重启并安装新版本
@@ -116,14 +126,16 @@ export function setupAutoUpdater() {
   if (!app.isPackaged) return
 
   // 事件监听绑定
-  autoUpdater.on('checking-for-update', () => broadcast({ state: 'checking' }))
+  autoUpdater.on('checking-for-update', () => broadcast({ state: 'checking', checkedAt: now() }))
 
   autoUpdater.on('update-available', (info) => {
-    broadcast({ state: 'available', version: info.version, checkedAt: Date.now() })
+    availableVersion = info.version
+    broadcast({ state: 'available', version: info.version, checkedAt: now() })
   })
 
   autoUpdater.on('update-not-available', () => {
-    broadcast({ state: 'not-available', checkedAt: Date.now() })
+    availableVersion = null
+    broadcast({ state: 'not-available', checkedAt: now() })
   })
 
   /*
@@ -134,11 +146,13 @@ export function setupAutoUpdater() {
   let lastDownloadBroadcast = 0
   autoUpdater.on('download-progress', (progress) => {
     const rounded = Math.round(progress.percent)
-    const now = Date.now()
-    if (rounded < 100 && now - lastDownloadBroadcast < 1000) return
-    lastDownloadBroadcast = now
+    const timestamp = now()
+    if (rounded < 100 && timestamp - lastDownloadBroadcast < 1000) return
+    lastDownloadBroadcast = timestamp
     broadcast({
       state: 'downloading',
+      version: availableVersion ?? app.getVersion(),
+      checkedAt: now(),
       percent: rounded,
       bytesPerSecond: progress.bytesPerSecond,
       transferred: progress.transferred,
@@ -147,17 +161,18 @@ export function setupAutoUpdater() {
   })
 
   autoUpdater.on('update-downloaded', (info) => {
-    broadcast({ state: 'downloaded', version: info.version, checkedAt: Date.now() })
+    broadcast({ state: 'downloaded', version: info.version, checkedAt: now() })
     notifyUpdateReady(info.version)
   })
 
   autoUpdater.on('error', (error) => {
-    broadcast({ state: 'error', message: error.message || '更新过程发生异常', checkedAt: Date.now() })
+    log.warn('[updater] 更新过程异常:', error)
+    broadcast({ state: 'error', message: error.message || '更新过程发生异常', checkedAt: now() })
   })
 
   // 启动 3 秒后执行一次后台静默检查
   setTimeout(() => {
-    autoUpdater.checkForUpdates().catch(() => undefined)
+    void checkForUpdatesOnce()
   }, 3000)
 
   /*
@@ -169,6 +184,6 @@ export function setupAutoUpdater() {
    */
   const RECHECK_INTERVAL_MS = 4 * 60 * 60 * 1000
   setInterval(() => {
-    autoUpdater.checkForUpdates().catch(() => undefined)
+    void checkForUpdatesOnce()
   }, RECHECK_INTERVAL_MS)
 }

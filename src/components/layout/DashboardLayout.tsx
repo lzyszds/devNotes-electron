@@ -162,10 +162,9 @@ export default function DashboardLayout({
   const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(null);
   const isUpdateReady = Boolean(updateReadyVersion);
   useEffect(() => {
-    window.electronAPI?.getUpdateStatus?.().then((s) => {
-      if (s?.state === "downloaded" && s.version) setUpdateReadyVersion(s.version);
-    });
-    return window.electronAPI?.onUpdateStatus?.((s) => {
+    let receivedStatus = false;
+    const unsub = window.electronAPI?.onUpdateStatus?.((s) => {
+      receivedStatus = true;
       if (s.state === "downloaded") {
         setUpdateReadyVersion(s.version);
         showToast(
@@ -174,6 +173,12 @@ export default function DashboardLayout({
         );
       }
     });
+    window.electronAPI?.getUpdateStatus?.().then((s) => {
+      if (!receivedStatus && s?.state === "downloaded" && s.version) {
+        setUpdateReadyVersion(s.version);
+      }
+    });
+    return () => unsub?.();
   }, [showToast]);
 
   const {

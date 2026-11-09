@@ -78,12 +78,14 @@ interface Window {
     onUpdateStatus?: (
       callback: (
         status:
-          | { state: 'checking' }
+          | { state: 'checking'; checkedAt: number }
           | { state: 'available'; version: string; checkedAt: number }
           | { state: 'not-available'; checkedAt: number }
           | {
               state: 'downloading'
+              version: string
               percent: number
+              checkedAt: number
               bytesPerSecond?: number
               transferred?: number
               total?: number

@@ -57,7 +57,6 @@ export default function GeneralPanel({
     checkedAt?: number
   }
   const [updateStatus, setUpdateStatus] = useState<UpdateStatusInfo | null>(null)
-  const [lastChecked, setLastChecked] = useState('')
 
   const { notesSave, updateNotesSave } = useNotes()
 
@@ -107,9 +106,16 @@ export default function GeneralPanel({
       .then(setVersion)
       .catch(() => setVersion(''))
 
+    // 先订阅再读取缓存，避免读取期间刚好收到下载完成事件而被旧缓存覆盖。
+    let receivedStatus = false
+    const unsub = window.electronAPI?.onUpdateStatus?.((status) => {
+      receivedStatus = true
+      setUpdateStatus(status as UpdateStatusInfo)
+    })
+
     // 读取当前已有更新状态缓存
     window.electronAPI?.getUpdateStatus?.().then((status) => {
-      if (!status) return
+      if (!status || receivedStatus) return
       setUpdateStatus(status as UpdateStatusInfo)
 
       /*
@@ -125,16 +131,11 @@ export default function GeneralPanel({
       }
     })
 
-    // 订阅后续更新推送
-    const unsub = window.electronAPI?.onUpdateStatus?.((status) => {
-      setUpdateStatus(status as UpdateStatusInfo)
-    })
     return () => unsub?.()
   }, [])
 
   const handleCheckUpdate = async () => {
     setUpdateStatus({ state: 'checking' })
-    setLastChecked(new Date().toLocaleTimeString('zh-CN', { hour12: false }))
     try {
       if (window.electronAPI?.checkForUpdates) {
         const res: any = await window.electronAPI.checkForUpdates()
@@ -453,10 +454,9 @@ export default function GeneralPanel({
                   </div>
                   <span>
                     检查时间：
-                    {lastChecked ||
-                      (updateStatus.checkedAt
-                        ? new Date(updateStatus.checkedAt).toLocaleTimeString('zh-CN', { hour12: false })
-                        : '—')}
+                    {updateStatus.checkedAt
+                      ? new Date(updateStatus.checkedAt).toLocaleTimeString('zh-CN', { hour12: false })
+                      : '—'}
                   </span>
                 </div>
               )}
@@ -498,8 +498,7 @@ export default function GeneralPanel({
             <span className="text-[#191918] font-bold shrink-0">💡 差量更新说明：</span>
             <span>
               客户端基于 GitHub Releases 托管的 Blockmap
-              算法校验二进制分块，更新时仅下载有变动的数据块，流量消耗比全量安装包减少 80%
-              以上。
+              算法校验二进制分块，尽可能复用未变化的数据；实际下载量取决于新旧版本的差异。
             </span>
           </div>
         </div>
