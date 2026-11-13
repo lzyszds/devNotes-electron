@@ -4,7 +4,17 @@ import { installCapacitorBridge } from './utils/capacitorBridge'
 import { installClickRipple } from './utils/clickRipple'
 import { loadAiChannel } from './utils/aiChannel'
 import { loadTranslateConfig } from './utils/translateConfig'
+import { dlog } from './utils/debugLog'
 import './index.css'
+
+/* 把 renderer 的未捕获错误和 unhandled rejection 转发到主进程日志，
+ * 这样 WebView 白屏/卡死时，根原因能在主进程控制台里看到。 */
+window.addEventListener('error', (e) => {
+  dlog('[renderer] uncaught error:', e.message, e.filename, `${e.lineno}:${e.colno}`, e.error?.stack ?? '')
+})
+window.addEventListener('unhandledrejection', (e) => {
+  dlog('[renderer] unhandled rejection:', e.reason?.stack ?? String(e.reason))
+})
 
 // 渲染层首帧就会读 window.electronAPI，桥必须在 render 之前装好
 installCapacitorBridge()
