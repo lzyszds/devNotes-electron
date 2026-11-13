@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { InboxEntry, LanStatus, OutboxEntry } from './lanTransfer'
 import type { HttpResult, PingEvent, TcpResult } from './netProbe'
 import type { LocalInterface, PublicIpResult } from './netInfo'
+import type { IpGeoLookupResult, IpGeoProbeBundle } from './ipGeo'
+import type { CityCoord, DetailedWeatherResult, GeoLocationResult } from './calendarService'
 import type { SpeedtestEvent } from './speedtest'
 
 type SpeedtestIpcEvent = SpeedtestEvent & { id: number }
@@ -151,6 +153,43 @@ contextBridge.exposeInMainWorld('electronAPI', {
     kind: 'contract' | 'spot'
     interval?: '1h' | '4h' | '1d'
   }): Promise<number[]> => ipcRenderer.invoke('market-candles', payload),
+  marketSymbolNews: (payload: {
+    currency: string
+    name?: string
+    asset?: 'crypto' | 'equity'
+    limit?: number
+    force?: boolean
+  }): Promise<
+    Array<{
+      id: string
+      title: string
+      content: string
+      source: string
+      publishedAt: string
+      category: 'equity' | 'crypto' | 'exchange'
+      sentiment: 'bull' | 'bear' | 'neutral'
+      url?: string
+    }>
+  > => ipcRenderer.invoke('market-symbol-news', payload),
+  marketTrades: (payload: {
+    symbol: string
+    kind: 'contract' | 'spot'
+    asset?: 'crypto' | 'equity'
+    limit?: number
+  }): Promise<{
+    items: Array<{
+      id: string
+      side: 'buy' | 'sell'
+      price: number
+      amount: number
+      notional: number
+      at: number
+    }>
+    buyNotional: number
+    sellNotional: number
+    sampleCount: number
+    updatedAt: number
+  }> => ipcRenderer.invoke('market-trades', payload),
   marketAccount: (): Promise<GateAccountData> => ipcRenderer.invoke('market-account'),
   gateCredentialsStatus: (): Promise<{ configured: boolean; encryptionAvailable: boolean }> =>
     ipcRenderer.invoke('gate-credentials-status'),
@@ -253,6 +292,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   netInfoPublicIp: (mode: 'direct' | 'proxy'): Promise<PublicIpResult> =>
     ipcRenderer.invoke('netinfo-public-ip', mode),
+  ipGeoLookup: (ip?: string): Promise<IpGeoLookupResult> =>
+    ipcRenderer.invoke('ip-geo-lookup', ip ?? ''),
+  ipGeoLookupBackup: (ip?: string): Promise<IpGeoLookupResult> =>
+    ipcRenderer.invoke('ip-geo-lookup-backup', ip ?? ''),
+  ipGeoProbe: (ip?: string): Promise<IpGeoProbeBundle> =>
+    ipcRenderer.invoke('ip-geo-probe', ip ?? ''),
+  calendarLocateAuto: (): Promise<GeoLocationResult> =>
+    ipcRenderer.invoke('calendar-locate-auto'),
+  calendarSearchCities: (query: string): Promise<CityCoord[]> =>
+    ipcRenderer.invoke('calendar-search-cities', query),
+  calendarFetchWeather: (payload: { city: string; lat: number; lon: number }): Promise<DetailedWeatherResult> =>
+    ipcRenderer.invoke('calendar-fetch-weather', payload),
   netTcpProbe: (options: { host: string; port: number; timeoutMs: number }): Promise<TcpResult> =>
     ipcRenderer.invoke('net-tcp-probe', options),
   netHttpProbe: (options: { url: string; timeoutMs: number }): Promise<HttpResult> =>

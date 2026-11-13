@@ -50,6 +50,12 @@ import { COMMON_PORTS, inspectPort, killProcess } from './ports'
 import { httpProbe, startPing, tcpProbe, validateHost, validatePort, type PingOptions } from './netProbe'
 import { startSpeedtest } from './speedtest'
 import { listLocalInterfaces, queryPublicIp } from './netInfo'
+import { collectProbeBundle, lookupBackupOnly, lookupIpGeo } from './ipGeo'
+import {
+  fetchDetailedWeather,
+  locateCityByDnsLeak,
+  searchCities,
+} from './calendarService'
 import { HASH_ALGORITHMS, hashFiles, type HashAlgorithm } from './hashFile'
 import {
   getMemoryQuickStat,
@@ -78,6 +84,8 @@ import {
   fetchMarketCandles,
   fetchMarketNews,
   fetchMarketQuotes,
+  fetchMarketSymbolNews,
+  fetchMarketTrades,
   fetchHotFutures,
   fetchGateAccount,
   getGateCredentialGeneration,
@@ -851,8 +859,9 @@ function closeScratchWindow(): void {
 
 const CLIPBOARD_HISTORY_KEY = 'clipboard-history'
 const CLIPBOARD_BOUNDS_KEY = 'clipboard-window-bounds'
-const CLIPBOARD_DEFAULT_SIZE = { width: 460, height: 520 }
 const CLIPBOARD_MIN_SIZE = { width: 360, height: 320 }
+/* 默认高度取最小高度再加 100，避免一打开就占半屏 */
+const CLIPBOARD_DEFAULT_SIZE = { width: 460, height: CLIPBOARD_MIN_SIZE.height + 100 }
 /** 内存里留一份，轮询每 700ms 一次，不能每次都读盘比对 */
 let clipboardEntries: ClipboardEntry[] = []
 
@@ -2460,6 +2469,36 @@ function setupIpc() {
     ) => fetchMarketNews(payload ?? {}),
   )
   ipcMain.handle(
+    'market-symbol-news',
+    (
+      _event,
+      payload: {
+        currency: string
+        name?: string
+        asset?: 'crypto' | 'equity'
+        limit?: number
+        force?: boolean
+      },
+    ) => fetchMarketSymbolNews(payload ?? { currency: '' }),
+  )
+  ipcMain.handle(
+    'market-trades',
+    (
+      _event,
+      payload: {
+        symbol: string
+        kind: 'contract' | 'spot'
+        asset?: 'crypto' | 'equity'
+        limit?: number
+      },
+    ) => {
+      if (!payload || typeof payload.symbol !== 'string' || !['contract', 'spot'].includes(payload.kind)) {
+        throw new Error('成交参数无效')
+      }
+      return fetchMarketTrades(payload)
+    },
+  )
+  ipcMain.handle(
     'market-candles',
     (
       _event,
@@ -2952,6 +2991,19 @@ function setupIpc() {
   )
   ipcMain.handle('netinfo-interfaces', () => listLocalInterfaces())
   ipcMain.handle('netinfo-public-ip', (_, mode: 'direct' | 'proxy') => queryPublicIp(mode === 'proxy' ? 'proxy' : 'direct'))
+  /* IP 地址检测：归属地（GeoJS → ipwho.is）+ DNS/网卡/PTR 探针 */
+  ipcMain.handle('ip-geo-lookup', (_, ip?: string) => lookupIpGeo(typeof ip === 'string' ? ip : ''))
+  ipcMain.handle('ip-geo-lookup-backup', (_, ip?: string) => lookupBackupOnly(typeof ip === 'string' ? ip : ''))
+  ipcMain.handle('ip-geo-probe', (_, ip?: string) => collectProbeBundle(typeof ip === 'string' ? ip : ''))
+  ipcMain.handle('calendar-locate-auto', () => locateCityByDnsLeak())
+  ipcMain.handle('calendar-search-cities', (_, query: string) => searchCities(String(query ?? '')))
+  ipcMain.handle('calendar-fetch-weather', (_, payload: { city: string; lat: number; lon: number }) =>
+    fetchDetailedWeather({
+      city: String(payload?.city || '上海市'),
+      lat: Number(payload?.lat ?? 31.2304),
+      lon: Number(payload?.lon ?? 121.4737),
+    }),
+  )
   ipcMain.handle('net-http-probe', (_, payload: { url: string; timeoutMs: number }) =>
     httpProbe(String(payload?.url ?? ''), clamp(payload.timeoutMs, 300, 15000, 5000)),
   )

@@ -486,13 +486,13 @@ export default function ClipboardPanel() {
                       {entry.type === 'image' ? (
                         <img
                           /*
-                           * 缩略图走 dnclip://thumb/<imageId> 直读磁盘（主进程协议回 PNG），
+                           * 缩略图走 appdata://clipboard-images/<imageId>.png 直读磁盘，
                            * 不再从 history JSON 里 load 大块 base64。
                            * 旧格式 entry（尚未迁移完的兜底）仍有 inline dataURL
                            */
                           src={
                             entry.imageId
-                              ? `dnclip://thumb/${entry.imageId}`
+                              ? `appdata://clipboard-images/${entry.imageId}.png`
                               : entry.imageDataUrl
                           }
                           alt="图片"

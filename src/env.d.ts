@@ -49,6 +49,75 @@ interface TrayStatusConfig {
   showMarketInMenu?: boolean
 }
 
+/** 日历模块：DNS 泄漏自动定位结果、城市坐标、详细天气结构 */
+interface CalendarGeoLocationResult {
+  ok: boolean
+  city: string
+  province?: string
+  district?: string
+  country?: string
+  lat: number
+  lon: number
+  ip?: string
+  dnsServer?: string
+  isp?: string
+  via: string
+}
+
+interface CalendarCityCoord {
+  name: string
+  province: string
+  lat: number
+  lon: number
+  pinyin?: string
+}
+
+interface CalendarHourlyWeatherItem {
+  time: string
+  hourLabel: string
+  temp: number
+  weatherCode: number
+  weatherText: string
+  isNight?: boolean
+}
+
+interface CalendarDailyWeatherItem {
+  date: string
+  weatherCode: number
+  weatherText: string
+  tempMax: number
+  tempMin: number
+  precipProb: number
+  sunrise?: string
+  sunset?: string
+  uvIndexMax?: number
+}
+
+interface CalendarDetailedWeatherResult {
+  ok: boolean
+  city: string
+  updatedAt: string
+  current: {
+    temp: number
+    feelsLike: number
+    weatherCode: number
+    weatherText: string
+    precipProb: number
+    windDirection: string
+    windSpeed: number
+    humidity: number
+    aqi: number
+    aqiLevel: string
+    pm25?: number
+    uvIndex: number
+    pressure: number
+    visibilityKm: number
+  }
+  hourly: CalendarHourlyWeatherItem[]
+  daily: Record<string, CalendarDailyWeatherItem>
+  error?: string
+}
+
 interface Window {
   electronAPI?: {
     minimizeWindow: () => Promise<void>
@@ -287,6 +356,43 @@ interface Window {
       kind: 'contract' | 'spot'
       interval?: '1h' | '4h' | '1d'
     }) => Promise<number[]>
+    marketSymbolNews?: (payload: {
+      currency: string
+      name?: string
+      asset?: 'crypto' | 'equity'
+      limit?: number
+      force?: boolean
+    }) => Promise<
+      Array<{
+        id: string
+        title: string
+        content: string
+        source: string
+        publishedAt: string
+        category: 'equity' | 'crypto' | 'exchange'
+        sentiment: 'bull' | 'bear' | 'neutral'
+        url?: string
+      }>
+    >
+    marketTrades?: (payload: {
+      symbol: string
+      kind: 'contract' | 'spot'
+      asset?: 'crypto' | 'equity'
+      limit?: number
+    }) => Promise<{
+      items: Array<{
+        id: string
+        side: 'buy' | 'sell'
+        price: number
+        amount: number
+        notional: number
+        at: number
+      }>
+      buyNotional: number
+      sellNotional: number
+      sampleCount: number
+      updatedAt: number
+    }>
     marketAccount?: () => Promise<{
       /** 失败的字段为 null（不是 0），渲染层据此显示 --，别把失败当成零资产/空仓 */
       total: number | null
@@ -354,6 +460,16 @@ interface Window {
     /* 网络探测 */
     netInfoInterfaces?: () => Promise<LocalInterface[]>
     netInfoPublicIp?: (mode: 'direct' | 'proxy') => Promise<PublicIpResult>
+    ipGeoLookup?: (ip?: string) => Promise<IpGeoLookupResult>
+    ipGeoLookupBackup?: (ip?: string) => Promise<IpGeoLookupResult>
+    ipGeoProbe?: (ip?: string) => Promise<IpGeoProbeBundle>
+    calendarLocateAuto?: () => Promise<CalendarGeoLocationResult>
+    calendarSearchCities?: (query: string) => Promise<CalendarCityCoord[]>
+    calendarFetchWeather?: (payload: {
+      city: string
+      lat: number
+      lon: number
+    }) => Promise<CalendarDetailedWeatherResult>
     netPingStart?: (options: { host: string; count: number; intervalSec: number; timeoutSec: number; size: number }) => Promise<{ id: number; host: string }>
     netPingStop?: (id: number) => Promise<void>
     netTcpProbe?: (options: { host: string; port: number; timeoutMs: number }) => Promise<NetTcpResult>
@@ -449,6 +565,47 @@ interface PublicIpResult {
   error?: string
 }
 
+/** IP 地址检测：归属地查询结果 */
+interface IpGeoLookupResult {
+  ok: boolean
+  ip: string
+  country: string
+  region: string
+  city: string
+  timezone: string
+  latitude: number | null
+  longitude: number | null
+  asn: string
+  organization: string
+  usedBackup: boolean
+  source: 'geojs' | 'ipwhois'
+  sourceLabel: string
+  rawJson: string
+  error?: string
+  isSelfLookup: boolean
+}
+
+interface IpGeoIfaceAddr {
+  name: string
+  family: 'IPv4' | 'IPv6'
+  address: string
+  internal: boolean
+  cidr: string | null
+}
+
+interface IpGeoDnsInfo {
+  nameservers: string[]
+  source: string
+  error?: string
+}
+
+interface IpGeoProbeBundle {
+  dns: IpGeoDnsInfo
+  interfaces: IpGeoIfaceAddr[]
+  ptr: string | null
+  ptrError?: string
+}
+
 /** Speedtest® CLI 推送给渲染层的事件（带运行 id） */
 type SpeedtestIpcEvent =
   | { id: number; kind: 'status'; status: 'checking' | 'downloading' | 'ready' | 'starting' }
@@ -535,7 +692,7 @@ interface ClipboardEntry {
   imageDataUrl?: string
   /**
    * type='image' 时磁盘上的原图文件指针（clipboard-images/<imageId>.png）。
-   * 面板缩略图用 dnclip://thumb/<imageId> 直读，粘贴走 clipboardPasteImage。
+   * 面板缩略图用 appdata://clipboard-images/<imageId>.png 直读，粘贴走 clipboardPasteImage。
    */
   imageId?: string
   /** type='image' 时原图字节数（不经解码即可显示大小） */

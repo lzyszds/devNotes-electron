@@ -91,7 +91,9 @@ function getToolShortLabel(toolId: string): string {
     scratchpad: "草稿",
     signature: "签名",
     "color-palette": "色彩",
+    "ip-geo": "IP",
     "ai-chat": "智聊",
+    calendar: "日历",
   };
   return map[toolId] || "工具";
 }
@@ -221,6 +223,7 @@ export default function DashboardLayout({
     [activeTabId],
   );
   const isMarkdownActive = activeTabId === "markdown-notes";
+  const isCalendarActive = activeTabId === "calendar";
   const isSnippetsActive = activeTabId === "snippets";
   const isTranslateActive = activeTabId === "text-translate";
   const isAiChatActive = activeTabId === "ai-chat";
@@ -230,18 +233,19 @@ export default function DashboardLayout({
   // 工具集合：当 activeTabId 不是独立模块时，即属于小工具集合
   const isToolCollectionActive =
     !isMarkdownActive &&
+    !isCalendarActive &&
     !isSnippetsActive &&
     !isTranslateActive &&
     !isAiChatActive &&
     !isSysSuiteActive &&
     !isMarketBoardActive;
 
-  // 翻译与智聊页面不提供外层二级侧边栏，进入时默认强制关闭侧边栏
+  // 翻译、智聊与日历页面不提供外层二级侧边栏，进入时默认强制关闭侧边栏
   useEffect(() => {
-    if (isTranslateActive || isAiChatActive) {
+    if (isTranslateActive || isAiChatActive || isCalendarActive) {
       setIsSidebarOpen(false);
     }
-  }, [isTranslateActive, isAiChatActive]);
+  }, [isTranslateActive, isAiChatActive, isCalendarActive]);
 
   /* ---------------- 电脑配置大模块：子工具选择（一级路由内的 tab） ---------------- */
 
@@ -908,6 +912,7 @@ export default function DashboardLayout({
       return "全部文档";
     }
     if (isSnippetsActive) return "代码片段";
+    if (isCalendarActive) return "日历";
     if (isTranslateActive) return "文本翻译";
     if (isAiChatActive) return "AI 在线会话";
     // 电脑配置大模块：二级名跟随子工具，让人知道此刻看着哪张页面
@@ -920,6 +925,7 @@ export default function DashboardLayout({
     return currentTool?.name || "工具箱";
   }, [
     isMarkdownActive,
+    isCalendarActive,
     isSnippetsActive,
     isTranslateActive,
     isAiChatActive,
@@ -931,14 +937,14 @@ export default function DashboardLayout({
     currentTool,
   ]);
 
-  // 计算侧边栏动态总宽度（默认三栏时为 288px，展开目录树时为 208 + 288 = 496px；翻译与 AI 会话页面锁死为 0）
+  // 计算侧边栏动态总宽度（默认三栏时为 288px，展开目录树时为 208 + 288 = 496px；翻译、AI 会话与日历页面锁死为 0）
   const sidebarWidth = useMemo(() => {
-    /* 翻译与智聊页面无需二级侧边栏，强制锁死为 0，防止撑开空白区域 */
-    if (isTranslateActive || isAiChatActive) return 0;
+    /* 翻译、智聊与日历页面无需二级侧边栏，强制锁死为 0，防止撑开空白区域 */
+    if (isTranslateActive || isAiChatActive || isCalendarActive) return 0;
     if (!isSidebarOpen) return 0;
     if (isMobile) return "100%";
     return isFolderTreeOpen ? 496 : 288;
-  }, [isTranslateActive, isAiChatActive, isSidebarOpen, isMobile, isFolderTreeOpen]);
+  }, [isTranslateActive, isAiChatActive, isCalendarActive, isSidebarOpen, isMobile, isFolderTreeOpen]);
 
   return (
     <div className="h-screen w-screen overflow-hidden bg-[#FFFFFF] text-[#191918] font-sans flex flex-col antialiased select-none">
@@ -1006,6 +1012,8 @@ export default function DashboardLayout({
             <span>
               {isMarkdownActive
                 ? "知识库"
+                : isCalendarActive
+                ? "日历"
                 : isSnippetsActive
                 ? "片段库"
                 : isTranslateActive
@@ -1114,7 +1122,31 @@ export default function DashboardLayout({
               </button>
             </Tooltip>
 
-            {/* 2. 智聊 */}
+            {/* 2. 日历 */}
+            <Tooltip placement="right" content="日历（日程提醒 · 天气 · 大小周 · 老黄历看日子）">
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenTool("calendar");
+                  setIsSidebarOpen(false);
+                }}
+                className={`relative w-full py-2 flex flex-col items-center justify-center rounded-xl transition-all cursor-pointer ${
+                  isCalendarActive
+                    ? "text-[#1C1C1C] font-semibold bg-black/[0.05]"
+                    : "text-[#787774] hover:text-[#191918] hover:bg-black/[0.03]"
+                }`}
+              >
+                {isCalendarActive && (
+                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[6px] h-6 bg-[#1C1C1C] rounded-[0_12px_12px_0]" />
+                )}
+                <ToolIcon toolId="calendar" className="w-5 h-5 mb-1" />
+                <span className="text-[10px] leading-none tracking-tight">
+                  日历
+                </span>
+              </button>
+            </Tooltip>
+
+            {/* 3. 智聊 */}
             <Tooltip placement="right" content="AI 在线会话">
               <button
                 type="button"
@@ -1311,7 +1343,7 @@ export default function DashboardLayout({
           <div
             style={{ width: sidebarWidth }}
             className={`flex-shrink-0 flex flex-row overflow-hidden z-20 ${
-              isSidebarOpen && !isTranslateActive && !isAiChatActive
+              isSidebarOpen && !isTranslateActive && !isAiChatActive && !isCalendarActive
                 ? "opacity-100"
                 : "w-0 opacity-0 border-r-0"
             }`}

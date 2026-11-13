@@ -29,6 +29,8 @@ import {
   PenTool,
   Bot,
   Palette,
+  CalendarDays,
+  Globe2,
   type LucideProps,
 } from 'lucide-react'
 
@@ -37,6 +39,7 @@ export interface ToolIconProps extends LucideProps {
 }
 
 const ICON_MAP: Record<string, React.ComponentType<LucideProps>> = {
+  'calendar': CalendarDays,
   'ai-chat': Bot,
   'markdown-notes': FileText,
   'json-format': Braces,
@@ -66,6 +69,7 @@ const ICON_MAP: Record<string, React.ComponentType<LucideProps>> = {
   'sys-suite': Cpu,
   'market-board': ChartNoAxesCombined,
   'color-palette': Palette,
+  'ip-geo': Globe2,
   "tool": PenTool
 }
 

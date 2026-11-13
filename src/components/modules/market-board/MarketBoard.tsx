@@ -1,5 +1,6 @@
 import { usePageVisible } from "../../../hooks/usePageVisible";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   Banknote,
@@ -34,6 +35,7 @@ import {
 } from "./MarketBoardTables";
 import MarketNewsPanel from "./MarketNewsPanel";
 import MarketSymbolDetail from "./MarketSymbolDetail";
+import { marketIconFallback, marketIconUrl } from "../../../utils/marketSymbolIcon";
 import {
   hydrateMarketBoardFromLegacyStore,
   useMarketBoardStore,
@@ -341,19 +343,6 @@ function getSparklinePoints(
  * Gate 官网图标：https://icon.staticimgs.com/images/coin_icon/64/{小写}.png
  * 加密和美股合成都走同一套；ticker 必须小写（MSFT.png 会 403）。
  */
-function gateIconUrl(symbol: string): string {
-  const lower = (symbol === "XBT" ? "btc" : symbol).toLowerCase();
-  return `https://icon.staticimgs.com/images/coin_icon/64/${lower}.png`;
-}
-
-function iconSymbol(raw: string): string {
-  const trimmed = raw.trim();
-  /* 现货 USDT：baseSymbol 会剥成空串，图标就 404 */
-  if (/^USDT$/i.test(trimmed)) return "USDT";
-  const base = baseSymbol(trimmed);
-  return base || trimmed.toUpperCase();
-}
-
 function SymbolIcon({
   item,
   size,
@@ -361,8 +350,9 @@ function SymbolIcon({
   item: { symbol: string; name?: string; asset?: Asset; kind?: string };
   size: number;
 }) {
-  const symbol = iconSymbol(item.symbol);
-  const src = gateIconUrl(symbol);
+  const symbol = item.symbol;
+  const src = marketIconUrl(symbol);
+  const fallback = marketIconFallback(symbol, item.name);
   const [failed, setFailed] = useState(false);
   /* 换标的时清掉失败态，避免沿用上一个币的「已失败」 */
   useEffect(() => {
@@ -375,7 +365,7 @@ function SymbolIcon({
       style={{ width: size, height: size, minWidth: size, minHeight: size }}
       aria-hidden
     >
-      {!failed ? (
+      {!failed && src ? (
         <img
           key={src}
           src={src}
@@ -388,7 +378,7 @@ function SymbolIcon({
           onError={() => setFailed(true)}
         />
       ) : (
-        <span className="select-none">{symbol.slice(0, 2)}</span>
+        <span className="select-none">{fallback}</span>
       )}
     </span>
   );
@@ -402,6 +392,10 @@ export default function MarketBoard({
   const { showToast } = useToast();
   const pageVisible = usePageVisible();
   const watching = isActive && pageVisible;
+  const queryClient = useQueryClient();
+  const invalidateMarketQueries = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ["market"] });
+  }, [queryClient]);
 
   /* zustand persist：第 0 帧用内存默认/已水合快照，消除白屏与空卡片抖动 */
   const market = useMarketBoardStore((s) => s.marketTab);
@@ -625,7 +619,7 @@ export default function MarketBoard({
     } finally {
       if (isCurrent()) setAccountLoading(false);
     }
-  }, [credentialStatus?.configured, accountData, setAccountCache]);
+  }, [credentialStatus?.configured, accountData, setAccountCache, invalidateMarketQueries]);
 
   /* 凭据变更：先作废在飞请求与新代际，再清空展示，避免旧账户残留在界面上 */
   const invalidateAccount = useCallback(() => {
@@ -657,6 +651,7 @@ export default function MarketBoard({
       });
       if (!alive.current) return;
       setCredentialStatus(status);
+      invalidateMarketQueries();
       setCredentialKey("");
       setCredentialSecret("");
       setShowCredentialForm(false);
@@ -683,6 +678,7 @@ export default function MarketBoard({
       const status = await api();
       if (!alive.current) return;
       setCredentialStatus(status);
+      invalidateMarketQueries();
       invalidateAccount();
       setShowCredentialForm(false);
       showToast("Gate.io 凭据已移除");
@@ -724,9 +720,17 @@ export default function MarketBoard({
     setLoading(true);
     setError("");
     try {
-      const positionContracts = (accountData?.openPositions ?? []).map((p) =>
+      const positions = accountData?.openPositions ?? [];
+      const positionContracts = positions.map((p) =>
         p.contract.replace("_", ""),
       );
+      const equityPositionSymbols = positions
+        .filter((p) => isEquitySymbol(p.symbol))
+        .map((p) => p.symbol.replace(/[-_]?USDT$/i, ""));
+      const spotSymbols = [
+        ...watchlist.filter((x) => x.kind === "spot").map((x) => x.symbol),
+        ...equityPositionSymbols,
+      ];
       const contracts = [
         ...new Set([
           ...watchlist
@@ -737,7 +741,7 @@ export default function MarketBoard({
       ];
       const [quotesResult] = await Promise.allSettled([
         api({
-          spot: watchlist.filter((x) => x.kind === "spot").map((x) => x.symbol),
+          spot: [...new Set(spotSymbols)],
           contracts,
         }),
         refreshAccount(),
@@ -764,12 +768,21 @@ export default function MarketBoard({
           });
           for (const leftover of map.values()) patched.push(leftover);
           const keep = new Set(
-            watchlist.map((w) => quoteKey(w)).concat(
-              (accountData?.openPositions ?? []).map(
-                (p) =>
-                  `contract:${p.contract.replace("_", "").toLowerCase()}`,
+            watchlist
+              .map((w) => quoteKey(w))
+              .concat(
+                (accountData?.openPositions ?? []).map(
+                  (p) =>
+                    `contract:${p.contract.replace("_", "").toLowerCase()}`,
+                ),
+                /* 持仓里的股票走 spot 报价（腾讯行情），别被清理掉 */
+                (accountData?.openPositions ?? [])
+                  .filter((p) => isEquitySymbol(p.symbol))
+                  .map(
+                    (p) =>
+                      `spot:${p.symbol.replace(/[-_]?USDT$/i, "").toLowerCase()}`,
+                  ),
               ),
-            ),
           );
           const cleaned = patched.filter((q) => keep.has(quoteKey(q)));
           setQuotesCache(cleaned);
@@ -777,6 +790,8 @@ export default function MarketBoard({
         if (next.length) {
           const updated = Math.max(...next.map((item) => item.updatedAt));
           setLastUpdated(updated);
+        } else if (watchlist.length || positions.length) {
+          setError("未获取到行情报价，请查看日志或检查网络");
         }
       }
       setHasLoaded(true);
@@ -854,18 +869,26 @@ export default function MarketBoard({
     market === "position"
       ? activePosition
         ? {
-            symbol: activePosition.contract,
+            symbol: isEquitySymbol(activePosition.symbol)
+              ? activePosition.symbol
+              : activePosition.contract,
             name: SYMBOL_NAMES[activePosition.symbol] ?? activePosition.symbol,
-            kind: "contract",
+            kind: isEquitySymbol(activePosition.symbol) ? "spot" : "contract",
             asset: isEquitySymbol(activePosition.symbol) ? "equity" : "crypto",
           }
-        : marketItems[0]
+        : marketItems.find((item) => item.symbol === selectedSymbol) ??
+          marketItems[0]
       : marketItems.find((item) => item.symbol === selectedSymbol) ??
         marketItems[0];
 
   const activeQuote = active
     ? quoteMap.get(quoteKey(active)) ??
-      quoteMap.get(`contract:${active.symbol.replace("_", "").toLowerCase()}`)
+      quoteMap.get(`contract:${active.symbol.replace("_", "").toLowerCase()}`) ??
+      (market === "position" && activePosition
+        ? quoteMap.get(`spot:${activePosition.symbol.replace(/[-_]?USDT$/i, "").toLowerCase()}`) ??
+          quoteMap.get(`contract:${activePosition.contract.replace("_", "").toLowerCase()}`) ??
+          quoteMap.get(`contract:${activePosition.symbol.replace("_", "").toLowerCase()}`)
+        : undefined)
     : undefined;
   const highlights = marketItems
     .filter((item) => quoteMap.has(quoteKey(item)))
@@ -900,7 +923,12 @@ export default function MarketBoard({
   const activeCandleKey = active
     ? `${active.kind}:${active.symbol.toUpperCase()}`
     : "";
-  const activeSeries = active ? candlesMap[activeCandleKey] ?? [] : [];
+  const activeSeries = active
+    ? candlesMap[activeCandleKey] ??
+      (heldPositionForActive
+        ? candlesMap[`contract:${heldPositionForActive.contract.toUpperCase()}`] ?? []
+        : [])
+    : [];
   const sidebarPoints = useMemo(() => {
     if (activeSeries.length < 2) return "";
     const min = Math.min(...activeSeries);
@@ -1603,7 +1631,7 @@ export default function MarketBoard({
         {/* 主体布局：左侧滚动主内容 + 右侧折叠/独立盯盘侧栏 */}
         <div className="flex-1 min-h-0 flex overflow-hidden">
           <div
-            className={`flex-1 min-w-0 min-h-0 flex flex-col p-4 lg:p-5 gap-4 ${
+            className={`flex-1 min-w-0 min-h-0 flex flex-col p-4 !pr-0 lg:p-5 gap-4 ${
               market === "news" || (detailOpen && active)
                 ? "overflow-hidden"
                 : "overflow-y-auto thin-scrollbar"

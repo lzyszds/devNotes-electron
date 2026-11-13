@@ -320,8 +320,8 @@ export async function fetchMarketQuotes(payload: { spot: string[]; contracts: st
       const requestedSymbol = spotStocks.find((requested) => requested.toUpperCase().replace(/USDT$/, '') === quoteSymbol)?.toUpperCase()
       /*
        * 字段下标沿用社区常见映射（与 WeChatStock / 多数开源解析一致）：
-       * 4 昨收 5 今开 36 量 38 换手 39 PE 43 振幅 44 流通市值 45 总市值 46 PB。
-       * 港美股部分字段可能为空，optNum 会丢掉。
+       * 4 昨收 5 今开 36 量 38 换手 39 PE 43 振幅 44 流通市值 45 总市值。
+       * 46 在 A/H 股是 PB，但美股这里是公司英文全称，不能直接当数值。
        */
       quotes.push({
         symbol: requestedSymbol?.endsWith('USDT') ? `${quoteSymbol}USDT` : quoteSymbol,
@@ -343,7 +343,7 @@ export async function fetchMarketQuotes(payload: { spot: string[]; contracts: st
         amplitude: optNum(fields[43]),
         floatMarketCap: optNum(fields[44]),
         marketCap: optNum(fields[45]),
-        pb: optNum(fields[46]),
+        pb: !isUS ? optNum(fields[46]) : undefined,
         updatedAt: Date.now(),
       })
     }
@@ -353,7 +353,18 @@ export async function fetchMarketQuotes(payload: { spot: string[]; contracts: st
   const settled = await Promise.allSettled(work)
   const results = settled.flatMap((result) => result.status === 'fulfilled' ? result.value : [])
   const errors = settled.flatMap((result) => result.status === 'rejected' ? [result.reason instanceof Error ? result.reason.message : String(result.reason)] : [])
-  const missing = [...spot.map((symbol) => `spot:${symbol.toLowerCase()}`), ...contracts.map((symbol) => `contract:${symbol.toLowerCase()}`)].filter((wanted) => !results.some((item) => `${item.kind}:${item.symbol.toLowerCase()}` === wanted))
+  const missing = [
+    ...spot.map((symbol) => `spot:${symbol.toLowerCase()}`),
+    ...contracts.map((symbol) => `contract:${symbol.toLowerCase()}`),
+  ].filter((wanted) => {
+    const [kind, rawSymbol] = wanted.split(":");
+    const normalized = rawSymbol?.replace(/[-_]USDT$/i, "").replace(/_/g, "").toLowerCase();
+    return !results.some((item) => {
+      if (item.kind !== kind) return false;
+      const candidate = item.symbol.replace(/[-_]USDT$/i, "").replace(/_/g, "").toLowerCase();
+      return candidate === normalized || `${candidate}usdt` === rawSymbol?.toLowerCase();
+    });
+  })
   if (results.length && missing.length) errors.push(`${missing.length} 个标的暂无行情`)
   if (!results.length && errors.length) throw new Error(errors.join('；'))
   if (errors.length && cached) {
@@ -803,6 +814,331 @@ export async function fetchMarketNews(
     if (oldest) newsPageCache.delete(oldest)
   }
   return result
+}
+
+/*
+ * 详情页「相关资讯」：Gate 币种详情走 Moments 的 list_kline 接口（带 currency 过滤），
+ * 和全局快讯不同，它返回的是与该标的直接相关的消息。消息体只有 id、没有详情页 slug，
+ * 所以这里只给标题/正文/来源，不在界面上伪装成可跳转链接。
+ */
+export interface MarketSymbolNewsItem {
+  id: string
+  title: string
+  content: string
+  source: string
+  publishedAt: string
+  category: MarketNewsCategory
+  sentiment: MarketNewsSentiment
+  url?: string
+}
+
+const GATE_SYMBOL_NEWS_URL =
+  'https://social-cdn.gposts.net/moments/api/v1/moment/feed/list_kline'
+const symbolNewsCache = new Map<string, { at: number; data: MarketSymbolNewsItem[] }>()
+const SYMBOL_NEWS_CACHE_TTL_MS = 60_000
+
+function normalizeBaseSymbol(raw: string): string {
+  return raw.trim().replace(/[-_]?USDT$/i, '').replace(/_/g, '').toUpperCase()
+}
+
+/** 东方财富个股/股票权威资讯（覆盖 A 股、港股、美股标的，带真实发布时间和来源） */
+async function fetchEastmoneyEquityNews(
+  keyword: string,
+  limit = 20,
+): Promise<MarketSymbolNewsItem[]> {
+  const kw = keyword.trim()
+  if (!kw) return []
+  const param = encodeURIComponent(
+    JSON.stringify({
+      uid: '',
+      keyword: kw,
+      type: ['cmsArticleWebOld'],
+      client: 'web',
+      clientType: 'web',
+      clientVersion: 'curr',
+      pageIndex: 1,
+      pageSize: Math.max(5, Math.min(30, limit)),
+    }),
+  )
+  try {
+    const response = await fetchViaNet({
+      url: `https://search-api-web.eastmoney.com/search/jsonp?cb=jQuery&param=${param}`,
+      method: 'GET',
+      timeout: 8000,
+      headers: {
+        Referer: 'https://so.eastmoney.com/',
+        'User-Agent': 'Mozilla/5.0',
+      },
+    })
+    if (!response.ok) return []
+    const text = response.text
+    const start = text.indexOf('{')
+    const end = text.lastIndexOf('}')
+    if (start < 0 || end < 0) return []
+    const json = JSON.parse(text.slice(start, end + 1))
+    const root = isRecord(json) ? json : null
+    const result = root && isRecord(root.result) ? root.result : null
+    const list = result && Array.isArray(result.cmsArticleWebOld) ? result.cmsArticleWebOld : []
+
+    const items: MarketSymbolNewsItem[] = []
+    for (const raw of list) {
+      if (!isRecord(raw)) continue
+      const title = String(raw.title || '').replace(/<[^>]+>/g, '').trim()
+      if (!title) continue
+      const content = String(raw.content || '').replace(/<[^>]+>/g, '').trim()
+      const rawDate = String(raw.date || '').trim()
+      let publishedAt = ''
+      if (rawDate) {
+        const parsed = Date.parse(rawDate.replace(' ', 'T') + '+08:00')
+        if (Number.isFinite(parsed)) publishedAt = new Date(parsed).toISOString()
+      }
+      const source = String(raw.mediaName || '东方财富').trim() || '东方财富'
+      const url = String(raw.url || '').trim()
+      items.push({
+        id: String(raw.code || url || title),
+        title,
+        content,
+        source,
+        publishedAt,
+        url,
+        category: 'equity',
+        sentiment: classifySentimentFromTitle(title),
+      })
+    }
+    return items
+  } catch {
+    return []
+  }
+}
+
+async function fetchGateSymbolNews(currency: string, pageSize: number): Promise<MarketSymbolNewsItem[]> {
+  try {
+    const response = await fetchViaNet({
+      url: GATE_SYMBOL_NEWS_URL,
+      method: 'POST',
+      timeout: 8000,
+      headers: {
+        Accept: '*/*',
+        'Content-Type': 'application/json',
+        'x-gate-applang': 'cn',
+        'x-gate-device-type': '3',
+        'x-gate-social-jwt': '',
+        Referer: 'https://www.gate.com/',
+      },
+      body: JSON.stringify({
+        currency,
+        filter_type: 'flash',
+        next: '',
+        page_size: pageSize,
+      }),
+    })
+    if (!response.ok) return []
+    const payloadJson: unknown = JSON.parse(response.text)
+    const root = isRecord(payloadJson) ? payloadJson : null
+    const data = root && isRecord(root.data) ? root.data : null
+    const messages = data && Array.isArray(data.messages) ? data.messages : []
+
+    const items: MarketSymbolNewsItem[] = []
+    const seen = new Set<string>()
+    for (const raw of messages) {
+      if (!isRecord(raw)) continue
+      const title = String(raw.title || '').trim()
+      if (!title) continue
+      const id = String(raw.id || '')
+      if (id && seen.has(id)) continue
+      if (id) seen.add(id)
+      const currencyItems = Array.isArray(raw.currency_items)
+        ? (raw.currency_items.filter(isRecord) as GateNewsCurrencyItem[])
+        : undefined
+      const ts = Number(raw.create_timest)
+      items.push({
+        id,
+        title,
+        content: String(raw.content || '').trim(),
+        source: String(raw.nickname || 'Gate News').trim() || 'Gate News',
+        publishedAt:
+          Number.isFinite(ts) && ts > 0 ? new Date(ts * 1000).toISOString() : '',
+        category: classifyGateCategory(title, currencyItems),
+        sentiment: classifySentimentFromTitle(title),
+      })
+    }
+    return items
+  } catch {
+    return []
+  }
+}
+
+export async function fetchMarketSymbolNews(payload: {
+  currency: string
+  name?: string
+  asset?: 'crypto' | 'equity'
+  limit?: number
+  force?: boolean
+}): Promise<MarketSymbolNewsItem[]> {
+  const rawSymbol = String(payload.currency || '').trim()
+  const base = normalizeBaseSymbol(rawSymbol)
+  const isCnHk = STOCK_SYMBOL.test(rawSymbol)
+  if (!isCnHk && !/^[A-Z0-9]{1,16}$/.test(base)) return []
+
+  const isEquity =
+    payload.asset === 'equity' ||
+    isCnHk ||
+    EQUITY_TICKER_RE.test(base)
+
+  const pageSize = Math.max(5, Math.min(30, Math.round(payload.limit ?? 20)))
+  const cacheKey = `${rawSymbol}:${payload.name || ''}:${pageSize}`
+  const cached = symbolNewsCache.get(cacheKey)
+  if (!payload.force && cached && Date.now() - cached.at < SYMBOL_NEWS_CACHE_TTL_MS) {
+    return cached.data
+  }
+
+  try {
+    let items: MarketSymbolNewsItem[] = []
+
+    if (isEquity) {
+      // 股票资产：优先采用东方财富权威个股资讯，并与 Gate 快讯互补
+      const equityKeyword =
+        payload.name && payload.name !== rawSymbol && !/^[A-Z0-9]+USDT$/i.test(payload.name)
+          ? payload.name
+          : base
+
+      const emPromise = fetchEastmoneyEquityNews(equityKeyword, pageSize)
+      // 若在 Gate 上有对应 ticker（非 A/港股代码），也尝试拉取 Gate 上的快讯
+      const gatePromise = !isCnHk ? fetchGateSymbolNews(base, pageSize) : Promise.resolve([])
+
+      const [emItems, gateItems] = await Promise.all([emPromise, gatePromise])
+      const combined = [...emItems, ...gateItems]
+
+      // 按标题去重，并优先保留带有详细链接/内容的项
+      const seenTitles = new Set<string>()
+      for (const item of combined) {
+        const normTitle = item.title.replace(/\s+/g, '')
+        if (!normTitle || seenTitles.has(normTitle)) continue
+        seenTitles.add(normTitle)
+        items.push(item)
+      }
+
+      // 按发布时间降序排序（最新发布的排最前）
+      items.sort((a, b) => {
+        const tA = a.publishedAt ? Date.parse(a.publishedAt) : 0
+        const tB = b.publishedAt ? Date.parse(b.publishedAt) : 0
+        return tB - tA
+      })
+      items = items.slice(0, pageSize)
+    } else {
+      // 加密货币资产：走 Gate Moments 官方快讯接口
+      items = await fetchGateSymbolNews(base, pageSize)
+    }
+
+    if (!items.length && cached) return cached.data
+
+    symbolNewsCache.set(cacheKey, { at: Date.now(), data: items })
+    if (symbolNewsCache.size > 40) {
+      const oldest = symbolNewsCache.keys().next().value
+      if (oldest) symbolNewsCache.delete(oldest)
+    }
+    return items
+  } catch {
+    return cached?.data ?? []
+  }
+}
+
+/*
+ * 详情页「时间线 / 资金流向」：Gate 官网的 bigdata 接口需要网站 Cookie，
+ * 主进程没有浏览器的登录态，直接用公开成交流更稳。
+ * 合约用 signed size（正买负卖）判断方向，现货用 side 字段；都是本进程内存里现算，不落盘。
+ */
+export interface MarketTradeItem {
+  id: string
+  side: 'buy' | 'sell'
+  price: number
+  amount: number
+  notional: number
+  at: number
+}
+
+export interface MarketTradeFlow {
+  items: MarketTradeItem[]
+  buyNotional: number
+  sellNotional: number
+  sampleCount: number
+  updatedAt: number
+}
+
+export async function fetchMarketTrades(payload: {
+  symbol: string
+  kind: MarketKind
+  asset?: 'crypto' | 'equity'
+  limit?: number
+}): Promise<MarketTradeFlow> {
+  const base = normalizeBaseSymbol(String(payload.symbol || ''))
+  const empty: MarketTradeFlow = {
+    items: [],
+    buyNotional: 0,
+    sellNotional: 0,
+    sampleCount: 0,
+    updatedAt: Date.now(),
+  }
+  if (!/^[A-Z0-9]{1,16}$/.test(base)) return empty
+  /* 股票在 Gate 只有合成合约，成交流同样走 futures/usdt */
+  const useFutures = payload.kind === 'contract' || payload.asset === 'equity'
+  const limit = Math.max(20, Math.min(1000, Math.round(payload.limit ?? 500)))
+
+  const items: MarketTradeItem[] = []
+  try {
+    if (useFutures) {
+      const rows = await getJson<Array<Record<string, unknown>>>(
+        `https://api.gateio.ws/api/v4/futures/usdt/trades?contract=${encodeURIComponent(`${base}_USDT`)}&limit=${limit}`,
+      )
+      for (const row of rows) {
+        const price = Number(row.price)
+        const size = Number(row.size)
+        const at = Number(row.create_time_ms ?? row.create_time) * (row.create_time_ms ? 1 : 1000)
+        if (!Number.isFinite(price) || !Number.isFinite(size) || !Number.isFinite(at)) continue
+        const amount = Math.abs(size)
+        items.push({
+          id: String(row.id ?? `${at}-${items.length}`),
+          side: size >= 0 ? 'buy' : 'sell',
+          price,
+          amount,
+          notional: amount * price,
+          at,
+        })
+      }
+    } else {
+      const rows = await getJson<Array<Record<string, unknown>>>(
+        `https://api.gateio.ws/api/v4/spot/trades?currency_pair=${encodeURIComponent(`${base}_USDT`)}&limit=${limit}`,
+      )
+      for (const row of rows) {
+        const price = Number(row.price)
+        const amount = Number(row.amount)
+        const atRaw = Number(row.create_time_ms ?? row.create_time)
+        const at = Number.isFinite(atRaw) ? (row.create_time_ms ? atRaw : atRaw * 1000) : NaN
+        if (!Number.isFinite(price) || !Number.isFinite(amount) || !Number.isFinite(at)) continue
+        items.push({
+          id: String(row.id ?? `${at}-${items.length}`),
+          side: String(row.side).toLowerCase() === 'buy' ? 'buy' : 'sell',
+          price,
+          amount,
+          notional: amount * price,
+          at,
+        })
+      }
+    }
+  } catch {
+    return empty
+  }
+
+  items.sort((a, b) => b.at - a.at)
+  const buyNotional = items.reduce((sum, t) => sum + (t.side === 'buy' ? t.notional : 0), 0)
+  const sellNotional = items.reduce((sum, t) => sum + (t.side === 'sell' ? t.notional : 0), 0)
+  return {
+    items: items.slice(0, 30),
+    buyNotional,
+    sellNotional,
+    sampleCount: items.length,
+    updatedAt: Date.now(),
+  }
 }
 
 /* 成功响应形状校验：鉴权失败时 Gate 会回 200 + {label,message} 之类的错误体，不能当成有效数据。 */

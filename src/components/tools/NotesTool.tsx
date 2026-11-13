@@ -32,7 +32,6 @@ import {
 } from "../../utils/editorBus";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import {
-  fitZoomFor,
   getZoom,
   resetZoom,
   stepZoom,
@@ -99,7 +98,6 @@ export default function NotesTool() {
    * 所以进出预览不会动到用户调好的手动倍率。
    */
   const [previewing, setPreviewing] = useState(false);
-  const [stageWidth, setStageWidth] = useState(0);
 
   /*
    * 阅读位置：由编辑器上报（滚动容器在它内部，两个内核各有一套），宿主只消费。
@@ -322,11 +320,20 @@ export default function NotesTool() {
     persistViewMode(next);
   };
 
-  const toggleFullscreen = useCallback(
-    () => setFullscreen((prev) => !prev),
-    [],
-  );
-  const togglePreview = useCallback(() => setPreviewing((prev) => !prev), []);
+  const toggleFullscreen = useCallback(() => {
+    setFullscreen((prev) => {
+      const next = !prev;
+      if (next) setPreviewing(false);
+      return next;
+    });
+  }, []);
+  const togglePreview = useCallback(() => {
+    setPreviewing((prev) => {
+      const next = !prev;
+      if (next) setFullscreen(false);
+      return next;
+    });
+  }, []);
 
   /*
    * 缩放的两个快捷入口：⌘= / ⌘- / ⌘0，以及 ⌘+滚轮。
@@ -387,24 +394,8 @@ export default function NotesTool() {
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [fullscreen, previewing]);
 
-  /*
-   * 预览倍率按**预览层自己的宽度**算，不用 window.innerWidth：
-   * 侧栏宽度变化、窗口缩放都会改变这个宽度，一个 ResizeObserver 全覆盖；
-   * 量的就是该层实际的宽，倍率始终是对的。
-   */
-  useEffect(() => {
-    if (!previewing) return;
-    const el = rootRef.current;
-    if (!el) return;
-    const sync = () => setStageWidth(el.getBoundingClientRect().width);
-    sync();
-    const observer = new ResizeObserver(sync);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [previewing]);
-
-  // 预览态用适配倍率，其余时候用用户手动调的那份
-  const zoomValue = previewing ? fitZoomFor(stageWidth) : zoom / 100;
+  // 预览态保持正文的真实 CSS 尺寸；版心由 CSS 限宽并居中，避免宽屏把文字放大到溢出。
+  const zoomValue = zoom / 100;
 
   if (!ready) {
     return (
@@ -494,7 +485,7 @@ export default function NotesTool() {
         transform 只是视觉拉伸，滚动条与坐标全对不上。
       */}
       <div
-        className="relative min-h-0 flex-1"
+        className="relative min-h-0 min-w-0 flex-1"
         style={{ "--editor-zoom": zoomValue } as CSSProperties}
       >
         {mode === "cherry" ? (

@@ -11,6 +11,7 @@ import {
 import { DataTable } from "../../ui/data-table";
 import DevToolboxLoader from "../../ui/DevToolboxLoader";
 import { catalogDisplayName } from "../../../utils/marketSymbolCatalog";
+import { marketIconFallback, marketIconUrl } from "../../../utils/marketSymbolIcon";
 
 type Asset = "crypto" | "equity";
 
@@ -137,19 +138,6 @@ function formatCompact(value?: number, currency = "USDT") {
 const baseSymbol = (symbol: string) =>
   symbol.replace(/USDT$/i, "").toUpperCase();
 
-function gateIconUrl(symbol: string): string {
-  const lower = (symbol === "XBT" ? "btc" : symbol).toLowerCase();
-  return `https://icon.staticimgs.com/images/coin_icon/64/${lower}.png`;
-}
-
-function iconSymbol(raw: string): string {
-  const trimmed = raw.trim();
-  /* USDT 本身是币种：剥掉 USDT 后缀会变成空串，图标 URL 就废了 */
-  if (/^USDT$/i.test(trimmed)) return "USDT";
-  const base = baseSymbol(trimmed);
-  return base || trimmed.toUpperCase();
-}
-
 function SymbolIcon({
   item,
   size,
@@ -157,8 +145,9 @@ function SymbolIcon({
   item: { symbol: string; name?: string; asset?: Asset; kind?: string };
   size: number;
 }) {
-  const symbol = iconSymbol(item.symbol);
-  const src = gateIconUrl(symbol);
+  const symbol = item.symbol;
+  const src = marketIconUrl(symbol);
+  const fallback = marketIconFallback(symbol, item.name);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     setFailed(false);
@@ -170,7 +159,7 @@ function SymbolIcon({
       style={{ width: size, height: size, minWidth: size, minHeight: size }}
       aria-hidden
     >
-      {!failed ? (
+      {!failed && src ? (
         <img
           key={src}
           src={src}
@@ -183,7 +172,7 @@ function SymbolIcon({
           onError={() => setFailed(true)}
         />
       ) : (
-        <span className="select-none">{symbol.slice(0, 2)}</span>
+        <span className="select-none">{fallback}</span>
       )}
     </span>
   );

@@ -782,6 +782,18 @@ export default function TextTranslateTool() {
             title="翻译引擎"
           />
 
+          {/* 直接复用全局语音面板，原文/译文朗读与试听始终共用同一份设置 */}
+          <Tooltip content="调整原文与译文朗读的音色、语速、音调和音量">
+            <button
+              type="button"
+              onClick={() => openAppSettings('speech')}
+              className="tool-button-secondary h-8"
+            >
+              <Volume2 size={15} />
+              <span>朗读设置</span>
+            </button>
+          </Tooltip>
+
           <button
             onClick={() => setShowHistory(!showHistory)}
             className={`tool-button-secondary h-8 ${

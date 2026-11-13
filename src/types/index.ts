@@ -41,6 +41,7 @@ export const tools: Tool[] = [
   { id: 'data-convert', name: '数据互转', icon: 'Shuffle', description: 'JSON / YAML / TOML / CSV / .env / URL Query 互相转换', category: 'encode' },
   { id: 'color-palette', name: 'CSS 颜色与设计', icon: 'Palette', description: 'HEX / RGB / HSL / OKLCH 互转 · 屏幕吸管 · 无障碍对比度与阴影生成', category: 'image' },
   { id: 'scratchpad', name: '草稿纸', icon: 'StickyNote', description: '常驻置顶小窗，随手记临时地址、Token 与待办', category: 'productivity' },
+  { id: 'ip-geo', name: 'IP 地址检测', icon: 'Globe2', description: 'GeoJS / ipwho.is 归属地 · 泄漏探针 · 时区时钟 · 本机接口', category: 'dev' },
 ]
 
 /**
@@ -49,6 +50,7 @@ export const tools: Tool[] = [
  */
 export const standaloneModules: Tool[] = [
   { id: 'markdown-notes', name: 'Markdown 笔记', icon: 'FileText', description: '本地笔记编辑器，支持双栏与所见即所得两种模式', category: 'productivity' },
+  { id: 'calendar', name: '日历', icon: 'CalendarDays', description: '新旧历节假日 · 详细天气 · 事项提醒 · 久坐定时任务 · 大小周记录 · 老黄历看日子', category: 'productivity' },
   { id: 'ai-chat', name: '智聊', icon: 'Bot', description: '多轮会话 · 深度思考 · 预设专家 · 流式打字 · 一键插回笔记', category: 'productivity' },
   { id: 'text-translate', name: '文本翻译', icon: 'Languages', description: '中英日韩等 20 种语言互译，支持自动检测源语言', category: 'productivity' },
   { id: 'snippets', name: '代码片段库', icon: 'FileCode2', description: '收藏常用命令与配置模板，左侧列表随时搜索复制', category: 'productivity' },

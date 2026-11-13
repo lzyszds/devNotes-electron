@@ -26,7 +26,6 @@ import {
   Bug,
   Check,
   ChevronDown,
-  ChevronRight,
   Code2,
   Copy,
   Download,
@@ -54,6 +53,7 @@ import { marked } from 'marked'
 import hljs from 'highlight.js/lib/common'
 import Tooltip from '../../ui/Tooltip'
 import { useToast } from '../../ui/Toast'
+import { AquariumPrompt } from '../../ui/aquarium-prompt'
 import { useNotes } from '../../../context/NotesContext'
 import {
   getCachedAiChannel,
@@ -1516,6 +1516,8 @@ export default function AiChatTool() {
     return filteredSessions.filter((s) => !s.pinned)
   }, [filteredSessions])
 
+  const isEmptySession = !activeSession || (activeSession.messages.length === 0 && !isStreaming)
+
   return (
     <div className="flex h-full w-full overflow-hidden bg-white select-none">
       {/* ================= 1. 左侧栏：AI 会话列表与置顶助手 (w-[268px]) ================= */}
@@ -1692,61 +1694,84 @@ export default function AiChatTool() {
 
       {/* ================= 2. 核心主区：AI 会话交互区 (flex-1 满宽) ================= */}
       <main className="flex-1 flex flex-col bg-white overflow-hidden relative min-w-0">
-        {/* 会话区顶部 Header（精简大方，无多余标签） */}
-        <div className="h-14 border-b border-zinc-100 px-6 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <h2 className="text-sm font-bold text-zinc-900 truncate max-w-[280px]">
-              {activeSession?.title || '未命名对话'}
-            </h2>
+        {/* 会话区顶部 Header：空白新对话时悬浮于水面左上角，不切割水族箱画面；进入对话后恢复标准顶栏 */}
+        {isEmptySession ? (
+          <div className="absolute top-4 left-5 z-20 flex items-center gap-2.5">
+            <div className="px-3 py-1.5 rounded-full bg-white/45 backdrop-blur-md border border-white/60 shadow-2xs flex items-center gap-2.5">
+              <h2 className="text-xs font-bold text-[#06303b] truncate max-w-[240px]">
+                {activeSession?.title || '未命名对话'}
+              </h2>
+              <Tooltip placement="bottom" content="点击打开渠道与模型设置">
+                <button
+                  type="button"
+                  onClick={() => openAppSettings('general')}
+                  className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/65 hover:bg-white/90 text-[11px] font-medium text-[#06303b] cursor-pointer transition-colors"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#0b4757]"></span>
+                  <span className="truncate max-w-[160px] font-mono">
+                    {aiConfig.model || '未选择模型'}
+                  </span>
+                  <ChevronDown size={11} className="text-[#0b4757]/70" />
+                </button>
+              </Tooltip>
+            </div>
+          </div>
+        ) : (
+          <div className="h-14 border-b border-zinc-100 px-6 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <h2 className="text-sm font-bold text-zinc-900 truncate max-w-[280px]">
+                {activeSession?.title || '未命名对话'}
+              </h2>
 
-            {/* 模型切换胶囊 */}
-            <Tooltip placement="bottom" content="点击打开渠道与模型设置">
+              {/* 模型切换胶囊 */}
+              <Tooltip placement="bottom" content="点击打开渠道与模型设置">
+                <button
+                  type="button"
+                  onClick={() => openAppSettings('general')}
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200/70 text-xs font-medium text-zinc-700 cursor-pointer transition-colors"
+                >
+                  <span className="w-2 h-2 rounded-full bg-zinc-900"></span>
+                  <span className="truncate max-w-[160px] font-mono">
+                    {aiConfig.model || '未选择模型'}
+                  </span>
+                  <ChevronDown size={12} className="text-zinc-400" />
+                </button>
+              </Tooltip>
+            </div>
+
+            {/* 右侧快捷操作 */}
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => openAppSettings('general')}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200/70 text-xs font-medium text-zinc-700 cursor-pointer transition-colors"
+                onClick={handleExportMarkdown}
+                className="px-2.5 py-1.5 rounded-lg border border-zinc-200 hover:bg-zinc-50 text-xs text-zinc-600 flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="导出为 Markdown 文档"
               >
-                <span className="w-2 h-2 rounded-full bg-zinc-900"></span>
-                <span className="truncate max-w-[160px] font-mono">
-                  {aiConfig.model || '未选择模型'}
-                </span>
-                <ChevronDown size={12} className="text-zinc-400" />
+                <FileDown size={14} />
+                <span>导出 MD</span>
               </button>
-            </Tooltip>
+
+              <button
+                type="button"
+                onClick={handleExportJson}
+                className="px-2 py-1.5 rounded-lg border border-zinc-200 hover:bg-zinc-50 text-xs text-zinc-600 flex items-center gap-1 transition-colors cursor-pointer"
+                title="导出为 JSON 结构化数据"
+              >
+                <Download size={13} />
+                <span>JSON</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleClearCurrentMessages}
+                className="p-1.5 rounded-lg border border-zinc-200 hover:bg-zinc-50 text-zinc-500 transition-colors cursor-pointer"
+                title="清空当前上下文"
+              >
+                <Trash2 size={15} />
+              </button>
+            </div>
           </div>
-
-          {/* 右侧快捷操作 */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleExportMarkdown}
-              className="px-2.5 py-1.5 rounded-lg border border-zinc-200 hover:bg-zinc-50 text-xs text-zinc-600 flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="导出为 Markdown 文档"
-            >
-              <FileDown size={14} />
-              <span>导出 MD</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExportJson}
-              className="px-2 py-1.5 rounded-lg border border-zinc-200 hover:bg-zinc-50 text-xs text-zinc-600 flex items-center gap-1 transition-colors cursor-pointer"
-              title="导出为 JSON 结构化数据"
-            >
-              <Download size={13} />
-              <span>JSON</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleClearCurrentMessages}
-              className="p-1.5 rounded-lg border border-zinc-200 hover:bg-zinc-50 text-zinc-500 transition-colors cursor-pointer"
-              title="清空当前上下文"
-            >
-              <Trash2 size={15} />
-            </button>
-          </div>
-        </div>
+        )}
 
         {/* 渠道未配置强提示 */}
         {!isConfigured && (
@@ -1771,44 +1796,21 @@ export default function AiChatTool() {
             ref={chatContainerRef}
             onScroll={handleChatScroll}
             onClick={handleChatContainerClick}
-            className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-6 py-6 space-y-6"
+            className={`flex-1 min-h-0 overflow-y-auto no-scrollbar ${
+              isEmptySession ? 'p-0 overflow-hidden' : 'px-6 py-6 space-y-6'
+            }`}
           >
-            {/* 空白会话欢迎与快捷启动卡片 */}
-            {(!activeSession || activeSession.messages.length === 0) && (
-              <div className="max-w-2xl mx-auto py-10 flex flex-col items-center text-center">
-                <div className="w-14 h-14 rounded-2xl bg-zinc-100 border border-zinc-200 flex items-center justify-center text-zinc-900 mb-4 shadow-sm">
-                  <Sparkles size={24} />
-                </div>
-                <h2 className="text-lg font-bold text-zinc-900 mb-1">
-                  {activePreset.name} · {activePreset.roleTitle}
-                </h2>
-                <p className="text-xs text-zinc-500 max-w-md mb-8 leading-relaxed">
-                  {activePreset.description}。支持在输入框左下角随时选择引用知识库文章，结合多篇上下文精准分析。
-                </p>
-
-                {/* 4 个预设推荐提问卡片 */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full text-left">
-                  {activePreset.starterPrompts.map((prompt, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => handleSendMessage(prompt)}
-                      className="group p-3.5 rounded-xl border border-zinc-200 bg-zinc-50/50 hover:bg-white hover:border-zinc-900 transition-all cursor-pointer shadow-2xs flex flex-col justify-between"
-                    >
-                      <span className="text-xs text-zinc-900 font-medium group-hover:text-black line-clamp-2 leading-relaxed">
-                        {prompt}
-                      </span>
-                      <div className="mt-3 flex items-center gap-1 text-[11px] text-zinc-400 group-hover:text-zinc-900">
-                        <span>立即提问</span>
-                        <ChevronRight
-                          size={12}
-                          className="transition-transform group-hover:translate-x-0.5"
-                        />
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
+            {/* 空白会话：像素水族箱动画完整铺满整个右侧画布 */}
+            {isEmptySession && (
+              <AquariumPrompt
+                fullBleed
+                fish={36}
+                title={`${activePreset.name} · 想聊点什么？`}
+                placeholder="问点什么，Enter 发送…"
+                onSubmit={(text) => {
+                  void handleSendMessage(text)
+                }}
+              />
             )}
 
             {/* 更早的历史按窗口增量补载：一次性全员挂载会把切会话的同步提交放大到几百 ms */}
@@ -1868,19 +1870,22 @@ export default function AiChatTool() {
             )}
           </div>
 
-          {/* 右侧悬浮问答目录：以「我的提问」为锚点，直接复用笔记的大纲胶囊设计（同款展开卡片/骨架条/落点闪烁） */}
-          <OutlineCapsule
-            items={chatOutlineItems}
-            activeIndex={chatOutlineActive}
-            readPercent={chatReadPercent}
-            expanded={isChatOutlineOpen}
-            onExpandedChange={setIsChatOutlineOpen}
-            onPick={handleChatOutlinePick}
-            onScrollTop={handleChatOutlineScrollTop}
-          />
+          {/* 右侧悬浮问答目录：仅在有提问内容时显示 */}
+          {!isEmptySession && chatOutlineItems.length > 0 && (
+            <OutlineCapsule
+              items={chatOutlineItems}
+              activeIndex={chatOutlineActive}
+              readPercent={chatReadPercent}
+              expanded={isChatOutlineOpen}
+              onExpandedChange={setIsChatOutlineOpen}
+              onPick={handleChatOutlinePick}
+              onScrollTop={handleChatOutlineScrollTop}
+            />
+          )}
         </div>
 
-        {/* 底部悬浮的多功能输入控制台 */}
+        {/* 底部悬浮的多功能输入控制台（空白新对话时仅用中间的水族箱动画输入，开始对话后再展开底部输入栏） */}
+        {!isEmptySession && (
         <div className="px-6 pb-5 pt-2 bg-gradient-to-t from-white via-white to-white/80 shrink-0">
           <div className="max-w-3xl mx-auto">
             {/* 快捷调用工具栏（纯 SVG 图标，无 Emoji） */}
@@ -2269,6 +2274,7 @@ export default function AiChatTool() {
             </div>
           </div>
         </div>
+        )}
       </main>
     </div>
   )

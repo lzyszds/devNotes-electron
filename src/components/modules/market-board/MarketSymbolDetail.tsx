@@ -1,17 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
-  ExternalLink,
   Newspaper,
+  Activity,
   TrendingDown,
   TrendingUp,
+  RefreshCw,
+  ExternalLink,
 } from "lucide-react";
 import {
-  useMarketBoardStore,
-  type MarketNewsSnap,
   type MarketQuoteSnap,
   type MarketWatchItem,
+  useMarketBoardStore,
 } from "../../../store/marketBoardStore";
+import { marketIconFallback, marketIconUrl } from "../../../utils/marketSymbolIcon";
 
 type CandleInterval = "1h" | "4h" | "1d";
 
@@ -21,28 +23,37 @@ type Props = {
   onBack: () => void;
 };
 
+type SymbolNewsItem = {
+  id: string;
+  title: string;
+  content: string;
+  source: string;
+  publishedAt: string;
+  category: "equity" | "crypto" | "exchange";
+  sentiment: "bull" | "bear" | "neutral";
+  url?: string;
+};
+
+type TradeFlow = {
+  items: Array<{
+    id: string;
+    side: "buy" | "sell";
+    price: number;
+    amount: number;
+    notional: number;
+    at: number;
+  }>;
+  buyNotional: number;
+  sellNotional: number;
+  sampleCount: number;
+  updatedAt: number;
+};
+
 const INTERVALS: { value: CandleInterval; label: string }[] = [
   { value: "1h", label: "1 小时" },
   { value: "4h", label: "4 小时" },
   { value: "1d", label: "日线" },
 ];
-
-const SYMBOL_NAMES: Record<string, string> = {
-  MU: "美光",
-  MSFT: "微软",
-  SPCX: "SpaceX",
-  SNDK: "闪迪",
-  TSLA: "特斯拉",
-  NVDA: "英伟达",
-  AAPL: "苹果",
-  AMZN: "亚马逊",
-  GOOG: "谷歌",
-  GOOGL: "谷歌",
-  META: "Meta",
-  BTC: "比特币",
-  ETH: "以太坊",
-  SOL: "Solana",
-};
 
 const baseSymbol = (symbol: string) =>
   symbol.replace(/USDT$/i, "").toUpperCase();
@@ -92,20 +103,16 @@ function formatYiCap(value?: number, currency = "CNY") {
   return `¥${fmt(value, 2)} 亿`;
 }
 
-function gateIconUrl(symbol: string): string {
-  const lower = (symbol === "XBT" ? "btc" : symbol).toLowerCase();
-  return `https://icon.staticimgs.com/images/coin_icon/64/${lower}.png`;
-}
-
 function SymbolIcon({
   item,
   size,
 }: {
-  item: { symbol: string };
+  item: { symbol: string; name?: string };
   size: number;
 }) {
-  const symbol = baseSymbol(item.symbol) || item.symbol.toUpperCase();
-  const src = gateIconUrl(symbol);
+  const symbol = item.symbol;
+  const src = marketIconUrl(symbol);
+  const fallback = marketIconFallback(symbol, item.name);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     setFailed(false);
@@ -116,7 +123,7 @@ function SymbolIcon({
       style={{ width: size, height: size, minWidth: size, minHeight: size }}
       aria-hidden
     >
-      {!failed ? (
+      {!failed && src ? (
         <img
           key={src}
           src={src}
@@ -129,7 +136,7 @@ function SymbolIcon({
           onError={() => setFailed(true)}
         />
       ) : (
-        <span className="select-none">{symbol.slice(0, 2)}</span>
+        <span className="select-none">{fallback}</span>
       )}
     </span>
   );
@@ -161,43 +168,6 @@ function buildChartPath(
   return { line, area, positive };
 }
 
-function newsKeywords(item: MarketWatchItem): string[] {
-  const base = baseSymbol(item.symbol);
-  const keys = new Set<string>();
-  if (base) keys.add(base.toLowerCase());
-  if (item.name) {
-    keys.add(item.name.toLowerCase());
-    /* 「微软 (Microsoft)」→ 拆出中英文短名，提高标题命中率 */
-    for (const part of item.name.split(/[\s(/)、，,]+/)) {
-      const t = part.trim().toLowerCase();
-      if (t.length >= 2) keys.add(t);
-    }
-  }
-  const mapped = SYMBOL_NAMES[base];
-  if (mapped) {
-    keys.add(mapped.toLowerCase());
-    for (const part of mapped.split(/[\s(/)]+/)) {
-      const t = part.trim().toLowerCase();
-      if (t.length >= 2) keys.add(t);
-    }
-  }
-  return [...keys];
-}
-
-function filterRelatedNews(
-  items: MarketNewsSnap[],
-  item: MarketWatchItem,
-): MarketNewsSnap[] {
-  const keys = newsKeywords(item);
-  if (!keys.length) return [];
-  return items
-    .filter((news) => {
-      const title = news.title.toLowerCase();
-      return keys.some((k) => title.includes(k));
-    })
-    .slice(0, 8);
-}
-
 function Metric({
   label,
   value,
@@ -223,73 +193,162 @@ export default function MarketSymbolDetail({ item, quote, onBack }: Props) {
   const [candleInterval, setCandleInterval] = useState<CandleInterval>("1h");
   const [series, setSeries] = useState<number[]>([]);
   const [chartLoading, setChartLoading] = useState(false);
+  const [symbolNews, setSymbolNews] = useState<SymbolNewsItem[] | null>(null);
+  const [symbolNewsLoading, setSymbolNewsLoading] = useState(false);
+  const [tradeFlow, setTradeFlow] = useState<TradeFlow | null>(null);
+  const [tradeLoading, setTradeLoading] = useState(false);
   const seqRef = useRef(0);
-  const newsCache = useMarketBoardStore((s) => s.newsCache);
+  const newsSeq = useRef(0);
+  const tradeSeq = useRef(0);
+
+  const refreshIntervalSec = useMarketBoardStore((s) => s.refreshIntervalSec);
+  const [refreshingAll, setRefreshingAll] = useState(false);
 
   const positive = (quote?.changePercent ?? 0) >= 0;
   const currency = quote?.currency ?? "USDT";
   const isContract = item.kind === "contract";
   const isEquity = item.asset === "equity";
 
-  useEffect(() => {
-    const seq = ++seqRef.current;
-    let cancelled = false;
-    setChartLoading(true);
-    void (async () => {
+  const fetchChart = useCallback(
+    async (silent = false) => {
+      const api = window.electronAPI?.marketCandles;
+      if (!api) return;
+      const seq = ++seqRef.current;
+      if (!silent) setChartLoading(true);
       try {
-        const result = await window.electronAPI?.marketCandles?.({
+        const result = await api({
           symbol: item.symbol,
           kind: item.kind,
           interval: candleInterval,
         });
-        if (cancelled || seq !== seqRef.current) return;
-        setSeries(Array.isArray(result) ? result : []);
+        if (seq === seqRef.current) setSeries(Array.isArray(result) ? result : []);
       } catch {
-        if (!cancelled && seq === seqRef.current) setSeries([]);
+        if (!silent && seq === seqRef.current) setSeries([]);
       } finally {
-        if (!cancelled && seq === seqRef.current) setChartLoading(false);
+        if (!silent && seq === seqRef.current) setChartLoading(false);
       }
-    })();
+    },
+    [item.symbol, item.kind, candleInterval],
+  );
+
+  const fetchTrades = useCallback(
+    async (silent = false) => {
+      const api = window.electronAPI?.marketTrades;
+      if (!api) return;
+      const seq = ++tradeSeq.current;
+      if (!silent) setTradeLoading(true);
+      try {
+        const result = await api({
+          symbol: item.symbol,
+          kind: item.kind,
+          asset: item.asset,
+          limit: 500,
+        });
+        if (seq === tradeSeq.current) setTradeFlow(result);
+      } catch {
+        if (!silent && seq === tradeSeq.current) setTradeFlow(null);
+      } finally {
+        if (!silent && seq === tradeSeq.current) setTradeLoading(false);
+      }
+    },
+    [item.symbol, item.kind, item.asset],
+  );
+
+  const fetchNews = useCallback(
+    async (options?: { force?: boolean; silent?: boolean }) => {
+      const api = window.electronAPI?.marketSymbolNews;
+      if (!api) return;
+      const seq = ++newsSeq.current;
+      if (!options?.silent) {
+        setSymbolNewsLoading(true);
+        if (symbolNews === null) setSymbolNews(null);
+      }
+      try {
+        const result = await api({
+          currency: item.symbol,
+          name: item.name,
+          asset: item.asset,
+          limit: 20,
+          force: options?.force,
+        });
+        if (seq === newsSeq.current) setSymbolNews(result);
+      } catch {
+        if (!options?.silent && seq === newsSeq.current) setSymbolNews([]);
+      } finally {
+        if (!options?.silent && seq === newsSeq.current) setSymbolNewsLoading(false);
+      }
+    },
+    [item.symbol, item.name, item.asset, symbolNews],
+  );
+
+  // 标的或周期变动时初始化拉取
+  useEffect(() => {
+    void fetchChart(false);
+  }, [fetchChart]);
+
+  useEffect(() => {
+    void fetchTrades(false);
+  }, [fetchTrades]);
+
+  useEffect(() => {
+    void fetchNews({ force: false, silent: false });
+  }, [item.symbol, item.name, item.asset]);
+
+  // 定时静默轮询：如果用户设置了自动刷新，按设定的频率定时静默刷新
+  useEffect(() => {
+    if (refreshIntervalSec <= 0) return;
+    // 资金流成交流可跟随设定的节奏（保底 3s 刷新）
+    const tradeInterval = Math.max(3, refreshIntervalSec) * 1000;
+    const tradeTimer = setInterval(() => {
+      void fetchTrades(true);
+    }, tradeInterval);
+
+    // 资讯和走势图相对低频（保底 15s 刷新），跳过缓存拉取最新消息
+    const newsInterval = Math.max(15, refreshIntervalSec) * 1000;
+    const newsTimer = setInterval(() => {
+      void fetchNews({ force: true, silent: true });
+      void fetchChart(true);
+    }, newsInterval);
+
     return () => {
-      cancelled = true;
+      clearInterval(tradeTimer);
+      clearInterval(newsTimer);
     };
-  }, [item.symbol, item.kind, candleInterval]);
+  }, [refreshIntervalSec, fetchTrades, fetchNews, fetchChart]);
+
+  const handleRefreshAll = async () => {
+    if (refreshingAll) return;
+    setRefreshingAll(true);
+    try {
+      await Promise.allSettled([
+        fetchChart(false),
+        fetchTrades(false),
+        fetchNews({ force: true, silent: false }),
+      ]);
+    } finally {
+      setRefreshingAll(false);
+    }
+  };
+
+  const handleOpenNews = (url?: string) => {
+    if (!url) return;
+    if (window.electronAPI?.openExternal) {
+      void window.electronAPI.openExternal(url);
+    } else {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  };
 
   const chart = useMemo(
     () => buildChartPath(series, 640, 200),
     [series],
   );
 
-  const relatedNews = useMemo(
-    () => filterRelatedNews(newsCache?.items ?? [], item),
-    [newsCache?.items, item],
-  );
-
-  const openNews = (url: string) => {
-    // 旧缓存可能是 /zh/post/news/…（已 404），打开前改到 /zh/news/detail/…
-    const href = String(url || "")
-      .trim()
-      .replace(
-        /^https?:\/\/(?:www\.)?gate\.(?:com|io)\/(?:zh\/)?post\/news\//i,
-        "https://www.gate.com/zh/news/detail/",
-      )
-      .replace(
-        /^https?:\/\/(?:www\.)?gate\.(?:com|io)\/news\/detail\//i,
-        "https://www.gate.com/zh/news/detail/",
-      );
-    if (!href) return;
-    if (window.electronAPI?.openExternal) {
-      void window.electronAPI.openExternal(href);
-      return;
-    }
-    window.open(href, "_blank", "noopener,noreferrer");
-  };
-
   return (
-    <div className="flex-1 min-h-0 flex flex-col gap-4 overflow-y-auto thin-scrollbar">
+    <div className="flex-1 min-h-0 flex flex-col gap-4 overflow-y-auto thin-scrollbar pr-4">
       {/* 顶栏：返回 + 标的头 */}
       <div className="flex items-start justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onBack}
@@ -297,6 +356,20 @@ export default function MarketSymbolDetail({ item, quote, onBack }: Props) {
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             返回
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleRefreshAll()}
+            disabled={refreshingAll}
+            title="刷新走势、资金流与资讯"
+            className="shrink-0 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-zinc-200 bg-white text-xs text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${
+                refreshingAll ? "animate-spin text-zinc-900" : "text-zinc-500"
+              }`}
+            />
+            刷新
           </button>
           <SymbolIcon item={item} size={36} />
           <div className="min-w-0">
@@ -528,48 +601,167 @@ export default function MarketSymbolDetail({ item, quote, onBack }: Props) {
         </section>
       )}
 
-      {/* 相关资讯 */}
+      {/* 实时资金流：公开成交记录按主动买卖方向聚合，口径不冒充大单或账户净流入 */}
       <section className="rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-xs space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
+          <div className="text-xs font-bold text-zinc-800 flex items-center gap-1.5">
+            <Activity className="w-3.5 h-3.5 text-zinc-500" />
+            资金流向（近 500 笔成交）
+          </div>
+          <span className="text-[10px] text-zinc-400">
+            {tradeFlow?.sampleCount
+              ? `${tradeFlow.sampleCount} 笔 · ${new Date(tradeFlow.updatedAt).toLocaleTimeString()}`
+              : "公开成交统计"}
+          </span>
+        </div>
+        {tradeLoading ? (
+          <div className="text-[11px] text-zinc-400 py-4 text-center">资金流加载中…</div>
+        ) : tradeFlow?.sampleCount ? (
+          <div className="grid grid-cols-2 gap-2">
+            <Metric
+              label="主动买入成交额"
+              value={formatCompact(tradeFlow.buyNotional, currency)}
+            />
+            <Metric
+              label="主动卖出成交额"
+              value={formatCompact(tradeFlow.sellNotional, currency)}
+            />
+            <Metric
+              label="买入占比（样本）"
+              value={`${(
+                (tradeFlow.buyNotional /
+                  Math.max(1, tradeFlow.buyNotional + tradeFlow.sellNotional)) *
+                100
+              ).toFixed(1)}%`}
+            />
+            <Metric
+              label="卖出占比（样本）"
+              value={`${(
+                (tradeFlow.sellNotional /
+                  Math.max(1, tradeFlow.buyNotional + tradeFlow.sellNotional)) *
+                100
+              ).toFixed(1)}%`}
+            />
+          </div>
+        ) : (
+          <div className="text-[11px] text-zinc-400 py-4 text-center">
+            暂时无法取得该标的公开成交数据
+          </div>
+        )}
+        <p className="text-[10px] text-zinc-400">
+          仅统计 Gate 最近成交样本，不等于全市场资金净流入或大单数据。
+        </p>
+      </section>
+
+      {/* 时间线：最近成交按时间倒序，买卖方向用颜色区分 */}
+      <section className="rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-xs space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="text-xs font-bold text-zinc-800">时间线（最近成交）</div>
+          <span className="text-[10px] text-zinc-400">Gate 公开成交流</span>
+        </div>
+        {tradeLoading ? (
+          <div className="text-[11px] text-zinc-400 py-4 text-center">成交加载中…</div>
+        ) : tradeFlow?.items?.length ? (
+          <ul className="divide-y divide-zinc-100">
+            {tradeFlow.items.slice(0, 12).map((trade) => (
+              <li
+                key={trade.id}
+                className="grid grid-cols-[4.5rem_2rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 sm:gap-3 py-1.5 text-[11px] font-mono tabular-nums"
+              >
+                <span className="whitespace-nowrap text-zinc-400">
+                  {new Date(trade.at).toLocaleTimeString()}
+                </span>
+                <span
+                  className={`whitespace-nowrap text-center font-sans ${
+                    trade.side === "buy" ? "text-emerald-600" : "text-rose-600"
+                  }`}
+                >
+                  {trade.side === "buy" ? "买入" : "卖出"}
+                </span>
+                <span className="whitespace-nowrap text-right text-zinc-700">
+                  {money(trade.price, currency)}
+                </span>
+                <span className="whitespace-nowrap text-right text-zinc-500">
+                  {formatCompact(trade.notional, currency)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="text-[11px] text-zinc-400 py-4 text-center">
+            暂时无法取得该标的成交时间线
+          </div>
+        )}
+      </section>
+
+      {/* 相关资讯：股票标的聚合东财个股资讯与 Gate 快讯，加密货币走 Gate Moments */}
+      <section className="rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-xs space-y-3">
+        <div className="flex items-center justify-between gap-3">
           <div className="text-xs font-bold text-zinc-800 flex items-center gap-1.5">
             <Newspaper className="w-3.5 h-3.5 text-zinc-500" />
             相关资讯
           </div>
-          <span className="text-[10px] text-zinc-400">
-            按标题关键词从已缓存快讯中匹配
-          </span>
-        </div>
-        {relatedNews.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50/60 px-4 py-8 text-center text-[11px] text-zinc-400">
-            暂无与「{item.name || baseSymbol(item.symbol)}」相关的资讯
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-zinc-400">
+              {isEquity ? "东财财经 · 权威资讯" : "Gate Moments · 快讯"}
+            </span>
+            <button
+              type="button"
+              onClick={() => void fetchNews({ force: true, silent: false })}
+              disabled={symbolNewsLoading}
+              title="刷新相关资讯"
+              className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 transition-colors"
+            >
+              <RefreshCw
+                className={`w-3 h-3 ${symbolNewsLoading ? "animate-spin" : ""}`}
+              />
+            </button>
           </div>
-        ) : (
+        </div>
+        {symbolNewsLoading && symbolNews === null ? (
+          <div className="text-[11px] text-zinc-400 py-6 text-center">资讯加载中…</div>
+        ) : symbolNews?.length ? (
           <ul className="space-y-1.5">
-            {relatedNews.map((news) => (
-              <li key={news.url}>
-                <button
-                  type="button"
-                  onClick={() => openNews(news.url)}
-                  className="w-full text-left group flex items-start gap-2 rounded-xl px-2.5 py-2 hover:bg-zinc-50 transition-colors"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs text-zinc-800 group-hover:text-zinc-950 line-clamp-2">
-                      {news.title}
-                    </div>
-                    <div className="mt-1 text-[10px] text-zinc-400 flex items-center gap-2">
-                      <span>{news.source}</span>
-                      <span className="font-mono">
-                        {news.publishedAt
-                          ? new Date(news.publishedAt).toLocaleString()
-                          : ""}
-                      </span>
-                    </div>
+            {symbolNews.map((news) => (
+              <li
+                key={news.id || `${news.title}-${news.publishedAt}`}
+                className={
+                  news.url
+                    ? "rounded-xl px-2.5 py-2 transition-colors hover:bg-zinc-50/80 cursor-pointer group"
+                    : "rounded-xl px-2.5 py-2"
+                }
+                onClick={() => news.url && handleOpenNews(news.url)}
+              >
+                <div>
+                  <div className="text-xs font-medium text-zinc-800 group-hover:text-blue-600 flex items-start justify-between gap-2">
+                    <span className="leading-snug">{news.title}</span>
+                    {news.url && (
+                      <ExternalLink className="w-3 h-3 shrink-0 mt-0.5 text-zinc-300 group-hover:text-blue-500 transition-colors" />
+                    )}
                   </div>
-                  <ExternalLink className="w-3.5 h-3.5 text-zinc-300 group-hover:text-zinc-500 shrink-0 mt-0.5" />
-                </button>
+                  {news.content && (
+                    <p className="mt-1 text-[11px] leading-relaxed text-zinc-500 line-clamp-3">
+                      {news.content}
+                    </p>
+                  )}
+                  <div className="mt-1.5 text-[10px] text-zinc-400 flex items-center gap-2">
+                    <span className="font-medium text-zinc-500">{news.source}</span>
+                    <span className="font-mono">
+                      {news.publishedAt
+                        ? new Date(news.publishedAt).toLocaleString()
+                        : ""}
+                    </span>
+                  </div>
+                </div>
               </li>
             ))}
           </ul>
+        ) : (
+          <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50/60 px-4 py-8 text-center text-[11px] text-zinc-400">
+            {symbolNews === null
+              ? "正在查询该标的资讯…"
+              : `暂无与「${item.name || baseSymbol(item.symbol)}」相关的资讯`}
+          </div>
         )}
       </section>
 

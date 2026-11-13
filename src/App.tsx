@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import DashboardLayout from './components/layout/DashboardLayout'
 import Stats from './pages/Stats'
 import { NotesProvider } from './context/NotesContext'
@@ -16,6 +17,17 @@ import {
 } from './types'
 import { requestJsonToolboxMode } from './components/tools/JsonToolbox'
 import { useUiPrefsStore } from './store/uiPrefsStore'
+
+// 桌面端将 IPC 查询缓存限制在应用会话内，持久化偏好仍由 Zustand 管理。
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+})
 
 export type ViewMode = 'dashboard' | 'stats'
 
@@ -142,14 +154,15 @@ function App() {
   }
 
   return (
-    <ToastProvider>
-      {/*
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        {/*
         总线消费者常驻在根部：翻译页是 lazy 的，没进过一次就不存在，
         截图结果不能指望它来订阅（见 components/bridge/TranslateBridge）。
       */}
       <TranslateBridge onOpenTool={(toolId) => openToolRef.current(toolId)} />
-      <ContextMenuProvider>
-        <NotesProvider onFileOpenNavigate={navigateToNotes}>
+        <ContextMenuProvider>
+          <NotesProvider onFileOpenNavigate={navigateToNotes}>
           <TranslateProvider>
             {viewMode === 'stats' && (
               <Stats
@@ -167,10 +180,11 @@ function App() {
                 onTallyTool={tallyTool}
               />
             )}
-          </TranslateProvider>
-        </NotesProvider>
-      </ContextMenuProvider>
-    </ToastProvider>
+            </TranslateProvider>
+          </NotesProvider>
+        </ContextMenuProvider>
+      </ToastProvider>
+    </QueryClientProvider>
   )
 }
 

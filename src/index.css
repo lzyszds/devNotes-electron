@@ -3738,13 +3738,9 @@ html .milkdown-notes-editor .milkdown-content pre>code{
 /* ==========================================================================
  25. 全屏预览
 
- 预览态本身只做两件事，都不在这里：
+ 预览态只负责铺满视口，正文保持真实尺寸：
  - 铺满视口：NotesTool 根节点上的 `fe-preview fixed inset-0 z-[70]`
- - 整体等比放大：复用第 21 节的 --editor-zoom，倍率由 NotesTool 按预览层宽度现算
-
- 之所以一个 zoom 就能同时把「宽度」和「字号」放大：CSS zoom 会把该子树的内部
- 坐标系按倍率缩小，于是 max-width: var(--fe-read-max-width) 与正文那套 px 字号
- 处在同一套坐标系里，吃的是同一个倍率。版心和字同步变大，留白按比例缩减。
+ - 阅读版心：复用正文的限宽与居中规则，不再按视口宽度放大整棵编辑器
  ========================================================================== */
 
 /*
@@ -3754,6 +3750,18 @@ html .milkdown-notes-editor .milkdown-content pre>code{
  */
 .fe-preview .cherry-notes-editor .cherry-previewer{
  border-left: none !important;
+}
+
+/* 全屏阅读只改变容器，不放大整棵编辑器；否则宽屏下正文会被 CSS zoom 推到裁切。 */
+.fe-preview .cherry-notes-editor .cherry,
+.fe-preview .milkdown-notes-editor .milkdown-scroll{
+ zoom: 1 !important;
+}
+
+.fe-preview .cherry-notes-editor .cherry-previewer,
+.fe-preview .milkdown-notes-editor .milkdown-content{
+ width: 100%;
+ min-width: 0;
 }
 
 /* 输入类控件自带描边，焦点环收到内侧、免得贴着卡片边缘被裁掉 */

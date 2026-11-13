@@ -25,7 +25,9 @@ const SnippetsTool       = lazy(() => import('../components/modules/snippets/Sni
 const TextScratchpadTool = lazy(() => import('../components/tools/TextScratchpadTool'))
 const BitwiseTool        = lazy(() => import('../components/tools/BitwiseTool'))
 const ColorPaletteTool   = lazy(() => import('../components/tools/ColorPaletteTool'))
+const IpGeoTool          = lazy(() => import('../components/tools/IpGeoTool'))
 const AiChatTool         = lazy(() => import('../components/modules/ai-chat/AiChatTool'))
+const CalendarTool       = lazy(() => import('../components/modules/calendar/CalendarTool'))
 
 /**
  * 编码类工具的入口（编码转换、URL 编码共用同一个编码页面）。
@@ -69,7 +71,9 @@ const toolComponents: Record<string, React.ComponentType<any>> = {
   'scratchpad':     TextScratchpadTool,
   'signature':      SignatureTool,
   'color-palette':  ColorPaletteTool,
+  'ip-geo':         IpGeoTool,
   'ai-chat':        AiChatTool,
+  'calendar':       CalendarTool,
 }
 
 function ToolLoading() {
