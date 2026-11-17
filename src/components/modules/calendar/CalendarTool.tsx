@@ -44,8 +44,10 @@ import {
   type CalendarEventItem,
   type EventCategory,
   type EventIconType,
+  type TimedTaskAction,
   type TimedTaskItem,
 } from '../../../store/calendarStore'
+import { runTimedTaskNow } from '../../../hooks/useAppReminderRunner'
 import {
   formatDateKey,
   parseDateKey,
@@ -395,90 +397,14 @@ export default function CalendarTool() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // 3. 定时任务与日程到点提醒引擎（每秒刷新倒计时并检查触发条件）
+  /*
+   * 倒计时秒表：真正的触发已挪到 DashboardLayout 的 useAppReminderRunner，
+   * 离开日历页也能响。这里只刷 nowTick 给弹窗 / 顶栏倒计时用。
+   */
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      const now = Date.now()
-      setNowTick(now)
-
-      const curDate = new Date(now)
-      const curDateKey = formatDateKey(curDate)
-      const curHHmm = `${String(curDate.getHours()).padStart(2, '0')}:${String(curDate.getMinutes()).padStart(2, '0')}`
-      const curSec = curDate.getSeconds()
-
-      const state = useCalendarStore.getState()
-      const isWorkday = getDayWorkStatus(curDate, state.workSchedule) === 'work'
-
-      // (a) 检查间隔型与每日固定时间型定时任务（如久坐提醒、喝水提醒）
-      for (const task of state.timedTasks) {
-        if (!task.enabled) continue
-        if (task.workdaysOnly && !isWorkday) continue
-
-        if (task.mode === 'interval') {
-          if (!task.nextFireAt) {
-            state.updateTimedTask(task.id, {
-              nextFireAt: now + Math.max(1, task.intervalMinutes) * 60 * 1000,
-            })
-            continue
-          }
-          if (now >= task.nextFireAt) {
-            const countBase = task.todayCountDateKey === curDateKey ? task.todayTriggeredCount || 0 : 0
-            state.updateTimedTask(task.id, {
-              lastFiredAt: now,
-              nextFireAt: now + Math.max(1, task.intervalMinutes) * 60 * 1000,
-              todayTriggeredCount: countBase + 1,
-              todayCountDateKey: curDateKey,
-            })
-            void window.electronAPI?.showNotification?.(
-              `⏰ 定时提醒 · ${task.title}`,
-              task.description || `已满 ${task.intervalMinutes} 分钟，请起身活动放松一下！`,
-              { focusMainWindow: false }
-            )
-            showToast(`⏰ ${task.title}：${task.description}`, 'default')
-          }
-        } else if (task.mode === 'daily-time' && curSec < 2 && task.dailyTime === curHHmm) {
-          const alreadyFiredThisMinute =
-            task.lastFiredAt && now - task.lastFiredAt < 65 * 1000
-          if (!alreadyFiredThisMinute) {
-            const countBase = task.todayCountDateKey === curDateKey ? task.todayTriggeredCount || 0 : 0
-            state.updateTimedTask(task.id, {
-              lastFiredAt: now,
-              todayTriggeredCount: countBase + 1,
-              todayCountDateKey: curDateKey,
-            })
-            void window.electronAPI?.showNotification?.(
-              `🔔 每日定时 · ${task.title}`,
-              task.description || `时间到了（${task.dailyTime}）`,
-              { focusMainWindow: false }
-            )
-            showToast(`🔔 ${task.title}（${task.dailyTime}）`, 'default')
-          }
-        }
-      }
-
-      // (b) 检查当日日程事项到点提醒
-      if (curSec < 3) {
-        for (const ev of state.events) {
-          if (ev.done || !ev.remindEnabled) continue
-          const matchDay =
-            ev.dateKey === curDateKey ||
-            ev.repeat === 'daily' ||
-            (ev.repeat === 'workdays' && isWorkday)
-          if (matchDay && ev.time === curHHmm && ev.lastNotifiedDate !== curDateKey) {
-            state.updateEvent(ev.id, { lastNotifiedDate: curDateKey })
-            void window.electronAPI?.showNotification?.(
-              `📅 日历事项提醒 · ${ev.title}`,
-              `计划时间 ${ev.time}${ev.note ? ` · ${ev.note}` : ''}`,
-              { focusMainWindow: true }
-            )
-            showToast(`📅 事项提醒：${ev.title} (${ev.time})`, 'default')
-          }
-        }
-      }
-    }, 1000)
-
+    const timer = window.setInterval(() => setNowTick(Date.now()), 1000)
     return () => window.clearInterval(timer)
-  }, [showToast])
+  }, [])
 
   // 当前月视图网格
   const cursorYear = cursorDate.getFullYear()
@@ -630,7 +556,7 @@ export default function CalendarTool() {
       ]
 
   return (
-    <div className="h-full w-full bg-[#F8F9FB] text-[#1E293B] flex flex-row overflow-hidden select-none p-4 gap-4">
+    <div className="h-full w-full bg-[#F8F9FB] text-[#1E293B] flex flex-row overflow-hidden select-none p-2 gap-4">
       {/* ================= 左侧：日历主面板 ================= */}
       <div className="flex-1 min-w-0 bg-white rounded-2xl border border-[#ECEEF2] shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col overflow-hidden px-5 py-4">
         {/* 1. 顶部标题与视图切换栏 */}
@@ -976,15 +902,24 @@ export default function CalendarTool() {
                             e.stopPropagation()
                             openEditEvent(ev)
                           }}
-                          className={`p-2 rounded-xl border text-xs ${meta.pillBg} ${meta.pillText} ${meta.pillBorder}`}
+                          title={`${ev.time} [${meta.label}] ${ev.title}`}
+                          className={`px-2 py-1.5 rounded-lg border text-xs transition-all hover:brightness-95 hover:shadow-xs cursor-pointer ${meta.pillBg} ${meta.pillText} ${meta.pillBorder}`}
                         >
-                          <div className="flex items-center justify-between text-[10px] opacity-75 mb-0.5">
-                            <span>{ev.time}</span>
-                            <span>{meta.label}</span>
+                          {/* 顶部时间与分类 */}
+                          <div className="flex items-center justify-between text-[10px] opacity-75 mb-1 leading-none">
+                            <span className="font-mono tracking-tight font-medium">{ev.time}</span>
+                            <span className="text-[9px] px-1 py-0.5 rounded bg-black/[0.04] leading-none">
+                              {meta.label}
+                            </span>
                           </div>
-                          <div className="font-semibold flex items-center gap-1">
-                            {renderEventSmallIcon(ev.iconType, 'w-3 h-3 shrink-0')}
-                            <span className={ev.done ? 'line-through opacity-60' : ''}>
+                          {/* 事项标题与图标：items-start 确保多行文本时图标始终顶对齐首行，避免居中漂移；限制最多 2 行并使用 11px font-medium */}
+                          <div className="flex items-start gap-1 min-w-0">
+                            {renderEventSmallIcon(ev.iconType, 'w-3 h-3 shrink-0 mt-0.5 opacity-80')}
+                            <span
+                              className={`text-[11px] font-medium leading-snug line-clamp-2 break-all ${
+                                ev.done ? 'line-through opacity-60' : ''
+                              }`}
+                            >
                               {ev.title}
                             </span>
                           </div>
@@ -1618,12 +1553,7 @@ export default function CalendarTool() {
           onDelete={deleteTimedTask}
           onAdd={addTimedTask}
           onTestNotify={(task) => {
-            void window.electronAPI?.showNotification?.(
-              `⏰ 定时提醒测试 · ${task.title}`,
-              task.description || '这是一条定时提醒测试通知',
-              { focusMainWindow: true }
-            )
-            showToast(`已发送「${task.title}」桌面通知`, 'default')
+            void runTimedTaskNow(task, showToast)
           }}
         />
       )}
@@ -1933,20 +1863,29 @@ function TimedTasksModal({
   const [title, setTitle] = useState('')
   const [desc, setDesc] = useState('')
   const [mode, setMode] = useState<'interval' | 'daily-time'>('interval')
+  const [action, setAction] = useState<TimedTaskAction>('remind')
   const [intervalMinutes, setIntervalMinutes] = useState(45)
   const [dailyTime, setDailyTime] = useState('15:00')
   const [workdaysOnly, setWorkdaysOnly] = useState(true)
+  const [digestThreshold, setDigestThreshold] = useState(3)
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault()
     if (!title.trim()) return
     onAdd({
       title: title.trim(),
-      description: desc.trim() || `${title.trim()}时间到了，注意休息调节！`,
+      description:
+        desc.trim() ||
+        (action === 'market_digest'
+          ? '定时采集自选行情与资讯，发现显著波动时桌面通知'
+          : `${title.trim()}时间到了，注意休息调节！`),
       mode,
+      action,
       intervalMinutes: Math.max(1, Number(intervalMinutes) || 45),
       dailyTime,
       workdaysOnly,
+      digestChangeThreshold: action === 'market_digest' ? digestThreshold : undefined,
+      digestIncludeNews: action === 'market_digest' ? true : undefined,
       enabled: true,
     })
     setTitle('')
@@ -1966,7 +1905,7 @@ function TimedTasksModal({
           <div className="flex items-center gap-2">
             <Timer className="w-4 h-4 text-[#059669]" />
             <h3 className="text-sm font-bold text-[#1E293B]">
-              定时提醒任务（久坐提醒 / 循环健康闹钟）
+              定时任务（提醒 / 行情资讯巡检）
             </h3>
           </div>
           <button
@@ -2006,6 +1945,14 @@ function TimedTasksModal({
                           ? `每 ${task.intervalMinutes} 分钟循环`
                           : `每日 ${task.dailyTime}`}
                       </span>
+                      {(task.action || 'remind') === 'market_digest' && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#B45309]">
+                          行情巡检
+                          {task.digestChangeThreshold
+                            ? ` ≥${task.digestChangeThreshold}%`
+                            : ''}
+                        </span>
+                      )}
                       {task.workdaysOnly && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#DBEAFE] text-[#1D4ED8]">
                           仅上班日
@@ -2075,13 +2022,13 @@ function TimedTasksModal({
             onSubmit={handleCreate}
             className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3 text-xs"
           >
-            <div className="font-bold text-[#1E293B]">新增定时提醒任务</div>
+            <div className="font-bold text-[#1E293B]">新增定时任务</div>
             <div className="grid grid-cols-2 gap-2.5">
               <input
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="任务名称（如：久坐提醒、护眼远眺）"
+                placeholder="任务名称（如：久坐提醒、早盘行情巡检）"
                 className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white outline-none"
                 required
               />
@@ -2089,19 +2036,28 @@ function TimedTasksModal({
                 type="text"
                 value={desc}
                 onChange={(e) => setDesc(e.target.value)}
-                placeholder="提醒语（可选）"
+                placeholder="说明（可选）"
                 className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white outline-none"
               />
             </div>
 
             <div className="flex items-center gap-3 flex-wrap">
               <select
+                value={action}
+                onChange={(e) => setAction(e.target.value as TimedTaskAction)}
+                className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white outline-none"
+              >
+                <option value="remind">普通提醒（桌面通知）</option>
+                <option value="market_digest">行情资讯巡检（发现波动再通知）</option>
+              </select>
+
+              <select
                 value={mode}
                 onChange={(e) => setMode(e.target.value as 'interval' | 'daily-time')}
                 className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white outline-none"
               >
-                <option value="interval">按间隔时间循环（如久坐提醒）</option>
-                <option value="daily-time">每天固定时刻提醒</option>
+                <option value="interval">按间隔时间循环</option>
+                <option value="daily-time">每天固定时刻</option>
               </select>
 
               {mode === 'interval' ? (
@@ -2125,6 +2081,22 @@ function TimedTasksModal({
                   className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white outline-none"
                 />
               )}
+
+              {action === 'market_digest' ? (
+                <div className="flex items-center gap-1.5">
+                  <span>波动阈值</span>
+                  <input
+                    type="number"
+                    min={0.5}
+                    max={30}
+                    step={0.5}
+                    value={digestThreshold}
+                    onChange={(e) => setDigestThreshold(Number(e.target.value) || 3)}
+                    className="w-16 h-8 px-2 rounded-lg border border-[#CBD5E1] bg-white text-center outline-none"
+                  />
+                  <span>% 才通知</span>
+                </div>
+              ) : null}
 
               <label className="flex items-center gap-1.5 cursor-pointer">
                 <input

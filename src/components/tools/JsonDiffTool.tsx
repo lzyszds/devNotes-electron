@@ -25,6 +25,7 @@ import {
   ToolHistoryOverlay,
   ToolShell,
   ToolTag,
+  SplitPane,
   PreviewButton,
   iconButtonClass,
 } from "../ui";
@@ -495,22 +496,29 @@ export default function JsonDiffTool() {
       }
     >
       <div className="flex flex-1 min-h-0 flex-col gap-4 p-3">
-        <div className="tool-cascade grid grid-cols-1 xl:grid-cols-2 gap-4 flex-[1_1_0] min-h-[260px]">
-          <JsonSidePanel
-            title="原始 JSON（左）"
-            text={leftInput}
-            state={leftState}
-            onChange={setLeftInput}
-            placeholder="在这里粘贴原始 JSON..."
-          />
-          <JsonSidePanel
-            title="比对 JSON（右）"
-            text={rightInput}
-            state={rightState}
-            onChange={setRightInput}
-            placeholder="在这里粘贴要比对的 JSON..."
-          />
-        </div>
+        <SplitPane
+          storageKey="json-diff"
+          className="tool-cascade gap-4 flex-[1_1_0] min-h-[260px]"
+          paneLabels={["原始", "比对"]}
+          left={
+            <JsonSidePanel
+              title="原始 JSON（左）"
+              text={leftInput}
+              state={leftState}
+              onChange={setLeftInput}
+              placeholder="在这里粘贴原始 JSON..."
+            />
+          }
+          right={
+            <JsonSidePanel
+              title="比对 JSON（右）"
+              text={rightInput}
+              state={rightState}
+              onChange={setRightInput}
+              placeholder="在这里粘贴要比对的 JSON..."
+            />
+          }
+        />
 
         <ToolCard className="tool-cascade flex-[1.3_1_0] min-h-[260px]">
           <ToolCardHeader

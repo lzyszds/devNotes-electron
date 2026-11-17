@@ -169,6 +169,11 @@ interface Window {
     /** 同步写 electron-store（pagehide / 退出紧急路径） */
     storeSetSync?: (key: string, value: any) => boolean
     storeDelete: (key: string) => Promise<void>
+    /**
+     * preload 阶段同步读好的首屏键值（智聊会话列表 / 上次会话 ID）。
+     * 有了它，渲染层首屏能直接同步命中上次打开的会话，不会先闪一下新对话。
+     */
+    preloadedStore?: Record<string, unknown>
     /** 主进程剪贴板读写(可选,浏览器环境下不存在) */
     clipboardRead?: () => Promise<string>
     clipboardWrite?: (text: string) => Promise<void>
@@ -428,6 +433,42 @@ interface Window {
       partial?: boolean
       updatedAt: number
     }>
+    /** AI 研判报告：主进程从 fork 的 daily_stock_analysis 仓库拉 markdown */
+    stockReportsConfig?: () => Promise<{ repo: string; reportsPath: string; branch: string }>
+    stockReportsSaveConfig?: (patch: { repo?: string; reportsPath?: string; branch?: string }) => Promise<{
+      repo: string
+      reportsPath: string
+      branch: string
+    }>
+    stockReportsList?: (payload?: { force?: boolean }) => Promise<{
+      ok: boolean
+      config: { repo: string; reportsPath: string; branch: string }
+      reports: Array<{
+        name: string
+        path: string
+        date: string
+        content: string
+        updatedAt: number
+        symbols: string[]
+      }>
+      latestDate: string
+      run?: { status: string; conclusion: string | null; createdAt: string; htmlUrl: string }
+      error?: string
+      cachedAt?: number
+    }>
+    stockReportsWatchlist?: () => Promise<{
+      items: Array<{ code: string; label: string; kind: 'us' | 'cn' | 'hk' | 'crypto' }>
+      stockList: string
+    }>
+    stockReportsSaveWatchlist?: (
+      items: Array<{ code: string; label: string; kind: 'us' | 'cn' | 'hk' | 'crypto' }>,
+    ) => Promise<{
+      items: Array<{ code: string; label: string; kind: 'us' | 'cn' | 'hk' | 'crypto' }>
+      stockList: string
+    }>
+    stockReportsRun?: (payload?: { stocks?: string }) => Promise<{ ok: boolean; message: string; htmlUrl?: string }>
+    stockReportsTokenStatus?: () => Promise<boolean>
+    stockReportsSaveToken?: (token: string) => Promise<boolean>
     /** 只返回配置状态；Key 与 Secret 永远不会回传到渲染进程。 */
     gateCredentialsStatus?: () => Promise<{ configured: boolean; encryptionAvailable: boolean }>
     gateCredentialsSave?: (payload: { key: string; secret: string }) => Promise<{ configured: boolean; encryptionAvailable: boolean }>
@@ -519,9 +560,6 @@ interface Window {
     systemStartupList?: () => Promise<import('./types/system').StartupItem[]>
     systemStartupToggle?: (id: string, enabled: boolean) => Promise<{ ok: boolean; error?: string }>
     systemKillProcess?: (pid: number) => Promise<{ ok: boolean; pid: number; error?: string }>
-    systemDiskChoose?: () => Promise<string | null>
-    systemDiskScan?: (root: string) => Promise<{ path: string; name: string; sizeBytes: number; isDirectory: boolean; modifiedAt: number }[]>
-    systemDiskReveal?: (target: string) => Promise<boolean>
     systemDevTools?: () => Promise<{ id: string; name: string; installed: boolean; version?: string; path?: string }[]>
     clipboardPasteAvailable?: () => Promise<boolean>
     clipboardPastePermission?: () => Promise<boolean>

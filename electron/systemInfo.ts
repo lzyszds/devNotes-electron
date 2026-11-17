@@ -1,8 +1,6 @@
 import os from 'os'
 import { readFileSync } from 'fs'
-import { statfs, readdir, stat, lstat } from 'fs/promises'
-import path from 'path'
-import { dialog, shell, type BrowserWindow } from 'electron'
+import { statfs } from 'fs/promises'
 import { execFile } from 'child_process'
 import { promisify } from 'util'
 
@@ -63,14 +61,6 @@ export interface AppProcessMemory {
   isCurrentApp: boolean
 }
 
-export interface DiskScanEntry {
-  path: string
-  name: string
-  sizeBytes: number
-  isDirectory: boolean
-  modifiedAt: number
-}
-
 export interface DeveloperToolStatus {
   id: string
   name: string
@@ -87,40 +77,6 @@ const DEVELOPER_TOOLS = [
   { id: 'docker', name: 'Docker', command: 'docker', args: ['--version'] },
 ] as const
 
-export async function scanDiskDirectory(root: string): Promise<DiskScanEntry[]> {
-  const rootStat = await stat(root)
-  if (!rootStat.isDirectory()) throw new Error('请选择一个文件夹')
-  const results: DiskScanEntry[] = []
-  const stack = [root]
-  const maxEntries = 20_000
-  while (stack.length && results.length < maxEntries) {
-    const current = stack.pop()!
-    let names: string[]
-    try { names = await readdir(current) } catch { continue }
-    for (const name of names) {
-      if (results.length >= maxEntries) break
-      const fullPath = path.join(current, name)
-      try {
-        const info = await lstat(fullPath)
-        const isDirectory = info.isDirectory()
-        results.push({ path: fullPath, name, sizeBytes: isDirectory ? 0 : info.size, isDirectory, modifiedAt: info.mtimeMs })
-        if (isDirectory) stack.push(fullPath)
-      } catch { /* 无权访问或扫描期间已删除的文件跳过 */ }
-    }
-  }
-  const directories = new Map(results.filter((entry) => entry.isDirectory).map((entry) => [entry.path, 0]))
-  for (const entry of results) {
-    if (entry.isDirectory) continue
-    let parent = path.dirname(entry.path)
-    while (parent !== root && parent.startsWith(`${root}${path.sep}`)) {
-      if (directories.has(parent)) directories.set(parent, (directories.get(parent) ?? 0) + entry.sizeBytes)
-      parent = path.dirname(parent)
-    }
-  }
-  for (const entry of results) if (entry.isDirectory) entry.sizeBytes = directories.get(entry.path) ?? 0
-  return results.sort((a, b) => b.sizeBytes - a.sizeBytes)
-}
-
 export async function checkDeveloperTools(): Promise<DeveloperToolStatus[]> {
   return Promise.all(DEVELOPER_TOOLS.map(async (tool) => {
     try {
@@ -136,15 +92,6 @@ export async function checkDeveloperTools(): Promise<DeveloperToolStatus[]> {
       return { id: tool.id, name: tool.name, installed: false }
     }
   }))
-}
-
-export async function chooseDiskDirectory(parent: BrowserWindow): Promise<string | null> {
-  const result = await dialog.showOpenDialog(parent, { properties: ['openDirectory'] })
-  return result.canceled ? null : result.filePaths[0] ?? null
-}
-
-export async function revealDiskPath(target: string): Promise<void> {
-  shell.showItemInFolder(target)
 }
 
 /** 友好化系统平台名称 */

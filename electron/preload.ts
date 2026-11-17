@@ -11,7 +11,7 @@ import type { HashProgress, HashResult } from './hashFile'
 import type { UpdateStatus } from './updater'
 import type { MarketNewsItem, MarketQuote, GateAccountData } from './marketData'
 import type { SystemLive, LiveProcess, DiskVolume, StartupItem } from './systemMonitor'
-import type { SystemHardwareInfo, AppProcessMemory, DiskScanEntry, DeveloperToolStatus } from './systemInfo'
+import type { SystemHardwareInfo, AppProcessMemory, DeveloperToolStatus } from './systemInfo'
 
 export type TrayTitleMode = 'pnl_mem' | 'pnl' | 'equity' | 'memory' | 'ticker' | 'none'
 
@@ -22,6 +22,25 @@ interface TrayStatusConfig {
   titleMode?: TrayTitleMode
   tickerSymbol?: string
   showMarketInMenu?: boolean
+}
+
+/*
+ * 首屏必须同步拿到的键：智聊的会话列表与「上次打开的会话」。
+ *
+ * 这两个值原本只能由渲染层挂载后异步 storeGet 拿回，在那之前首屏只能用默认的空会话
+ * 顶上 —— 表现就是刷新后先闪一下「新对话」开场，再跳到真正的会话。
+ * 这里在 preload 阶段（渲染层脚本跑起来之前）同步读一次，塞进 preloadedStore，
+ * 渲染层用 getCachedChatSessions / getCachedActiveSessionId 就能同步命中。
+ */
+const PRELOADED_STORE_KEYS = ['devnotes-ai-chat-sessions', 'devnotes-ai-chat-active-id'] as const
+
+const preloadedStore: Record<string, unknown> = {}
+for (const key of PRELOADED_STORE_KEYS) {
+  try {
+    preloadedStore[key] = ipcRenderer.sendSync('store-get-sync', key)
+  } catch {
+    /* 读失败就当没有，渲染层照常走异步回退 */
+  }
 }
 
 // Expose API to renderer process
@@ -119,9 +138,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   systemStartupList: (): Promise<StartupItem[]> => ipcRenderer.invoke('system-startup-list'),
   systemStartupToggle: (id: string, enabled: boolean): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('system-startup-toggle', id, enabled),
-  systemDiskChoose: (): Promise<string | null> => ipcRenderer.invoke('system-disk-choose'),
-  systemDiskScan: (root: string): Promise<DiskScanEntry[]> => ipcRenderer.invoke('system-disk-scan', root),
-  systemDiskReveal: (target: string): Promise<boolean> => ipcRenderer.invoke('system-disk-reveal', target),
   systemDevTools: (): Promise<DeveloperToolStatus[]> => ipcRenderer.invoke('system-dev-tools'),
   marketQuotes: (payload: { spot: string[]; contracts: string[] }): Promise<MarketQuote[]> =>
     ipcRenderer.invoke('market-quotes', payload),
@@ -191,6 +207,45 @@ contextBridge.exposeInMainWorld('electronAPI', {
     updatedAt: number
   }> => ipcRenderer.invoke('market-trades', payload),
   marketAccount: (): Promise<GateAccountData> => ipcRenderer.invoke('market-account'),
+  /* AI 研判报告：主进程去 GitHub 拉 markdown，渲染层只消费结构化结果 */
+  stockReportsConfig: (): Promise<{ repo: string; reportsPath: string; branch: string }> =>
+    ipcRenderer.invoke('stock-reports-config'),
+  stockReportsSaveConfig: (patch: { repo?: string; reportsPath?: string; branch?: string }): Promise<{
+    repo: string
+    reportsPath: string
+    branch: string
+  }> => ipcRenderer.invoke('stock-reports-save-config', patch),
+  stockReportsList: (payload?: { force?: boolean }): Promise<{
+    ok: boolean
+    config: { repo: string; reportsPath: string; branch: string }
+    reports: Array<{
+      name: string
+      path: string
+      date: string
+      content: string
+      updatedAt: number
+      symbols: string[]
+    }>
+    latestDate: string
+    run?: { status: string; conclusion: string | null; createdAt: string; htmlUrl: string }
+    error?: string
+    cachedAt?: number
+  }> => ipcRenderer.invoke('stock-reports-list', payload),
+  /* 自选清单：界面上增删后写回本机，触发运行时直接作为 workflow 输入 */
+  stockReportsWatchlist: (): Promise<{
+    items: Array<{ code: string; label: string; kind: 'us' | 'cn' | 'hk' | 'crypto' }>
+    stockList: string
+  }> => ipcRenderer.invoke('stock-reports-watchlist'),
+  stockReportsSaveWatchlist: (
+    items: Array<{ code: string; label: string; kind: 'us' | 'cn' | 'hk' | 'crypto' }>,
+  ): Promise<{
+    items: Array<{ code: string; label: string; kind: 'us' | 'cn' | 'hk' | 'crypto' }>
+    stockList: string
+  }> => ipcRenderer.invoke('stock-reports-save-watchlist', items),
+  stockReportsRun: (payload?: { stocks?: string }): Promise<{ ok: boolean; message: string; htmlUrl?: string }> =>
+    ipcRenderer.invoke('stock-reports-run', payload),
+  stockReportsTokenStatus: (): Promise<boolean> => ipcRenderer.invoke('stock-reports-token-status'),
+  stockReportsSaveToken: (token: string): Promise<boolean> => ipcRenderer.invoke('stock-reports-save-token', token),
   gateCredentialsStatus: (): Promise<{ configured: boolean; encryptionAvailable: boolean }> =>
     ipcRenderer.invoke('gate-credentials-status'),
   gateCredentialsSave: (payload: { key: string; secret: string }): Promise<{ configured: boolean; encryptionAvailable: boolean }> =>
@@ -229,6 +284,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     }
   },
   storeDelete: (key: string) => ipcRenderer.invoke('store-delete', key),
+  /** preload 阶段同步读好的首屏键值（见 PRELOADED_STORE_KEYS） */
+  preloadedStore,
 
   // 剪贴板读写(右键菜单的复制/粘贴使用)
   clipboardRead: () => ipcRenderer.invoke('clipboard-read'),
@@ -535,6 +592,7 @@ declare global {
       storeSet: (key: string, value: any) => Promise<void>
       storeSetSync: (key: string, value: any) => boolean
       storeDelete: (key: string) => Promise<void>
+      preloadedStore: Record<string, unknown>
       clipboardRead: () => Promise<string>
       clipboardWrite: (text: string) => Promise<void>
       translateFetch: (options: {

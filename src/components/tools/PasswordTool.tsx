@@ -6,6 +6,7 @@ import {
   BTN,
   Checkbox,
   ToolActionBar,
+  SplitPane,
   ToolBadge,
   ToolCard,
   ToolCardHeader,
@@ -210,7 +211,12 @@ export default function PasswordTool() {
       </ToolCard>
 
       {/* 生成参数 */}
-      <div className="tool-cascade grid grid-cols-1 md:grid-cols-[1fr_2fr] gap-4">
+      <SplitPane
+        storageKey="password"
+        className="tool-cascade gap-4"
+        defaultRatio={0.34}
+        paneLabels={['长度', '字符类型']}
+        left={
         <ToolCard>
           <ToolCardHeader title="密码字符长度" icon={Settings2} />
 
@@ -232,7 +238,8 @@ export default function PasswordTool() {
             <p className="text-[11px] text-slate-400 ">4 位最短，64 位最长</p>
           </div>
         </ToolCard>
-
+        }
+        right={
         <ToolCard>
           <ToolCardHeader title="包含字符类型" icon={Zap} />
 
@@ -267,7 +274,8 @@ export default function PasswordTool() {
             })}
           </div>
         </ToolCard>
-      </div>
+        }
+      />
 
       {/* 底部动作条 */}
       <ToolActionBar

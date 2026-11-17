@@ -174,7 +174,7 @@ export default function ToolShell({
 
   return (
     <div className="relative flex h-full min-h-0 bg-[#FFFFFF] overflow-hidden text-[#191918]">
-      <div className="flex-1 flex flex-col min-w-0 min-h-0">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 rounded-2xl">
         {/*
          * 顶部紧凑标题栏（h-10 = 40px）：原 68px 大顶栏的紧凑版。
          * 左侧：状态点 + 小图标块 + 标题 + 外层插槽 + 徽章；右侧：原顶栏的 actions。

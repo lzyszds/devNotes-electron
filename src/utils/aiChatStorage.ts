@@ -13,12 +13,31 @@ import {
   purgeLegacyLocalKeys,
 } from '../store/migrateLocalKey'
 
+/** 助手消息上挂的一次应用工具调用（与 utils/aiAppTools 的 AiToolCallRecord 同形） */
+export interface AiChatToolCallRecord {
+  id: string
+  name: string
+  label: string
+  args: Record<string, unknown>
+  ok: boolean
+  summary: string
+  preview?:
+    | { type: 'image'; dataUrl: string; alt?: string }
+    | { type: 'link'; url: string; title?: string }
+  error?: string
+  durationMs: number
+}
+
 export interface AiChatMessage {
   id: string
   role: 'user' | 'assistant' | 'system'
   content: string
+  /** 图片以 data URL 保存，历史消息可在后续多模态请求中继续使用。 */
+  images?: { name: string; dataUrl: string }[]
   /** 深度思考内容（针对 DeepSeek-R1 / Qwen-Thinking 等模型） */
   reasoningContent?: string
+  /** 本轮回答过程中调用过的应用工具 */
+  toolCalls?: AiChatToolCallRecord[]
   createdAt: number
   model?: string
   elapsedMs?: number
@@ -68,16 +87,51 @@ let cachedSessions: AiChatSession[] | null = null
 /** 当前活跃会话 ID 的内存副本 */
 let cachedActiveId = ''
 
+/*
+ * 首屏同步种子：preload 在渲染层脚本执行前就把这两个键同步读进 window.electronAPI.preloadedStore
+ * （见 electron/preload.ts 的 PRELOADED_STORE_KEYS）。
+ *
+ * 没有它的时候，刷新后首屏只能先渲染一个默认空会话 —— 也就是先看到「新对话」开场，
+ * 等异步 storeGet 回来再跳到真正的内容。这两个键都是单个 JSON，量级远小于笔记库，
+ * 同步读一次换来的是「打开即定位到上次的会话」。
+ *
+ * 只在第一次取缓存时消费一次，之后一律以异步 load / save 的结果为准（那份一定更新）。
+ */
+let seeded = false
+
+function seedFromPreload(): void {
+  seeded = true
+  const preloaded = window.electronAPI?.preloadedStore
+  if (!preloaded) return
+
+  const storedSessions = preloaded[AI_CHAT_SESSIONS_STORAGE_KEY]
+  if (
+    !cachedSessions &&
+    Array.isArray(storedSessions) &&
+    storedSessions.length > 0 &&
+    typeof (storedSessions[0] as AiChatSession)?.id === 'string'
+  ) {
+    cachedSessions = storedSessions as AiChatSession[]
+  }
+
+  const storedActiveId = preloaded[AI_CHAT_ACTIVE_ID_KEY]
+  if (!cachedActiveId && typeof storedActiveId === 'string') {
+    cachedActiveId = storedActiveId
+  }
+}
+
 /** 同步读取缓存的历史会话列表（供组件初次挂载时即刻渲染，消除空白闪烁与异步延迟） */
 export function getCachedChatSessions(): AiChatSession[] {
+  if (!seeded) seedFromPreload()
   // 防抖还没落地时，内存里的那份一定比已落盘的新（首次进入组件就先拿它）
   if (pendingSessions) return pendingSessions
   if (cachedSessions) return cachedSessions
-  return [createNewSession('general', '日常全能问答')]
+  return [createNewSession('general', '新对话')]
 }
 
 /** 同步读取缓存的当前活跃会话 ID */
 export function getCachedActiveSessionId(): string {
+  if (!seeded) seedFromPreload()
   return cachedActiveId
 }
 
@@ -113,7 +167,7 @@ export async function loadChatSessions(): Promise<AiChatSession[]> {
   }
 
   // 默认赠送一个初始空会话
-  const defaultSession = createNewSession('general', '日常全能问答')
+  const defaultSession = createNewSession('general', '新对话')
   cachedSessions = [defaultSession]
   return cachedSessions
 }
@@ -227,6 +281,7 @@ export function exportSessionAsMarkdown(session: AiChatSession): string {
     }
 
     lines.push(msg.content.trim())
+    for (const image of msg.images || []) lines.push(`![${image.name.replace(/[\[\]]/g, '')}](${image.dataUrl})`)
     lines.push('')
     lines.push('---')
     lines.push('')

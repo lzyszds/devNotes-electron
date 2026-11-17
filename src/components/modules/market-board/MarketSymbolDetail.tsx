@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  BrainCircuit,
   Newspaper,
   Activity,
   TrendingDown,
@@ -21,6 +22,8 @@ type Props = {
   item: MarketWatchItem;
   quote?: MarketQuoteSnap;
   onBack: () => void;
+  /** 切到 AI 研判 Tab 并锁定这只标的；由看板父组件决定怎么跳 */
+  onOpenResearch?: () => void;
 };
 
 type SymbolNewsItem = {
@@ -189,7 +192,12 @@ function Metric({
  * 看板内全屏详情：大走势图 + 盘口/基本面 + 相关资讯。
  * 状态不持久化；返回由父组件关 detailOpen。
  */
-export default function MarketSymbolDetail({ item, quote, onBack }: Props) {
+export default function MarketSymbolDetail({
+  item,
+  quote,
+  onBack,
+  onOpenResearch,
+}: Props) {
   const [candleInterval, setCandleInterval] = useState<CandleInterval>("1h");
   const [series, setSeries] = useState<number[]>([]);
   const [chartLoading, setChartLoading] = useState(false);
@@ -371,6 +379,18 @@ export default function MarketSymbolDetail({ item, quote, onBack }: Props) {
             />
             刷新
           </button>
+          {/* 只有股票才进 AI 研判：日报只覆盖 A 股 / 港股 / 美股，数字货币没有对应报告 */}
+          {isEquity && onOpenResearch && (
+            <button
+              type="button"
+              onClick={onOpenResearch}
+              title="查看这只股票的 AI 研判报告"
+              className="shrink-0 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-zinc-200 bg-zinc-900 text-white text-xs hover:bg-zinc-800"
+            >
+              <BrainCircuit className="w-3.5 h-3.5" />
+              AI 研判
+            </button>
+          )}
           <SymbolIcon item={item} size={36} />
           <div className="min-w-0">
             <div className="flex items-center gap-2">

@@ -25,6 +25,7 @@ import {
   ToolCard,
   ToolCardFooter,
   ToolCardHeader,
+  SplitPane,
   ToolHistoryOverlay,
   ToolNotice,
   ToolShell,
@@ -430,8 +431,11 @@ export default function QrCodeTool() {
             </ToolCardFooter>
           </ToolCard>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* 尺寸 */}
+          <SplitPane
+            storageKey="qr-code"
+            className="gap-4"
+            paneLabels={['尺寸', '配色']}
+            left={
             <ToolCard fill={false}>
               <ToolCardHeader title="尺寸规格" icon={Move} />
 
@@ -455,7 +459,8 @@ export default function QrCodeTool() {
               </div>
             </ToolCard>
 
-            {/* 配色 */}
+            }
+            right={
             <ToolCard fill={false}>
               <ToolCardHeader title="外观配色" icon={Palette} />
 
@@ -487,7 +492,8 @@ export default function QrCodeTool() {
                 </label>
               </div>
             </ToolCard>
-          </div>
+            }
+          />
         </div>
 
         {/* ---------------- 预览 ---------------- */}

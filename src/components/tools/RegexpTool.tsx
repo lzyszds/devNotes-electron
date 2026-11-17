@@ -15,6 +15,7 @@ import {
   ToolEmpty,
   ToolHistoryOverlay,
   ToolNotice,
+  SplitPane,
   ToolShell,
   buttonClass,
   CopyButton,
@@ -325,7 +326,11 @@ export default function RegexpTool() {
       </ToolCard>
 
       {/* 待测试文本 / 匹配结果 */}
-      <div className="tool-cascade flex-1 grid grid-cols-1 xl:grid-cols-2 gap-4 min-h-[440px]">
+      <SplitPane
+        storageKey="regexp"
+        className="tool-cascade flex-1 gap-4 min-h-[440px]"
+        paneLabels={['文本', '匹配']}
+        left={
         <ToolCard>
           <ToolCardHeader
             title="待测试文本"
@@ -417,7 +422,8 @@ export default function RegexpTool() {
             </span>
           </ToolCardFooter>
         </ToolCard>
-
+        }
+        right={
         <ToolCard>
           <ToolCardHeader
             title="匹配提取结果"
@@ -532,7 +538,8 @@ export default function RegexpTool() {
             )}
           </div>
         </ToolCard>
-      </div>
+        }
+      />
 
       {/* 替换预览 */}
       <ToolCard fill={false}>

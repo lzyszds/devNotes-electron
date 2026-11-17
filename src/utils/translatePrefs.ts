@@ -1,6 +1,9 @@
 /*
  * 翻译页的选项偏好：引擎、实时翻译、合并断行、识别语言。
  *
+ * 分栏比例在 2026-11 挪去了 uiPrefsStore（键 `text-translate`），与工具页
+ * 双栏共用 SplitPane 那套键空间；这里只保留迁移期读取的兼容字段。
+ *
  * 这些原来是组件的 useState，每次挂载都回到写死的初值 —— 用户选了
  * OpenAI，切走再回来又变回 LibreTranslate。存在 electron-store 里
  * （跟其它设置一致，也顺带能被云同步带走）。
@@ -23,6 +26,8 @@ export interface TranslatePrefs {
   unwrapLines: boolean
   /** OCR 识别语言 */
   ocrLang: OcrLanguage
+  /** @deprecated 已迁到 uiPrefsStore.splitRatios；仍在读取，供老用户迁移一次 */
+  splitRatio: number
 }
 
 export const DEFAULT_TRANSLATE_PREFS: TranslatePrefs = {
@@ -30,6 +35,7 @@ export const DEFAULT_TRANSLATE_PREFS: TranslatePrefs = {
   autoTranslate: true,
   unwrapLines: false,
   ocrLang: 'chi_sim+eng',
+  splitRatio: 0.5,
 }
 
 /** 逐项校验，存储里混进脏值时回退默认，不让它污染整个配置 */
@@ -37,6 +43,7 @@ export function mergeTranslatePrefs(partial?: Partial<TranslatePrefs> | null): T
   if (!partial || typeof partial !== 'object') return { ...DEFAULT_TRANSLATE_PREFS }
   const api = partial.api
   const ocrLang = partial.ocrLang
+  const ratio = partial.splitRatio
   return {
     api:
       api === 'openai' || api === 'libretranslate' || api === 'gtx' || api === 'mymemory'
@@ -54,6 +61,10 @@ export function mergeTranslatePrefs(partial?: Partial<TranslatePrefs> | null): T
       ocrLang === 'chi_sim+eng' || ocrLang === 'eng' || ocrLang === 'chi_sim'
         ? ocrLang
         : DEFAULT_TRANSLATE_PREFS.ocrLang,
+    splitRatio:
+      typeof ratio === 'number' && Number.isFinite(ratio)
+        ? Math.min(Math.max(ratio, 0.2), 0.8)
+        : DEFAULT_TRANSLATE_PREFS.splitRatio,
   }
 }
 

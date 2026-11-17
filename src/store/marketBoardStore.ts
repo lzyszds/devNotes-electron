@@ -11,7 +11,8 @@ export type MarketTab =
   | "spot"
   | "explore"
   | "position"
-  | "news";
+  | "news"
+  | "research";
 
 export type RefreshIntervalSec = 0 | 1 | 3 | 5 | 10 | 15 | 30 | 60;
 

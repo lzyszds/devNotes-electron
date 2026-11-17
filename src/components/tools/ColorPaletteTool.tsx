@@ -9,6 +9,7 @@ import {
   BTN,
   CARD_BODY,
   PreviewButton,
+  SplitPane,
   ToolCard,
   ToolCardHeader,
   ToolHistoryOverlay,
@@ -433,8 +434,11 @@ export default function ColorPaletteTool() {
         />
       }
     >
-      <div className="tool-cascade grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* ================= 左侧：取色与格式换算 ================= */}
+      <SplitPane
+        storageKey="color-palette"
+        className="tool-cascade gap-4"
+        paneLabels={['取色', '阴影']}
+        left={
         <div className="flex flex-col gap-4">
           <ToolCard>
             <ToolCardHeader
@@ -694,7 +698,8 @@ ${shadowCss}`,
           </ToolCard>
         </div>
 
-        {/* ================= 右侧：Box-Shadow 阴影调节器 ================= */}
+        }
+        right={
         <div className="flex flex-col gap-4">
           <ToolCard>
             <ToolCardHeader
@@ -833,7 +838,8 @@ ${shadowCss}`,
             </div>
           </ToolCard>
         </div>
-      </div>
+        }
+      />
     </ToolShell>
   )
 }

@@ -1,12 +1,9 @@
-import * as React from 'react'
-import * as TabsPrimitive from '@radix-ui/react-tabs'
+"use client"
 
-import { cn } from '../../../lib/utils'
+import * as React from "react"
+import * as TabsPrimitive from "@radix-ui/react-tabs"
 
-/*
- * shadcn Tabs（vanilla）。视觉按项目 Segmented 的语言走了浅灰槽位：
- * 触发器集 bg-[#F3F3F1] 槽，激活项白底 + border，与 ToolKit 的分段控件同 famille。
- */
+import { cn } from "@/lib/utils"
 
 const Tabs = TabsPrimitive.Root
 
@@ -17,8 +14,8 @@ const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      'inline-flex h-8 items-center justify-center gap-1 rounded-lg bg-[#F3F3F1] p-0.5 text-[#787774]',
-      className,
+      "inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground",
+      className
     )}
     {...props}
   />
@@ -32,10 +29,8 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      'inline-flex items-center justify-center whitespace-nowrap gap-1 rounded-md px-2.5 py-0.5 h-7 text-xs font-medium transition-all cursor-pointer',
-      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-45',
-      'data-[state=active]:bg-white data-[state=active]:text-[#191918] data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-[#E6E6E3]',
-      className,
+      "inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow",
+      className
     )}
     {...props}
   />
@@ -49,8 +44,8 @@ const TabsContent = React.forwardRef<
   <TabsPrimitive.Content
     ref={ref}
     className={cn(
-      'mt-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
-      className,
+      "mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+      className
     )}
     {...props}
   />

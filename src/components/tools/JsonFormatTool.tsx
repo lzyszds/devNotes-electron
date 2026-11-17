@@ -22,6 +22,7 @@ import {
   ToolCard,
   ToolCardHeader,
   ToolEmpty,
+  SplitPane,
   ToolHistoryOverlay,
   ToolShell,
   CopyButton,
@@ -308,8 +309,11 @@ export default function JsonFormatTool() {
       }
     >
       <div className="flex-1 min-h-0 p-3">
-        <div className="tool-cascade grid grid-cols-1 lg:grid-cols-2 gap-4 h-full">
-          {/* 原始输入 */}
+        <SplitPane
+          storageKey="json-format"
+          className="tool-cascade gap-4 h-full"
+          paneLabels={["原始", "结果"]}
+          left={
           <ToolCard>
             <ToolCardHeader
               title="原始 JSON 输入"
@@ -337,7 +341,8 @@ export default function JsonFormatTool() {
             />
           </ToolCard>
 
-          {/* 处理结果 */}
+          }
+          right={
           <ToolCard>
             <ToolCardHeader
               title="处理结果"
@@ -402,7 +407,8 @@ export default function JsonFormatTool() {
               )}
             </div>
           </ToolCard>
-        </div>
+          }
+        />
       </div>
     </ToolShell>
   );

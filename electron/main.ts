@@ -62,9 +62,6 @@ import {
   getSystemHardwareInfo,
   getProcessMemoryList,
   releaseMemory,
-  scanDiskDirectory,
-  chooseDiskDirectory,
-  revealDiskPath,
   checkDeveloperTools,
   type MemoryQuickStat,
 } from './systemInfo'
@@ -96,6 +93,7 @@ import {
   type GateAccountData,
   type MarketQuote,
 } from './marketData'
+import { registerStockReportsIpc } from './stockReports'
 import { captureMacRegion } from './macRegionCapture'
 import { captureWindowsRegion, isWindowsNativeAvailable, releaseWindowsNativeResult } from './windowsNativeCapture'
 import { lightOcrRecognize, shutdownLightOcr } from './lightOcr'
@@ -2418,19 +2416,6 @@ function setupIpc() {
   ipcMain.handle('system-startup-toggle', (_e, id: string, enabled: boolean) =>
     typeof id === 'string' ? setStartupItemEnabled(id, !!enabled) : { ok: false, error: '参数无效' },
   )
-  ipcMain.handle('system-disk-choose', async (event) => {
-    const owner = BrowserWindow.fromWebContents(event.sender)
-    return owner ? chooseDiskDirectory(owner) : null
-  })
-  ipcMain.handle('system-disk-scan', async (_, root: string) => {
-    if (typeof root !== 'string' || root.length > 4096) throw new Error('目录路径无效')
-    return scanDiskDirectory(root)
-  })
-  ipcMain.handle('system-disk-reveal', async (_, target: string) => {
-    if (typeof target !== 'string' || target.length > 4096) return false
-    revealDiskPath(target)
-    return true
-  })
   ipcMain.handle('system-dev-tools', () => checkDeveloperTools())
   ipcMain.handle('market-quotes', (_event, payload: { spot: string[]; contracts: string[] }) => {
     if (!payload || !Array.isArray(payload.spot) || !Array.isArray(payload.contracts)) throw new Error('行情参数无效')
@@ -2513,6 +2498,8 @@ function setupIpc() {
     },
   )
   ipcMain.handle('market-account', () => fetchGateAccount())
+  /* AI 研判报告：从 fork 的 daily_stock_analysis 仓库读 markdown 报告 */
+  registerStockReportsIpc(store)
   ipcMain.handle('gate-credentials-status', () => gateCredentialStatus())
   /* 保存/清除都要先作废旧凭据代际，再清托盘快照，最后立刻回源一次账户。 */
   ipcMain.handle('gate-credentials-save', (_event, payload: { key: string; secret: string }) => {
@@ -2667,6 +2654,19 @@ function setupIpc() {
     }
   )
 
+
+  /*
+   * 同步读：只给 preload 首屏预读用（智聊恢复上次会话、笔记首屏这类「不给就白屏」的数据）。
+   * 与 store-get 路由一致，bulk key 先确保从分文件读进内存，否则首屏拿到 undefined。
+   */
+  ipcMain.on('store-get-sync', (event, key: string) => {
+    try {
+      if (isBulkKey(key)) bulkGet(key)
+      event.returnValue = store.get(key)
+    } catch {
+      event.returnValue = undefined
+    }
+  })
 
   // Store operations
   ipcMain.handle('store-get', (_, key: string) => {

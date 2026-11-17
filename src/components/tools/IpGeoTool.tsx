@@ -41,6 +41,7 @@ import { copyText } from '../../utils/clipboard'
 import {
   BTN,
   META,
+  SplitPane,
   ToolBadge,
   ToolCard,
   ToolCardHeader,
@@ -404,7 +405,11 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
 
         {/* IP 属性 + 时区时钟 */}
         {result && localProps && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <SplitPane
+            storageKey="ip-geo-props"
+            className="gap-4"
+            paneLabels={['属性', '时区']}
+            left={
             <ToolCard fill={false}>
               <ToolCardHeader title="IP 属性" meta="本地计算，无需联网" />
               <div className="p-4 grid grid-cols-2 gap-3">
@@ -417,6 +422,8 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
               </div>
             </ToolCard>
 
+            }
+            right={
             <ToolCard fill={false}>
               <ToolCardHeader
                 title="时区当地时间"
@@ -451,12 +458,17 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
                 )}
               </div>
             </ToolCard>
-          </div>
+            }
+          />
         )}
 
         {/* 泄漏 / 指纹 / PTR / 接口 */}
         {result && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <SplitPane
+            storageKey="ip-geo-leak"
+            className="gap-4"
+            paneLabels={['DNS', 'IPv6']}
+            left={
             <ToolCard fill={false}>
               <ToolCardHeader title="DNS 泄漏" meta="读取系统 resolv.conf" />
               <div className="p-4 space-y-2 text-[12.5px] leading-relaxed">
@@ -483,6 +495,8 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
               </div>
             </ToolCard>
 
+            }
+            right={
             <ToolCard fill={false}>
               <ToolCardHeader title="IPv6 泄漏" meta="全局单播 2000::/3" />
               <div className="p-4 space-y-2 text-[12.5px]">
@@ -513,7 +527,13 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
                 )}
               </div>
             </ToolCard>
+            }
+          />
+        )}
 
+        {/* 指纹与 PTR 是两条独立结论，各占一整行 —— 不参与上面那组二选一 */}
+        {result && (
+          <>
             <ToolCard fill={false}>
               <ToolCardHeader title="代理 / VPN 指纹" meta="ASN + 组织名关键词" />
               <div className="p-4 text-[12.5px]">
@@ -548,7 +568,7 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
                 )}
               </div>
             </ToolCard>
-          </div>
+          </>
         )}
 
         {probe && probe.interfaces.length > 0 && (

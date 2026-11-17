@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo, useCallback } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback, forwardRef } from "react";
 import type { ComponentType } from "react";
 import {
   PanelLeft,
@@ -62,6 +62,7 @@ import WindowControls from "./WindowControls";
 import ToolIcon from "../ui/ToolIcon";
 import { useContextMenu, type ContextMenuItem } from "../ui/ContextMenu";
 import { useToast } from "../ui/Toast";
+import { useAppReminderRunner } from "../../hooks/useAppReminderRunner";
 import { copyText } from "../../utils/clipboard";
 import { matchQuickCalculator } from "../../utils/cmdCalculator";
 import { useUiPrefsStore } from "../../store/uiPrefsStore";
@@ -98,6 +99,107 @@ function getToolShortLabel(toolId: string): string {
   return map[toolId] || "工具";
 }
 
+/*
+ * 左侧窄导航与底部工具区的入口表。
+ *
+ * 原先每条入口都是一整段手写 JSX，七个路由的差异只有 id / 名字 / tooltip / 点击后
+ * 是否展开侧栏这几项，改一处样式要同步改七遍，漏改就出现「笔记的选中块比别的浅」。
+ * 这里只描述差异，外壳交给 RailButton 统一渲染。
+ *
+ * - tooltip：悬浮提示；keepSidebar 的页面（笔记 / 代码 / 电脑配置 / 工具集）再点一次
+ *   不做任何事 —— 侧栏开关只归顶栏按钮和 ⌘B，路由点击不背这个职责。
+ * - tool-collection 不是普通工具，点击与右键都走 collection 专属逻辑，单独一个 kind。
+ */
+type RouteMenuId =
+  | "markdown-notes"
+  | "calendar"
+  | "ai-chat"
+  | "market-board"
+  | "text-translate"
+  | "snippets"
+  | "tool-collection"
+  | "sys-suite";
+
+type RailItem =
+  | {
+      kind: "route";
+      /** ToolIcon 的 toolId，也就是路由 id */
+      id: RouteMenuId;
+      label: string;
+      tooltip: string;
+      /** 点击后展开外层侧栏（右侧内容需要二级导航的页面） */
+      keepSidebar: boolean;
+      /** 有子内容可直达的才挂右键菜单 */
+      hasRouteMenu?: boolean;
+    }
+  | {
+      kind: "collection";
+      label: string;
+      tooltip: string;
+    };
+
+const RAIL_ITEMS: RailItem[] = [
+  {
+    kind: "route",
+    id: "markdown-notes",
+    label: "笔记",
+    tooltip: "Markdown 笔记",
+    keepSidebar: true,
+    hasRouteMenu: true,
+  },
+  {
+    kind: "route",
+    id: "ai-chat",
+    label: "智聊",
+    tooltip: "AI 在线会话",
+    keepSidebar: false,
+    hasRouteMenu: true,
+  },
+  {
+    kind: "route",
+    id: "text-translate",
+    label: "翻译",
+    tooltip: "文本翻译",
+    keepSidebar: false,
+    hasRouteMenu: true,
+  },
+  {
+    kind: "route",
+    id: "snippets",
+    label: "代码",
+    tooltip: "代码片段库",
+    keepSidebar: true,
+    hasRouteMenu: true,
+  },
+  {
+    kind: "route",
+    id: computerSuiteId,
+    label: "电脑",
+    tooltip: "电脑配置（右键直达子工具）",
+    keepSidebar: true,
+    hasRouteMenu: true,
+  },
+  {
+    kind: "route",
+    id: "market-board",
+    label: "行情",
+    tooltip: "合约与现货行情看板",
+    keepSidebar: false,
+  },
+  {
+    kind: "collection",
+    label: "工具",
+    tooltip: "常用工具箱（右键切换已开工具）",
+  },
+  {
+    kind: "route",
+    id: "calendar",
+    label: "日历",
+    tooltip: "日程提醒、天气",
+    keepSidebar: false,
+  },
+];
+
 interface DashboardLayoutProps {
   activeTabId: string;
   onOpenTool: (id: string) => void;
@@ -116,13 +218,18 @@ interface DashboardLayoutProps {
  * 所以这两条在编辑器内让位给内核。⌘S 内核没绑，保存键不受影响：
  * 用户在笔记页编辑途中按 ⌘S，保存照常发生（这正是他该有的预期）。
  */
-const EDITOR_OWNED_APP_KEYS = new Set<string>(["toggle-sidebar", "export-note"]);
+const EDITOR_OWNED_APP_KEYS = new Set<string>([
+  "toggle-sidebar",
+  "export-note",
+]);
 
 /** 焦点是否落在笔记编辑器（Milkdown / Cherry 任一内核）里 */
 function isFocusInsideNotesEditor(): boolean {
   const active = document.activeElement as HTMLElement | null;
   if (!active) return false;
-  return Boolean(active.closest?.(".milkdown-notes-editor, .cherry-notes-editor"));
+  return Boolean(
+    active.closest?.(".milkdown-notes-editor, .cherry-notes-editor"),
+  );
 }
 
 export default function DashboardLayout({
@@ -133,6 +240,8 @@ export default function DashboardLayout({
 }: DashboardLayoutProps) {
   const isMobile = useIsMobile();
   const { showToast } = useToast();
+  /* 定时任务 / 日历到点提醒：挂在壳层，离开日历页也不哑火 */
+  useAppReminderRunner(showToast);
 
   // 侧边栏折叠控制（控制列表栏）
   const [isSidebarOpen, setIsSidebarOpen] = useState(() => !isMobile);
@@ -160,8 +269,12 @@ export default function DashboardLayout({
 
   // 监听全量/差量在线更新就绪事件
   // 记版本号而不是布尔：横幅的「稍后」只对当前版本生效，更新的版本到来时要重新弹出
-  const [updateReadyVersion, setUpdateReadyVersion] = useState<string | null>(null);
-  const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(null);
+  const [updateReadyVersion, setUpdateReadyVersion] = useState<string | null>(
+    null,
+  );
+  const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<
+    string | null
+  >(null);
   const isUpdateReady = Boolean(updateReadyVersion);
   useEffect(() => {
     let receivedStatus = false;
@@ -171,7 +284,7 @@ export default function DashboardLayout({
         setUpdateReadyVersion(s.version);
         showToast(
           `🎉 新版本 v${s.version} 差量下载完毕，点击设置即可立即重启安装！`,
-          "default"
+          "default",
         );
       }
     });
@@ -230,15 +343,76 @@ export default function DashboardLayout({
   // 电脑配置：一级大模块（和笔记/代码并列），主画布渲染 ComputerSuite 而不是 ToolPage
   const isSysSuiteActive = activeTabId === computerSuiteId;
   const isMarketBoardActive = activeTabId === "market-board";
-  // 工具集合：当 activeTabId 不是独立模块时，即属于小工具集合
-  const isToolCollectionActive =
-    !isMarkdownActive &&
-    !isCalendarActive &&
-    !isSnippetsActive &&
-    !isTranslateActive &&
-    !isAiChatActive &&
-    !isSysSuiteActive &&
-    !isMarketBoardActive;
+  // 路由 id → 是否激活。窄导航按 RAIL_ITEMS 循环时靠它取高亮，省掉每个入口一份布尔量
+  const activeRouteId = useMemo(() => {
+    const flags: Record<string, boolean> = {
+      "markdown-notes": isMarkdownActive,
+      calendar: isCalendarActive,
+      "ai-chat": isAiChatActive,
+      "text-translate": isTranslateActive,
+      snippets: isSnippetsActive,
+      [computerSuiteId]: isSysSuiteActive,
+      "market-board": isMarketBoardActive,
+    };
+    // 工具集合：当 activeTabId 不是独立模块时，即属于小工具集合。
+    // 写在这里而不是再存一个变量：两者共用一个「当前路由」，不可能出现两处不一致
+    const matched = Object.keys(flags).some(
+      (id) => id === activeTabId && flags[id],
+    );
+    return matched ? activeTabId : "tool-collection";
+  }, [
+    activeTabId,
+    isMarkdownActive,
+    isCalendarActive,
+    isAiChatActive,
+    isTranslateActive,
+    isSnippetsActive,
+    isSysSuiteActive,
+    isMarketBoardActive,
+  ]);
+
+  const isToolCollectionActive = activeRouteId === "tool-collection";
+
+  // 路由点击（不动侧栏）：keepSidebar 的页面再点一次不做任何事，
+  // 开关侧栏只走顶栏按钮 / ⌘B，路由点击不背「开关」职责
+  const handleSelectRoute = useCallback(
+    (item: Extract<RailItem, { kind: "route" }>) => {
+      if (activeRouteId === item.id && item.keepSidebar) return;
+      onOpenTool(item.id);
+      setIsSidebarOpen(item.keepSidebar);
+    },
+    [activeRouteId, onOpenTool],
+  );
+
+  /** 左栏入口外壳：图标 + 短标签 + 激活时的左侧竖条，七个路由共用一套样式 */
+  const RailButton = forwardRef<
+    HTMLButtonElement,
+    {
+      label: string;
+      active: boolean;
+      onClick: () => void;
+      onContextMenu?: React.MouseEventHandler<HTMLButtonElement>;
+      children: React.ReactNode;
+    }
+  >(({ label, active, onClick, onContextMenu, children }, ref) => (
+    <button
+      ref={ref}
+      type="button"
+      onClick={onClick}
+      onContextMenu={onContextMenu}
+      className={`relative w-full py-2 flex flex-col items-center justify-center rounded-xl transition-all cursor-pointer ${
+        active
+          ? "text-[#1C1C1C] font-semibold bg-black/[0.05]"
+          : "text-[#787774] hover:text-[#191918] hover:bg-black/[0.03]"
+      }`}
+    >
+      {active && (
+        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[6px] h-6 bg-[#1C1C1C] rounded-[0_12px_12px_0]" />
+      )}
+      {children}
+      <span className="text-[10px] leading-none tracking-tight">{label}</span>
+    </button>
+  ));
 
   // 翻译、智聊与日历页面不提供外层二级侧边栏，进入时默认强制关闭侧边栏
   useEffect(() => {
@@ -267,14 +441,16 @@ export default function DashboardLayout({
     [onTallyTool, setSuiteSubToolStore],
   );
 
-  // 首次进入才挂载 ComputerSuite（四个子工具按需 lazy），挂载后常驻保活
+  // 首次进入才挂载 ComputerSuite（子工具按需 lazy），挂载后常驻保活
   const [suiteVisited, setSuiteVisited] = useState(false);
   useEffect(() => {
     if (isSysSuiteActive) setSuiteVisited(true);
   }, [isSysSuiteActive]);
 
   const [marketBoardVisited, setMarketBoardVisited] = useState(false);
-  useEffect(() => { if (isMarketBoardActive) setMarketBoardVisited(true); }, [isMarketBoardActive]);
+  useEffect(() => {
+    if (isMarketBoardActive) setMarketBoardVisited(true);
+  }, [isMarketBoardActive]);
 
   // 胶囊 Tab 内已打开的工具标签页列表（持久化到 uiPrefsStore）
   const openedToolTabsRaw = useUiPrefsStore((s) => s.openedToolTabs);
@@ -287,7 +463,8 @@ export default function DashboardLayout({
   }, [openedToolTabsRaw]);
 
   // 记录上次在工具集里查看的小工具，方便切回时无缝恢复
-  const lastActiveToolId = useUiPrefsStore((s) => s.lastToolId) || "json-toolbox";
+  const lastActiveToolId =
+    useUiPrefsStore((s) => s.lastToolId) || "json-toolbox";
   const setLastToolId = useUiPrefsStore((s) => s.setLastToolId);
 
   // 当前激活项属于普通工具时，把它顶到已开标签的最前并记住最近访问项。
@@ -352,10 +529,7 @@ export default function DashboardLayout({
   // 右键路由 → 该路由的子内容菜单：左侧不再常驻子集，切换收进菜单里。
   // 工具 = 已开标签 + 清空；笔记 = 文件夹 / 回收站切视图；代码、翻译 = 打开入口
   const { openContextMenu } = useContextMenu();
-  const openRouteMenu = (
-    route: "markdown-notes" | "ai-chat" | "text-translate" | "snippets" | "tool-collection" | "sys-suite",
-    e: React.MouseEvent
-  ) => {
+  const openRouteMenu = (route: RouteMenuId, e: React.MouseEvent) => {
     e.preventDefault();
     const goto = (id: string) => {
       // 翻译与智聊页锁死无侧栏，其余导航进来都展开
@@ -479,7 +653,8 @@ export default function DashboardLayout({
     // 旧 json 三件套的 id 也认 —— onOpenTool 会把它解析成工具箱的对应子模式
     const legacy = jsonToolboxAliases[lastActiveToolId];
     const target =
-      legacy || (lastActiveToolId && tools.some((t) => t.id === lastActiveToolId))
+      legacy ||
+      (lastActiveToolId && tools.some((t) => t.id === lastActiveToolId))
         ? lastActiveToolId
         : openedToolTabs[0] || "json-toolbox";
     onOpenTool(target);
@@ -775,7 +950,7 @@ export default function DashboardLayout({
       ...(quickItem ? [quickItem] : []),
       ...moduleItems,
       // 剪贴板面板走关键字匹配（搜「剪贴板」或「clipboard」能直达）
-      ...(('剪贴板历史'.toLowerCase().includes(q) || 'clipboard'.includes(q))
+      ...("剪贴板历史".toLowerCase().includes(q) || "clipboard".includes(q)
         ? [clipboardItem]
         : []),
       ...noteItems,
@@ -831,7 +1006,8 @@ export default function DashboardLayout({
       if (!binding) return;
 
       // 编辑器键表里自有键主的两条：焦点在编辑器内时让位给内核，防止双发
-      if (EDITOR_OWNED_APP_KEYS.has(bindingId) && isFocusInsideNotesEditor()) return;
+      if (EDITOR_OWNED_APP_KEYS.has(bindingId) && isFocusInsideNotesEditor())
+        return;
 
       e.preventDefault();
       switch (bindingId) {
@@ -918,7 +1094,8 @@ export default function DashboardLayout({
     // 电脑配置大模块：二级名跟随子工具，让人知道此刻看着哪张页面
     if (isSysSuiteActive) {
       return (
-        computerSuiteTools.find((t) => t.id === suiteSubTool)?.name ?? "电脑配置"
+        computerSuiteTools.find((t) => t.id === suiteSubTool)?.name ??
+        "电脑配置"
       );
     }
     if (isMarketBoardActive) return "行情看板";
@@ -944,7 +1121,14 @@ export default function DashboardLayout({
     if (!isSidebarOpen) return 0;
     if (isMobile) return "100%";
     return isFolderTreeOpen ? 496 : 288;
-  }, [isTranslateActive, isAiChatActive, isCalendarActive, isSidebarOpen, isMobile, isFolderTreeOpen]);
+  }, [
+    isTranslateActive,
+    isAiChatActive,
+    isCalendarActive,
+    isSidebarOpen,
+    isMobile,
+    isFolderTreeOpen,
+  ]);
 
   return (
     <div className="h-screen w-screen overflow-hidden bg-[#FFFFFF] text-[#191918] font-sans flex flex-col antialiased select-none">
@@ -1089,204 +1273,57 @@ export default function DashboardLayout({
       {/* ================= 下方主体：左侧窄导航 + 侧边栏 + 主画布 ================= */}
       <div className="flex-1 flex flex-row overflow-hidden min-h-0 bg-[#F3F3F1] ">
         {/* ================= 1. 第 1 栏：最左侧窄导航 (w-16 = 64px) ================= */}
-        <aside className="w-16 flex flex-col items-center py-2.5 justify-between flex-shrink-0 z-30 select-none">
+        <aside className="w-[72px] flex flex-col items-center py-2 justify-between flex-shrink-0 z-30 select-none">
           {/* 顶层核心入口：笔记、智聊、翻译、代码、工具（右键路由可切子内容） */}
-          <nav className="flex-1 min-h-0 w-full px-1 flex flex-col gap-1 overflow-y-auto no-scrollbar">
-            {/* 1. 笔记 */}
-            <Tooltip placement="right" content="Markdown 笔记">
-              <button
-                type="button"
-                onClick={() => {
-                  if (isMarkdownActive) {
-                    // 再次点击已激活路由不做任何事：侧栏不展开也不收起，
-                    // 开关侧栏只走顶栏按钮 / ⌘B，路由点击不背「开关」职责
-                    return;
-                  }
-                  onOpenTool("markdown-notes");
-                  setIsSidebarOpen(true);
-                }}
-                onContextMenu={(e) => openRouteMenu("markdown-notes", e)}
-                className={`relative w-full py-2 flex flex-col items-center justify-center rounded-xl transition-all cursor-pointer ${
-                  isMarkdownActive
-                    ? "text-[#1C1C1C] font-semibold bg-black/[0.05]"
-                    : "text-[#787774] hover:text-[#191918] hover:bg-black/[0.03]"
-                }`}
-              >
-                {isMarkdownActive && (
-                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[6px] h-6 bg-[#1C1C1C] rounded-[0_12px_12px_0]" />
-                )}
-                <ToolIcon toolId="markdown-notes" className="w-5 h-5 mb-1" />
-                <span className="text-[10px] leading-none tracking-tight">
-                  笔记
-                </span>
-              </button>
-            </Tooltip>
+          <nav className="flex-1 min-h-0 w-full px-2 flex flex-col gap-1 overflow-y-auto no-scrollbar">
+            {RAIL_ITEMS.map((item) => {
+              const isActive =
+                (item.kind === "collection" ? "tool-collection" : item.id) ===
+                activeRouteId;
 
-            {/* 2. 日历 */}
-            <Tooltip placement="right" content="日历（日程提醒 · 天气 · 大小周 · 老黄历看日子）">
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenTool("calendar");
-                  setIsSidebarOpen(false);
-                }}
-                className={`relative w-full py-2 flex flex-col items-center justify-center rounded-xl transition-all cursor-pointer ${
-                  isCalendarActive
-                    ? "text-[#1C1C1C] font-semibold bg-black/[0.05]"
-                    : "text-[#787774] hover:text-[#191918] hover:bg-black/[0.03]"
-                }`}
-              >
-                {isCalendarActive && (
-                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[6px] h-6 bg-[#1C1C1C] rounded-[0_12px_12px_0]" />
-                )}
-                <ToolIcon toolId="calendar" className="w-5 h-5 mb-1" />
-                <span className="text-[10px] leading-none tracking-tight">
-                  日历
-                </span>
-              </button>
-            </Tooltip>
+              // 工具集合不是普通路由：点击恢复最近工具、右键列已开标签
+              if (item.kind === "collection") {
+                return (
+                  <Tooltip
+                    key="tool-collection"
+                    placement="right"
+                    content={item.tooltip}
+                  >
+                    <RailButton
+                      label={item.label}
+                      active={isActive}
+                      onClick={handleOpenToolCollection}
+                      onContextMenu={(e) => openRouteMenu("tool-collection", e)}
+                    >
+                      <Boxes className="w-5 h-5 mb-1" />
+                    </RailButton>
+                  </Tooltip>
+                );
+              }
 
-            {/* 3. 智聊 */}
-            <Tooltip placement="right" content="AI 在线会话">
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenTool("ai-chat");
-                  setIsSidebarOpen(false);
-                }}
-                onContextMenu={(e) => openRouteMenu("ai-chat", e)}
-                className={`relative w-full py-2 flex flex-col items-center justify-center rounded-xl transition-all cursor-pointer ${
-                  isAiChatActive
-                    ? "text-[#1C1C1C] font-semibold bg-black/[0.05]"
-                    : "text-[#787774] hover:text-[#191918] hover:bg-black/[0.03]"
-                }`}
-              >
-                {isAiChatActive && (
-                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[6px] h-6 bg-[#1C1C1C] rounded-[0_12px_12px_0]" />
-                )}
-                <ToolIcon toolId="ai-chat" className="w-5 h-5 mb-1" />
-                <span className="text-[10px] leading-none tracking-tight">
-                  智聊
-                </span>
-              </button>
-            </Tooltip>
-
-            {/* 2. 翻译 */}
-            <Tooltip placement="right" content="文本翻译">
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenTool("text-translate");
-                  setIsSidebarOpen(false);
-                }}
-                onContextMenu={(e) => openRouteMenu("text-translate", e)}
-                className={`relative w-full py-2 flex flex-col items-center justify-center rounded-xl transition-all cursor-pointer ${
-                  isTranslateActive
-                    ? "text-[#1C1C1C] font-semibold bg-black/[0.05]"
-                    : "text-[#787774] hover:text-[#191918] hover:bg-black/[0.03]"
-                }`}
-              >
-                {isTranslateActive && (
-                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[6px] h-6 bg-[#1C1C1C] rounded-[0_12px_12px_0]" />
-                )}
-                <ToolIcon toolId="text-translate" className="w-5 h-5 mb-1" />
-                <span className="text-[10px] leading-none tracking-tight">
-                  翻译
-                </span>
-              </button>
-            </Tooltip>
-
-            {/* 3. 代码 */}
-            <Tooltip placement="right" content="代码片段库">
-              <button
-                type="button"
-                onClick={() => {
-                  if (isSnippetsActive) {
-                    // 同笔记：再次点击不展开也不收起，侧栏保持原样
-                    return;
-                  }
-                  onOpenTool("snippets");
-                  setIsSidebarOpen(true);
-                }}
-                onContextMenu={(e) => openRouteMenu("snippets", e)}
-                className={`relative w-full py-2 flex flex-col items-center justify-center rounded-xl transition-all cursor-pointer ${
-                  isSnippetsActive
-                    ? "text-[#1C1C1C] font-semibold bg-black/[0.05]"
-                    : "text-[#787774] hover:text-[#191918] hover:bg-black/[0.03]"
-                }`}
-              >
-                {isSnippetsActive && (
-                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[6px] h-6 bg-[#1C1C1C] rounded-[0_12px_12px_0]" />
-                )}
-                <ToolIcon toolId="snippets" className="w-5 h-5 mb-1" />
-                <span className="text-[10px] leading-none tracking-tight">
-                  代码
-                </span>
-              </button>
-            </Tooltip>
-
-            {/* 4. 电脑配置：独立大路由（内部四件套，右键直达子工具） */}
-            <Tooltip placement="right" content="电脑配置（右键直达子工具）">
-              <button
-                type="button"
-                onClick={() => {
-                  if (isSysSuiteActive) {
-                    // 同笔记：再次点击不展开也不收起，侧栏保持原样
-                    return;
-                  }
-                  onOpenTool(computerSuiteId);
-                  setIsSidebarOpen(true);
-                }}
-                onContextMenu={(e) => openRouteMenu(computerSuiteId, e)}
-                className={`relative w-full py-2 flex flex-col items-center justify-center rounded-xl transition-all cursor-pointer ${
-                  isSysSuiteActive
-                    ? "text-[#1C1C1C] font-semibold bg-black/[0.05]"
-                    : "text-[#787774] hover:text-[#191918] hover:bg-black/[0.03]"
-                }`}
-              >
-                {isSysSuiteActive && (
-                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[6px] h-6 bg-[#1C1C1C] rounded-[0_12px_12px_0]" />
-                )}
-                <ToolIcon toolId={computerSuiteId} className="w-5 h-5 mb-1" />
-                <span className="text-[10px] leading-none tracking-tight">电脑</span>
-              </button>
-            </Tooltip>
-
-            <Tooltip placement="right" content="合约与现货行情看板">
-              <button
-                type="button"
-                onClick={() => { onOpenTool("market-board"); setIsSidebarOpen(false); }}
-                className={`relative w-full py-2 flex flex-col items-center justify-center rounded-xl transition-all cursor-pointer ${isMarketBoardActive ? "text-[#1C1C1C] font-semibold bg-black/[0.05]" : "text-[#787774] hover:text-[#191918] hover:bg-black/[0.03]"}`}
-              >
-                {isMarketBoardActive && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[6px] h-6 bg-[#1C1C1C] rounded-[0_12px_12px_0]" />}
-                <ToolIcon toolId="market-board" className="w-5 h-5 mb-1" />
-                <span className="text-[10px] leading-none tracking-tight">行情</span>
-              </button>
-            </Tooltip>
-
-            {/* 5. 工具集合路由：右键弹出已开工具菜单，切换收进菜单里 */}
-            <Tooltip placement="right" content="常用工具箱（右键切换已开工具）">
-              <button
-                type="button"
-                onClick={handleOpenToolCollection}
-                onContextMenu={(e) => openRouteMenu("tool-collection", e)}
-                className={`relative w-full py-2 flex flex-col items-center justify-center rounded-xl transition-all cursor-pointer text-[#787774] hover:text-[#191918] ${isToolCollectionActive
-                  ? "font-semibold bg-black/[0.05]"
-                  : "hover:bg-black/[0.03]"
-                  }`}
-              >
-                {isToolCollectionActive && (
-                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[6px] h-6 bg-[#1C1C1C] rounded-[0_12px_12px_0]" />
-                )}
-                <Boxes className="w-5 h-5 mb-1" />
-                <span className="text-[10px] leading-none tracking-tight">工具</span>
-              </button>
-            </Tooltip>
+              return (
+                <Tooltip key={item.id} placement="right" content={item.tooltip}>
+                  <RailButton
+                    label={item.label}
+                    active={isActive}
+                    onClick={() => handleSelectRoute(item)}
+                    onContextMenu={
+                      item.hasRouteMenu
+                        ? (e) => openRouteMenu(item.id as RouteMenuId, e)
+                        : undefined
+                    }
+                  >
+                    <ToolIcon toolId={item.id} className="w-5 h-5 mb-1" />
+                  </RailButton>
+                </Tooltip>
+              );
+            })}
           </nav>
 
           {/* 底部：云同步 / 统计 / 设置 / 圆形黑底头像（flex-shrink-0：路由区再挤也永远显示） */}
           <div className="flex flex-col items-center gap-2 w-full px-2 pt-2 flex-shrink-0">
-            {/* 云同步 */}
+            {/* 底部固定入口：云同步 / 统计 / 设置。三者都不参与路由高亮，差异只有运行时角标
+                （同步绿点常亮、设置的脉冲点跟更新状态走），逐个写比塞进表里加分支更直白 */}
             <Tooltip placement="right" content="云端同步设置">
               <button
                 type="button"
@@ -1298,7 +1335,6 @@ export default function DashboardLayout({
               </button>
             </Tooltip>
 
-            {/* 使用统计 */}
             <Tooltip placement="right" content="使用统计">
               <button
                 type="button"
@@ -1309,7 +1345,10 @@ export default function DashboardLayout({
               </button>
             </Tooltip>
 
-            {/* 全局设置 */}
+            {/*
+             * 全局设置：更新就绪时 tooltip 换成「立即安装」并挂一颗脉冲点 ——
+             * 这是唯一带运行时状态的入口，单独写，不塞进循环
+             */}
             <Tooltip
               placement="right"
               content={
@@ -1332,7 +1371,7 @@ export default function DashboardLayout({
           </div>
         </aside>
 
-        <div className="rounded-2xl m-2 mt-0 w-full flex flex-row overflow-hidden">
+        <div className="rounded-2xl mt-0 pb-2.5 pr-2.5 w-[calc(100%-72px)] flex flex-row overflow-hidden">
           {/* ================= 2. 侧边栏容器（默认精炼三栏 w-72，按需展开二级目录树 w-52+w-72；翻译页面锁死隐藏） ================= */}
           {/*
            * 宽度变化（⌘B 收起 / ⌥⌘D 二级目录）刻意不做过渡动画，硬切。
@@ -1343,7 +1382,10 @@ export default function DashboardLayout({
           <div
             style={{ width: sidebarWidth }}
             className={`flex-shrink-0 flex flex-row overflow-hidden z-20 ${
-              isSidebarOpen && !isTranslateActive && !isAiChatActive && !isCalendarActive
+              isSidebarOpen &&
+              !isTranslateActive &&
+              !isAiChatActive &&
+              !isCalendarActive
                 ? "opacity-100"
                 : "w-0 opacity-0 border-r-0"
             }`}
@@ -1378,7 +1420,7 @@ export default function DashboardLayout({
               />
             </div>
 
-            {/* 电脑配置侧栏保活：四个子工具的清单在此切换，模块页常驻不卸载 */}
+            {/* 电脑配置侧栏保活：子工具清单在此切换，模块页常驻不卸载 */}
             <div
               className="h-full flex flex-row overflow-hidden"
               style={{
@@ -1401,7 +1443,9 @@ export default function DashboardLayout({
                     return (
                       <div
                         key={tool.id}
-                        onClick={() => handleSelectSuiteTool(tool.id as ComputerSuiteToolId)}
+                        onClick={() =>
+                          handleSelectSuiteTool(tool.id as ComputerSuiteToolId)
+                        }
                         className={`group relative px-2.5 py-2 rounded-lg transition-all cursor-pointer flex items-center gap-2.5 ${
                           isSelected
                             ? "bg-white shadow-[0_1px_3px_rgba(0,0,0,0.05),0_1px_1px_rgba(0,0,0,0.02)] ring-1 ring-black/[0.08]"
@@ -1586,7 +1630,7 @@ export default function DashboardLayout({
           {/* ================= 3. 右侧主画布 (flex-1) ================= */}
           <main
             data-tool-canvas
-            className="flex-1 flex flex-col bg-[#FFFFFF] overflow-hidden min-w-0 relative h-full"
+            className="flex-1 flex flex-col bg-[#FFFFFF] overflow-hidden rounded-r-2xl min-w-0 relative h-full"
           >
             {/* 中间内容画布：挂载工具主页面（标题栏已并入各工具 ToolShell 自己的底部状态栏） */}
             <div className="flex-1 overflow-hidden relative bg-[#FFFFFF]">
@@ -1597,7 +1641,9 @@ export default function DashboardLayout({
                   className="h-full w-full"
                   style={{
                     display:
-                      isSysSuiteActive || isMarketBoardActive ? "none" : "block",
+                      isSysSuiteActive || isMarketBoardActive
+                        ? "none"
+                        : "block",
                   }}
                 >
                   <ToolPage toolId={activeTabId} />
@@ -1613,7 +1659,10 @@ export default function DashboardLayout({
                   </div>
                 )}
                 {marketBoardVisited && (
-                  <div className="absolute inset-0" style={{ display: isMarketBoardActive ? "block" : "none" }}>
+                  <div
+                    className="absolute inset-0"
+                    style={{ display: isMarketBoardActive ? "block" : "none" }}
+                  >
                     <MarketBoard isActive={isMarketBoardActive} />
                   </div>
                 )}
@@ -1631,8 +1680,12 @@ export default function DashboardLayout({
                 <div className="flex items-center gap-3 pl-3.5 pr-1.5 py-1.5 rounded-2xl bg-[#1C1C1C] text-white shadow-lg shadow-black/20">
                   <Sparkles size={14} className="text-amber-300 shrink-0" />
                   <div className="text-xs whitespace-nowrap">
-                    <span className="font-semibold">新版本 v{updateReadyVersion} 已就绪</span>
-                    <span className="text-white/55 ml-1.5 hidden sm:inline">下载完成，重启即装</span>
+                    <span className="font-semibold">
+                      新版本 v{updateReadyVersion} 已就绪
+                    </span>
+                    <span className="text-white/55 ml-1.5 hidden sm:inline">
+                      下载完成，重启即装
+                    </span>
                   </div>
                   <button
                     type="button"
@@ -1643,7 +1696,9 @@ export default function DashboardLayout({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setDismissedUpdateVersion(updateReadyVersion)}
+                    onClick={() =>
+                      setDismissedUpdateVersion(updateReadyVersion)
+                    }
                     className="w-7 h-7 rounded-lg flex items-center justify-center text-white/45 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
                     title="稍后提醒"
                   >
@@ -1719,7 +1774,9 @@ export default function DashboardLayout({
                       <div className="min-w-0">
                         <div
                           className={`text-xs font-semibold text-[#191918] truncate ${
-                            item.isQuickAction ? "font-mono text-[13px] text-brand-600" : ""
+                            item.isQuickAction
+                              ? "font-mono text-[13px] text-brand-600"
+                              : ""
                           }`}
                         >
                           {item.name}

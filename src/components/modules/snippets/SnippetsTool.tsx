@@ -20,11 +20,17 @@ import {
   ToolTag,
   buttonClass,
   iconButtonClass,
+  pillClass,
 } from "../../ui";
 import Tooltip from "../../ui/Tooltip";
 import { useToast } from "../../ui/Toast";
 import DevToolboxLoader from "../../ui/DevToolboxLoader";
 import { copyText } from "../../../utils/clipboard";
+import {
+  normalizeSnippetLanguage,
+  SNIPPET_LANGUAGE_OPTIONS,
+} from "../../../utils/snippetHighlight";
+import SnippetCodeView, { SnippetLanguageBadge } from "./SnippetCodeView";
 import {
   createSnippetId,
   filterSnippets,
@@ -40,6 +46,10 @@ import { getSelectedSnippetId, setSelectedSnippetId } from "./SnippetsSidebar";
  * 列表与筛选归二级侧边栏（SnippetsSidebar），这一层只负责选中项的详情与编辑。
  * 两者之间靠三条自定义事件通信，见下方 SNIPPET_EVENTS —— 侧栏在
  * DashboardLayout 下、主区在 ToolPage 里，跨了两棵组件树，props 传不过去。
+ *
+ * 详情区的着色走 shiki（SnippetCodeView + utils/snippetHighlight），编辑区仍是原生
+ * textarea —— 这里要的是「粘贴不乱、缩进不错、着色好看」，不是补全与诊断，
+ * 为后者挂一整套 monaco 不划算。
  */
 export const SNIPPET_SELECT_EVENT = "snippets:select";
 const EVENT_SELECT = SNIPPET_SELECT_EVENT;
@@ -223,14 +233,17 @@ export default function SnippetsTool() {
           )
         ) : (
           <>
-            <div className="flex items-start justify-between gap-3 px-4 py-3 border-b border-slate-200/70  shrink-0">
+            <div className="flex items-start justify-between gap-3 px-4 py-3 shrink-0">
               <div className="min-w-0">
                 <h3 className="text-[15px] font-bold text-slate-900  truncate">
                   {selected.title || "未命名片段"}
                 </h3>
-                <p className={`${META} mt-0.5`}>
-                  {selected.tags.join(" · ") || "无标签"} · 更新于{" "}
-                  {new Date(selected.updatedAt).toLocaleDateString()}
+                <p className={`${META} mt-0.5 flex items-center flex-wrap gap-1.5`}>
+                  <SnippetLanguageBadge language={selected.language} />
+                  <span>
+                    {selected.tags.join(" · ") || "无标签"} · 更新于{" "}
+                    {new Date(selected.updatedAt).toLocaleDateString()}
+                  </span>
                 </p>
               </div>
               <div className="flex items-center gap-1 shrink-0">
@@ -272,25 +285,28 @@ export default function SnippetsTool() {
                       select(null);
                       showToast("已删除");
                     }}
-                    className={iconButtonClass("danger")}
+                    className={iconButtonClass("neutral")}
                   >
                     <Trash2 size={15} />
                   </button>
                 </Tooltip>
-                <button
-                  onClick={() => void copySnippet(selected)}
-                  className={BTN.primary}
-                >
-                  <Copy size={14} />
-                  <span>复制代码</span>
-                </button>
+                <Tooltip content="复制代码">
+                  <button
+                    onClick={() => void copySnippet(selected)}
+                    className={iconButtonClass("brand")}
+                  >
+                    <Copy size={15} />
+                  </button>
+                </Tooltip>
               </div>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto p-4">
-              <pre className="font-mono text-[13px] leading-6 whitespace-pre-wrap break-words select-text text-slate-800  bg-slate-50  rounded-xl border border-slate-200/70  px-3.5 py-3">
-                {selected.code}
-              </pre>
+            <div className="flex-1 min-h-0 overflow-hidden p-4 pt-0">
+              {/*
+               * 代码块自己带主题底色与边界（见 SnippetCodeView），这里不再套一层卡片，
+               * 只留页边距 —— 两层边框叠在一起会让代码看起来像嵌在一个盒子里。
+               */}
+              <SnippetCodeView code={selected.code} language={selected.language} />
               {PLACEHOLDER_RE.test(selected.code) && (
                 <p className={`${META} mt-2`}>
                   这条片段里有 <span className="font-mono">{"{{占位符}}"}</span>
@@ -395,6 +411,31 @@ function SnippetEditor({
             </div>
           </div>
 
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] font-semibold text-slate-500 ">
+              语言
+            </span>
+            {/*
+             * 用按钮排而不是下拉：片段库的语言就这十几种，摆开一眼能扫到，
+             * 下拉表在这块高度有限的面板里还得处理弹出层遮挡。
+             * 选中态按别名归一后的 id 判断 —— 老片段存的是 bash，等同于 Shell。
+             */}
+            <div className="flex items-center gap-1 flex-wrap">
+              {SNIPPET_LANGUAGE_OPTIONS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => onChange({ ...draft, language: option.id })}
+                  className={pillClass(
+                    normalizeSnippetLanguage(draft.language) === option.id,
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <label className="flex flex-col gap-1.5 flex-1 min-h-0">
             <span className="text-[11px] font-semibold text-slate-500 ">
               内容
@@ -417,7 +458,8 @@ function SnippetEditor({
               placeholder={
                 "docker system prune -a -f\n\n# {{端口}} 之类的位置用占位符标出来"
               }
-              className="flex-1 min-h-[200px] w-full resize-none rounded-xl border border-slate-200  bg-slate-50  px-3.5 py-3 font-mono text-[13px] leading-6 outline-none focus:border-brand-400  transition-colors text-slate-800 "
+              /* 原生 resize-y：写多行命令时往下长比横向挤更顺手 */
+              className="flex-1 min-h-[200px] w-full resize-y rounded-xl border border-slate-200  bg-slate-50  px-3.5 py-3 font-mono text-[13px] leading-6 outline-none focus:border-brand-400  transition-colors text-slate-800 "
             />
           </label>
         </div>

@@ -144,10 +144,10 @@ export default function OutlineCapsule({
    */
   const perItem = Math.max(
     6,
-    Math.min(SLOT_HEIGHT, Math.floor((CAPSULE_MAX - 18) / Math.max(items.length, 1)))
+    Math.min(SLOT_HEIGHT, Math.floor((CAPSULE_MAX - 42) / Math.max(items.length, 1)))
   )
   const capsuleHeight = Math.min(
-    Math.max(items.length * perItem + 18, CAPSULE_MIN),
+    Math.max(items.length * perItem + 42, CAPSULE_MIN),
     CAPSULE_MAX
   )
   // 一级/二级标题的流水号（01、02…），更深层的条目显示圆点
@@ -314,13 +314,14 @@ export default function OutlineCapsule({
           style={{ height: expanded ? undefined : capsuleHeight }}
           className={`relative overflow-hidden border border-black/[0.08] bg-white/95 backdrop-blur-xl transition-[width,height,box-shadow,border-color,border-radius] duration-300 ease-[cubic-bezier(0.34,1.25,0.64,1)] ${
             expanded
-              ? 'h-[340px] max-h-full w-[212px] rounded-[16px] shadow-2xl ring-1 ring-black/[0.06]'
-              : 'w-[30px] cursor-pointer rounded-[15px] shadow-sm hover:shadow-md'
+              ? 'h-[340px] max-h-full w-[212px] rounded-xl shadow-2xl ring-1 ring-black/[0.06]'
+              : 'w-[30px] cursor-pointer rounded-xl shadow-sm hover:shadow-md'
           }`}
         >
           {/* ------------------------------------------------ 折叠态：骨架细线 */}
           {!expanded && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center py-1.5">
+            <div className="absolute inset-0 flex flex-col items-center py-1.5">
+              <div className="flex min-h-0 flex-1 flex-col items-center justify-center w-full">
               {items.map((item, index) => {
                 const active = index === activeIndex
                 const isTop = item.level <= 2
@@ -357,6 +358,24 @@ export default function OutlineCapsule({
                   </Tooltip>
                 )
               })}
+              </div>
+              <Tooltip content="返回顶部" placement="right">
+                <button
+                  type="button"
+                  aria-label="返回顶部"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onScrollTop()
+                  }}
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                    readPercent > 0
+                      ? 'text-[#191918] hover:bg-black/[0.08]'
+                      : 'text-[#787774]/50 hover:bg-black/[0.05] hover:text-[#191918]'
+                  }`}
+                >
+                  <ArrowUpToLine className="h-3.5 w-3.5" />
+                </button>
+              </Tooltip>
             </div>
           )}
 
@@ -531,24 +550,6 @@ export default function OutlineCapsule({
 
       {/* ---------------------------------------------------------------- 迷你悬浮功能操作胶囊 */}
       <div className="w-[32px] flex flex-col items-center gap-1 p-1 rounded-xl border border-black/[0.08] bg-white/95 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-md select-none">
-        {/* 返回顶部 */}
-        <Tooltip content="返回顶部" placement="right">
-          <button
-            type="button"
-            aria-label="返回顶部"
-            onClick={onScrollTop}
-            className={`flex h-6 w-6 items-center justify-center rounded-lg transition-colors cursor-pointer ${
-              readPercent > 0
-                ? "text-[#191918] hover:bg-black/[0.08]"
-                : "text-[#787774]/50 hover:bg-black/[0.05] hover:text-[#191918]"
-            }`}
-          >
-            <ArrowUpToLine className="h-3.5 w-3.5" />
-          </button>
-        </Tooltip>
-
-        <span className="w-4 h-px bg-black/[0.06] my-0.5" />
-
         {/* 大纲开关：当前笔记有目录时才显示 */}
         {hasOutline && (
           <>
@@ -641,6 +642,7 @@ export default function OutlineCapsule({
             </Tooltip>
           </>
         )}
+
       </div>
     </div>
   )

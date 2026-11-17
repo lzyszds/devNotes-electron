@@ -6,6 +6,7 @@ import {
   peekLegacyLocalString,
   purgeLegacyLocalKeys,
 } from "./migrateLocalKey";
+import { DEFAULT_ENABLED_APP_TOOLS } from "../utils/aiAppTools/catalog";
 
 const PERSIST_NAME = "ui-prefs-persist-v1";
 
@@ -43,6 +44,17 @@ type UiPrefsState = {
   speechSettings: Record<string, unknown>;
   speedtestHistory: unknown[];
   usageStats: Record<string, unknown>;
+  /**
+   * 工具页双栏比例（左栏占比 0~1），按 SplitPane 的 storageKey 各存一份。
+   * 与 editorSplit（编辑器分屏）分开：那是编辑器自己的视图状态，
+   * 这里是通用组件记住的布局，两边不该串键
+   */
+  splitRatios: Record<string, number>;
+  /**
+   * 智聊「应用工具」勾选清单（工具 name）。
+   * 空数组 = 本轮不带任何 tools；默认见 DEFAULT_ENABLED_APP_TOOLS。
+   */
+  enabledAiAppTools: string[];
   _hasHydrated: boolean;
   setHasHydrated: (v: boolean) => void;
   setFolderTreeOpen: (v: boolean) => void;
@@ -59,6 +71,9 @@ type UiPrefsState = {
   setSpeedtestHistory: (history: unknown[]) => void;
   clearSpeedtestHistory: () => void;
   setUsageStats: (stats: Record<string, unknown>) => void;
+  setSplitRatio: (key: string, ratio: number) => void;
+  setEnabledAiAppTools: (names: string[]) => void;
+  toggleAiAppTool: (name: string, on?: boolean) => void;
 };
 
 function adoptLegacy(partial: Partial<UiPrefsState>): Partial<UiPrefsState> {
@@ -135,6 +150,8 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       speechSettings: {},
       speedtestHistory: [],
       usageStats: {},
+      splitRatios: {},
+      enabledAiAppTools: [...DEFAULT_ENABLED_APP_TOOLS],
       _hasHydrated: false,
       setHasHydrated: (v) => set({ _hasHydrated: v }),
       setFolderTreeOpen: (folderTreeOpen) => set({ folderTreeOpen }),
@@ -151,6 +168,25 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       setSpeedtestHistory: (speedtestHistory) => set({ speedtestHistory }),
       clearSpeedtestHistory: () => set({ speedtestHistory: [] }),
       setUsageStats: (usageStats) => set({ usageStats }),
+      // 比例来自 pointerup，不会高频触发，直接整体替换即可
+      setSplitRatio: (key, ratio) =>
+        set((s) => ({ splitRatios: { ...s.splitRatios, [key]: ratio } })),
+      setEnabledAiAppTools: (enabledAiAppTools) =>
+        set({
+          enabledAiAppTools: [...new Set(enabledAiAppTools.filter(Boolean))],
+        }),
+      toggleAiAppTool: (name, on) =>
+        set((s) => {
+          const has = s.enabledAiAppTools.includes(name);
+          const nextOn = on ?? !has;
+          if (nextOn && has) return s;
+          if (!nextOn && !has) return s;
+          return {
+            enabledAiAppTools: nextOn
+              ? [...s.enabledAiAppTools, name]
+              : s.enabledAiAppTools.filter((n) => n !== name),
+          };
+        }),
     }),
     {
       name: PERSIST_NAME,
@@ -169,6 +205,8 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         speechSettings: s.speechSettings,
         speedtestHistory: s.speedtestHistory,
         usageStats: s.usageStats,
+        splitRatios: s.splitRatios,
+        enabledAiAppTools: s.enabledAiAppTools,
       }),
       merge: (persisted, current) => {
         const raw =
@@ -176,7 +214,18 @@ export const useUiPrefsStore = create<UiPrefsState>()(
             ? (persisted as Partial<UiPrefsState>)
             : {};
         const adopted = adoptLegacy(raw);
-        return { ...current, ...adopted };
+        // 早期版本可能没有 splitRatios / enabledAiAppTools：显式兜底
+        const enabledAiAppTools = Array.isArray(raw.enabledAiAppTools)
+          ? raw.enabledAiAppTools.filter(
+              (n): n is string => typeof n === "string" && n.length > 0,
+            )
+          : current.enabledAiAppTools;
+        return {
+          ...current,
+          ...adopted,
+          splitRatios: raw.splitRatios ?? {},
+          enabledAiAppTools,
+        };
       },
       onRehydrateStorage: () => (state) => {
         if (!state) {

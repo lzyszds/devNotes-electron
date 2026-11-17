@@ -5,6 +5,7 @@ import {
   Activity,
   Banknote,
   Bell,
+  BrainCircuit,
   ChevronRight,
   Coins,
   Compass,
@@ -34,8 +35,12 @@ import {
   type WatchRow,
 } from "./MarketBoardTables";
 import MarketNewsPanel from "./MarketNewsPanel";
+import MarketReportWorkbench from "./MarketReportWorkbench";
 import MarketSymbolDetail from "./MarketSymbolDetail";
-import { marketIconFallback, marketIconUrl } from "../../../utils/marketSymbolIcon";
+import {
+  marketIconFallback,
+  marketIconUrl,
+} from "../../../utils/marketSymbolIcon";
 import {
   hydrateMarketBoardFromLegacyStore,
   useMarketBoardStore,
@@ -233,24 +238,30 @@ function migrateWatchlist(saved: unknown[]): WatchItem[] {
 /** 旧提醒用 price，store 统一为 target */
 function normalizeAlerts(saved: unknown[]): MarketAlert[] {
   return saved
-    .filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
+    .filter(
+      (item): item is Record<string, unknown> =>
+        !!item && typeof item === "object",
+    )
     .filter((item) => typeof item.symbol === "string")
     .map((item) => {
       const symbolRaw = String(item.symbol);
       const symbol = symbolRaw.includes(":")
         ? symbolRaw
-        : `${/^(sh|sz|hk)/i.test(symbolRaw) ? "spot" : "contract"}:${symbolRaw}`;
+        : `${
+            /^(sh|sz|hk)/i.test(symbolRaw) ? "spot" : "contract"
+          }:${symbolRaw}`;
       const target =
         typeof item.target === "number"
           ? item.target
           : typeof item.price === "number"
-            ? item.price
-            : Number.NaN;
+          ? item.price
+          : Number.NaN;
       return {
         id: String(item.id ?? `${symbol}-${target}`),
         symbol,
         target,
-        direction: item.direction === "below" ? ("below" as const) : ("above" as const),
+        direction:
+          item.direction === "below" ? ("below" as const) : ("above" as const),
         triggered: Boolean(item.triggered),
       };
     })
@@ -619,7 +630,12 @@ export default function MarketBoard({
     } finally {
       if (isCurrent()) setAccountLoading(false);
     }
-  }, [credentialStatus?.configured, accountData, setAccountCache, invalidateMarketQueries]);
+  }, [
+    credentialStatus?.configured,
+    accountData,
+    setAccountCache,
+    invalidateMarketQueries,
+  ]);
 
   /* 凭据变更：先作废在飞请求与新代际，再清空展示，避免旧账户残留在界面上 */
   const invalidateAccount = useCallback(() => {
@@ -780,7 +796,9 @@ export default function MarketBoard({
                   .filter((p) => isEquitySymbol(p.symbol))
                   .map(
                     (p) =>
-                      `spot:${p.symbol.replace(/[-_]?USDT$/i, "").toLowerCase()}`,
+                      `spot:${p.symbol
+                        .replace(/[-_]?USDT$/i, "")
+                        .toLowerCase()}`,
                   ),
               ),
           );
@@ -883,11 +901,23 @@ export default function MarketBoard({
 
   const activeQuote = active
     ? quoteMap.get(quoteKey(active)) ??
-      quoteMap.get(`contract:${active.symbol.replace("_", "").toLowerCase()}`) ??
+      quoteMap.get(
+        `contract:${active.symbol.replace("_", "").toLowerCase()}`,
+      ) ??
       (market === "position" && activePosition
-        ? quoteMap.get(`spot:${activePosition.symbol.replace(/[-_]?USDT$/i, "").toLowerCase()}`) ??
-          quoteMap.get(`contract:${activePosition.contract.replace("_", "").toLowerCase()}`) ??
-          quoteMap.get(`contract:${activePosition.symbol.replace("_", "").toLowerCase()}`)
+        ? quoteMap.get(
+            `spot:${activePosition.symbol
+              .replace(/[-_]?USDT$/i, "")
+              .toLowerCase()}`,
+          ) ??
+          quoteMap.get(
+            `contract:${activePosition.contract
+              .replace("_", "")
+              .toLowerCase()}`,
+          ) ??
+          quoteMap.get(
+            `contract:${activePosition.symbol.replace("_", "").toLowerCase()}`,
+          )
         : undefined)
     : undefined;
   const highlights = marketItems
@@ -926,7 +956,9 @@ export default function MarketBoard({
   const activeSeries = active
     ? candlesMap[activeCandleKey] ??
       (heldPositionForActive
-        ? candlesMap[`contract:${heldPositionForActive.contract.toUpperCase()}`] ?? []
+        ? candlesMap[
+            `contract:${heldPositionForActive.contract.toUpperCase()}`
+          ] ?? []
         : [])
     : [];
   const sidebarPoints = useMemo(() => {
@@ -1289,9 +1321,7 @@ export default function MarketBoard({
       });
       setHotHasMore(Boolean(page.hasMore));
     } catch (cause) {
-      setHotError(
-        cause instanceof Error ? cause.message : "加载更多行情失败",
-      );
+      setHotError(cause instanceof Error ? cause.message : "加载更多行情失败");
     } finally {
       hotLoadingMoreRef.current = false;
       setHotLoadingMore(false);
@@ -1354,16 +1384,18 @@ export default function MarketBoard({
                   ["spot", "现货自选"],
                   ["position", "持仓与资产"],
                   ["news", "资讯"],
+                  ["research", "AI研判"],
                 ] as const
               ).map(([key, label]) => {
                 const count =
                   key === "position"
                     ? accountData?.openPositions?.length ?? 0
-                    : key === "explore" || key === "news"
+                    : key === "explore" || key === "news" || key === "research"
                     ? 0
                     : watchlist.filter((item) => item.kind === key).length;
                 const activeTab = market === key;
-                const showCount = key !== "explore" && key !== "news";
+                const showCount =
+                  key !== "explore" && key !== "news" && key !== "research";
                 return (
                   <button
                     key={key}
@@ -1377,6 +1409,9 @@ export default function MarketBoard({
                     {key === "position" && <Wallet className="w-3.5 h-3.5" />}
                     {key === "explore" && <Compass className="w-3.5 h-3.5" />}
                     {key === "news" && <Newspaper className="w-3.5 h-3.5" />}
+                    {key === "research" && (
+                      <BrainCircuit className="w-3.5 h-3.5" />
+                    )}
                     <span>{label}</span>
                     {showCount && (
                       <span
@@ -1392,29 +1427,6 @@ export default function MarketBoard({
                   </button>
                 );
               })}
-            </div>
-
-            <div className="hidden lg:flex items-center gap-1.5 text-[11px] text-zinc-400 pl-1">
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  error || hotError
-                    ? "bg-rose-500"
-                    : loading || hotLoading
-                    ? "bg-amber-500 animate-pulse"
-                    : "bg-emerald-500"
-                }`}
-              />
-              <span className="truncate max-w-[220px]">
-                {market === "position"
-                  ? "Gate.io 官方只读同步"
-                  : market === "explore"
-                  ? "Gate 永续成交额排行"
-                  : market === "news"
-                  ? "Gate Moments 快讯"
-                  : market === "contract"
-                  ? "USDT 永续合约自选"
-                  : "全球现货自选"}
-              </span>
             </div>
           </div>
 
@@ -1589,7 +1601,7 @@ export default function MarketBoard({
                     ? "正在同步数据…"
                     : "立即刷新"
                 }
-                className="h-8 min-w-[6.5rem] px-2.5 rounded-xl border border-zinc-200 hover:bg-zinc-50 flex items-center justify-center gap-1.5 text-[11px] text-zinc-500"
+                className="h-7 min-w-[6.5rem] px-2.5 rounded-lg border border-zinc-200 hover:bg-zinc-50 flex items-center justify-center gap-1.5 text-[11px] text-zinc-500"
               >
                 <span className="font-mono tabular-nums w-auto text-right">
                   {lastUpdated
@@ -1629,10 +1641,12 @@ export default function MarketBoard({
         </div>
 
         {/* 主体布局：左侧滚动主内容 + 右侧折叠/独立盯盘侧栏 */}
-        <div className="flex-1 min-h-0 flex overflow-hidden">
+        <div className="flex-1 min-h-0 flex overflow-hidden p-4 py-2">
           <div
-            className={`flex-1 min-w-0 min-h-0 flex flex-col p-4 !pr-0 lg:p-5 gap-4 ${
-              market === "news" || (detailOpen && active)
+            className={`flex-1 min-w-0 min-h-0 flex flex-col gap-4 ${
+              market === "news" ||
+              market === "research" ||
+              (detailOpen && active)
                 ? "overflow-hidden"
                 : "overflow-y-auto thin-scrollbar"
             }`}
@@ -1640,15 +1654,31 @@ export default function MarketBoard({
             {/* 资讯面板保活：切走 Tab 不卸挂，本地缓存与滚动位置还在 */}
             <div
               className={
-                market === "news"
-                  ? "flex-1 min-h-0 flex flex-col"
-                  : "hidden"
+                market === "news" ? "flex-1 min-h-0 flex flex-col" : "hidden"
               }
               aria-hidden={market !== "news"}
             >
               <MarketNewsPanel active={watching && market === "news"} />
             </div>
-            {market !== "news" && detailOpen && active ? (
+            {/* AI 研判报告保活：切走 Tab 不重复拉取 */}
+            <div
+              className={
+                market === "research"
+                  ? "flex-1 min-h-0 flex flex-col overflow-hidden"
+                  : "hidden"
+              }
+              aria-hidden={market !== "research"}
+            >
+              <MarketReportWorkbench
+                active={watching && market === "research"}
+                selectedSymbol={active?.symbol ?? null}
+                quotes={quotes}
+              />
+            </div>
+            {market !== "news" &&
+            market !== "research" &&
+            detailOpen &&
+            active ? (
               <MarketSymbolDetail
                 item={active}
                 quote={activeQuote}
@@ -1656,567 +1686,580 @@ export default function MarketBoard({
               />
             ) : null}
             {market !== "news" &&
+              market !== "research" &&
               !(detailOpen && active) &&
-            (market === "position" &&
+              (market === "position" &&
               (credentialStatus?.configured !== true || showCredentialForm) ? (
-              <section className="max-w-xl mx-auto w-full mt-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
-                <div className="flex items-start gap-3">
-                  <div className="p-2 rounded-xl bg-zinc-100">
-                    <KeyRound className="w-5 h-5 text-zinc-600" />
-                  </div>
-                  <div>
-                    <h2 className="text-sm font-semibold text-zinc-900">
-                      连接 Gate.io 只读账户
-                    </h2>
-                    <p className="mt-1 text-xs leading-5 text-zinc-500">
-                      请仅使用关闭交易与提现权限的 API
-                      Key。凭据经系统安全存储加密后保存在本机，不会上传或打包进应用。
-                    </p>
-                  </div>
-                </div>
-                {credentialStatus === null ? (
-                  <div className="py-8 text-center text-xs text-zinc-400">
-                    {credentialError || "正在检查系统安全存储…"}
-                  </div>
-                ) : !credentialStatus.encryptionAvailable ? (
-                  <div className="mt-5 rounded-xl bg-amber-50 border border-amber-100 px-4 py-3 text-xs text-amber-800">
-                    当前系统安全存储不可用，请解锁系统钥匙串后重试。
-                  </div>
-                ) : (
-                  <form
-                    className="mt-5 space-y-3"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void saveCredentials();
-                    }}
-                  >
-                    <label className="block">
-                      <span className="text-[11px] font-medium text-zinc-600">
-                        API Key
-                      </span>
-                      <input
-                        value={credentialKey}
-                        onChange={(event) =>
-                          setCredentialKey(event.target.value)
-                        }
-                        type="password"
-                        autoComplete="off"
-                        spellCheck={false}
-                        className="mt-1.5 w-full h-10 px-3 rounded-xl border border-zinc-200 bg-zinc-50 text-xs font-mono outline-none focus:border-zinc-400 focus:bg-white"
-                        placeholder="输入只读 API Key"
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="text-[11px] font-medium text-zinc-600">
-                        API Secret
-                      </span>
-                      <input
-                        value={credentialSecret}
-                        onChange={(event) =>
-                          setCredentialSecret(event.target.value)
-                        }
-                        type="password"
-                        autoComplete="new-password"
-                        spellCheck={false}
-                        className="mt-1.5 w-full h-10 px-3 rounded-xl border border-zinc-200 bg-zinc-50 text-xs font-mono outline-none focus:border-zinc-400 focus:bg-white"
-                        placeholder="输入 API Secret"
-                      />
-                    </label>
-                    {credentialError && (
-                      <p className="text-xs text-rose-600">{credentialError}</p>
-                    )}
-                    <div className="flex items-center justify-between pt-2">
-                      <div>
-                        {credentialStatus.configured && (
-                          <button
-                            type="button"
-                            onClick={() => void clearCredentials()}
-                            className="text-xs text-rose-600 hover:text-rose-700"
-                          >
-                            移除本机凭据
-                          </button>
-                        )}
-                      </div>
-                      <div className="flex gap-2">
-                        {credentialStatus.configured && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShowCredentialForm(false);
-                              setCredentialKey("");
-                              setCredentialSecret("");
-                              setCredentialError("");
-                            }}
-                            className="h-9 px-4 rounded-xl border border-zinc-200 text-xs text-zinc-600"
-                          >
-                            取消
-                          </button>
-                        )}
-                        <button
-                          type="submit"
-                          disabled={
-                            credentialSaving ||
-                            !credentialKey.trim() ||
-                            !credentialSecret.trim()
-                          }
-                          className="h-9 px-4 rounded-xl bg-zinc-900 text-white text-xs disabled:opacity-40"
-                        >
-                          {credentialSaving ? "加密保存中…" : "加密保存并连接"}
-                        </button>
-                      </div>
+                <section className="max-w-xl mx-auto w-full mt-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
+                  <div className="flex items-start gap-3">
+                    <div className="p-2 rounded-xl bg-zinc-100">
+                      <KeyRound className="w-5 h-5 text-zinc-600" />
                     </div>
-                  </form>
-                )}
-              </section>
-            ) : market === "explore" ? (
-              <>
-                <section className="bg-white p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-sm font-semibold text-zinc-900 flex items-center gap-1.5">
-                        <Compass className="w-4 h-4" />
-                        行情发现
+                      <h2 className="text-sm font-semibold text-zinc-900">
+                        连接 Gate.io 只读账户
                       </h2>
-                      <p className="mt-1 text-[11px] text-zinc-500">
-                        Gate USDT 永续按 24h
-                        成交额排序。不会搜代码？顶部搜索框输入「微软」「比特币」即可加入自选。
+                      <p className="mt-1 text-xs leading-5 text-zinc-500">
+                        请仅使用关闭交易与提现权限的 API
+                        Key。凭据经系统安全存储加密后保存在本机，不会上传或打包进应用。
                       </p>
                     </div>
-                    <div className="flex items-center gap-1 bg-zinc-100 p-0.5 rounded-xl text-[11px]">
-                      {(
-                        [
-                          ["all", "全部"],
-                          ["crypto", "加密"],
-                          ["equity", "美股合成"],
-                        ] as const
-                      ).map(([key, label]) => (
-                        <button
-                          key={key}
-                          type="button"
-                          onClick={() => setHotFilter(key)}
-                          className={`px-2.5 py-1 rounded-lg ${
-                            hotFilter === key
-                              ? "bg-white text-zinc-900 shadow-xs"
-                              : "text-zinc-500 hover:text-zinc-800"
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
                   </div>
-                </section>
-
-                {hotError && (
-                  <div className="px-4 py-2.5 rounded-xl border border-amber-100 bg-amber-50 text-xs text-amber-800 flex items-center justify-between">
-                    <span>{hotError}</span>
-                    <button
-                      onClick={() => void loadHotQuotes({ force: true })}
-                      className="font-medium"
+                  {credentialStatus === null ? (
+                    <div className="py-8 text-center text-xs text-zinc-400">
+                      {credentialError || "正在检查系统安全存储…"}
+                    </div>
+                  ) : !credentialStatus.encryptionAvailable ? (
+                    <div className="mt-5 rounded-xl bg-amber-50 border border-amber-100 px-4 py-3 text-xs text-amber-800">
+                      当前系统安全存储不可用，请解锁系统钥匙串后重试。
+                    </div>
+                  ) : (
+                    <form
+                      className="mt-5 space-y-3"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void saveCredentials();
+                      }}
                     >
-                      重试
-                    </button>
-                  </div>
-                )}
-
-                <div className="overflow-hidden bg-white">
-                  <div className="px-4 py-3 flex items-center justify-between">
-                    <span className="text-xs font-bold text-zinc-800">
-                      热门永续合约
-                    </span>
-                    <span className="text-[11px] text-zinc-400">
-                      {hotLoading && !hotQuotes.length
-                        ? "同步中…"
-                        : hotTotal
-                        ? `已加载 ${hotQuotes.length} / ${hotTotal}`
-                        : `共 ${hotQuotes.length} 个`}
-                    </span>
-                  </div>
-                  <HotQuotesDataTable
-                    data={hotQuotes}
-                    loading={hotLoading && !hotQuotes.length}
-                    loadingMore={hotLoadingMore}
-                    hasMore={hotHasMore}
-                    total={hotTotal}
-                    watchlist={watchlist}
-                    onAdd={addItem}
-                    onNearEnd={loadMoreHotQuotes}
-                  />
-                </div>
-              </>
-            ) : market === "position" ? (
-              <>
-                {accountError && (
-                  <div className="px-4 py-2.5 rounded-xl border border-amber-100 bg-amber-50 text-xs text-amber-800 flex items-center justify-between">
-                    <span>{accountError}</span>
-                    <button
-                      onClick={() => void refreshAccount()}
-                      className="font-medium"
-                    >
-                      重试
-                    </button>
-                  </div>
-                )}
-                {/* 资产权益与盈亏 4 栏精简概览卡片 */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                  <div className="p-3.5 rounded-2xl border border-zinc-200/80 bg-gradient-to-b from-zinc-50/70 to-white shadow-xs">
-                    <div className="flex items-center justify-between text-zinc-400 mb-1.5">
-                      <span className="text-[11px] font-medium text-zinc-500">
-                        合约总资产权益
-                      </span>
-                      <Wallet className="w-4 h-4 text-zinc-400" />
-                    </div>
-                    <div className="text-xl font-bold font-mono tabular-nums text-zinc-900 tracking-tight">
-                      {accountData?.total == null
-                        ? accountLoading
-                          ? "加载中…"
-                          : "--"
-                        : `$${fmt(accountData.total, 2)}`}
-                      <span className="text-[11px] font-normal text-zinc-400 ml-1">
-                        USDT
-                      </span>
-                    </div>
-                    <div className="text-[10px] text-zinc-400 mt-1 flex items-center justify-between">
-                      <span>保证金 + 浮动盈亏</span>
-                      <span className="font-mono text-zinc-500">100% 净值</span>
-                    </div>
-                  </div>
-
-                  <div
-                    className={`p-3.5 rounded-2xl border shadow-xs ${
-                      pnlValue == null
-                        ? "border-zinc-200/80 bg-gradient-to-b from-zinc-50/70 to-white"
-                        : pnlValue >= 0
-                        ? "border-emerald-200/80 bg-gradient-to-b from-emerald-50/40 to-white"
-                        : "border-rose-200/80 bg-gradient-to-b from-rose-50/40 to-white"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-zinc-400 mb-1.5">
-                      <span className="text-[11px] font-medium text-zinc-600">
-                        持仓未实现盈亏 (收益)
-                      </span>
-                      {pnlValue == null ? (
-                        <Activity className="w-4 h-4 text-zinc-300" />
-                      ) : pnlValue >= 0 ? (
-                        <TrendingUp className="w-4 h-4 text-emerald-600" />
-                      ) : (
-                        <TrendingDown className="w-4 h-4 text-rose-600" />
+                      <label className="block">
+                        <span className="text-[11px] font-medium text-zinc-600">
+                          API Key
+                        </span>
+                        <input
+                          value={credentialKey}
+                          onChange={(event) =>
+                            setCredentialKey(event.target.value)
+                          }
+                          type="password"
+                          autoComplete="off"
+                          spellCheck={false}
+                          className="mt-1.5 w-full h-10 px-3 rounded-xl border border-zinc-200 bg-zinc-50 text-xs font-mono outline-none focus:border-zinc-400 focus:bg-white"
+                          placeholder="输入只读 API Key"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-[11px] font-medium text-zinc-600">
+                          API Secret
+                        </span>
+                        <input
+                          value={credentialSecret}
+                          onChange={(event) =>
+                            setCredentialSecret(event.target.value)
+                          }
+                          type="password"
+                          autoComplete="new-password"
+                          spellCheck={false}
+                          className="mt-1.5 w-full h-10 px-3 rounded-xl border border-zinc-200 bg-zinc-50 text-xs font-mono outline-none focus:border-zinc-400 focus:bg-white"
+                          placeholder="输入 API Secret"
+                        />
+                      </label>
+                      {credentialError && (
+                        <p className="text-xs text-rose-600">
+                          {credentialError}
+                        </p>
                       )}
+                      <div className="flex items-center justify-between pt-2">
+                        <div>
+                          {credentialStatus.configured && (
+                            <button
+                              type="button"
+                              onClick={() => void clearCredentials()}
+                              className="text-xs text-rose-600 hover:text-rose-700"
+                            >
+                              移除本机凭据
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex gap-2">
+                          {credentialStatus.configured && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowCredentialForm(false);
+                                setCredentialKey("");
+                                setCredentialSecret("");
+                                setCredentialError("");
+                              }}
+                              className="h-9 px-4 rounded-xl border border-zinc-200 text-xs text-zinc-600"
+                            >
+                              取消
+                            </button>
+                          )}
+                          <button
+                            type="submit"
+                            disabled={
+                              credentialSaving ||
+                              !credentialKey.trim() ||
+                              !credentialSecret.trim()
+                            }
+                            className="h-9 px-4 rounded-xl bg-zinc-900 text-white text-xs disabled:opacity-40"
+                          >
+                            {credentialSaving
+                              ? "加密保存中…"
+                              : "加密保存并连接"}
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  )}
+                </section>
+              ) : market === "explore" ? (
+                <>
+                  <section className="bg-white p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h2 className="text-sm font-semibold text-zinc-900 flex items-center gap-1.5">
+                          <Compass className="w-4 h-4" />
+                          行情发现
+                        </h2>
+                        <p className="mt-1 text-[11px] text-zinc-500">
+                          Gate USDT 永续按 24h
+                          成交额排序。不会搜代码？顶部搜索框输入「微软」「比特币」即可加入自选。
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1 bg-zinc-100 p-0.5 rounded-xl text-[11px]">
+                        {(
+                          [
+                            ["all", "全部"],
+                            ["crypto", "加密"],
+                            ["equity", "美股合成"],
+                          ] as const
+                        ).map(([key, label]) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setHotFilter(key)}
+                            className={`px-2.5 py-1 rounded-lg ${
+                              hotFilter === key
+                                ? "bg-white text-zinc-900 shadow-xs"
+                                : "text-zinc-500 hover:text-zinc-800"
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
+                  </section>
+
+                  {hotError && (
+                    <div className="px-4 py-2.5 rounded-xl border border-amber-100 bg-amber-50 text-xs text-amber-800 flex items-center justify-between">
+                      <span>{hotError}</span>
+                      <button
+                        onClick={() => void loadHotQuotes({ force: true })}
+                        className="font-medium"
+                      >
+                        重试
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="overflow-hidden bg-white">
+                    <div className="px-4 py-3 flex items-center justify-between">
+                      <span className="text-xs font-bold text-zinc-800">
+                        热门永续合约
+                      </span>
+                      <span className="text-[11px] text-zinc-400">
+                        {hotLoading && !hotQuotes.length
+                          ? "同步中…"
+                          : hotTotal
+                          ? `已加载 ${hotQuotes.length} / ${hotTotal}`
+                          : `共 ${hotQuotes.length} 个`}
+                      </span>
+                    </div>
+                    <HotQuotesDataTable
+                      data={hotQuotes}
+                      loading={hotLoading && !hotQuotes.length}
+                      loadingMore={hotLoadingMore}
+                      hasMore={hotHasMore}
+                      total={hotTotal}
+                      watchlist={watchlist}
+                      onAdd={addItem}
+                      onNearEnd={loadMoreHotQuotes}
+                    />
+                  </div>
+                </>
+              ) : market === "position" ? (
+                <>
+                  {accountError && (
+                    <div className="px-4 py-2.5 rounded-xl border border-amber-100 bg-amber-50 text-xs text-amber-800 flex items-center justify-between">
+                      <span>{accountError}</span>
+                      <button
+                        onClick={() => void refreshAccount()}
+                        className="font-medium"
+                      >
+                        重试
+                      </button>
+                    </div>
+                  )}
+                  {/* 资产权益与盈亏 4 栏精简概览卡片 */}
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    <div className="p-3.5 rounded-2xl border border-zinc-200/80 bg-gradient-to-b from-zinc-50/70 to-white shadow-xs">
+                      <div className="flex items-center justify-between text-zinc-400 mb-1.5">
+                        <span className="text-[11px] font-medium text-zinc-500">
+                          合约总资产权益
+                        </span>
+                        <Wallet className="w-4 h-4 text-zinc-400" />
+                      </div>
+                      <div className="text-xl font-bold font-mono tabular-nums text-zinc-900 tracking-tight">
+                        {accountData?.total == null
+                          ? accountLoading
+                            ? "加载中…"
+                            : "--"
+                          : `$${fmt(accountData.total, 2)}`}
+                        <span className="text-[11px] font-normal text-zinc-400 ml-1">
+                          USDT
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-zinc-400 mt-1 flex items-center justify-between">
+                        <span>保证金 + 浮动盈亏</span>
+                        <span className="font-mono text-zinc-500">
+                          100% 净值
+                        </span>
+                      </div>
+                    </div>
+
                     <div
-                      className={`text-xl font-bold font-mono tabular-nums tracking-tight ${
+                      className={`p-3.5 rounded-2xl border shadow-xs ${
                         pnlValue == null
-                          ? "text-zinc-400"
+                          ? "border-zinc-200/80 bg-gradient-to-b from-zinc-50/70 to-white"
                           : pnlValue >= 0
-                          ? "text-emerald-600"
-                          : "text-rose-600"
+                          ? "border-emerald-200/80 bg-gradient-to-b from-emerald-50/40 to-white"
+                          : "border-rose-200/80 bg-gradient-to-b from-rose-50/40 to-white"
                       }`}
                     >
-                      {pnlValue == null ? "--" : money(pnlValue, "USDT", true)}
-                    </div>
-                    <div className="text-[10px] mt-1 flex items-center justify-between font-mono">
-                      <span
-                        className={
+                      <div className="flex items-center justify-between text-zinc-400 mb-1.5">
+                        <span className="text-[11px] font-medium text-zinc-600">
+                          持仓未实现盈亏 (收益)
+                        </span>
+                        {pnlValue == null ? (
+                          <Activity className="w-4 h-4 text-zinc-300" />
+                        ) : pnlValue >= 0 ? (
+                          <TrendingUp className="w-4 h-4 text-emerald-600" />
+                        ) : (
+                          <TrendingDown className="w-4 h-4 text-rose-600" />
+                        )}
+                      </div>
+                      <div
+                        className={`text-xl font-bold font-mono tabular-nums tracking-tight ${
                           pnlValue == null
                             ? "text-zinc-400"
                             : pnlValue >= 0
-                            ? "text-emerald-600 font-semibold"
-                            : "text-rose-600 font-semibold"
-                        }
+                            ? "text-emerald-600"
+                            : "text-rose-600"
+                        }`}
                       >
-                        收益率 {pnlPercent}
-                      </span>
-                      <span className="text-zinc-400">浮动净收益</span>
-                    </div>
-                  </div>
-
-                  <div className="p-3.5 rounded-2xl border border-zinc-200/80 bg-gradient-to-b from-zinc-50/70 to-white shadow-xs">
-                    <div className="flex items-center justify-between text-zinc-400 mb-1.5">
-                      <span className="text-[11px] font-medium text-zinc-500">
-                        可用保证金余额
-                      </span>
-                      <ShieldCheck className="w-4 h-4 text-zinc-400" />
-                    </div>
-                    <div className="text-xl font-bold font-mono tabular-nums text-zinc-900 tracking-tight">
-                      {accountData?.available == null
-                        ? "--"
-                        : `$${fmt(accountData.available, 2)}`}
-                      <span className="text-[11px] font-normal text-zinc-400 ml-1">
-                        USDT
-                      </span>
-                    </div>
-                    <div className="text-[10px] text-zinc-400 mt-1 flex items-center justify-between">
-                      <span>可开新仓 / 抗波动</span>
-                      <span className="font-mono text-zinc-500">
-                        占比{" "}
-                        {accountData?.total && accountData.available != null
-                          ? (
-                              (accountData.available / accountData.total) *
-                              100
-                            ).toFixed(0)
-                          : "--"}
-                        %
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* 第 4 张：totalAsset + unrealisedPnl */}
-                  <div className="p-3.5 rounded-2xl border border-zinc-200/80 bg-gradient-to-b from-zinc-50/70 to-white shadow-xs">
-                    <div className="flex items-center justify-between text-zinc-400 mb-1.5">
-                      <span className="text-[11px] font-medium text-zinc-500">
-                        总资产估值
-                      </span>
-                      <Banknote className="w-4 h-4 text-zinc-400" />
-                    </div>
-                    <div className="text-xl font-bold font-mono tabular-nums text-zinc-900 tracking-tight">
-                      {totalAssetValue == null
-                        ? accountLoading
-                          ? "加载中…"
-                          : "--"
-                        : `$${fmt(totalAssetValue, 2)}`}
-                      <span className="text-[11px] font-normal text-zinc-400 ml-1">
-                        USDT
-                      </span>
-                    </div>
-                    <div className="text-[10px] text-zinc-400 mt-1 flex items-center justify-between gap-2">
-                      <span className="truncate">
-                        资产{" "}
-                        {accountData?.totalAsset == null
-                          ? "--"
-                          : fmt(accountData.totalAsset, 2)}{" "}
-                        · 浮盈{" "}
                         {pnlValue == null
                           ? "--"
                           : money(pnlValue, "USDT", true)}
-                      </span>
-                      <span className="font-mono text-zinc-500 shrink-0">
-                        资产+浮盈
-                      </span>
+                      </div>
+                      <div className="text-[10px] mt-1 flex items-center justify-between font-mono">
+                        <span
+                          className={
+                            pnlValue == null
+                              ? "text-zinc-400"
+                              : pnlValue >= 0
+                              ? "text-emerald-600 font-semibold"
+                              : "text-rose-600 font-semibold"
+                          }
+                        >
+                          收益率 {pnlPercent}
+                        </span>
+                        <span className="text-zinc-400">浮动净收益</span>
+                      </div>
                     </div>
-                  </div>
-                </div>
 
-                {/* 持仓明细表格 */}
-                <div className="overflow-hidden bg-white shrink-0">
-                  <div className="px-4 py-3 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-zinc-800">
-                        已购股票 / 美股合成资产与合约持仓
-                      </span>
-                      <span className="text-[11px] text-zinc-400 hidden sm:inline">
-                        点击任意行可在右侧面板查看实时 24h K 线走势与深度
-                      </span>
-                    </div>
-                    <span className="text-[11px] font-mono text-zinc-500">
-                      占用保证金:{" "}
-                      {accountData?.openPositions
-                        ? `$${fmt(
-                            accountData.openPositions.reduce(
-                              (s, p) => s + p.margin,
-                              0,
-                            ),
-                            2,
-                          )}`
-                        : "--"}{" "}
-                      USDT
-                    </span>
-                  </div>
-                  <PositionsDataTable
-                    data={accountData?.openPositions ?? null}
-                    loading={accountLoading}
-                    errorText={
-                      accountData?.positionError || accountError || undefined
-                    }
-                    selectedSymbol={selectedSymbol}
-                    onSelect={handleSelectSymbol}
-                  />
-                </div>
-
-                {/* 现货钱包余额：接口失败时明确提示，不当作“没有资产” */}
-                {accountData && accountData.spotBalances === null && (
-                  <div className="rounded-2xl border border-amber-100 bg-amber-50/70 px-4 py-3 text-xs text-amber-800">
-                    现货钱包数据不可用
-                    {accountData.spotError ? `：${accountData.spotError}` : ""}
-                    ，请稍后重试
-                  </div>
-                )}
-                {accountData && accountData.spotBalances !== null && (
-                  <div className="rounded-2xl border border-zinc-200/80 overflow-hidden bg-white shrink-0 shadow-xs">
-                    <div className="px-4 py-3 bg-zinc-50/70 border-b border-zinc-200/60 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Coins className="w-4 h-4 text-zinc-500" />
-                        <span className="text-xs font-bold text-zinc-800">
-                          现货钱包资产 (Spot Wallet)
+                    <div className="p-3.5 rounded-2xl border border-zinc-200/80 bg-gradient-to-b from-zinc-50/70 to-white shadow-xs">
+                      <div className="flex items-center justify-between text-zinc-400 mb-1.5">
+                        <span className="text-[11px] font-medium text-zinc-500">
+                          可用保证金余额
+                        </span>
+                        <ShieldCheck className="w-4 h-4 text-zinc-400" />
+                      </div>
+                      <div className="text-xl font-bold font-mono tabular-nums text-zinc-900 tracking-tight">
+                        {accountData?.available == null
+                          ? "--"
+                          : `$${fmt(accountData.available, 2)}`}
+                        <span className="text-[11px] font-normal text-zinc-400 ml-1">
+                          USDT
                         </span>
                       </div>
-                      <span className="text-[11px] text-zinc-400">
-                        非合约保证金资产
+                      <div className="text-[10px] text-zinc-400 mt-1 flex items-center justify-between">
+                        <span>可开新仓 / 抗波动</span>
+                        <span className="font-mono text-zinc-500">
+                          占比{" "}
+                          {accountData?.total && accountData.available != null
+                            ? (
+                                (accountData.available / accountData.total) *
+                                100
+                              ).toFixed(0)
+                            : "--"}
+                          %
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* 第 4 张：totalAsset + unrealisedPnl */}
+                    <div className="p-3.5 rounded-2xl border border-zinc-200/80 bg-gradient-to-b from-zinc-50/70 to-white shadow-xs">
+                      <div className="flex items-center justify-between text-zinc-400 mb-1.5">
+                        <span className="text-[11px] font-medium text-zinc-500">
+                          总资产估值
+                        </span>
+                        <Banknote className="w-4 h-4 text-zinc-400" />
+                      </div>
+                      <div className="text-xl font-bold font-mono tabular-nums text-zinc-900 tracking-tight">
+                        {totalAssetValue == null
+                          ? accountLoading
+                            ? "加载中…"
+                            : "--"
+                          : `$${fmt(totalAssetValue, 2)}`}
+                        <span className="text-[11px] font-normal text-zinc-400 ml-1">
+                          USDT
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-zinc-400 mt-1 flex items-center justify-between gap-2">
+                        <span className="truncate">
+                          资产{" "}
+                          {accountData?.totalAsset == null
+                            ? "--"
+                            : fmt(accountData.totalAsset, 2)}{" "}
+                          · 浮盈{" "}
+                          {pnlValue == null
+                            ? "--"
+                            : money(pnlValue, "USDT", true)}
+                        </span>
+                        <span className="font-mono text-zinc-500 shrink-0">
+                          资产+浮盈
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 持仓明细表格 */}
+                  <div className="overflow-hidden bg-white shrink-0">
+                    <div className="px-4 py-3 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-zinc-800">
+                          已购股票 / 美股合成资产与合约持仓
+                        </span>
+                        <span className="text-[11px] text-zinc-400 hidden sm:inline">
+                          点击任意行可在右侧面板查看实时 24h K 线走势与深度
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-mono text-zinc-500">
+                        占用保证金:{" "}
+                        {accountData?.openPositions
+                          ? `$${fmt(
+                              accountData.openPositions.reduce(
+                                (s, p) => s + p.margin,
+                                0,
+                              ),
+                              2,
+                            )}`
+                          : "--"}{" "}
+                        USDT
                       </span>
                     </div>
-                    <SpotBalancesDataTable data={accountData.spotBalances} />
+                    <PositionsDataTable
+                      data={accountData?.openPositions ?? null}
+                      loading={accountLoading}
+                      errorText={
+                        accountData?.positionError || accountError || undefined
+                      }
+                      selectedSymbol={selectedSymbol}
+                      onSelect={handleSelectSymbol}
+                    />
                   </div>
-                )}
-              </>
-            ) : (
-              <>
-                {/* 原合约/现货 3 卡片走势 Highlights */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                  {highlights.map((item) => {
-                    const quote = quoteMap.get(quoteKey(item))!;
-                    const up = quote.changePercent >= 0;
-                    const candleKey = `${
-                      item.kind
-                    }:${item.symbol.toUpperCase()}`;
-                    const series = candlesMap[candleKey] ?? [];
-                    const points = getSparklinePoints(series, quote, 80, 24);
-                    return (
-                      <button
-                        key={item.symbol}
-                        onClick={() => handleSelectSymbol(item.symbol)}
-                        className={`text-left p-3.5 rounded-2xl border transition-all ${
-                          selectedSymbol === item.symbol
-                            ? "border-zinc-900 bg-white shadow-xs ring-2 ring-zinc-900/5"
-                            : "border-zinc-200/80 bg-gradient-to-b from-zinc-50/70 to-white shadow-xs hover:border-zinc-300"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between mb-2">
-                          <div className="flex items-center gap-2">
-                            <SymbolIcon item={item} size={28} />
-                            <div>
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-xs font-bold">
-                                  {baseSymbol(item.symbol)}
-                                </span>
-                                <span className="text-[10px] px-1 py-0.5 rounded bg-zinc-200/70 text-zinc-600 font-medium">
-                                  {market === "contract" ? "永续" : "现货"}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                          <span
-                            className={`px-2 py-0.5 rounded-md font-mono tabular-nums text-[11px] font-semibold ${
-                              up
-                                ? "bg-emerald-50 text-emerald-600"
-                                : "bg-rose-50 text-rose-600"
-                            }`}
-                          >
-                            {up ? "+" : ""}
-                            {fmt(quote.changePercent)}%
+
+                  {/* 现货钱包余额：接口失败时明确提示，不当作“没有资产” */}
+                  {accountData && accountData.spotBalances === null && (
+                    <div className="rounded-2xl border border-amber-100 bg-amber-50/70 px-4 py-3 text-xs text-amber-800">
+                      现货钱包数据不可用
+                      {accountData.spotError
+                        ? `：${accountData.spotError}`
+                        : ""}
+                      ，请稍后重试
+                    </div>
+                  )}
+                  {accountData && accountData.spotBalances !== null && (
+                    <div className="rounded-2xl border border-zinc-200/80 overflow-hidden bg-white shrink-0 shadow-xs">
+                      <div className="px-4 py-3 bg-zinc-50/70 border-b border-zinc-200/60 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Coins className="w-4 h-4 text-zinc-500" />
+                          <span className="text-xs font-bold text-zinc-800">
+                            现货钱包资产 (Spot Wallet)
                           </span>
                         </div>
-                        <div className="flex items-end justify-between mt-2">
-                          <div>
-                            <div className="text-base font-bold font-mono tabular-nums">
-                              {money(quote.price, quote.currency)}
-                            </div>
-                            <div className="text-[10px] text-zinc-400 mt-0.5 font-mono tabular-nums">
-                              {market === "contract"
-                                ? `持仓 ${formatCompact(
-                                    quote.openInterest,
-                                  )} · 费率 ${
-                                    quote.fundingRate?.toFixed(4) ?? "--"
-                                  }%`
-                                : `成交额 ${formatCompact(
-                                    quote.turnover24h,
-                                    quote.currency,
-                                  )}`}
-                            </div>
-                          </div>
-                          <svg
-                            className="w-20 h-8 overflow-visible"
-                            viewBox="0 0 80 32"
-                            aria-label={`${item.symbol} 24小时走势`}
-                          >
-                            {points && (
-                              <polyline
-                                points={points}
-                                fill="none"
-                                stroke={up ? "#10b981" : "#e11d48"}
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
-                            )}
-                          </svg>
-                        </div>
-                      </button>
-                    );
-                  })}
-                  {highlights.length < 3 &&
-                    Array.from({ length: 3 - highlights.length }, (_, i) => (
-                      <div
-                        key={`placeholder-${i}`}
-                        className="min-h-[100px] p-3.5 rounded-2xl border border-dashed border-zinc-200 bg-white/60 flex items-center justify-center text-[11px] text-zinc-400"
-                      >
-                        {loading && !quotes.length
-                          ? "行情同步中…"
-                          : "添加自选以显示行情"}
+                        <span className="text-[11px] text-zinc-400">
+                          非合约保证金资产
+                        </span>
                       </div>
-                    ))}
-                </div>
-
-                {/* 自选行情列表 */}
-                <div className="overflow-hidden bg-white shrink-0 h-full flex-1 flex flex-col">
-                  <div className="px-4 py-3 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-zinc-800">
-                        自选{market === "contract" ? "合约" : "现货"}列表
-                      </span>
-                      <span className="text-[11px] text-zinc-400">
-                        单击看侧栏，双击打开详情
-                      </span>
+                      <SpotBalancesDataTable data={accountData.spotBalances} />
                     </div>
-                    <div className="flex items-center gap-3 text-[11px] text-zinc-500">
-                      <button
-                        onClick={() => setSortBy("default")}
-                        className={
-                          sortBy === "default"
-                            ? "text-zinc-900 font-medium"
-                            : ""
-                        }
-                      >
-                        默认
-                      </button>
-                      <button
-                        onClick={() => setSortBy("change")}
-                        className={
-                          sortBy === "change" ? "text-zinc-900 font-medium" : ""
-                        }
-                      >
-                        涨跌幅 ↕
-                      </button>
-                      {market === "contract" && (
+                  )}
+                </>
+              ) : (
+                <>
+                  {/* 原合约/现货 3 卡片走势 Highlights */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    {highlights.map((item) => {
+                      const quote = quoteMap.get(quoteKey(item))!;
+                      const up = quote.changePercent >= 0;
+                      const candleKey = `${
+                        item.kind
+                      }:${item.symbol.toUpperCase()}`;
+                      const series = candlesMap[candleKey] ?? [];
+                      const points = getSparklinePoints(series, quote, 80, 24);
+                      return (
                         <button
-                          onClick={() => setSortBy("funding")}
+                          key={item.symbol}
+                          onClick={() => handleSelectSymbol(item.symbol)}
+                          className={`text-left p-3.5 rounded-2xl border transition-all ${
+                            selectedSymbol === item.symbol
+                              ? "border-zinc-900 bg-white shadow-xs ring-2 ring-zinc-900/5"
+                              : "border-zinc-200/80 bg-gradient-to-b from-zinc-50/70 to-white shadow-xs hover:border-zinc-300"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between mb-2">
+                            <div className="flex items-center gap-2">
+                              <SymbolIcon item={item} size={28} />
+                              <div>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-xs font-bold">
+                                    {baseSymbol(item.symbol)}
+                                  </span>
+                                  <span className="text-[10px] px-1 py-0.5 rounded bg-zinc-200/70 text-zinc-600 font-medium">
+                                    {market === "contract" ? "永续" : "现货"}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                            <span
+                              className={`px-2 py-0.5 rounded-md font-mono tabular-nums text-[11px] font-semibold ${
+                                up
+                                  ? "bg-emerald-50 text-emerald-600"
+                                  : "bg-rose-50 text-rose-600"
+                              }`}
+                            >
+                              {up ? "+" : ""}
+                              {fmt(quote.changePercent)}%
+                            </span>
+                          </div>
+                          <div className="flex items-end justify-between mt-2">
+                            <div>
+                              <div className="text-base font-bold font-mono tabular-nums">
+                                {money(quote.price, quote.currency)}
+                              </div>
+                              <div className="text-[10px] text-zinc-400 mt-0.5 font-mono tabular-nums">
+                                {market === "contract"
+                                  ? `持仓 ${formatCompact(
+                                      quote.openInterest,
+                                    )} · 费率 ${
+                                      quote.fundingRate?.toFixed(4) ?? "--"
+                                    }%`
+                                  : `成交额 ${formatCompact(
+                                      quote.turnover24h,
+                                      quote.currency,
+                                    )}`}
+                              </div>
+                            </div>
+                            <svg
+                              className="w-20 h-8 overflow-visible"
+                              viewBox="0 0 80 32"
+                              aria-label={`${item.symbol} 24小时走势`}
+                            >
+                              {points && (
+                                <polyline
+                                  points={points}
+                                  fill="none"
+                                  stroke={up ? "#10b981" : "#e11d48"}
+                                  strokeWidth="2"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                              )}
+                            </svg>
+                          </div>
+                        </button>
+                      );
+                    })}
+                    {highlights.length < 3 &&
+                      Array.from({ length: 3 - highlights.length }, (_, i) => (
+                        <div
+                          key={`placeholder-${i}`}
+                          className="min-h-[100px] p-3.5 rounded-2xl border border-dashed border-zinc-200 bg-white/60 flex items-center justify-center text-[11px] text-zinc-400"
+                        >
+                          {loading && !quotes.length
+                            ? "行情同步中…"
+                            : "添加自选以显示行情"}
+                        </div>
+                      ))}
+                  </div>
+
+                  {/* 自选行情列表 */}
+                  <div className="overflow-hidden bg-white shrink-0 h-full flex-1 flex flex-col">
+                    <div className="px-4 py-3 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-zinc-800">
+                          自选{market === "contract" ? "合约" : "现货"}列表
+                        </span>
+                        <span className="text-[11px] text-zinc-400">
+                          单击看侧栏，双击打开详情
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3 text-[11px] text-zinc-500">
+                        <button
+                          onClick={() => setSortBy("default")}
                           className={
-                            sortBy === "funding"
+                            sortBy === "default"
                               ? "text-zinc-900 font-medium"
                               : ""
                           }
                         >
-                          资金费率 ↕
+                          默认
                         </button>
-                      )}
+                        <button
+                          onClick={() => setSortBy("change")}
+                          className={
+                            sortBy === "change"
+                              ? "text-zinc-900 font-medium"
+                              : ""
+                          }
+                        >
+                          涨跌幅 ↕
+                        </button>
+                        {market === "contract" && (
+                          <button
+                            onClick={() => setSortBy("funding")}
+                            className={
+                              sortBy === "funding"
+                                ? "text-zinc-900 font-medium"
+                                : ""
+                            }
+                          >
+                            资金费率 ↕
+                          </button>
+                        )}
+                      </div>
                     </div>
+                    <WatchlistDataTable
+                      rows={watchRows}
+                      market={market === "spot" ? "spot" : "contract"}
+                      loading={loading}
+                      hasLoaded={hasLoaded}
+                      emptyHint={input ? "没有匹配的自选" : "还没有自选标的"}
+                      countdown={countdown}
+                      onSelect={handleSelectSymbol}
+                      onOpenDetail={handleOpenDetail}
+                      onRemove={removeItem}
+                    />
                   </div>
-                  <WatchlistDataTable
-                    rows={watchRows}
-                    market={market === "spot" ? "spot" : "contract"}
-                    loading={loading}
-                    hasLoaded={hasLoaded}
-                    emptyHint={input ? "没有匹配的自选" : "还没有自选标的"}
-                    countdown={countdown}
-                    onSelect={handleSelectSymbol}
-                    onOpenDetail={handleOpenDetail}
-                    onRemove={removeItem}
-                  />
-                </div>
-              </>
-            ))}
+                </>
+              ))}
           </div>
 
-          {/* 右侧独立盯盘侧栏；资讯 Tab 全宽，不占侧栏 */}
-          {market !== "news" && (
+          {/* 右侧独立盯盘侧栏；资讯 / AI研判 Tab 全宽，不占侧栏 */}
+          {market !== "news" && market !== "research" && (
             <aside className="hidden xl:flex w-[300px] border-l border-zinc-100 bg-zinc-50/50 p-3.5 flex-col justify-between shrink-0 overflow-y-auto">
               <div className="space-y-3.5">
                 {/* 标的概览与 24h K 线微图 */}
@@ -2311,10 +2354,7 @@ export default function MarketBoard({
                           <div className="text-zinc-400">最高</div>
                           <div className="mt-0.5 font-mono font-semibold">
                             {activeQuote?.high24h
-                              ? money(
-                                  activeQuote.high24h,
-                                  activeQuote.currency,
-                                )
+                              ? money(activeQuote.high24h, activeQuote.currency)
                               : "--"}
                           </div>
                         </div>
@@ -2363,10 +2403,7 @@ export default function MarketBoard({
                           <div className="text-zinc-400">24h 最高</div>
                           <div className="mt-0.5 font-mono font-semibold">
                             {activeQuote?.high24h
-                              ? money(
-                                  activeQuote.high24h,
-                                  activeQuote.currency,
-                                )
+                              ? money(activeQuote.high24h, activeQuote.currency)
                               : "--"}
                           </div>
                         </div>

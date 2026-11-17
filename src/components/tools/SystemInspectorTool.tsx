@@ -27,6 +27,7 @@ import type {
   StartupItem,
 } from '../../types/system'
 import ToolShell from '../ui/ToolShell'
+import SplitPane from '../ui/SplitPane'
 import VirtualList from '../ui/VirtualList'
 import { useToast } from '../ui/Toast'
 import { usePageVisible } from '../../hooks/usePageVisible'
@@ -905,7 +906,11 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
                   <span className="text-[11px] text-[#6B6862] truncate">CPU 逐核负载与内存构成</span>
                 </div>
                 <div className="flex-1 min-h-0 overflow-y-auto p-4 bg-[#FBFBF9]">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <SplitPane
+                storageKey="sys-performance"
+                className="gap-4"
+                paneLabels={['CPU', '内存']}
+                left={
                 <div className={`${CARD} p-5`}>
                   <div className="flex items-center justify-between mb-4 gap-3">
                     <div className="min-w-0">
@@ -942,6 +947,8 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
                   </div>
                 </div>
 
+                }
+                right={
                 <div className={`${CARD} p-5 flex flex-col`}>
                   <div className="flex items-center justify-between mb-4 gap-3">
                     <div className="min-w-0">
@@ -991,7 +998,8 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
                     </div>
                   )}
                 </div>
-              </div>
+                }
+              />
             </div>
               </div>
             </section>

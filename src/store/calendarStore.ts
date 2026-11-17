@@ -32,6 +32,13 @@ export interface CalendarEventItem {
   lastNotifiedDate?: string
 }
 
+/**
+ * 定时任务触发后做什么：
+ * - remind：只弹系统通知（久坐 / 喝水等）
+ * - market_digest：拉自选行情 + 资讯，发现显著波动或要闻时再通知（买卖观察用）
+ */
+export type TimedTaskAction = 'remind' | 'market_digest'
+
 export interface TimedTaskItem {
   id: string
   title: string
@@ -44,6 +51,15 @@ export interface TimedTaskItem {
   /** 是否仅在上班日触发 */
   workdaysOnly: boolean
   enabled: boolean
+  /** 触发动作；缺省按 remind 处理，兼容旧数据 */
+  action?: TimedTaskAction
+  /**
+   * market_digest：|涨跌幅%| ≥ 此阈值才算「显著行情」并通知。
+   * 默认 3。设得太低会刷屏。
+   */
+  digestChangeThreshold?: number
+  /** market_digest：通知里是否附带资讯标题，默认 true */
+  digestIncludeNews?: boolean
   /** 下一次触发的时间戳（ms，仅 interval 模式运行时维护） */
   nextFireAt?: number
   /** 最近一次触发时间戳 */

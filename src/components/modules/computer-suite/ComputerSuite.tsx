@@ -14,7 +14,6 @@ import DevToolboxLoader from '../../ui/DevToolboxLoader'
  * 子工具页都已按 isActive 驱动自己的后台轮询，隐藏即暂停。
  */
 const SystemInspectorTool = lazy(() => import('../../tools/SystemInspectorTool'))
-const DiskAnalyzerTool = lazy(() => import('../../tools/DiskAnalyzerTool'))
 const DeveloperEnvironmentTool = lazy(() => import('../../tools/DeveloperEnvironmentTool'))
 const SpeedTestTool    = lazy(() => import('../../tools/SpeedTestTool'))
 const NetProbeTool     = lazy(() => import('../../tools/NetProbeTool'))
@@ -22,7 +21,6 @@ const PortKillerTool   = lazy(() => import('../../tools/PortKillerTool'))
 
 const subToolComponents: Record<ComputerSuiteToolId, React.ComponentType<any>> = {
   'sys-inspector': SystemInspectorTool,
-  'disk-analyzer': DiskAnalyzerTool,
   'dev-environment': DeveloperEnvironmentTool,
   'speed-test':    SpeedTestTool,
   'net-probe':     NetProbeTool,

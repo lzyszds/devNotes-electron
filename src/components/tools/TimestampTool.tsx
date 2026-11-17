@@ -4,6 +4,7 @@ import { useToolHistory } from '../../hooks/useToolHistory'
 import { useHistoryContextMenu } from '../../hooks/useHistoryContextMenu'
 import {
   BTN,
+  SplitPane,
   ToolBadge,
   ToolCard,
   ToolCardHeader,
@@ -137,8 +138,11 @@ export default function TimestampTool({ isActive = true }: { isActive?: boolean 
       </ToolCard>
 
       {/* 两个方向的转换 */}
-      <div className="tool-cascade grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* 时间戳 → 日期 */}
+      <SplitPane
+        storageKey="timestamp"
+        className="tool-cascade gap-4"
+        paneLabels={['转日期', '转时间戳']}
+        left={
         <ToolCard>
           <ToolCardHeader title="时间戳 转 日期" icon={Hash} />
 
@@ -183,8 +187,8 @@ export default function TimestampTool({ isActive = true }: { isActive?: boolean 
             </div>
           </div>
         </ToolCard>
-
-        {/* 日期 → 时间戳 */}
+        }
+        right={
         <ToolCard>
           <ToolCardHeader title="日期 转 时间戳" icon={Calendar} />
 
@@ -228,7 +232,8 @@ export default function TimestampTool({ isActive = true }: { isActive?: boolean 
             </div>
           </div>
         </ToolCard>
-      </div>
+        }
+      />
     </ToolShell>
   )
 }

@@ -11,6 +11,7 @@ import {
   CopyButton,
   META,
   Segmented,
+  SplitPane,
   ToolBadge,
   ToolCard,
   ToolCardHeader,
@@ -122,7 +123,11 @@ export default function DataConvertTool() {
           {from.toUpperCase()}：{HINTS[from]} · {to.toUpperCase()}：{HINTS[to]}
         </p>
 
-        <div className="tool-cascade grid grid-cols-1 h-full gap-3.5 xl:grid-cols-2">
+        <SplitPane
+          storageKey="data-convert"
+          className="tool-cascade h-full gap-3.5"
+          paneLabels={["输入", "输出"]}
+          left={
           <ToolCard>
             <ToolCardHeader
               title="输入"
@@ -135,7 +140,8 @@ export default function DataConvertTool() {
               placeholder={`在这里粘贴 ${from.toUpperCase()} 内容…`}
             />
           </ToolCard>
-
+          }
+          right={
           <ToolCard>
             <ToolCardHeader
               title="输出"
@@ -165,7 +171,8 @@ export default function DataConvertTool() {
               />
             )}
           </ToolCard>
-        </div>
+          }
+        />
       </div>
     </ToolShell>
   );

@@ -45,20 +45,6 @@ export default {
           900: 'rgb(var(--brand-900-rgb, 13 57 69) / <alpha-value>)',
           950: 'rgb(var(--brand-950-rgb, 8 39 48) / <alpha-value>)',
         },
-        // 与 brand 同源，保持一致
-        primary: {
-          50: 'rgb(var(--brand-50-rgb, 239 250 251) / <alpha-value>)',
-          100: 'rgb(var(--brand-100-rgb, 219 243 245) / <alpha-value>)',
-          200: 'rgb(var(--brand-200-rgb, 182 230 236) / <alpha-value>)',
-          300: 'rgb(var(--brand-300-rgb, 143 215 224) / <alpha-value>)',
-          400: 'rgb(var(--brand-400-rgb, 111 202 216) / <alpha-value>)',
-          500: 'rgb(var(--brand-500-rgb, 80 189 207) / <alpha-value>)',
-          600: 'rgb(var(--brand-600-rgb, 33 131 151) / <alpha-value>)',
-          700: 'rgb(var(--brand-700-rgb, 22 99 116) / <alpha-value>)',
-          800: 'rgb(var(--brand-800-rgb, 16 76 91) / <alpha-value>)',
-          900: 'rgb(var(--brand-900-rgb, 13 57 69) / <alpha-value>)',
-          950: 'rgb(var(--brand-950-rgb, 8 39 48) / <alpha-value>)',
-        },
         logo: {
           50: '#effafb',
           100: '#dbf3f5',
@@ -72,46 +58,21 @@ export default {
           900: '#0d3945',
           950: '#082730',
         },
-        /*
-         * shadcn 语义 token：数值逐项映射自当前设计（notion-warm 暖灰系 + brand 青），
-         * 因此 shadcn 原语组件（Dialog/Button/Dropdown…）会直接长成本应用的模样，
-         * 这就是「全局换 shadcn 而 UI 无差异」的关键 —— 换内核不换皮。
-         * 新代码无法直接判断语义名时仍可用 warm.* 直写，两条路颜色同源。
-         */
-        border: '#E6E6E3',
-        input: '#E6E6E3',
-        ring: '#218397',
-        background: '#FFFFFF',
-        foreground: '#191918',
-        primary: {
-          DEFAULT: '#1C1C1C',
-          foreground: '#FFFFFF',
-        },
-        secondary: {
-          DEFAULT: '#FBFBFA',
-          foreground: '#191918',
-        },
-        muted: {
-          DEFAULT: '#FBFBFA',
-          foreground: '#787774',
-        },
-        accent: {
-          DEFAULT: '#F3F3F1',
-          foreground: '#191918',
-        },
-        destructive: {
-          DEFAULT: '#e11d48',
-          foreground: '#FFFFFF',
-        },
-        popover: {
-          DEFAULT: '#FFFFFF',
-          foreground: '#191918',
-        },
-        card: {
-          DEFAULT: '#FFFFFF',
-          foreground: '#191918',
-        },
+        /* shadcn 官方 neutral token；业务色板只留给图表与内容标记。 */
+        border: 'hsl(var(--border))',
+        input: 'hsl(var(--input))',
+        ring: 'hsl(var(--ring))',
+        background: 'hsl(var(--background))',
+        foreground: 'hsl(var(--foreground))',
+        primary: { DEFAULT: 'hsl(var(--primary))', foreground: 'hsl(var(--primary-foreground))' },
+        secondary: { DEFAULT: 'hsl(var(--secondary))', foreground: 'hsl(var(--secondary-foreground))' },
+        muted: { DEFAULT: 'hsl(var(--muted))', foreground: 'hsl(var(--muted-foreground))' },
+        accent: { DEFAULT: 'hsl(var(--accent))', foreground: 'hsl(var(--accent-foreground))' },
+        destructive: { DEFAULT: 'hsl(var(--destructive))', foreground: 'hsl(var(--destructive-foreground))' },
+        popover: { DEFAULT: 'hsl(var(--popover))', foreground: 'hsl(var(--popover-foreground))' },
+        card: { DEFAULT: 'hsl(var(--card))', foreground: 'hsl(var(--card-foreground))' },
       },
+      borderRadius: { lg: 'var(--radius)', md: 'calc(var(--radius) - 2px)', sm: 'calc(var(--radius) - 4px)' },
       fontFamily: {
         mono: ['JetBrains Mono', 'Fira Code', 'Menlo', 'Consolas', 'monospace'],
         sans: ['-apple-system', 'BlinkMacSystemFont', 'PingFang SC', 'Inter', 'sans-serif'],

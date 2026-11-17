@@ -44,6 +44,28 @@ button{
 }
 
 :root{
+ /* shadcn new-york / neutral 官方亮色 token。 */
+ --background: 0 0% 100%;
+ --foreground: 0 0% 3.9%;
+ --card: 0 0% 100%;
+ --card-foreground: 0 0% 3.9%;
+ --popover: 0 0% 100%;
+ --popover-foreground: 0 0% 3.9%;
+ --primary: 0 0% 9%;
+ --primary-foreground: 0 0% 98%;
+ --secondary: 0 0% 96.1%;
+ --secondary-foreground: 0 0% 9%;
+ --muted: 0 0% 96.1%;
+ --muted-foreground: 0 0% 45.1%;
+ --accent: 0 0% 96.1%;
+ --accent-foreground: 0 0% 9%;
+ --destructive: 0 84.2% 60.2%;
+ --destructive-foreground: 0 0% 98%;
+ --border: 0 0% 89.8%;
+ --input: 0 0% 89.8%;
+ --ring: 0 0% 3.9%;
+ --radius: 0.5rem;
+
  /*
  * 翻译页底栏「上下滚翻」槽位的高度。
  *
@@ -145,7 +167,7 @@ button,
 input,
 textarea,
 select{
- font: inherit;
+ font-family: inherit;
 }
 
 textarea{
@@ -513,17 +535,6 @@ textarea{
  }
 }
 
-@keyframes toast-in{
- from{
- opacity: 0;
- transform: translateY(-6px) scale(0.97);
- }
-
- to{
- opacity: 1;
- transform: translateY(0) scale(1);
- }
-}
 
 /* 只做淡入:气泡可能在触发元素上方或下方,加位移方向就不对了 */
 @keyframes tooltip-in{
@@ -808,20 +819,6 @@ textarea{
  }
 
  /* 轻量提示:fixed 堆叠在右上角,完全不参与文档流 */
- .toast-stack{
- @apply pointer-events-none fixed right-6 top-6 z-[80] flex flex-col items-end gap-2;
- }
-
- .toast-item{
- @apply inline-flex max-w-[280px] items-center gap-2 rounded-full border border-slate-200/80 bg-white/[0.98] px-3.5 py-1.5 text-xs font-semibold text-slate-700 backdrop-blur-xl;
- box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.35);
- animation: toast-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
- }
-
- .toast-item[data-tone='error']{
- @apply text-rose-600;
- }
-
  /*
  * 悬浮提示气泡。外层容器(在 Tooltip.tsx 里)负责 fixed 定位,
  * 这里只管外观,所以不能带定位属性 —— 带 fixed 会和外层的 top/left 打架。
@@ -840,7 +837,6 @@ textarea{
  .app-scene,
  .tool-cascade>*,
  .history-overlay,
- .toast-item,
  .tooltip-bubble,
  .history-overlay-panel{
  animation: none !important;
@@ -3529,30 +3525,6 @@ html .milkdown-notes-editor .milkdown-content pre>code{
  }
 }
 
-/* 角标提示：从上方落下 */
-@keyframes toast-in{
- from{
- opacity: 0;
- transform: translateY(-6px) scale(0.97);
- }
-
- to{
- opacity: 1;
- transform: translateY(0) scale(1);
- }
-}
-
-@keyframes toast-out{
- from{
- opacity: 1;
- transform: translateY(0) scale(1);
- }
-
- to{
- opacity: 0;
- transform: translateY(-6px) scale(0.97);
- }
-}
 
 /* 悬停提示：只做淡入淡出。气泡可能在触发元素上方或下方，加位移方向就不对了 */
 @keyframes tip-in{
@@ -3634,9 +3606,6 @@ html .milkdown-notes-editor .milkdown-content pre>code{
 }
 
 /* 角标提示 */
-.toast-item[data-state='closed']{
- animation: toast-out 150ms cubic-bezier(0.4, 0, 1, 1) forwards;
-}
 
 /* 悬停提示。退出时保持它原本的定位，所以不能动 transform */
 .tooltip-bubble[data-state='closed']{
@@ -3665,7 +3634,7 @@ html .milkdown-notes-editor .milkdown-content pre>code{
  .fe-sheet[data-state='closed'],
  .context-menu[data-state='closed'],
  .context-menu-submenu[data-state='closed'],
- .toast-item[data-state='closed'],
+
  .tooltip-bubble[data-state='closed'],
  .history-overlay[data-state='closed'],
  .history-overlay-panel[data-state='closed']{
@@ -3984,4 +3953,144 @@ select:focus-visible{
 @keyframes shimmer{
   0%{transform:translateX(-100%)}
   100%{transform:translateX(100%)}
+}
+
+/* ================= 行情看板 · AI 研判报告 ================= */
+
+/*
+ * 报告正文来自 GitHub 上的 markdown：日报是「大标题 + 表格 + 粗体 + emoji 小标题」，
+ * 信息密度很高。这里统一按紧凑排版，表格给横向滚动，避免长文本把窄屏撑破。
+ */
+.market-report-body h1{
+ font-size: 16px;
+ font-weight: 700;
+ color: var(--color-zinc-900, #18181b);
+ margin: 0 0 10px;
+}
+.market-report-body h2{
+ font-size: 14px;
+ font-weight: 700;
+ color: var(--color-zinc-900, #18181b);
+ margin: 22px 0 10px;
+ padding-top: 14px;
+ border-top: 1px solid var(--color-zinc-100, #f4f4f5);
+}
+.market-report-body h2:first-child{
+ margin-top: 0;
+ padding-top: 0;
+ border-top: 0;
+}
+.market-report-body h3{
+ font-size: 12.5px;
+ font-weight: 600;
+ color: var(--color-zinc-800, #27272a);
+ margin: 16px 0 6px;
+}
+.market-report-body p{
+ margin: 0 0 8px;
+}
+.market-report-body ul,
+.market-report-body ol{
+ margin: 0 0 10px;
+ padding-left: 18px;
+}
+.market-report-body li{
+ margin: 2px 0;
+}
+.market-report-body blockquote{
+ margin: 8px 0;
+ padding: 6px 12px;
+ border-left: 3px solid var(--color-zinc-200, #e4e4e7);
+ background: var(--color-zinc-50, #fafafa);
+ color: var(--color-zinc-600, #52525b);
+ border-radius: 0 6px 6px 0;
+}
+.market-report-body hr{
+ border: 0;
+ border-top: 1px solid var(--color-zinc-100, #f4f4f5);
+ margin: 14px 0;
+}
+.market-report-body a{
+ color: var(--color-zinc-900, #18181b);
+ text-decoration: underline;
+ text-underline-offset: 2px;
+}
+/* 表格多发一份容器：报告里列多（收盘/昨收/开盘/…），窄侧栏下必须能横向滚 */
+.market-report-body table{
+ width: 100%;
+ border-collapse: collapse;
+ margin: 8px 0 12px;
+ font-size: 11.5px;
+ display: block;
+ max-width: 100%;
+ overflow-x: auto;
+}
+.market-report-body th,
+.market-report-body td{
+ border: 1px solid var(--color-zinc-200, #e4e4e7);
+ padding: 4px 8px;
+ text-align: left;
+ vertical-align: top;
+}
+.market-report-body th{
+ background: var(--color-zinc-50, #fafafa);
+ font-weight: 600;
+ color: var(--color-zinc-700, #3f3f46);
+ white-space: nowrap;
+}
+.market-report-body code{
+ font-family: var(--font-mono, ui-monospace, monospace);
+ font-size: 11px;
+ background: var(--color-zinc-100, #f4f4f5);
+ padding: 1px 4px;
+ border-radius: 4px;
+}
+.market-report-body img{
+ max-width: 100%;
+ height: auto;
+}
+
+/* shadcn Sonner 通知尺寸与参考样式对齐：宽卡片、右侧操作与关闭。 */
+.toaster[data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
+  min-height: 78px;
+  padding: 14px 44px 14px 16px;
+  border-radius: 16px;
+  gap: 8px;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 0.12);
+}
+
+.toaster[data-sonner-toaster] [data-sonner-toast] [data-content] {
+  gap: 4px;
+}
+
+.toaster[data-sonner-toaster] [data-sonner-toast] [data-close-button] {
+  top: 50% !important;
+  right: 12px !important;
+  left: auto !important;
+  width: 20px !important;
+  height: 20px !important;
+  transform: translateY(-50%) !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.toaster[data-sonner-toaster] [data-sonner-toast] [data-close-button] svg {
+  width: 16px;
+  height: 16px;
+  color: #737373;
+}
+
+@media (max-width: 600px) {
+  .toaster[data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
+    min-height: 68px;
+    padding: 12px 40px 12px 14px;
+    border-radius: 14px;
+  }
+
+  .toaster[data-sonner-toaster] [data-sonner-toast] [data-close-button] {
+    right: 12px !important;
+    width: 20px !important;
+    height: 20px !important;
+  }
 }

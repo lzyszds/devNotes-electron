@@ -19,41 +19,26 @@ import React, {
   useState,
 } from 'react'
 import {
-  AlertCircle,
   Bot,
-  Braces,
-  BrainCircuit,
   Bug,
-  Check,
   ChevronDown,
   Code2,
-  Copy,
   Download,
   FileDown,
   FileText,
-  Globe,
   Layers,
   Layout,
-  Paperclip,
   Pencil,
   Pin,
   Plus,
-  Radio,
-  RotateCcw,
   Search,
-  Send,
   ShieldCheck,
   Sparkles,
-  Square,
   Star,
   Trash2,
-  X,
 } from 'lucide-react'
-import { marked } from 'marked'
-import hljs from 'highlight.js/lib/common'
 import Tooltip from '../../ui/Tooltip'
 import { useToast } from '../../ui/Toast'
-import { AquariumPrompt } from '../../ui/aquarium-prompt'
 import { useNotes } from '../../../context/NotesContext'
 import {
   getCachedAiChannel,
@@ -82,20 +67,36 @@ import {
   type AiChatMessage,
   type AiChatSession,
 } from '../../../utils/aiChatStorage'
-import { chatStream } from '../../../utils/aiChatStream'
+import { chatWithAppTools, type AiToolCallRecord } from '../../../utils/aiAppTools'
 import { openAppSettings } from '../../../utils/settingsBus'
 import OutlineCapsule from '../../tools/markdown/OutlineCapsule'
 import type { OutlineItem } from '../../../utils/milkdownOutline'
 import { findActiveHeadingIndex, flashElement, readPercentOf } from '../../../utils/readingBookmark'
+import { ChatThreadView, ComposerNotice } from './ChatThreadView'
+import {
+  ThinkingToggle,
+  WebSearchToggle,
+} from './ChatComposerExtras'
+import { AppToolsPicker } from './AppToolsPicker'
+import { RefNotesPicker } from './RefNotesPicker'
+import { ModelPicker } from './ModelPicker'
+import { useUiPrefsStore } from '../../../store/uiPrefsStore'
+import type { ChatComposerApi } from './AiChatRuntimeShell'
 
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;')
-}
+/**
+ * 单次挂载消息窗口大小。
+ *
+ * 切换会话时 React 必须在「一次同步提交」里卸载旧会话整棵消息 DOM、再挂载新会话
+ * 整棵消息 DOM —— 这是切换瞬间主线程被堵死几百 ms 的根源。只渲染末尾一个窗口，
+ * 「加载更早」按钮按此步长向上增量补载，让每次切换/进入永远是轻量提交。
+ */
+const MESSAGE_WINDOW_STEP = 40
+
+/**
+ * 右侧问答目录的条目：就是笔记大纲的 OutlineItem（OutlineCapsule 吃这个形状），
+ * 只是「跳转目标」从文档坐标 pos 换成消息 id —— 对话里的锚点是消息，不是标题节点。
+ */
+type ChatOutlineItem = OutlineItem & { msgId: string }
 
 /** 角色预设与对应的高精度 SVG 图标映射 */
 function getPresetIcon(presetId: string, className = 'w-4 h-4') {
@@ -117,281 +118,6 @@ function getPresetIcon(presetId: string, className = 'w-4 h-4') {
       return <Bot className={className} />
   }
 }
-
-/**
- * 语法高亮缓存与 Markdown 渲染全局缓存池。
- * 彻底消灭初次进入与反复切换会话时的重复编译高亮开销，保证切换会话 0ms 纯内存命中。
- */
-const MARKDOWN_CACHE = new Map<string, string>()
-const CODE_HIGHLIGHT_CACHE = new Map<string, string>()
-
-/**
- * 单次挂载消息窗口大小。
- *
- * 切换会话时 React 必须在「一次同步提交」里卸载旧会话整棵消息 DOM、再挂载新会话
- * 整棵消息 DOM —— 这是切换瞬间主线程被堵死几百 ms 的根源（content-visibility 只省
- * 排版与绘制，省不掉 DOM 挂载成本）。只渲染末尾一个窗口，「加载更早」按钮按此步长
- * 向上增量补载，让每次切换/进入永远是轻量提交。
- */
-const MESSAGE_WINDOW_STEP = 40
-
-/** 配置 marked 的代码块高亮与终端极客深色主题 */
-const customRenderer = new marked.Renderer()
-
-customRenderer.code = function ({ text, lang }: { text: string; lang?: string }) {
-  const language = (lang || '').trim().toLowerCase()
-  const cacheKey = `${language}:${text}`
-  const cached = CODE_HIGHLIGHT_CACHE.get(cacheKey)
-  if (cached) return cached
-
-  let highlighted = escapeHtml(text)
-
-  // 严格只对合法已知语言进行语法高亮，坚决不触发 highlightAuto 全量正则轮询
-  if (language && hljs.getLanguage(language)) {
-    try {
-      highlighted = hljs.highlight(text, { language, ignoreIllegals: true }).value
-    } catch {
-      // 容错回退
-    }
-  }
-
-  const encoded = encodeURIComponent(text)
-  const displayLang = language || 'code'
-
-  const html = `
-    <div class="fe-chat-code-block rounded-xl overflow-hidden border border-zinc-800 bg-[#18181B] text-zinc-100 shadow-md my-3 text-[12px] font-mono">
-      <div class="px-3.5 py-2 bg-[#27272A]/70 border-b border-zinc-800 flex items-center justify-between text-[11px] text-zinc-400 font-mono select-none">
-        <span class="text-zinc-300 font-medium">${displayLang}</span>
-        <div class="flex items-center gap-2">
-          <button
-            type="button"
-            class="fe-copy-code-btn hover:text-white transition-colors cursor-pointer"
-            data-code="${encoded}"
-          >
-            复制代码
-          </button>
-          <span class="text-zinc-600">·</span>
-          <button
-            type="button"
-            class="fe-insert-code-btn hover:text-white transition-colors cursor-pointer"
-            data-code="${encoded}"
-          >
-            插入到当前笔记
-          </button>
-        </div>
-      </div>
-      <pre class="p-3.5 text-xs font-mono leading-relaxed overflow-x-auto text-zinc-200"><code>${highlighted}</code></pre>
-    </div>
-  `
-
-  if (CODE_HIGHLIGHT_CACHE.size > 800) {
-    const firstKey = CODE_HIGHLIGHT_CACHE.keys().next().value
-    if (firstKey) CODE_HIGHLIGHT_CACHE.delete(firstKey)
-  }
-  CODE_HIGHLIGHT_CACHE.set(cacheKey, html)
-  return html
-}
-
-marked.setOptions({
-  renderer: customRenderer,
-  gfm: true,
-  breaks: true,
-})
-
-function renderMarkdown(content: string): string {
-  if (!content) return ''
-  const cached = MARKDOWN_CACHE.get(content)
-  if (cached) return cached
-
-  try {
-    const res = marked.parse(content)
-    const html = typeof res === 'string' ? res : ''
-    if (MARKDOWN_CACHE.size > 800) {
-      const firstKey = MARKDOWN_CACHE.keys().next().value
-      if (firstKey) MARKDOWN_CACHE.delete(firstKey)
-    }
-    MARKDOWN_CACHE.set(content, html)
-    return html
-  } catch {
-    return escapeHtml(content)
-  }
-}
-
-/**
- * 消息项纯组件（React.memo 缓存）：
- * 彻底隔离历史消息的 Markdown 解析与重绘。新流式输入或输入框敲字时，历史气泡一概 0 开销。
- */
-/**
- * 右侧问答目录的条目：就是笔记大纲的 OutlineItem（OutlineCapsule 吃这个形状），
- * 只是「跳转目标」从文档坐标 pos 换成消息 id —— 对话里的锚点是消息，不是标题节点。
- */
-type ChatOutlineItem = OutlineItem & { msgId: string }
-
-interface ChatMessageItemProps {
-  msg: AiChatMessage
-  isThinkingExpanded: boolean
-  onToggleThinking: (msgId: string) => void
-  onCopy: (content: string) => void
-  onInsertToNote: (content: string) => void
-  onRegenerate: (msgId: string) => void
-  onDelete: (msgId: string) => void
-  /** 是否正在生成。用 ref 而不是布尔值：流式开关一次不该让所有历史消息重渲 */
-  isStreamingRef: React.MutableRefObject<boolean>
-}
-
-const ChatMessageItem = React.memo(function ChatMessageItem({
-  msg,
-  isThinkingExpanded,
-  onToggleThinking,
-  onCopy,
-  onInsertToNote,
-  onRegenerate,
-  onDelete,
-  isStreamingRef,
-}: ChatMessageItemProps) {
-  const isUser = msg.role === 'user'
-
-  const renderedContentHtml = useMemo(() => {
-    if (isUser) return ''
-    return renderMarkdown(msg.content || '')
-  }, [isUser, msg.content])
-
-  if (isUser) {
-    return (
-      /*
-       * data-chat-user-id + scroll-mt：右侧问答目录的跳转锚点。
-       * scroll-margin 让 scrollIntoView 的落点别贴着容器顶边，留出和容器 py-6 一致的呼吸感。
-       */
-      <div
-        className="fe-chat-msg flex justify-end scroll-mt-4"
-        data-chat-user-id={msg.id}
-      >
-        <div className="max-w-2xl">
-          {/* 引用上下文小标签（纯 SVG 图标，无 Emoji） */}
-          {msg.contextPills && msg.contextPills.length > 0 && (
-            <div className="flex justify-end gap-1.5 mb-1.5 flex-wrap">
-              {msg.contextPills.map((pill, i) => (
-                <span
-                  key={i}
-                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-zinc-100 text-[11px] text-zinc-600 border border-zinc-200/60"
-                >
-                  <FileText size={11} className="text-zinc-500" />
-                  <span>{pill.label}</span>
-                </span>
-              ))}
-            </div>
-          )}
-          {/* 消息气泡 */}
-          <div className="bg-zinc-900 text-white px-4 py-3 rounded-2xl rounded-tr-sm text-xs leading-relaxed shadow-sm whitespace-pre-wrap break-words">
-            {msg.content}
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="fe-chat-msg flex items-start gap-3.5 max-w-3xl">
-      {/* AI 头像 */}
-      <div className="w-8 h-8 rounded-xl bg-zinc-100 border border-zinc-200/80 flex items-center justify-center shrink-0 shadow-sm">
-        <Bot size={15} className="text-zinc-800" />
-      </div>
-
-      <div className="flex-1 min-w-0 space-y-3">
-        {/* 可折叠的深度思考过程 (CoT) */}
-        {msg.reasoningContent?.trim() && (
-          <div className="bg-zinc-50 border border-zinc-200/70 rounded-xl px-3.5 py-2 text-xs">
-            <button
-              type="button"
-              onClick={() => onToggleThinking(msg.id)}
-              className="w-full flex items-center justify-between cursor-pointer text-zinc-500 font-medium list-none text-left"
-            >
-              <div className="flex items-center gap-2">
-                <BrainCircuit size={13} className="text-zinc-500" />
-                <span>
-                  {msg.elapsedMs
-                    ? `已思考 ${(msg.elapsedMs / 1000).toFixed(1)} 秒 · 深度逻辑推理`
-                    : '已完成深度思考与分析'}
-                </span>
-              </div>
-              <ChevronDown
-                size={12}
-                className={`text-zinc-400 transition-transform duration-200 ${isThinkingExpanded ? 'rotate-180' : ''
-                  }`}
-              />
-            </button>
-
-            {isThinkingExpanded && (
-              <div className="mt-2 pt-2 border-t border-zinc-200/60 select-text text-[11px] text-zinc-500 leading-relaxed font-mono whitespace-pre-wrap">
-                {msg.reasoningContent.trim()}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* 正文排版 */}
-        <div
-          className="text-[13px] text-zinc-800 select-text leading-relaxed space-y-3 break-words prose prose-zinc max-w-none prose-p:my-1.5 prose-headings:my-2 prose-ul:my-1.5 prose-li:my-0.5"
-          dangerouslySetInnerHTML={{
-            __html: renderedContentHtml,
-          }}
-        />
-
-        {/* 底部消息操作栏 */}
-        <div className="flex items-center gap-3 pt-1 text-[11px] text-zinc-400 flex-wrap">
-          <button
-            type="button"
-            onClick={() => onCopy(msg.content)}
-            className="hover:text-zinc-800 flex items-center gap-1 transition-colors cursor-pointer"
-          >
-            <Copy size={13} />
-            <span>复制</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onInsertToNote(msg.content)}
-            className="hover:text-zinc-800 flex items-center gap-1 transition-colors cursor-pointer"
-            title="追加正文到当前正在编辑的笔记"
-          >
-            <FileText size={13} />
-            <span>追加到笔记</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onRegenerate(msg.id)}
-            // 用 ref 读「是否在生成」，回调本身不再依赖状态 —— 否则这个回调
-            // 每次流式开关一变就换 identity，整批消息的 memo 全被击穿
-            disabled={isStreamingRef.current}
-            className={`hover:text-zinc-800 flex items-center gap-1 transition-colors cursor-pointer ${isStreamingRef.current ? 'opacity-40 cursor-not-allowed' : ''
-              }`}
-          >
-            <RotateCcw size={13} />
-            <span>重新生成</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onDelete(msg.id)}
-            className="hover:text-rose-600 flex items-center gap-1 transition-colors cursor-pointer ml-1"
-          >
-            <Trash2 size={13} />
-            <span>删除</span>
-          </button>
-
-          <div className="ml-auto flex items-center gap-2 text-[10px] text-zinc-400 font-mono">
-            {msg.model && <span>{msg.model}</span>}
-            {msg.firstTokenMs && <span>首字 {msg.firstTokenMs}ms</span>}
-            {msg.elapsedMs && (
-              <span>耗时 {(msg.elapsedMs / 1000).toFixed(1)}s</span>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-})
 
 interface SessionItemProps {
   session: AiChatSession
@@ -624,13 +350,16 @@ export default function AiChatTool() {
   const [streamingContent, setStreamingContent] = useState('')
   const [firstTokenMs, setFirstTokenMs] = useState<number | null>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
+  // 正在生成的那条助手消息 id：流式期间它以「半截消息」的形式挂在消息流末尾，
+  // 落库后同一个 id 换成完整消息，渲染组件不换、滚动位置不跳。
+  const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null)
 
-  // 4. 交互开关（深度思考、联网检索）
+  // 4. 交互开关（深度思考、联网检索；应用工具勾选见 uiPrefsStore）
   const [enableThinking, setEnableThinking] = useState(true)
   const [enableWebSearch, setEnableWebSearch] = useState(false)
-
-  // 深度思考折叠状态字典（消息 ID -> 是否展开）
-  const [expandedThinking, setExpandedThinking] = useState<Record<string, boolean>>({})
+  const enabledAiAppTools = useUiPrefsStore((s) => s.enabledAiAppTools)
+  /** 流式过程中已执行完的工具调用（落库前挂在半截助手消息上） */
+  const [streamingToolCalls, setStreamingToolCalls] = useState<AiToolCallRecord[]>([])
 
   // 性能优化：历史消息只挂尾部一个窗口，更早的历史按 MESSAGE_WINDOW_STEP 增量补载。
   // 一次性全员挂载会让切换会话的同步 commit 大到把主线程堵死几百 ms。
@@ -676,20 +405,19 @@ export default function AiChatTool() {
   const [selectedRefNoteIds, setSelectedRefNoteIds] = useState<string[]>([])
   const [isRefModalOpen, setIsRefModalOpen] = useState(false)
   const [pickerSearch, setPickerSearch] = useState('')
-  const refModalContainerRef = useRef<HTMLDivElement>(null)
+  const refModalContainerRef = useRef<HTMLDivElement>(null!)
 
-  // 消息滚动容器与 RAF 节流缓冲
-  const chatContainerRef = useRef<HTMLDivElement>(null)
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  // 消息滚动容器（就是 assistant-ui 的 Viewport）与流式渲染缓冲
+  const chatContainerRef = useRef<HTMLDivElement>(null!)
+  // 输入台的命令式句柄：快捷标签插入、发送失败回填草稿都走它
+  const composerApiRef = useRef<ChatComposerApi | null>(null)
+  const handleComposerReady = useCallback((api: ChatComposerApi) => {
+    composerApiRef.current = api
+  }, [])
   const pendingContentRef = useRef('')
   const pendingReasoningRef = useRef('')
   const rafPendingRef = useRef(false)
   const isNearBottomRef = useRef(true)
-
-  // 性能优化：流式正文 Markdown 解析节流（~60ms 间隔），避免每次 60fps RAF 跑全量正则与 hljs
-  const [streamingHtml, setStreamingHtml] = useState('')
-  const lastMarkdownParseTimeRef = useRef(0)
-  const markdownTimerRef = useRef<any>(null)
 
   // 点击外部或按下 ESC 键自动关闭引用弹窗
   useEffect(() => {
@@ -714,37 +442,6 @@ export default function AiChatTool() {
       document.removeEventListener('keydown', handleKeyDown)
     }
   }, [isRefModalOpen])
-
-  // 性能优化：流式传输时的 Markdown 渲染限频，保障长文本高频输出时不卡死主线程。
-  // 60ms 是「一半帧率」—— SSE 每来一小段就全量重解析整篇 markdown，长回复后期
-  // 每次解析都是几十 ms，频率再高就把主线程喂满了；再低则肉眼能看出卡顿。
-  useEffect(() => {
-    if (!streamingContent) {
-      setStreamingHtml('')
-      if (markdownTimerRef.current) {
-        clearTimeout(markdownTimerRef.current)
-        markdownTimerRef.current = null
-      }
-      return
-    }
-
-    // 定时器已挂上说明这一帧的解析正在排队，别重复安排
-    if (markdownTimerRef.current) return
-
-    const now = performance.now()
-    const wait = Math.max(0, 60 - (now - lastMarkdownParseTimeRef.current))
-    if (wait === 0) {
-      lastMarkdownParseTimeRef.current = now
-      setStreamingHtml(renderMarkdown(streamingContent))
-      return
-    }
-    markdownTimerRef.current = setTimeout(() => {
-      lastMarkdownParseTimeRef.current = performance.now()
-      markdownTimerRef.current = null
-      // 取 ref 里的最新全文：定时器等待期间内容可能又长了几段，用旧的会往回跳
-      setStreamingHtml(renderMarkdown(pendingContentRef.current || streamingContent))
-    }, wait)
-  }, [streamingContent])
 
   // 活跃未删除文档列表
   const activeNotesList = useMemo(() => {
@@ -777,30 +474,9 @@ export default function AiChatTool() {
     )
   }, [])
 
-  const handleRemoveRefNote = useCallback((noteId: string) => {
-    setSelectedRefNoteIds((prev) => prev.filter((id) => id !== noteId))
-  }, [])
-
   const handleClearRefNotes = useCallback(() => {
     setSelectedRefNoteIds([])
   }, [])
-
-  // 快速挂载/取消挂载当前正在编辑的笔记
-  const handleQuickMountActiveNote = useCallback(() => {
-    if (!activeNote) {
-      showToast('当前知识库中暂未打开任何笔记', 'default')
-      return
-    }
-    setSelectedRefNoteIds((prev) => {
-      if (prev.includes(activeNote.id)) {
-        showToast(`已取消引用《${activeNote.title}》`, 'default')
-        return prev.filter((id) => id !== activeNote.id)
-      } else {
-        showToast(`已添加引用《${activeNote.title}》`, 'default')
-        return [...prev, activeNote.id]
-      }
-    })
-  }, [activeNote, showToast])
 
   // 后台与持久化存储静默同步（仅在发现差异时更新，避免无意义的二次渲染）
   useEffect(() => {
@@ -817,8 +493,19 @@ export default function AiChatTool() {
         }
         return loadedSessions
       })
+      /*
+       * 上次打开的会话优先于「首屏猜出来的那个」。
+       *
+       * 首屏同步缓存现在由 preload 预读（正常情况已经对上了，prev 就是它），
+       * 但预读可能落空：老版本升级、bulk 分文件还没读完、或者上一个进程没来得及
+       * flush。那种情况下 prev 会停在默认空会话上，这里用落盘的 ID 纠正过来。
+       * 不做「用户已经点过别的会话」的判断 —— 这个 effect 与用户第一次点击之间
+       * 差着一次异步 IPC，等它回来时用户不可能已经交互过。
+       */
       if (savedActiveId && loadedSessions.some((s) => s.id === savedActiveId)) {
-        setActiveSessionId((prev) => prev || savedActiveId)
+        setActiveSessionId((prev) =>
+          loadedSessions.some((s) => s.id === prev) ? prev : savedActiveId,
+        )
       }
     })
     return () => {
@@ -892,9 +579,10 @@ export default function AiChatTool() {
     setActiveSessionId(newSession.id)
     setVisibleMessageCount(MESSAGE_WINDOW_STEP)
     saveActiveSessionId(newSession.id)
+    // 输入台随新会话重挂载，等它落位再把光标放进去
     setTimeout(() => {
-      textareaRef.current?.focus()
-    }, 50)
+      composerApiRef.current?.focus()
+    }, 80)
   }, [isStreaming, updateAndSaveSessions, showToast])
 
   // 切换当前会话的角色预设
@@ -1009,23 +697,6 @@ export default function AiChatTool() {
     isNearBottomRef.current = true
   }, [deferredActiveSessionId, scrollToBottom])
 
-  // 切换单条消息的推理思考折叠
-  const handleToggleThinking = useCallback((msgId: string) => {
-    setExpandedThinking((prev) => ({
-      ...prev,
-      [msgId]: !prev[msgId],
-    }))
-  }, [])
-
-  // 复制消息正文
-  const handleCopyMessage = useCallback(
-    (content: string) => {
-      navigator.clipboard.writeText(content)
-      showToast('已复制正文至剪贴板', 'default')
-    },
-    [showToast],
-  )
-
   /*
    * 插入到当前 Markdown 笔记。
    *
@@ -1050,35 +721,6 @@ export default function AiChatTool() {
     [insertText, showToast],
   )
 
-  // 代理全局复制代码与插入笔记按钮
-  const handleChatContainerClick = useCallback(
-    (e: React.MouseEvent) => {
-      const copyTarget = (e.target as HTMLElement).closest('.fe-copy-code-btn')
-      if (copyTarget) {
-        const code = copyTarget.getAttribute('data-code')
-        if (code) {
-          navigator.clipboard.writeText(decodeURIComponent(code))
-          const oldText = copyTarget.textContent
-          copyTarget.textContent = '已复制'
-          setTimeout(() => {
-            copyTarget.textContent = oldText || '复制代码'
-          }, 1500)
-        }
-        return
-      }
-
-      const insertTarget = (e.target as HTMLElement).closest('.fe-insert-code-btn')
-      if (insertTarget) {
-        const code = insertTarget.getAttribute('data-code')
-        if (code) {
-          handleInsertToNote(`\`\`\`\n${decodeURIComponent(code)}\n\`\`\``)
-        }
-        return
-      }
-    },
-    [handleInsertToNote],
-  )
-
   // 发送消息
   const handleSendMessage = useCallback(
     async (textToSend?: string) => {
@@ -1093,10 +735,6 @@ export default function AiChatTool() {
       if (!activeSession) return
 
       setInputText('')
-      if (textareaRef.current) {
-        textareaRef.current.style.height = 'auto'
-      }
-
       // 1. 构建显式引用的文档上下文与用户消息的小药丸标签
       const contextPills: { icon?: string; label: string }[] = []
       let refContext = ''
@@ -1148,10 +786,11 @@ export default function AiChatTool() {
       setIsStreaming(true)
       setStreamingReasoning('')
       setStreamingContent('')
+      setStreamingToolCalls([])
       setFirstTokenMs(null)
 
       const currentAssistantMsgId = `msg_${Date.now()}_a`
-      setExpandedThinking((prev) => ({ ...prev, [currentAssistantMsgId]: true }))
+      setStreamingMessageId(currentAssistantMsgId)
 
       const abortController = new AbortController()
       abortControllerRef.current = abortController
@@ -1169,7 +808,7 @@ export default function AiChatTool() {
       const requestMessages = [
         { role: 'system' as const, content: fullSystemPrompt },
         ...nextMessages.slice(-12).map((m) => ({
-          role: m.role,
+          role: m.role as 'user' | 'assistant' | 'system',
           content: m.content,
         })),
       ]
@@ -1177,11 +816,18 @@ export default function AiChatTool() {
       const startedTime = Date.now()
 
       try {
-        const result = await chatStream({
+        const result = await chatWithAppTools({
           messages: requestMessages,
           config: aiConfig,
           temperature: activeSession.temperature ?? 0.7,
           signal: abortController.signal,
+          enabledToolNames: enabledAiAppTools,
+          onToolRecord: (records) => {
+            setStreamingToolCalls(records)
+            if (isNearBottomRef.current && chatContainerRef.current) {
+              chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight
+            }
+          },
           onDelta: (_delta, full) => {
             pendingContentRef.current = full
             if (!rafPendingRef.current) {
@@ -1213,37 +859,57 @@ export default function AiChatTool() {
           },
         })
 
-        const assistantMsg: AiChatMessage = {
-          id: currentAssistantMsgId,
-          role: 'assistant',
-          content:
-            result.text ||
-            result.reasoning ||
-            (result.error ? `请求失败：${result.error}` : ''),
-          reasoningContent: result.reasoning || undefined,
-          createdAt: Date.now(),
-          model: aiConfig.model,
-          elapsedMs: result.elapsedMs || Date.now() - startedTime,
-          firstTokenMs: firstTokenMs || undefined,
+        if (result.toolsDegraded) {
+          showToast('当前模型不支持工具调用，已降级为普通对话', 'default')
         }
 
-        updateAndSaveSessions((prev) =>
-          prev.map((s) =>
-            s.id === activeSession.id
-              ? {
-                  ...s,
-                  messages: [...s.messages, assistantMsg],
-                  updatedAt: Date.now(),
-                }
-              : s,
-          ),
-        )
+        const aborted =
+          abortController.signal.aborted || result.error === '对话已中止'
+        const content =
+          result.text ||
+          result.reasoning ||
+          (!aborted && result.error ? `请求失败：${result.error}` : '')
+
+        /*
+         * 用户点停止且尚无任何正文/工具结果时，不落空助手气泡；
+         * 有半截内容则照常保存，方便接着看。
+         */
+        if (content || result.toolCalls.length) {
+          const assistantMsg: AiChatMessage = {
+            id: currentAssistantMsgId,
+            role: 'assistant',
+            content,
+            reasoningContent: result.reasoning || undefined,
+            toolCalls: result.toolCalls.length ? result.toolCalls : undefined,
+            createdAt: Date.now(),
+            model: aiConfig.model,
+            elapsedMs: result.elapsedMs || Date.now() - startedTime,
+            firstTokenMs: firstTokenMs || undefined,
+          }
+
+          updateAndSaveSessions((prev) =>
+            prev.map((s) =>
+              s.id === activeSession.id
+                ? {
+                    ...s,
+                    messages: [...s.messages, assistantMsg],
+                    updatedAt: Date.now(),
+                  }
+                : s,
+            ),
+          )
+        }
       } catch (err: any) {
         showToast(err?.message || '生成失败', 'error')
+        // 文本和引用都还回去：失败往往是因为网络 / 配置，让用户改完直接重发
+        composerApiRef.current?.setText(content)
+        setSelectedRefNoteIds(selectedRefNotes.map((n) => n.id))
       } finally {
         setIsStreaming(false)
+        setStreamingMessageId(null)
         setStreamingReasoning('')
         setStreamingContent('')
+        setStreamingToolCalls([])
         pendingContentRef.current = ''
         pendingReasoningRef.current = ''
         rafPendingRef.current = false
@@ -1262,22 +928,30 @@ export default function AiChatTool() {
       updateAndSaveSessions,
       activePreset.systemPrompt,
       enableThinking,
+      enabledAiAppTools,
       aiConfig,
       firstTokenMs,
       showToast,
     ],
   )
 
-  // 停止生成
+  // 停止生成：先 abort 网络/工具循环，再立刻退出 running，按钮马上切回发送
   const handleStopGeneration = useCallback(() => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort()
       abortControllerRef.current = null
     }
     setIsStreaming(false)
+    setStreamingMessageId(null)
+    setStreamingReasoning('')
+    setStreamingContent('')
+    setStreamingToolCalls([])
+    pendingContentRef.current = ''
+    pendingReasoningRef.current = ''
+    rafPendingRef.current = false
   }, [])
 
-  // 重新生成最后一次回复
+  // 重新生成：从某条助手回复开始重来（目标既可能是消息 id，也可能是它的 parentId）
   const handleRegenerate = useCallback(
     (targetMsgId: string) => {
       if (isStreamingRef.current || !activeSession) return
@@ -1305,6 +979,42 @@ export default function AiChatTool() {
     [activeSession, updateAndSaveSessions, handleSendMessage],
   )
 
+  /*
+   * assistant-ui 的 reload 回调给的是「被重生成那条助手消息的 parentId」，
+   * 即它前面那条用户消息的 id。这里往上找到紧随其后的助手回复再转给 handleRegenerate，
+   * 保证 trim 的落点和消息上那颗「重新生成」按钮完全一致。
+   */
+  const handleReloadByParentId = useCallback(
+    (parentId: string | null) => {
+      if (!parentId || !activeSession) return
+      const parentIndex = activeSession.messages.findIndex((m) => m.id === parentId)
+      if (parentIndex === -1) return
+      const reply = activeSession.messages[parentIndex + 1]
+      if (reply?.role === 'assistant') {
+        handleRegenerate(reply.id)
+      } else {
+        // 还没有回复（上次请求失败）：直接拿 parent 里的正文重发
+        handleRegenerate(parentId)
+      }
+    },
+    [activeSession, handleRegenerate],
+  )
+
+  // 编辑用户消息：截掉该提问及其之后的所有消息，再用新文本重发
+  const handleEditUserMessage = useCallback(
+    (userMessageId: string, content: string) => {
+      if (isStreamingRef.current || !activeSession) return
+      const index = activeSession.messages.findIndex((m) => m.id === userMessageId)
+      if (index === -1) return
+      const trimmedMessages = activeSession.messages.slice(0, index)
+      updateAndSaveSessions((prev) =>
+        prev.map((s) => (s.id === activeSession.id ? { ...s, messages: trimmedMessages } : s)),
+      )
+      handleSendMessage(content)
+    },
+    [activeSession, updateAndSaveSessions, handleSendMessage],
+  )
+
   // 删除单条消息
   const handleDeleteMessage = useCallback(
     (msgId: string) => {
@@ -1323,6 +1033,127 @@ export default function AiChatTool() {
     [activeSessionId, updateAndSaveSessions],
   )
 
+  /*
+   * 从任意消息定位「本轮用户提问」的下标与正文。
+   * 点在用户气泡上就用它自己；点在助手回复上就往前找最近一条 user。
+   * 找不到就返回 null，上层按钮直接吃掉。
+   */
+  const findTurnUser = useCallback(
+    (messageId: string): { index: number; content: string } | null => {
+      if (!activeSession) return null
+      const index = activeSession.messages.findIndex((m) => m.id === messageId)
+      if (index === -1) return null
+      for (let i = index; i >= 0; i--) {
+        const msg = activeSession.messages[i]
+        if (msg.role === 'user') return { index: i, content: msg.content }
+      }
+      return null
+    },
+    [activeSession],
+  )
+
+  /** 回撤：砍掉本轮提问及之后全部内容，提问塞回输入框（不自动重发） */
+  const handleUndoTurn = useCallback(
+    (messageId: string) => {
+      if (isStreamingRef.current || !activeSession) {
+        showToast('请先等待当前回答结束', 'default')
+        return
+      }
+      const turn = findTurnUser(messageId)
+      if (!turn) return
+      const trimmed = activeSession.messages.slice(0, turn.index)
+      updateAndSaveSessions((prev) =>
+        prev.map((s) =>
+          s.id === activeSession.id
+            ? { ...s, messages: trimmed, updatedAt: Date.now() }
+            : s,
+        ),
+      )
+      composerApiRef.current?.setText(turn.content)
+      setTimeout(() => composerApiRef.current?.focus(), 40)
+      showToast('已回撤本轮问答', 'default')
+    },
+    [activeSession, findTurnUser, updateAndSaveSessions, showToast],
+  )
+
+  /**
+   * 重新编辑：与回撤一样截断并回填输入框。
+   * 单独留一个入口是为了动作栏文案语义清楚（「改完再发」），行为保持一致。
+   */
+  const handleReeditPrompt = useCallback(
+    (messageId: string) => {
+      if (isStreamingRef.current || !activeSession) {
+        showToast('请先等待当前回答结束', 'default')
+        return
+      }
+      const turn = findTurnUser(messageId)
+      if (!turn) return
+      const trimmed = activeSession.messages.slice(0, turn.index)
+      updateAndSaveSessions((prev) =>
+        prev.map((s) =>
+          s.id === activeSession.id
+            ? { ...s, messages: trimmed, updatedAt: Date.now() }
+            : s,
+        ),
+      )
+      composerApiRef.current?.setText(turn.content)
+      setTimeout(() => composerApiRef.current?.focus(), 40)
+    },
+    [activeSession, findTurnUser, updateAndSaveSessions, showToast],
+  )
+
+  /** 从此消息开新会话：复制到该消息为止的上下文，切过去继续聊 */
+  const handleForkFromMessage = useCallback(
+    (messageId: string) => {
+      if (isStreamingRef.current || !activeSession) {
+        showToast('请先等待当前回答结束', 'default')
+        return
+      }
+      const index = activeSession.messages.findIndex((m) => m.id === messageId)
+      if (index === -1) return
+
+      // 点在用户提问上时，若紧跟着助手回复，一并带上，新会话才是「完整到这一轮」
+      let end = index + 1
+      if (
+        activeSession.messages[index]?.role === 'user' &&
+        activeSession.messages[index + 1]?.role === 'assistant'
+      ) {
+        end = index + 2
+      }
+
+      const now = Date.now()
+      const sliced = activeSession.messages.slice(0, end).map((m) => ({
+        ...m,
+        id: `msg_${now}_${Math.random().toString(36).slice(2, 8)}_${m.role === 'user' ? 'u' : 'a'}`,
+        images: m.images ? m.images.map((img) => ({ ...img })) : undefined,
+        contextPills: m.contextPills ? m.contextPills.map((p) => ({ ...p })) : undefined,
+      }))
+      const seedTitle =
+        sliced.find((m) => m.role === 'user')?.content.slice(0, 18).replace(/\n/g, ' ') ||
+        `${activeSession.title || '智聊'} · 分支`
+
+      const forked: AiChatSession = {
+        ...createNewSession(activeSession.presetId, seedTitle),
+        messages: sliced,
+        customSystemPrompt: activeSession.customSystemPrompt,
+        temperature: activeSession.temperature,
+        historyLimit: activeSession.historyLimit,
+        attachedNoteIds: activeSession.attachedNoteIds
+          ? [...activeSession.attachedNoteIds]
+          : undefined,
+        updatedAt: now,
+      }
+
+      updateAndSaveSessions((prev) => [forked, ...prev])
+      activeSessionIdRef.current = forked.id
+      setActiveSessionId(forked.id)
+      setVisibleMessageCount(MESSAGE_WINDOW_STEP)
+      saveActiveSessionId(forked.id)
+      showToast('已从此消息创建新会话', 'default')
+    },
+    [activeSession, updateAndSaveSessions, showToast],
+  )
+
   // 导出整场会话
   const handleExportMarkdown = useCallback(() => {
     if (!activeSession) return
@@ -1337,12 +1168,6 @@ export default function AiChatTool() {
     downloadFile(json, `${activeSession.title || '智聊'}.json`, 'application/json;charset=utf-8')
     showToast('已导出 JSON 结构化数据', 'default')
   }, [activeSession, showToast])
-
-  // 快捷标签插入输入框
-  const handleInsertQuickTag = useCallback((tagText: string) => {
-    setInputText((prev) => (prev ? `${prev} ${tagText}` : tagText))
-    textareaRef.current?.focus()
-  }, [])
 
   // 目录与滚动同步：命中判定与已读进度直接复用笔记那套工具
   // （findActiveHeadingIndex 的 140px 参考线 / readPercentOf），两个场景高亮口径一致
@@ -1364,33 +1189,12 @@ export default function AiChatTool() {
     })
   }, [syncChatOutline])
 
-  // 滚动位置监听（仅当用户处于底部附近时才在打字时自动锁定底部，防止打扰用户上滑阅读）
-  const handleChatScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget
+  // 视口在空会话和有消息之间会重新挂载，直接绑定滚动事件才能始终同步目录。
+  const handleChatScroll = useCallback((el: HTMLDivElement) => {
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80
     isNearBottomRef.current = nearBottom
-    // 右侧目录跟着滚：高亮当前读到的提问、刷新已读进度
     scheduleChatOutlineSync()
   }, [scheduleChatOutlineSync])
-
-  // 输入框自增高
-  const handleTextareaInput = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setInputText(e.target.value)
-    const el = e.target
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 180)}px`
-  }, [])
-
-  // 键盘回车发送
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault()
-        handleSendMessage()
-      }
-    },
-    [handleSendMessage],
-  )
 
   // 尾部窗口之外被隐藏的更早消息条数（供顶部「加载更早」按钮展示）
   const earlierHiddenCount = deferredSession
@@ -1410,32 +1214,40 @@ export default function AiChatTool() {
     })
   }, [])
 
-  // 性能优化：会话历史列表组件 Memo 缓存，用户在输入框打字时不触发历史消息重复 diff 重绘。
-  // 渲染源用 deferredSession（延后一拍、并发切片），并只挂 MESSAGE_WINDOW_STEP 尾部窗口。
-  const renderedMessages = useMemo(() => {
-    if (!deferredSession) return null
-    return deferredSession.messages.slice(-visibleMessageCount).map((msg) => (
-      <ChatMessageItem
-        key={msg.id}
-        msg={msg}
-        isThinkingExpanded={expandedThinking[msg.id] ?? false}
-        onToggleThinking={handleToggleThinking}
-        onCopy={handleCopyMessage}
-        onInsertToNote={handleInsertToNote}
-        onRegenerate={handleRegenerate}
-        onDelete={handleDeleteMessage}
-        isStreamingRef={isStreamingRef}
-      />
-    ))
+  /*
+   * 交给 assistant-ui 的落库消息：只挂 MESSAGE_WINDOW_STEP 尾部窗口。
+   * 渲染源用 deferredSession（延后一拍），用户在侧栏连续点选时不会阻塞在渲染上。
+   */
+  const windowMessages = useMemo(
+    () => (deferredSession ? deferredSession.messages.slice(-visibleMessageCount) : []),
+    [deferredSession, visibleMessageCount],
+  )
+
+  /*
+   * 流式中的半截回复。
+   *
+   * 它是 runtime 里的一条真实消息（status running），正文 / 思考过程跟着 SSE 增量走；
+   * 落库后同一个 id 换成完整消息，流式与历史共用同一套 Markdown 渲染。
+   * useMemo 稳住对象身份，避免每一帧输入框重渲都让 runtime 重算这张表。
+   */
+  const streamingMessage = useMemo<AiChatMessage | null>(() => {
+    if (!isStreaming || !streamingMessageId) return null
+    return {
+      id: streamingMessageId,
+      role: 'assistant',
+      content: streamingContent,
+      reasoningContent: streamingReasoning || undefined,
+      toolCalls: streamingToolCalls.length ? streamingToolCalls : undefined,
+      createdAt: Date.now(),
+      model: aiConfig.model,
+    }
   }, [
-    deferredSession,
-    visibleMessageCount,
-    expandedThinking,
-    handleToggleThinking,
-    handleCopyMessage,
-    handleInsertToNote,
-    handleRegenerate,
-    handleDeleteMessage,
+    isStreaming,
+    streamingMessageId,
+    streamingContent,
+    streamingReasoning,
+    streamingToolCalls,
+    aiConfig.model,
   ])
 
   /*
@@ -1694,184 +1506,176 @@ export default function AiChatTool() {
 
       {/* ================= 2. 核心主区：AI 会话交互区 (flex-1 满宽) ================= */}
       <main className="flex-1 flex flex-col bg-white overflow-hidden relative min-w-0">
-        {/* 会话区顶部 Header：空白新对话时悬浮于水面左上角，不切割水族箱画面；进入对话后恢复标准顶栏 */}
-        {isEmptySession ? (
-          <div className="absolute top-4 left-5 z-20 flex items-center gap-2.5">
-            <div className="px-3 py-1.5 rounded-full bg-white/45 backdrop-blur-md border border-white/60 shadow-2xs flex items-center gap-2.5">
-              <h2 className="text-xs font-bold text-[#06303b] truncate max-w-[240px]">
+
+        {/*
+         * 除空白新对话外都挂 40px 细顶栏（与其它工具页同一口径）：
+         * 标题 + 模型胶囊 + 导出 / 清空。模型胶囊本身仍是「点开设置」的入口，
+         * 真正的选模型在输入台的文字微按钮里。
+         */}
+        {!isEmptySession && (
+          <div className="h-10 border-b border-zinc-100 px-4 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <h2 className="text-[13px] font-semibold text-zinc-900 truncate max-w-[280px]">
                 {activeSession?.title || '未命名对话'}
               </h2>
+
               <Tooltip placement="bottom" content="点击打开渠道与模型设置">
                 <button
                   type="button"
                   onClick={() => openAppSettings('general')}
-                  className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/65 hover:bg-white/90 text-[11px] font-medium text-[#06303b] cursor-pointer transition-colors"
+                  className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] text-zinc-500 cursor-pointer transition-colors hover:bg-zinc-100 hover:text-zinc-800"
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#0b4757]"></span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#0b4757]" />
                   <span className="truncate max-w-[160px] font-mono">
                     {aiConfig.model || '未选择模型'}
                   </span>
-                  <ChevronDown size={11} className="text-[#0b4757]/70" />
-                </button>
-              </Tooltip>
-            </div>
-          </div>
-        ) : (
-          <div className="h-14 border-b border-zinc-100 px-6 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-3 min-w-0">
-              <h2 className="text-sm font-bold text-zinc-900 truncate max-w-[280px]">
-                {activeSession?.title || '未命名对话'}
-              </h2>
-
-              {/* 模型切换胶囊 */}
-              <Tooltip placement="bottom" content="点击打开渠道与模型设置">
-                <button
-                  type="button"
-                  onClick={() => openAppSettings('general')}
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200/70 text-xs font-medium text-zinc-700 cursor-pointer transition-colors"
-                >
-                  <span className="w-2 h-2 rounded-full bg-zinc-900"></span>
-                  <span className="truncate max-w-[160px] font-mono">
-                    {aiConfig.model || '未选择模型'}
-                  </span>
-                  <ChevronDown size={12} className="text-zinc-400" />
+                  <ChevronDown size={11} className="text-zinc-400" />
                 </button>
               </Tooltip>
             </div>
 
-            {/* 右侧快捷操作 */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={handleExportMarkdown}
-                className="px-2.5 py-1.5 rounded-lg border border-zinc-200 hover:bg-zinc-50 text-xs text-zinc-600 flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-800"
                 title="导出为 Markdown 文档"
               >
-                <FileDown size={14} />
+                <FileDown size={12} />
                 <span>导出 MD</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleExportJson}
-                className="px-2 py-1.5 rounded-lg border border-zinc-200 hover:bg-zinc-50 text-xs text-zinc-600 flex items-center gap-1 transition-colors cursor-pointer"
+                className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-800"
                 title="导出为 JSON 结构化数据"
               >
-                <Download size={13} />
+                <Download size={12} />
                 <span>JSON</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleClearCurrentMessages}
-                className="p-1.5 rounded-lg border border-zinc-200 hover:bg-zinc-50 text-zinc-500 transition-colors cursor-pointer"
+                className="cursor-pointer rounded-md p-1.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700"
                 title="清空当前上下文"
               >
-                <Trash2 size={15} />
+                <Trash2 size={13} />
               </button>
             </div>
           </div>
         )}
 
-        {/* 渠道未配置强提示 */}
-        {!isConfigured && (
-          <div className="px-6 py-2 bg-amber-50 border-b border-amber-200 text-amber-800 text-xs flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2">
-              <AlertCircle size={14} className="text-amber-600 shrink-0" />
-              <span>尚未配置 AI 渠道凭据，请在设置中填写 Base URL、API Key 与 Model。</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => openAppSettings('general')}
-              className="text-amber-800 font-semibold underline text-[11px] cursor-pointer hover:text-amber-900"
-            >
-              打开设置 (⌘,)
-            </button>
-          </div>
-        )}
-
-        {/* 消息流滚动区：外包一层 relative，给右侧的问答目录胶囊当定位容器 */}
+        {/* 消息流 + 输入台：滚动、自动贴底、Enter 发送全交给 assistant-ui 的 Thread */}
         <div className="relative flex-1 min-h-0 flex">
-          <div
-            ref={chatContainerRef}
-            onScroll={handleChatScroll}
-            onClick={handleChatContainerClick}
-            className={`flex-1 min-h-0 overflow-y-auto no-scrollbar ${
-              isEmptySession ? 'p-0 overflow-hidden' : 'px-6 py-6 space-y-6'
-            }`}
-          >
-            {/* 空白会话：像素水族箱动画完整铺满整个右侧画布 */}
-            {isEmptySession && (
-              <AquariumPrompt
-                fullBleed
-                fish={36}
-                title={`${activePreset.name} · 想聊点什么？`}
-                placeholder="问点什么，Enter 发送…"
-                onSubmit={(text) => {
-                  void handleSendMessage(text)
-                }}
-              />
-            )}
-
-            {/* 更早的历史按窗口增量补载：一次性全员挂载会把切会话的同步提交放大到几百 ms */}
-            {earlierHiddenCount > 0 && (
-              <div className="flex justify-center pb-1">
-                <button
-                  type="button"
-                  onClick={handleLoadEarlier}
-                  className="px-3 py-1 rounded-full text-[11px] text-zinc-500 bg-zinc-100 hover:bg-zinc-200/70 transition-colors cursor-pointer"
-                >
-                  加载更早消息（还有 {earlierHiddenCount} 条）
-                </button>
-              </div>
-            )}
-
-            {/* 会话历史列表（使用 useMemo 纯组件隔离重绘） */}
-            {renderedMessages}
-
-            {/* 正在流式打字的消息项展示 */}
-            {isStreaming && (
-              <div className="flex items-start gap-3.5 max-w-3xl">
-                <div className="w-8 h-8 rounded-xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-sm animate-pulse">
-                  <Bot size={15} className="text-white" />
-                </div>
-                <div className="flex-1 min-w-0 space-y-3">
-                  {/* 实时深度思考流 */}
-                  {streamingReasoning && (
-                    <div className="bg-zinc-50 border border-zinc-200/70 rounded-xl px-3.5 py-2 text-xs">
-                      <div className="flex items-center gap-2 text-zinc-600 font-medium">
-                        <BrainCircuit size={13} className="text-emerald-600 animate-pulse" />
-                        <span>正在深度思考与逻辑分析中…</span>
-                      </div>
-                      <div className="mt-2 pt-2 border-t border-zinc-200/60 select-text text-[11px] text-zinc-500 leading-relaxed font-mono whitespace-pre-wrap">
-                        {streamingReasoning}
-                      </div>
+          <ChatThreadView
+            className="flex-1 min-w-0"
+            viewportRef={chatContainerRef}
+            onViewportScroll={handleChatScroll}
+            messages={windowMessages}
+            streamingMessage={streamingMessage}
+            hasEarlier={earlierHiddenCount > 0}
+            onLoadEarlier={handleLoadEarlier}
+            onSend={(text) => handleSendMessage(text)}
+            onCancel={handleStopGeneration}
+            onReload={handleReloadByParentId}
+            onEditMessage={handleEditUserMessage}
+            onDeleteMessage={handleDeleteMessage}
+            onUndoTurn={handleUndoTurn}
+            onReeditPrompt={handleReeditPrompt}
+            onForkFromMessage={handleForkFromMessage}
+            onInsertCode={(code) => handleInsertToNote(`\`\`\`\n${code}\n\`\`\`\n`)}
+            onComposerReady={handleComposerReady}
+            emptyState={
+              isEmptySession ? (
+                <div className="flex h-full flex-col items-center justify-center px-6 pb-8 text-center">
+                  <div className="flex size-10 items-center justify-center rounded-full border border-zinc-200/80 text-zinc-400">
+                    <Sparkles size={16} />
+                  </div>
+                  <h3 className="mt-4 text-[15px] font-medium text-zinc-700">
+                    {activePreset.name}
+                  </h3>
+                  <p className="mt-1.5 max-w-md text-[12.5px] leading-6 text-zinc-400">
+                    {activePreset.description}
+                  </p>
+                  {activePreset.starterPrompts.length > 0 ? (
+                    <div className="mt-5 flex max-w-lg flex-wrap justify-center gap-2">
+                      {activePreset.starterPrompts.slice(0, 4).map((prompt) => (
+                        <button
+                          key={prompt}
+                          type="button"
+                          onClick={() => {
+                            composerApiRef.current?.setText(prompt)
+                            composerApiRef.current?.focus()
+                          }}
+                          className="cursor-pointer rounded-full border border-zinc-200/80 px-3 py-1.5 text-[12px] text-zinc-500 transition-colors hover:border-zinc-300 hover:bg-white hover:text-zinc-800"
+                        >
+                          {prompt}
+                        </button>
+                      ))}
                     </div>
-                  )}
-
-                  {/* 实时正文流（限频解析 Markdown，保障 60fps 流畅） */}
-                  {streamingContent ? (
-                    <div
-                      className="text-[13px] text-zinc-800 leading-relaxed space-y-3 break-words prose prose-zinc max-w-none"
-                      // 正文 HTML 只由上面的节流 effect 产出；这里不再兜底同步解析
-                      // renderMarkdown(streamingContent)，否则每次渲染都白解析一遍整篇
-                      dangerouslySetInnerHTML={{
-                        __html: streamingHtml,
-                      }}
-                    />
-                  ) : (
-                    <div className="flex items-center gap-2 text-xs text-zinc-400 py-2">
-                      <span className="w-2 h-2 rounded-full bg-zinc-900 animate-bounce"></span>
-                      <span>正在构思回复…</span>
-                    </div>
-                  )}
+                  ) : null}
                 </div>
-              </div>
-            )}
-          </div>
+              ) : null
+            }
+            placeholder={
+              selectedRefNotes.length > 0
+                ? `输入问题，将参考已引用的 ${selectedRefNotes.length} 篇文档进行专业解答…`
+                : undefined
+            }
+            topNotice={
+              !isConfigured ? (
+                <ComposerNotice>
+                  尚未配置 AI 渠道，请先在
+                  <button
+                    type="button"
+                    onClick={() => openAppSettings('general')}
+                    className="cursor-pointer font-medium text-amber-700 underline underline-offset-2 hover:text-amber-900"
+                  >
+                    设置
+                  </button>
+                  里填写 Base URL 与 API Key。
+                </ComposerNotice>
+              ) : null
+            }
+            composerTools={
+              <>
+                <ModelPicker />
+                <RefNotesPicker
+                  activeNote={activeNote ?? null}
+                  candidates={filteredPickerNotes}
+                  selectedIds={selectedRefNoteIds}
+                  search={pickerSearch}
+                  open={isRefModalOpen}
+                  containerRef={refModalContainerRef}
+                  onToggleOpen={() => setIsRefModalOpen((v) => !v)}
+                  onSearchChange={setPickerSearch}
+                  onToggle={handleToggleRefNote}
+                  onClear={handleClearRefNotes}
+                  onClose={() => setIsRefModalOpen(false)}
+                />
+                <ThinkingToggle
+                  active={enableThinking}
+                  onClick={() => setEnableThinking((v) => !v)}
+                />
+                <AppToolsPicker />
+                <WebSearchToggle
+                  active={enableWebSearch}
+                  onClick={() => {
+                    setEnableWebSearch((v) => !v)
+                    showToast(
+                      enableWebSearch ? '已关闭联网检索' : '已开启联网检索',
+                      'default',
+                    )
+                  }}
+                />
+              </>
+            }
+          />
 
           {/* 右侧悬浮问答目录：仅在有提问内容时显示 */}
-          {!isEmptySession && chatOutlineItems.length > 0 && (
+          {chatOutlineItems.length > 0 && (
             <OutlineCapsule
               items={chatOutlineItems}
               activeIndex={chatOutlineActive}
@@ -1883,398 +1687,6 @@ export default function AiChatTool() {
             />
           )}
         </div>
-
-        {/* 底部悬浮的多功能输入控制台（空白新对话时仅用中间的水族箱动画输入，开始对话后再展开底部输入栏） */}
-        {!isEmptySession && (
-        <div className="px-6 pb-5 pt-2 bg-gradient-to-t from-white via-white to-white/80 shrink-0">
-          <div className="max-w-3xl mx-auto">
-            {/* 快捷调用工具栏（纯 SVG 图标，无 Emoji） */}
-            <div className="flex items-center gap-1.5 mb-2 overflow-x-auto no-scrollbar">
-              <span className="text-[11px] text-zinc-400 mr-1 shrink-0">快捷挂载:</span>
-
-              <button
-                type="button"
-                onClick={handleQuickMountActiveNote}
-                className={`px-2.5 py-1 rounded-lg text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
-                  activeNote && selectedRefNoteIds.includes(activeNote.id)
-                    ? 'bg-zinc-900 text-white shadow-sm'
-                    : 'bg-zinc-100 hover:bg-zinc-200/70 text-zinc-700'
-                }`}
-              >
-                <FileText
-                  size={13}
-                  className={
-                    activeNote && selectedRefNoteIds.includes(activeNote.id)
-                      ? 'text-zinc-300 shrink-0'
-                      : 'text-zinc-600 shrink-0'
-                  }
-                />
-                <span>
-                  {activeNote ? `引用当前笔记《${activeNote.title.slice(0, 10)}》` : '引用当前笔记'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  handleInsertQuickTag('请帮我分析并优化以下 JSON 数据结构：\n```json\n\n```')
-                }
-                className="px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200/70 text-[11px] text-zinc-700 flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-              >
-                <Braces size={13} className="text-zinc-600 shrink-0" />
-                <span>优化 JSON 数据</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  handleInsertQuickTag('请帮我排查以下网络与请求日志，给出容灾与重连方案：\n')
-                }
-                className="px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200/70 text-[11px] text-zinc-700 flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-              >
-                <Radio size={13} className="text-zinc-600 shrink-0" />
-                <span>分析网络与请求日志</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  handleInsertQuickTag('请根据开发记录与讨论要点，整理成一份可落地的开发周报：\n')
-                }
-                className="px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200/70 text-[11px] text-zinc-700 flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-              >
-                <Sparkles size={13} className="text-zinc-600 shrink-0" />
-                <span>生成开发周报</span>
-              </button>
-            </div>
-
-            {/* 输入框大容器 */}
-            <div className="rounded-2xl border border-zinc-300/90 bg-zinc-50/50 focus-within:bg-white focus-within:border-zinc-900 focus-within:ring-2 focus-within:ring-zinc-900/5 shadow-sm transition-all p-3">
-              {/* 已选引用文章徽章行 */}
-              {selectedRefNotes.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 pb-2 mb-2 border-b border-zinc-200/60">
-                  <span className="text-[10px] text-zinc-400 font-medium shrink-0">
-                    已引用文档 ({selectedRefNotes.length})：
-                  </span>
-                  {selectedRefNotes.map((note) => (
-                    <span
-                      key={note.id}
-                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-zinc-200/70 text-[11px] text-zinc-800 font-medium max-w-[220px]"
-                    >
-                      <FileText size={11} className="text-zinc-600 shrink-0" />
-                      <span className="truncate">{note.title || '未命名文档'}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveRefNote(note.id)}
-                        className="text-zinc-400 hover:text-rose-600 p-0.5 rounded cursor-pointer transition-colors"
-                        title="移除此引用"
-                      >
-                        <X size={11} />
-                      </button>
-                    </span>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={handleClearRefNotes}
-                    className="text-[10px] text-zinc-400 hover:text-rose-600 transition-colors ml-1 cursor-pointer"
-                  >
-                    清空
-                  </button>
-                </div>
-              )}
-
-              <textarea
-                ref={textareaRef}
-                value={inputText}
-                onChange={handleTextareaInput}
-                onKeyDown={handleKeyDown}
-                rows={2}
-                placeholder={
-                  selectedRefNotes.length > 0
-                    ? `输入问题，将参考已引用的 ${selectedRefNotes.length} 篇文档进行专业解答...`
-                    : '输入问题，Shift+Enter 换行，可通过左下角选择引用知识库文章...'
-                }
-                className="w-full bg-transparent outline-none resize-none text-xs text-zinc-900 placeholder-zinc-400 leading-relaxed"
-              />
-
-              {/* 输入框底部操作条 */}
-              <div className="flex items-center justify-between pt-2 mt-1 border-t border-zinc-200/60">
-                <div className="flex items-center gap-1.5">
-                  {/* 知识库文档引用选择器与弹窗列表 */}
-                  <div className="relative" ref={refModalContainerRef}>
-                    <Tooltip placement="top" content="选择引用的知识库文章">
-                      <button
-                        type="button"
-                        onClick={() => setIsRefModalOpen((v) => !v)}
-                        className={`px-2 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
-                          selectedRefNoteIds.length > 0
-                            ? 'bg-zinc-900 text-white shadow-sm'
-                            : isRefModalOpen
-                            ? 'bg-zinc-200/80 text-zinc-900'
-                            : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200/50'
-                        }`}
-                      >
-                        <Paperclip
-                          size={13}
-                          className={selectedRefNoteIds.length > 0 ? 'text-zinc-200' : 'text-zinc-500'}
-                        />
-                        <span>
-                          {selectedRefNoteIds.length > 0
-                            ? `已引用 (${selectedRefNoteIds.length})`
-                            : '引用文档'}
-                        </span>
-                      </button>
-                    </Tooltip>
-
-                    {/* 可选文章弹窗列表 (Popover) */}
-                    {isRefModalOpen && (
-                      <div className="absolute bottom-full left-0 mb-2.5 w-80 sm:w-96 bg-white rounded-2xl shadow-xl border border-zinc-200/90 flex flex-col z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-                        {/* 弹窗头部 */}
-                        <div className="px-3.5 py-2.5 bg-zinc-50/80 border-b border-zinc-200/70 flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <div className="w-6 h-6 rounded-lg bg-zinc-200/70 flex items-center justify-center text-zinc-700">
-                              <FileText size={13} />
-                            </div>
-                            <span className="text-xs font-semibold text-zinc-800">
-                              引用知识库文章
-                            </span>
-                            {selectedRefNoteIds.length > 0 && (
-                              <span className="px-1.5 py-0.5 rounded-full bg-zinc-900 text-white text-[10px] font-medium">
-                                已选 {selectedRefNoteIds.length}
-                              </span>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setIsRefModalOpen(false)}
-                            className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-200/50 transition-colors cursor-pointer"
-                          >
-                            <X size={14} />
-                          </button>
-                        </div>
-
-                        {/* 搜索框 */}
-                        <div className="p-2.5 border-b border-zinc-200/60">
-                          <div className="bg-zinc-100/80 rounded-xl px-2.5 py-1.5 flex items-center gap-2 text-xs">
-                            <Search size={13} className="text-zinc-400 shrink-0" />
-                            <input
-                              type="text"
-                              value={pickerSearch}
-                              onChange={(e) => setPickerSearch(e.target.value)}
-                              placeholder="搜索文章标题或关键词..."
-                              className="bg-transparent outline-none w-full text-zinc-800 placeholder-zinc-400 text-xs"
-                              autoFocus
-                            />
-                            {pickerSearch && (
-                              <button
-                                type="button"
-                                onClick={() => setPickerSearch('')}
-                                className="text-zinc-400 hover:text-zinc-700 cursor-pointer"
-                              >
-                                <X size={12} />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* 当前工作区正在编辑的笔记快捷卡片 */}
-                        {activeNote && !activeNote.deletedAt && !pickerSearch && (
-                          <div className="px-2.5 pt-2 pb-1 border-b border-zinc-100">
-                            <div className="text-[10px] text-zinc-400 font-medium px-1 mb-1">
-                              当前正在编辑
-                            </div>
-                            <div
-                              onClick={() => handleToggleRefNote(activeNote.id)}
-                              className={`p-2 rounded-xl flex items-center justify-between cursor-pointer transition-colors ${
-                                selectedRefNoteIds.includes(activeNote.id)
-                                  ? 'bg-zinc-900 text-white'
-                                  : 'bg-zinc-100/70 hover:bg-zinc-200/60 text-zinc-800'
-                              }`}
-                            >
-                              <div className="flex items-center gap-2 min-w-0 pr-2">
-                                <FileText
-                                  size={13}
-                                  className={
-                                    selectedRefNoteIds.includes(activeNote.id)
-                                      ? 'text-zinc-300'
-                                      : 'text-zinc-500'
-                                  }
-                                />
-                                <span className="text-xs font-medium truncate">
-                                  {activeNote.title || '当前文档'}
-                                </span>
-                              </div>
-                              <div className="shrink-0 flex items-center">
-                                {selectedRefNoteIds.includes(activeNote.id) ? (
-                                  <Check size={14} className="text-white" />
-                                ) : (
-                                  <span className="text-[10px] text-zinc-400">点击引用</span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* 候选文章列表 */}
-                        <div className="flex-1 overflow-y-auto no-scrollbar p-1.5 space-y-1 max-h-56 min-h-32">
-                          {filteredPickerNotes.length === 0 ? (
-                            <div className="py-8 text-center text-xs text-zinc-400">
-                              未找到匹配的文章
-                            </div>
-                          ) : (
-                            filteredPickerNotes.map((note) => {
-                              const isSelected = selectedRefNoteIds.includes(note.id)
-                              const dateStr = note.updatedAt
-                                ? new Date(note.updatedAt).toLocaleDateString('zh-CN', {
-                                    month: 'numeric',
-                                    day: 'numeric',
-                                  })
-                                : ''
-                              const preview = note.content
-                                ? note.content.slice(0, 60).replace(/\s+/g, ' ')
-                                : ''
-
-                              return (
-                                <div
-                                  key={note.id}
-                                  onClick={() => handleToggleRefNote(note.id)}
-                                  className={`px-2.5 py-2 rounded-xl flex items-start gap-2.5 cursor-pointer transition-all ${
-                                    isSelected
-                                      ? 'bg-zinc-900 text-white shadow-sm'
-                                      : 'hover:bg-zinc-100 text-zinc-800'
-                                  }`}
-                                >
-                                  <div className="pt-0.5 shrink-0">
-                                    <div
-                                      className={`w-4 h-4 rounded border flex items-center justify-center transition-colors ${
-                                        isSelected
-                                          ? 'bg-white border-white text-zinc-900'
-                                          : 'border-zinc-300 bg-white'
-                                      }`}
-                                    >
-                                      {isSelected && <Check size={11} strokeWidth={3} />}
-                                    </div>
-                                  </div>
-                                  <div className="flex-1 min-w-0">
-                                    <div className="flex items-center justify-between gap-1">
-                                      <h5
-                                        className={`text-xs font-medium truncate ${
-                                          isSelected ? 'text-white' : 'text-zinc-800'
-                                        }`}
-                                      >
-                                        {note.title || '无标题文档'}
-                                      </h5>
-                                      {dateStr && (
-                                        <span
-                                          className={`text-[10px] shrink-0 font-mono ${
-                                            isSelected ? 'text-zinc-400' : 'text-zinc-400'
-                                          }`}
-                                        >
-                                          {dateStr}
-                                        </span>
-                                      )}
-                                    </div>
-                                    {preview && (
-                                      <p
-                                        className={`text-[11px] truncate mt-0.5 ${
-                                          isSelected ? 'text-zinc-300' : 'text-zinc-400'
-                                        }`}
-                                      >
-                                        {preview}
-                                      </p>
-                                    )}
-                                  </div>
-                                </div>
-                              )
-                            })
-                          )}
-                        </div>
-
-                        {/* 弹窗底部操作条 */}
-                        <div className="p-2.5 bg-zinc-50 border-t border-zinc-200/70 flex items-center justify-between text-xs">
-                          <button
-                            type="button"
-                            onClick={handleClearRefNotes}
-                            disabled={selectedRefNoteIds.length === 0}
-                            className="text-[11px] text-zinc-500 hover:text-rose-600 disabled:opacity-30 disabled:hover:text-zinc-500 cursor-pointer transition-colors"
-                          >
-                            清空全部
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setIsRefModalOpen(false)}
-                            className="px-3 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-medium transition-colors cursor-pointer"
-                          >
-                            确定 ({selectedRefNoteIds.length})
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setEnableThinking(!enableThinking)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1.5 transition-all cursor-pointer ${enableThinking
-                      ? 'bg-zinc-900 text-white'
-                      : 'text-zinc-600 hover:bg-zinc-200/60'
-                      }`}
-                  >
-                    <BrainCircuit size={13} />
-                    <span>深度思考</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEnableWebSearch(!enableWebSearch)
-                      showToast(
-                        enableWebSearch ? '已关闭联网搜索' : '已开启联网增强模式',
-                        'default',
-                      )
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1.5 transition-all cursor-pointer ${enableWebSearch
-                      ? 'bg-zinc-900 text-white'
-                      : 'text-zinc-600 hover:bg-zinc-200/60'
-                      }`}
-                  >
-                    <Globe size={13} />
-                    <span>联网检索</span>
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] text-zinc-400 hidden sm:inline">
-                    Enter 发送 · Shift+Enter 换行
-                  </span>
-
-                  {isStreaming ? (
-                    <button
-                      type="button"
-                      onClick={handleStopGeneration}
-                      className="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1 shadow-sm transition-all cursor-pointer"
-                    >
-                      <Square size={12} className="fill-white" />
-                      <span>停止</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => handleSendMessage()}
-                      disabled={!inputText.trim()}
-                      className={`bg-zinc-900 hover:bg-zinc-800 text-white px-3 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1 shadow-sm transition-all cursor-pointer ${!inputText.trim() ? 'opacity-40 cursor-not-allowed' : ''
-                        }`}
-                    >
-                      <span>发送</span>
-                      <Send size={13} />
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-        )}
       </main>
     </div>
   )

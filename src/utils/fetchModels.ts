@@ -54,17 +54,25 @@ export async function fetchModels(config: OpenAICompatibleConfig): Promise<Fetch
       return { ok: false, models: [], error: '返回格式不是模型列表' }
     }
 
-    const models: ModelInfo[] = raw
-      .map((item: unknown) => {
-        if (typeof item === 'string') return { id: item, label: item }
+    // 用 Map 去重：`/v1/models` 经常会把同一个 id 重复列好几次，按 id 去重后再排，
+    // 否则勾选清单里会出现一长串同名项，而且它们共用同一个 key，勾一个全勾、取消一个全取消。
+    const byId = new Map<string, ModelInfo>()
+    for (const item of raw) {
+      let id = ''
+      let label = ''
+      if (typeof item === 'string') {
+        id = item
+        label = item
+      } else {
         const record = item as { id?: unknown; name?: unknown }
-        const id = typeof record?.id === 'string' ? record.id : ''
-        if (!id) return null
-        return { id, label: typeof record?.name === 'string' ? record.name : id }
-      })
-      .filter((item): item is ModelInfo => item !== null)
-      // 按 id 排序，长列表里好找
-      .sort((a, b) => a.id.localeCompare(b.id))
+        id = typeof record?.id === 'string' ? record.id : ''
+        label = typeof record?.name === 'string' ? record.name : id
+      }
+      if (!id || byId.has(id)) continue
+      byId.set(id, { id, label })
+    }
+    // 按 id 排序，长列表里好找
+    const models: ModelInfo[] = [...byId.values()].sort((a, b) => a.id.localeCompare(b.id))
 
     if (!models.length) return { ok: false, models: [], error: '接口没有返回任何模型' }
     return { ok: true, models }

@@ -7,27 +7,62 @@ import DevToolboxLoader from '../components/ui/DevToolboxLoader'
  * 所有工具按需加载（lazy）：用户打开哪个工具才加载那个模块，
  * 不再在启动时把全部工具的 JS 一次性解析执行完。
  */
-const NotesTool          = lazy(() => import('../components/tools/NotesTool'))
-const JsonToolbox        = lazy(() => import('../components/tools/JsonToolbox'))
-const QrCodeTool         = lazy(() => import('../components/tools/QrCodeTool'))
-const LanTransferTool    = lazy(() => import('../components/tools/LanTransferTool'))
-const FileHashTool       = lazy(() => import('../components/tools/FileHashTool'))
-const DataConvertTool    = lazy(() => import('../components/tools/DataConvertTool'))
-const ImageConvertTool   = lazy(() => import('../components/tools/ImageConvertTool'))
-const EncodeTool         = lazy(() => import('../components/tools/EncodeTool'))
-const TimestampTool      = lazy(() => import('../components/tools/TimestampTool'))
-const RegexpTool         = lazy(() => import('../components/tools/RegexpTool'))
-const PasswordTool       = lazy(() => import('../components/tools/PasswordTool'))
-const SignatureTool      = lazy(() => import('../components/tools/SignatureTool'))
-const WebsocketTool      = lazy(() => import('../components/tools/WebsocketTool'))
-const TextTranslateTool  = lazy(() => import('../components/modules/text-translate/TextTranslateTool'))
-const SnippetsTool       = lazy(() => import('../components/modules/snippets/SnippetsTool'))
-const TextScratchpadTool = lazy(() => import('../components/tools/TextScratchpadTool'))
-const BitwiseTool        = lazy(() => import('../components/tools/BitwiseTool'))
-const ColorPaletteTool   = lazy(() => import('../components/tools/ColorPaletteTool'))
-const IpGeoTool          = lazy(() => import('../components/tools/IpGeoTool'))
-const AiChatTool         = lazy(() => import('../components/modules/ai-chat/AiChatTool'))
-const CalendarTool       = lazy(() => import('../components/modules/calendar/CalendarTool'))
+/*
+ * 每个工具的 chunk 加载器。
+ *
+ * lazy() 里只包一层 memo，真正调 loader 要等到渲染那一刻；而首屏稳定后我们想
+ * 提前把这些 chunk 拉回来（见 ToolPage 里的空闲预取），所以 loader 单独留一份引用。
+ */
+const loaders = {
+  NotesTool: () => import('../components/tools/NotesTool'),
+  JsonToolbox: () => import('../components/tools/JsonToolbox'),
+  QrCodeTool: () => import('../components/tools/QrCodeTool'),
+  LanTransferTool: () => import('../components/tools/LanTransferTool'),
+  FileHashTool: () => import('../components/tools/FileHashTool'),
+  DataConvertTool: () => import('../components/tools/DataConvertTool'),
+  ImageConvertTool: () => import('../components/tools/ImageConvertTool'),
+  EncodeTool: () => import('../components/tools/EncodeTool'),
+  TimestampTool: () => import('../components/tools/TimestampTool'),
+  RegexpTool: () => import('../components/tools/RegexpTool'),
+  PasswordTool: () => import('../components/tools/PasswordTool'),
+  SignatureTool: () => import('../components/tools/SignatureTool'),
+  WebsocketTool: () => import('../components/tools/WebsocketTool'),
+  TextTranslateTool: () => import('../components/modules/text-translate/TextTranslateTool'),
+  SnippetsTool: () => import('../components/modules/snippets/SnippetsTool'),
+  TextScratchpadTool: () => import('../components/tools/TextScratchpadTool'),
+  BitwiseTool: () => import('../components/tools/BitwiseTool'),
+  ColorPaletteTool: () => import('../components/tools/ColorPaletteTool'),
+  IpGeoTool: () => import('../components/tools/IpGeoTool'),
+  AiChatTool: () => import('../components/modules/ai-chat/AiChatTool'),
+  CalendarTool: () => import('../components/modules/calendar/CalendarTool'),
+} satisfies Record<string, () => Promise<unknown>>
+type ToolChunkName = keyof typeof loaders
+
+/*
+ * 所有工具按需加载（lazy）：用户打开哪个工具才渲染那个模块，
+ * 不再在启动时把全部工具的 JS 一次性解析执行完。
+ */
+const NotesTool          = lazy(loaders.NotesTool)
+const JsonToolbox        = lazy(loaders.JsonToolbox)
+const QrCodeTool         = lazy(loaders.QrCodeTool)
+const LanTransferTool    = lazy(loaders.LanTransferTool)
+const FileHashTool       = lazy(loaders.FileHashTool)
+const DataConvertTool    = lazy(loaders.DataConvertTool)
+const ImageConvertTool   = lazy(loaders.ImageConvertTool)
+const EncodeTool         = lazy(loaders.EncodeTool)
+const TimestampTool      = lazy(loaders.TimestampTool)
+const RegexpTool         = lazy(loaders.RegexpTool)
+const PasswordTool       = lazy(loaders.PasswordTool)
+const SignatureTool      = lazy(loaders.SignatureTool)
+const WebsocketTool      = lazy(loaders.WebsocketTool)
+const TextTranslateTool  = lazy(loaders.TextTranslateTool)
+const SnippetsTool       = lazy(loaders.SnippetsTool)
+const TextScratchpadTool = lazy(loaders.TextScratchpadTool)
+const BitwiseTool        = lazy(loaders.BitwiseTool)
+const ColorPaletteTool   = lazy(loaders.ColorPaletteTool)
+const IpGeoTool          = lazy(loaders.IpGeoTool)
+const AiChatTool         = lazy(loaders.AiChatTool)
+const CalendarTool       = lazy(loaders.CalendarTool)
 
 /**
  * 编码类工具的入口（编码转换、URL 编码共用同一个编码页面）。
@@ -76,7 +111,28 @@ const toolComponents: Record<string, React.ComponentType<any>> = {
   'calendar':       CalendarTool,
 }
 
+/*
+ * lazy chunk 的 Suspense 占位。
+ *
+ * 本地加载一个工具的 chunk 通常只要几十毫秒，直接放「正在加载工具…」的动画
+ * 会一闪而过 —— 用户看到的是屏幕闪了一下，比什么都不显示更干扰。
+ * 所以先空着（纯白底，和工具页同色，不产生任何视觉跳变），
+ * 超过 DELAYED_LOADING_MS 还没到（首次构建、冷缓存、机械硬盘）才把动画放出来。
+ *
+ * Timer 在 effect 里起、卸载时清掉：Suspense 提前结束时组件随之卸载，
+ * 不会留下一个到点再去 setState 的定时器。
+ */
+const DELAYED_LOADING_MS = 400
+
 function ToolLoading() {
+  const [showLoader, setShowLoader] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setShowLoader(true), DELAYED_LOADING_MS)
+    return () => clearTimeout(timer)
+  }, [])
+
+  if (!showLoader) return <div className="h-full w-full bg-white" />
+
   return (
     <div className="flex h-full items-center justify-center">
       <DevToolboxLoader
@@ -162,6 +218,61 @@ export default function ToolPage({ toolId }: { toolId: string }) {
     visitedRef.current.add(toolId)
     setVisited((prev) => (prev.includes(toolId) ? prev : [...prev, toolId]))
   }, [toolId])
+
+  /*
+   * 空闲时把还没打开过的工具 chunk 预取一遍。
+   *
+   * 效果渲染本来就是按需懒加载的，代价是「第一次进某个工具」要先等 chunk 下载 +
+   * 解析，期间只有一个空白的 Suspense 占位。这里在首屏稳定后的空闲时段把剩下的
+   * chunk 提前拉进 HTTP/模块缓存（不挂载组件，不执行 UI，只是让浏览器把文件取回来），
+   * 之后第一次点进去基本能同步渲染，连占位都看不到。
+   *
+   * 三个约束：
+   * 1. 一个一个排：并发 20 多个 chunk 会和其他首屏请求抢带宽，反而拖慢当前页；
+   * 2. requestIdleCallback 兜底成 setTimeout：老版本 Chromium / WebView 没有这个 API；
+   * 3. 文档不可见时挂起 —— 最小化 / 托盘时抢 IO 没有意义，等窗口重新可见再继续。
+   */
+  useEffect(() => {
+    const pending = Object.keys(loaders) as ToolChunkName[]
+    if (pending.length === 0) return
+
+    let cancelled = false
+    let cursor = 0
+    let idleHandle: number | null = null
+    let timerHandle: ReturnType<typeof setTimeout> | null = null
+
+    const schedule = (fn: () => void) => {
+      if (typeof window.requestIdleCallback === 'function') {
+        idleHandle = window.requestIdleCallback(fn, { timeout: 2000 })
+      } else {
+        timerHandle = setTimeout(fn, 250)
+      }
+    }
+
+    const step = () => {
+      if (cancelled) return
+      // 应用在后台（托盘 / 最小化）就不烧 IO：等用户回来，下一帧会被重新调起
+      if (typeof document !== 'undefined' && document.hidden) {
+        document.addEventListener('visibilitychange', step, { once: true })
+        return
+      }
+      const name = pending[cursor]
+      cursor += 1
+      // 失败（离线 / 文件被删）就跳过，真到点进去时 Suspense 会自己报错
+      if (name) void loaders[name]().catch(() => {})
+      if (cursor < pending.length) schedule(step)
+    }
+
+    schedule(step)
+    return () => {
+      cancelled = true
+      if (idleHandle !== null) window.cancelIdleCallback?.(idleHandle)
+      if (timerHandle !== null) clearTimeout(timerHandle)
+      document.removeEventListener('visibilitychange', step)
+    }
+    // 只在首次挂载排一次：visitedRef 会随切换变化，但预取本就是「把没开过的都拉一遍」
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
     <div className="h-full w-full bg-white flex flex-col overflow-hidden relative">
