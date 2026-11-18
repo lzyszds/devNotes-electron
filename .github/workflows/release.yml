@@ -17,7 +17,7 @@ on:
           - windows
         default: all
       publish:
-        description: '打包完成后创建 GitHub Release（关闭则只上传构建产物用于测试）'
+        description: '打包完成后创建 GitHub Release（关闭则只保留 Draft 产物用于测试）'
         type: boolean
         default: true
 
@@ -25,37 +25,45 @@ permissions:
   contents: write
 
 jobs:
-  # 只在这里定一次版本号，两个平台用同一个版本打包，产物才能对得上同一个标签
+  # 统一校验版本号并创建 Draft Release，各平台直接把安装包传进 Release，
+  # 不经过 Actions Artifact 中转，避免触及 500MB 的 Artifact 存储配额上限。
   prepare:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.set.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
-
-      - name: 写入版本号
+      - name: 校验版本号并准备 Draft Release
         id: set
         shell: bash
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           VERSION: ${{ inputs.version }}
+          TARGET_SHA: ${{ github.sha }}
         run: |
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "版本号格式不对，应为 x.y.z，例如 1.0.8"
             exit 1
           fi
-          node -e "
-            const fs = require('fs')
-            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
-            pkg.version = process.env.VERSION
-            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n')
-          "
-          echo 'version='"$VERSION" >> "$GITHUB_OUTPUT"
 
-      # 产物名里带版本号，必须把写好版本的文件带到各平台，不能各算各的
-      - uses: actions/upload-artifact@v4
-        with:
-          name: package-json
-          path: package.json
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            is_draft=$(gh release view "$TAG" --json isDraft -q .isDraft)
+            if [ "$is_draft" = "false" ]; then
+              echo "Release $TAG 已存在，请换一个版本号重新触发"
+              exit 1
+            fi
+            echo "清理上次未发布的 Draft Release: $TAG"
+            gh release delete "$TAG" --yes
+          fi
+
+          gh release create "$TAG" \
+            --draft \
+            --target "$TARGET_SHA" \
+            --title "$TAG" \
+            --generate-notes
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
   build-macos:
     needs: prepare
@@ -66,12 +74,17 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
 
-      - name: 取回指定版本的 package.json
-        uses: actions/download-artifact@v4
-        with:
-          name: package-json
-          path: .
-          overwrite: true
+      - name: 写入版本号
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          node -e "
+            const fs = require('fs')
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+            pkg.version = process.env.VERSION
+            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n')
+          "
 
       - name: 安装依赖
         run: bun install --frozen-lockfile
@@ -98,15 +111,20 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: node scripts/run-electron-builder.cjs --publish never
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos
-          if-no-files-found: error
-          path: |
-            release/*.dmg
-            release/*.zip
-            release/*.blockmap
-            release/latest*.yml
+      - name: 上传 macOS 产物到 Draft Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.prepare.outputs.version }}
+        run: |
+          shopt -s nullglob
+          files=(release/*.dmg release/*.zip release/*.blockmap release/latest*.yml)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "未找到可上传的 macOS 产物"
+            exit 1
+          fi
+          gh release upload "$TAG" "${files[@]}" --clobber
 
   build-windows:
     needs: prepare
@@ -117,12 +135,17 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
 
-      - name: 取回指定版本的 package.json
-        uses: actions/download-artifact@v4
-        with:
-          name: package-json
-          path: .
-          overwrite: true
+      - name: 写入版本号
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          node -e "
+            const fs = require('fs')
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+            pkg.version = process.env.VERSION
+            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n')
+          "
 
       - name: 安装依赖
         run: bun install --frozen-lockfile
@@ -156,45 +179,30 @@ jobs:
       - name: 打包 Electron（不在这里发布）
         run: node scripts/run-electron-builder.cjs --publish never
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows
-          if-no-files-found: error
-          path: |
-            release/*.exe
-            release/*.blockmap
-            release/*.7z
-            release/latest*.yml
+      - name: 上传 Windows 产物到 Draft Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.prepare.outputs.version }}
+        run: |
+          shopt -s nullglob
+          files=(release/*.exe release/*.blockmap release/*.7z release/latest*.yml)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "未找到可上传的 Windows 产物"
+            exit 1
+          fi
+          gh release upload "$TAG" "${files[@]}" --clobber
 
   publish:
     needs: [prepare, build-macos, build-windows]
-    if: always() && !cancelled() && inputs.publish && needs.build-macos.result != 'failure' && needs.build-windows.result != 'failure'
+    if: always() && !cancelled() && inputs.publish && needs.prepare.result == 'success' && needs.build-macos.result != 'failure' && needs.build-windows.result != 'failure'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - name: 检查 Release 是否已存在
+      - name: 正式发布 Draft Release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           TAG: v${{ needs.prepare.outputs.version }}
-        run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG 已存在，请换一个版本号重新触发"
-            exit 1
-          fi
-
-      # 只拉两个平台的安装包，prepare 上传的 package.json 不能混进 Release
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: '{macos,windows}'
-          path: release
-          merge-multiple: true
-
-      - name: 创建 GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ needs.prepare.outputs.version }}
-          files: release/*
-          generate_release_notes: true
-          draft: false
-          prerelease: false
+        run: gh release edit "$TAG" --draft=false
