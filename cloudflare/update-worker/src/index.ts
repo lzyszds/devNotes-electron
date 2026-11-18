@@ -34,7 +34,8 @@ const TAG_PREFIX = 'v'
 const ALLOWED_FILE = /^(latest(-mac)?(-[\w-]+)?\.ya?ml|[^/]+\.(dmg|zip|exe|blockmap|7z))$/i
 
 interface Env {
-  GITHUB_TOKEN: string
+  /** 只读 Token；Deploy 后偶发 undefined（Secret 生效延迟），调用处需要判空 */
+  GITHUB_TOKEN?: string
   /** 形如 owner/repo，放在 wrangler.jsonc 的 vars 里，避免硬编码 */
   GITHUB_REPO: string
 }
@@ -167,16 +168,19 @@ export default {
       return notFound('只提供更新清单与安装包')
     }
 
-    // 先校验路径再查 Secret：非法请求不该从这个端点探出 Worker 的配置状态
+    /*
+     * 只报「有没有」、不报具体值：Deploy 之后 Secret 生效有短暂延迟，
+     * 这时靠这个端点就能区分「没配」还是「配了但还不能用」，比翻 dashboard 快。
+     */
     if (!env.GITHUB_TOKEN) {
-      return jsonResponse({ ok: false, error: 'GITHUB_TOKEN 未配置' }, 500)
+      return jsonResponse({ ok: false, error: 'GITHUB_TOKEN 未配置', hasToken: false }, 500)
     }
 
     try {
       return await handleAsset(request, env, fileName, tagFromFileName(fileName))
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      return jsonResponse({ ok: false, error: message }, 502)
+      return jsonResponse({ ok: false, error: message, hasToken: true }, 502)
     }
   },
 }
