@@ -84,7 +84,9 @@ function notifyUpdateReady(version: string) {
  * 初始化自动更新。
  *
  * 核心设计：
- * 1. 托管于 GitHub Actions 与 GitHub Release；
+ * 1. 应用源码仓库是私有的，任何匿名请求 GitHub Release 都会 404，
+ *    所以更新清单与安装包改由 Cloudflare Worker（cloudflare/update-worker）中转，
+ *    服务端用只读 Token 换取私有 Release 资源，源码本身仍然不公开；
  * 2. 启用 Blockmap 差量更新（Differential Update），更新时仅下载发生差异的数据分块；
  * 3. 记录 electron-log 日志便于排查更新链路；
  * 4. 暴露 update-get-status IPC，避免渲染层组件迟挂载时漏掉已就绪的下载状态。
@@ -92,6 +94,20 @@ function notifyUpdateReady(version: string) {
 export function setupAutoUpdater() {
   // 配置日志
   autoUpdater.logger = log
+
+  /*
+   * 中转站地址只写到 origin：electron-updater 会在基址后自行拼 latest-mac.yml / latest.yml，
+   * 带路径时清单地址会被拼错，最终表现为「检查更新失败」。
+   * 不配置时走 electron-builder.publish 默认的 GitHub provider（公开仓库场景）。
+   */
+  const feedUrl = (process.env.DEVNOTES_UPDATE_FEED || '').trim()
+  if (feedUrl) {
+    try {
+      autoUpdater.setFeedURL({ provider: 'generic', url: new URL(feedUrl).origin })
+    } catch {
+      log.warn('[updater] DEVNOTES_UPDATE_FEED 不是合法地址，回退到默认更新源:', feedUrl)
+    }
+  }
 
   // 确保启用差量更新下载（基于 blockmap 只拉取变动块，极大减少流量与下载耗时）
   autoUpdater.disableDifferentialDownload = false

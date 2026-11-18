@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "devnotes-update",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "GITHUB_REPO": "lzyszds/devNotes-electron"
+  },
+  "routes": [
+    {
+      "pattern": "update.lzyszds.cn",
+      "custom_domain": true
+    }
+  ]
+}

@@ -93,6 +93,8 @@ jobs:
         # macOS runner 默认约 2GB 堆上限，连续构建渲染层和主进程时会耗尽。
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+          # 私有仓库的 Release 匿名不可读，更新清单与安装包由 Cloudflare Worker 中转
+          DEVNOTES_UPDATE_FEED: https://update.lzyszds.cn
         run: bun run build:web
 
       - name: 清理上次打包残留
@@ -154,6 +156,8 @@ jobs:
         # Windows runner 默认约 2GB 堆上限，连续构建渲染层和主进程时同样会耗尽。
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+          # 私有仓库的 Release 匿名不可读，更新清单与安装包由 Cloudflare Worker 中转
+          DEVNOTES_UPDATE_FEED: https://update.lzyszds.cn
         run: bun run build:web
 
       # 截图助手：独立原生 exe，按需启动、用完退出。
