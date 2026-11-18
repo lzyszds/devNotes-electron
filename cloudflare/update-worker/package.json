@@ -1,0 +1,16 @@
+{
+  "name": "devnotes-update-worker",
+  "private": true,
+  "description": "devNotes 自动更新中转：把私有仓库 Release 的更新清单与安装包转发到公开域名",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "types": "wrangler types",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "wrangler": "^4.0.0"
+  }
+}

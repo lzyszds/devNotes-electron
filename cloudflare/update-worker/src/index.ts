@@ -106,7 +106,7 @@ async function handleAsset(request: Request, env: Env, fileName: string, tag: st
   if (res.status >= 300 && res.status < 400) {
     const location = res.headers.get('Location')
     if (!location) return notFound('下载地址缺失')
-    res = await fetch(location, { headers: { 'User-Agent': 'devnotes-update-worker', ...(range ? { Range } : {}) } })
+    res = await fetch(location, { headers: { 'User-Agent': 'devnotes-update-worker', ...(range ? { Range: range } : {}) } })
   }
 
   if (!res.ok) return notFound(`资源不存在：${fileName}@${targetTag}`)

@@ -4,6 +4,8 @@
 这个 Worker 在服务端持有一个**只读** GitHub Token，把更新资源通过公开域名转发出去：
 源码与仓库保持私有，对外只暴露「这个应用有更新」以及安装包文件本身。
 
+> 线上地址：`https://update.lzyszds.cn`（自定义域名已绑定，Cloudflare 自动签发证书）
+
 ## 路由约定
 
 `autoUpdater` 的 feed 地址就是这个 Worker 的根路径，资源按文件名直接命中：
@@ -17,30 +19,28 @@
 带版本号的文件名自带 tag，不走 `releases/latest`，所以差量更新的分块请求不会额外消耗 GitHub API 配额；
 只有两份清单文件需要一次 API 查询，并且被 Cloudflare 边缘缓存。
 
-## 首次部署
+## 首次部署 / 更新部署
+
+本目录是独立的 npm 包（不影响主工程依赖）：
 
 ```bash
-# 1. 创建只读 Token：GitHub → Settings → Developer settings → Fine-grained tokens
-#    只勾选本仓库，权限选 Contents: Read-only
 cd cloudflare/update-worker
+npm install
 
-# 2. 写入 Token（不会落盘，只存在 Cloudflare Secret 里）
+# 1. 创建只读 Token：GitHub → Settings → Developer settings → Fine-grained tokens
+#    只勾选 devNotes-electron 仓库，权限选 Contents: Read-only
 npx wrangler secret put GITHUB_TOKEN
 
-# 3. 部署（wrangler.jsonc 里已声明自定义域名 update.lzyszds.cn）
-npx wrangler deploy
+# 2. 部署（wrangler.jsonc 里已声明自定义域名 update.lzyszds.cn）
+npm run deploy
 ```
 
-`wrangler.jsonc` 的 `routes` 使用 `custom_domain`：Cloudflare 会自动创建
-`update.lzyszds.cn → devnotes-update` 的代理 DNS 记录并签发证书。
-前提是 `lzyszds.cn` 这个 zone 已经托管在同一个 Cloudflare 账号下
-（当前它的 NS 在阿里云 `vip1/vip2.alidns.com`，需要先在 Cloudflare 添加站点并到阿里云改成
-Cloudflare 给的两条 NS）。
+改过 `wrangler.jsonc` 的 `vars` 后要重新生成类型：`npm run types`。
 
 ## 本地验证
 
 ```bash
-npx wrangler dev       # 起在 http://localhost:8787
+npm run dev            # 起在 http://localhost:8787
 curl -i http://localhost:8787/latest-mac.yml
 curl -i http://localhost:8787/devNotes-2.3.4.dmg -H 'Range: bytes=0-1023'   # 应返回 206
 ```

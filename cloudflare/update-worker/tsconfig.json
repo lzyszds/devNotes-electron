@@ -1,0 +1,14 @@
+/* Worker 类型由 `npm run types`（wrangler types）生成到 worker-configuration.d.ts，这里不再额外引类型包 */
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "WebWorker"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true
+  },
+  "include": ["src", "worker-configuration.d.ts"]
+}
