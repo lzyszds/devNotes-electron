@@ -244,6 +244,28 @@ contextBridge.exposeInMainWorld('electronAPI', {
   }> => ipcRenderer.invoke('stock-reports-save-watchlist', items),
   stockReportsRun: (payload?: { stocks?: string }): Promise<{ ok: boolean; message: string; htmlUrl?: string }> =>
     ipcRenderer.invoke('stock-reports-run', payload),
+  stockReportsProgress: (): Promise<{
+    active: boolean
+    runId?: number
+    workflowName?: string
+    status?: string
+    conclusion?: string | null
+    createdAt?: string
+    startedAt?: string
+    updatedAt?: string
+    htmlUrl?: string
+    currentStepName?: string
+    completedSteps?: number
+    totalSteps?: number
+    steps?: Array<{
+      name: string
+      status: string
+      conclusion: string | null
+      number: number
+      startedAt: string | null
+      completedAt: string | null
+    }>
+  }> => ipcRenderer.invoke('stock-reports-progress'),
   stockReportsTokenStatus: (): Promise<boolean> => ipcRenderer.invoke('stock-reports-token-status'),
   stockReportsSaveToken: (token: string): Promise<boolean> => ipcRenderer.invoke('stock-reports-save-token', token),
   gateCredentialsStatus: (): Promise<{ configured: boolean; encryptionAvailable: boolean }> =>

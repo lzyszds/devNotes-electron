@@ -452,6 +452,14 @@ interface Window {
         symbols: string[]
       }>
       latestDate: string
+      /** 最新一份报告的结构化 JSON（report_YYYYMMDD.json）；老报告没有时为 undefined */
+      data?: {
+        version: number
+        date: string
+        generatedAt: string
+        stocks: Array<Record<string, unknown>>
+        crypto: Array<Record<string, unknown>>
+      }
       run?: { status: string; conclusion: string | null; createdAt: string; htmlUrl: string }
       error?: string
       cachedAt?: number
@@ -467,6 +475,28 @@ interface Window {
       stockList: string
     }>
     stockReportsRun?: (payload?: { stocks?: string }) => Promise<{ ok: boolean; message: string; htmlUrl?: string }>
+    stockReportsProgress?: () => Promise<{
+      active: boolean
+      runId?: number
+      workflowName?: string
+      status?: string
+      conclusion?: string | null
+      createdAt?: string
+      startedAt?: string
+      updatedAt?: string
+      htmlUrl?: string
+      currentStepName?: string
+      completedSteps?: number
+      totalSteps?: number
+      steps?: Array<{
+        name: string
+        status: string
+        conclusion: string | null
+        number: number
+        startedAt: string | null
+        completedAt: string | null
+      }>
+    }>
     stockReportsTokenStatus?: () => Promise<boolean>
     stockReportsSaveToken?: (token: string) => Promise<boolean>
     /** 只返回配置状态；Key 与 Secret 永远不会回传到渲染进程。 */

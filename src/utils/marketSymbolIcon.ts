@@ -10,7 +10,11 @@ const TICKER_ALIASES: Record<string, string> = {
  * 避免请求到错误的币种图标（例如 sh600000 被误当成一个币）。
  */
 export function normalizeMarketIconSymbol(raw: string): string {
-  const value = raw.trim().toUpperCase().replace(/[-_]?USDT$/i, "");
+  const value = raw
+    .trim()
+    .toUpperCase()
+    .replace(/[-_]?USDT$/i, "")
+    .replace(/[-_]?USD$/i, "");
   if (!value) return "";
   if (/^(SH|SZ|HK)\d{4,6}$/.test(value)) return "";
   return TICKER_ALIASES[value] ?? value.toLowerCase();
@@ -22,6 +26,9 @@ export function marketIconUrl(raw: string): string | null {
 }
 
 export function marketIconFallback(raw: string, name?: string): string {
-  const value = raw.trim().replace(/[-_]?USDT$/i, "");
+  const value = raw
+    .trim()
+    .replace(/[-_]?USDT$/i, "")
+    .replace(/[-_]?USD$/i, "");
   return (name?.trim() || value || raw.trim() || "?").slice(0, 2).toUpperCase();
 }

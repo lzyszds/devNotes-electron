@@ -29,12 +29,11 @@ const Toaster = ({ style, toastOptions, ...props }: ToasterProps) => (
       closeButton: true,
       classNames: {
         ...toastOptions?.classNames,
-        toast:
-          "group toast",
-        title: "text-[14px] leading-tight font-medium",
-        description: "text-[13px] leading-tight",
+        toast: "group toast",
+        title: "text-[13px] leading-snug font-medium",
+        description: "text-[12px] leading-snug",
         actionButton:
-          "!h-8 !rounded-lg !border !border-border !bg-white !px-3 !text-[13px] !font-medium !text-foreground !shadow-none hover:!bg-muted",
+          "!h-7 !rounded-lg !border !border-border !bg-white !px-2.5 !text-[12px] !font-medium !text-foreground !shadow-none hover:!bg-muted",
       },
     }}
     {...props}

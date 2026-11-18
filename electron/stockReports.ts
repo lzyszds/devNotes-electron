@@ -34,12 +34,14 @@ export interface StockReportFile {
   path: string
   /** 日期串 yyyy-mm-dd，用来做列表排序与标题 */
   date: string
-  /** 报告正文（markdown） */
+  /** 报告正文（markdown）；有 data 字段时仍保留作备份 */
   content: string
   /** 最近一次写入该文件的提交时间（ms） */
   updatedAt: number
   /** 从正文里抽出来的股票代码，详情页做联动用 */
   symbols: string[]
+  /** 结构化 JSON（report_YYYYMMDD.json），有则优先用；没有说明该报告是旧格式 */
+  data?: StockReportData
 }
 
 export interface StockReportsIndex {
@@ -56,15 +58,105 @@ export interface StockReportsIndex {
     date: string
     updatedAt: number
     symbols: string[]
+    /**
+     * 同名结构化 JSON（report_YYYYMMDD.json）的路径。
+     * 只有同步工作流跑过新逻辑之后产出的日期才有；界面要自己再解析 markdown 时用不到。
+     */
+    dataPath?: string
   }>
 }
 
+/** 单只股票的分析结果；字段来自上游 AnalysisResult.to_dict()，这里只挑界面要用的 */
+export interface StockAnalysisItem {
+  code: string
+  name: string | null
+  reportType: string | null
+  sentimentScore: number | null
+  trendPrediction: string | null
+  operationAdvice: string | null
+  action: string | null
+  actionLabel: string | null
+  confidenceLevel: string | null
+  currentPrice: number | null
+  changePct: number | null
+  modelUsed: string | null
+  analysisSummary: string | null
+  keyPoints: string | null
+  riskWarning: string | null
+  newsSummary: string | null
+  /** 上游提示词的结构化仪表盘：core_conclusion / data_perspective / intelligence / battle_plan */
+  dashboard: Record<string, unknown> | null
+  plan: {
+    idealBuy: number | null
+    secondaryBuy: number | null
+    stopLoss: number | null
+    takeProfit: number | null
+  }
+  createdAt: string | null
+}
+
+/** 加密货币那段的分析快照；日报里只有 markdown，这里给的是可渲染的指标 */
+export interface CryptoAnalysisItem {
+  coin: string
+  symbol: string
+  name: string
+  price: number
+  prevClose: number
+  changePct: number
+  trend: string
+  metrics: Record<string, number>
+  high20: number | null
+  low20: number | null
+  avgVol20: number | null
+  lastDate: string
+  /** 那段日报正文（markdown），可以直接按笔记内核渲染 */
+  markdown: string
+}
+
+/** report_YYYYMMDD.json 的结构，由 .dsa/run_analysis.py 写出 */
+export interface StockReportData {
+  version: number
+  date: string
+  generatedAt: string
+  stocks: StockAnalysisItem[]
+  crypto: CryptoAnalysisItem[]
+}
+
+export interface StockRunStep {
+  name: string
+  status: string
+  conclusion: string | null
+  number: number
+  startedAt: string | null
+  completedAt: string | null
+}
+
+export interface StockRunProgress {
+  active: boolean
+  runId?: number
+  workflowName?: string
+  status?: string
+  conclusion?: string | null
+  createdAt?: string
+  startedAt?: string
+  updatedAt?: string
+  htmlUrl?: string
+  currentStepName?: string
+  completedSteps?: number
+  totalSteps?: number
+  steps?: StockRunStep[]
+}
 export interface StockReportsPayload {
   ok: boolean
   config: StockReportsConfig
   reports: StockReportFile[]
   /** 报告更新到的最新日期；用于「今天还没跑」的提示 */
   latestDate: string
+  /**
+   * 最新一份报告的结构化数据（report_YYYYMMDD.json）。
+   * 有它就不用解析 markdown；老报告没有这个文件时这里是 undefined，界面回退到正文。
+   */
+  data?: StockReportData
   /** 最近一次「手动触发」运行的状态，用来在界面上提示跑成功还是失败 */
   run?: {
     status: string
@@ -237,10 +329,17 @@ async function fetchReportsIndex(config: StockReportsConfig): Promise<StockRepor
   }
 }
 
-async function githubJson(url: string): Promise<{ ok: boolean; status: number; data: unknown; error?: string }> {
+async function githubJson(
+  url: string,
+  token?: string,
+): Promise<{ ok: boolean; status: number; data: unknown; error?: string }> {
+  const headers: Record<string, string> = {
+    Accept: 'application/vnd.github+json',
+  }
+  if (token) headers.Authorization = `Bearer ${token}`
   const res = await fetchViaNet({
     url,
-    headers: { Accept: 'application/vnd.github+json' },
+    headers,
     timeout: 15000,
   })
   if (!res.ok) {
@@ -283,7 +382,7 @@ export async function fetchStockReports(
   /* 1) 先找仓库里的索引文件。索引由同步端生成，一次请求就知道有哪些报告、各自更新时间，
         不必再为每个文件去敲提交接口（匿名 60 次/小时的额度经不起按文件消耗）。 */
   const index = await fetchReportsIndex(config)
-  const catalog: Array<{ path: string; name: string; date: string; updatedAt: number }> = []
+  const catalog: Array<{ path: string; name: string; date: string; updatedAt: number; dataPath?: string }> = []
   if (index) {
     for (const item of index.reports) {
       const date = item.date || parseDateFromName(item.name)
@@ -293,6 +392,7 @@ export async function fetchStockReports(
         name: item.name,
         date,
         updatedAt: Number(item.updatedAt) || 0,
+        ...(item.dataPath ? { dataPath: `${index.reportsPath}/${item.dataPath}` } : {}),
       })
     }
   } else {
@@ -326,23 +426,27 @@ export async function fetchStockReports(
   catalog.sort((a, b) => (a.name < b.name ? 1 : -1))
   const ordered = catalog.slice(0, MAX_REPORTS)
 
-  /* 3) 正文走 raw.githubusercontent.com：免鉴权、不占 API 额度 */
+  /* 3) 正文 + 结构化 JSON 并发拉取；JSON 有就用，没有说明是旧报告 */
   const reports: StockReportFile[] = []
   const contents = await Promise.all(
     ordered.map(async (file) => {
-      const res = await fetchViaNet({ url: rawUrl(config, file.path), timeout: 20000 })
-      return { file, text: res.ok ? res.text : '' }
+      const [mdRes, jsonData] = await Promise.all([
+        fetchViaNet({ url: rawUrl(config, file.path), timeout: 20000 }),
+        file.dataPath ? fetchReportData(config, file.dataPath) : Promise.resolve(null),
+      ])
+      return { file, text: mdRes.ok ? mdRes.text : '', jsonData }
     }),
   )
-  for (const { file, text } of contents) {
-    if (!text) continue
+  for (const { file, text, jsonData } of contents) {
+    if (!text && !jsonData) continue
     reports.push({
       name: file.name,
       path: file.path,
       date: file.date,
       content: text,
       updatedAt: file.updatedAt,
-      symbols: extractSymbols(text),
+      symbols: jsonData?.stocks?.map(s => s.code) ?? extractSymbols(text),
+      data: jsonData ?? undefined,
     })
   }
 
@@ -357,16 +461,139 @@ export async function fetchStockReports(
     config,
     reports,
     latestDate: reports[0].date,
+    data: reports[0].data,
     run: await fetchLatestRun(config.repo),
   }
   cache = { key, at: Date.now(), data: payload }
   return { ...payload, cachedAt: cache.at }
 }
 
+/** 拉最新一份结构化报告；格式不对就当没有，宁可回退解析正文也不让界面报错 */
+async function fetchReportData(
+  config: StockReportsConfig,
+  path: string,
+): Promise<StockReportData | null> {
+  const res = await fetchViaNet({ url: rawUrl(config, path), timeout: 15000 })
+  if (!res.ok) return null
+  try {
+    const data = JSON.parse(res.text) as StockReportData
+    if (!Array.isArray(data?.stocks) || !Array.isArray(data?.crypto)) return null
+    return data
+  } catch {
+    return null
+  }
+}
+
 /**
- * 最近一次分析运行的状态。
- * 仓库是公开的，actions/runs 匿名可读；读不到就安静地不显示，不影响报告本身。
+ * 实时查询 GitHub Actions 工作流运行进度（含 Job Steps 细粒度阶段）。
+ * 同时支持监测「每日股票分析」与后续自动触发的「同步分析报告」两阶段工作流。
  */
+export async function fetchStockRunProgress(store: Store): Promise<StockRunProgress> {
+  const config = getStockReportsConfig(store)
+  if (!/^[\w.-]+\/[\w.-]+$/.test(config.repo)) return { active: false }
+  const token = String(store.get(TOKEN_KEY) ?? '').trim() || undefined
+
+  const res = await githubJson(
+    `https://api.github.com/repos/${config.repo}/actions/runs?per_page=6`,
+    token,
+  )
+  if (!res.ok || !Array.isArray((res.data as { workflow_runs?: unknown[] })?.workflow_runs)) {
+    return { active: false }
+  }
+
+  const runs = (res.data as { workflow_runs: Array<Record<string, unknown>> }).workflow_runs
+  if (!runs.length) return { active: false }
+
+  /* 优先找正在排队 / 运行中的工作流；若都已结束，则取最近一次非 skipped 的运行 */
+  const activeRun = runs.find((r) => {
+    const st = String(r.status ?? '')
+    return st === 'in_progress' || st === 'queued' || st === 'waiting' || st === 'pending'
+  })
+  const latestRelevant =
+    activeRun ??
+    runs.find((r) => String(r.conclusion ?? '') !== 'skipped') ??
+    runs[0]
+
+  if (!latestRelevant) return { active: false }
+
+  const runId = Number(latestRelevant.id)
+  const status = String(latestRelevant.status ?? '')
+  const conclusion =
+    latestRelevant.conclusion == null ? null : String(latestRelevant.conclusion)
+  const isRunning =
+    status === 'in_progress' ||
+    status === 'queued' ||
+    status === 'waiting' ||
+    status === 'pending'
+
+  const base: StockRunProgress = {
+    active: isRunning,
+    runId,
+    workflowName: String(latestRelevant.name ?? '每日股票分析'),
+    status,
+    conclusion,
+    createdAt: String(latestRelevant.created_at ?? ''),
+    startedAt: String(
+      latestRelevant.run_started_at ?? latestRelevant.created_at ?? '',
+    ),
+    updatedAt: String(latestRelevant.updated_at ?? ''),
+    htmlUrl: String(latestRelevant.html_url ?? ''),
+  }
+
+  /* 仅在运行中或刚结束 3 分钟内拉取 jobs steps，节省请求次数 */
+  const updatedMs = base.updatedAt ? Date.parse(base.updatedAt) : 0
+  const recentlyFinished =
+    !isRunning && updatedMs > 0 && Date.now() - updatedMs < 3 * 60_000
+
+  if (runId && (isRunning || recentlyFinished)) {
+    const jobsRes = await githubJson(
+      `https://api.github.com/repos/${config.repo}/actions/runs/${runId}/jobs`,
+      token,
+    )
+    if (
+      jobsRes.ok &&
+      Array.isArray((jobsRes.data as { jobs?: unknown[] })?.jobs)
+    ) {
+      const jobs = (jobsRes.data as { jobs: Array<Record<string, unknown>> })
+        .jobs
+      const job =
+        jobs.find((j) => String(j.status) === 'in_progress') ?? jobs[0]
+      if (job && Array.isArray(job.steps)) {
+        /* 过滤掉 Set up job 和 Post 清理步骤，只算真实业务步骤 */
+        const rawSteps = job.steps as Array<Record<string, unknown>>
+        const steps: StockRunStep[] = rawSteps
+          .filter((s) => {
+            const name = String(s.name ?? '')
+            return !/^Set up job$/i.test(name) && !/^Post /i.test(name) && !/^Complete job$/i.test(name)
+          })
+          .map((s) => ({
+            name: String(s.name ?? ''),
+            status: String(s.status ?? ''),
+            conclusion: s.conclusion == null ? null : String(s.conclusion),
+            number: Number(s.number ?? 0),
+            startedAt: s.started_at == null ? null : String(s.started_at),
+            completedAt: s.completed_at == null ? null : String(s.completed_at),
+          }))
+
+        const completedSteps = steps.filter(
+          (s) => s.status === 'completed',
+        ).length
+        const currentStep =
+          steps.find((s) => s.status === 'in_progress') ??
+          steps.find((s) => s.status === 'pending' || s.status === 'queued')
+
+        base.steps = steps
+        base.completedSteps = completedSteps
+        base.totalSteps = steps.length
+        base.currentStepName =
+          currentStep?.name ??
+          (isRunning ? '准备运行环境…' : conclusion === 'success' ? '已完成' : '已结束')
+      }
+    }
+  }
+
+  return base
+}
 async function fetchLatestRun(repo: string): Promise<StockReportsPayload['run']> {
   const res = await githubJson(
     `https://api.github.com/repos/${repo}/actions/runs?per_page=1&event=workflow_dispatch&status=completed`,
@@ -457,6 +684,7 @@ export function registerStockReportsIpc(store: Store): void {
   ipcMain.handle('stock-reports-run', (_event, payload?: { stocks?: string }) =>
     triggerStockAnalysis(store, { stocks: payload?.stocks }),
   )
+  ipcMain.handle('stock-reports-progress', () => fetchStockRunProgress(store))
   ipcMain.handle('stock-reports-token-status', () => hasTriggerToken(store))
   /* Token 只写不读：返回布尔值即可，避免明文出现在 DevTools / 日志里 */
   ipcMain.handle('stock-reports-save-token', (_event, token: string) => {

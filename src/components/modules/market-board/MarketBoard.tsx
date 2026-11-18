@@ -1683,6 +1683,10 @@ export default function MarketBoard({
                 item={active}
                 quote={activeQuote}
                 onBack={() => setDetailOpen(false)}
+                onOpenResearch={() => {
+                  setDetailOpen(false);
+                  handleMarketChange("research");
+                }}
               />
             ) : null}
             {market !== "news" &&
