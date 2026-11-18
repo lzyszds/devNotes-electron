@@ -51,6 +51,24 @@ function jsonResponse(data: unknown, status = 200) {
   })
 }
 
+/*
+ * 失败原因要能直接说清楚：之前统一返回 404，线上到底是 Token 失效、限流还是资源缺失
+ * 全靠猜。这里把上游状态码和 GitHub 的错误信息一起带出去（只带 message，不带请求头）。
+ */
+async function describeGithubError(res: Response): Promise<string> {
+  let detail = ''
+  try {
+    const body = (await res.json()) as { message?: string }
+    if (body?.message) detail = `：${body.message}`
+  } catch {
+    // 非 JSON 响应（比如 302 跳对象存储）不需要额外信息
+  }
+  if (res.status === 401) return `GitHub Token 无效或已过期（401）${detail}`
+  if (res.status === 403) return `GitHub 拒绝访问（403，可能限流或缺少 Contents 读权限）${detail}`
+  if (res.status === 404) return `资源或仓库不存在（404，Token 无该仓库权限时 GitHub 也回 404）${detail}`
+  return `GitHub 返回 ${res.status}${detail}`
+}
+
 async function githubFetch(env: Env, url: string, accept: string) {
   return fetch(url, {
     headers: {
@@ -79,7 +97,9 @@ async function resolveLatestTag(env: Env): Promise<string | null> {
     return latestTagCache.tag
   }
   const res = await githubFetch(env, `${GITHUB_API}/repos/${env.GITHUB_REPO}/releases/latest`, 'application/vnd.github+json')
-  if (!res.ok) return null
+  if (!res.ok) {
+    throw new Error(await describeGithubError(res))
+  }
   const data = (await res.json()) as { tag_name?: string; draft?: boolean; prerelease?: boolean }
   if (!data.tag_name || data.draft) return null
   latestTagCache = { tag: data.tag_name, at: Date.now() }
@@ -116,7 +136,11 @@ async function handleAsset(request: Request, env: Env, fileName: string, tag: st
     res = await fetch(location, { headers: { 'User-Agent': 'devnotes-update-worker', ...(range ? { Range: range } : {}) } })
   }
 
-  if (!res.ok) return notFound(`资源不存在：${fileName}@${targetTag}`)
+  // 资源缺失（版本还没发布）照旧 404；鉴权/限流这类要如实报出来，否则线上只能靠猜
+  if (!res.ok) {
+    if (res.status === 404) return notFound(`资源不存在：${fileName}@${targetTag}`)
+    return jsonResponse({ ok: false, error: await describeGithubError(res), file: fileName, tag: targetTag }, 502)
+  }
 
   /*
    * 缓存策略：两份清单用途不同，跟随 installer 的是 latest.yml / latest-mac.yml，
@@ -146,6 +170,28 @@ export default {
 
     if (url.pathname === '/' || url.pathname === '') {
       return jsonResponse({ ok: true, service: 'devnotes-update', repo: env.GITHUB_REPO })
+    }
+
+    /*
+     * 诊断端点：直接报告 Token 对 GitHub 是否可读，不暴露 Token 本身。
+     * 更新坏掉时先敲这个，就能区分「中转站挂了」和「Token 权限/过期」。
+     */
+    if (url.pathname === '/healthz') {
+      const tokenConfigured = Boolean(env.GITHUB_TOKEN)
+      if (!tokenConfigured) {
+        return jsonResponse({ ok: false, token: 'missing' }, 500)
+      }
+      try {
+        const res = await githubFetch(env, `${GITHUB_API}/repos/${env.GITHUB_REPO}/releases/latest`, 'application/vnd.github+json')
+        if (!res.ok) {
+          return jsonResponse({ ok: false, token: 'unusable', error: await describeGithubError(res) }, 502)
+        }
+        const data = (await res.json()) as { tag_name?: string; draft?: boolean }
+        return jsonResponse({ ok: true, token: 'ok', latest: data.draft ? null : data.tag_name ?? null })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        return jsonResponse({ ok: false, token: 'ok', error: `连不上 GitHub：${message}` }, 502)
+      }
     }
 
     if (request.method === 'OPTIONS') {
