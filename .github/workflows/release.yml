@@ -151,6 +151,9 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: 构建前端
+        # Windows runner 默认约 2GB 堆上限，连续构建渲染层和主进程时同样会耗尽。
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: bun run build:web
 
       # 截图助手：独立原生 exe，按需启动、用完退出。
