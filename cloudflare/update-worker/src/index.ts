@@ -67,15 +67,21 @@ function tagFromFileName(fileName: string): string | null {
 }
 
 /*
- * 更新清单（latest*.yml）不包含版本号，必须先去 Release 列表找「最新且已发布的」那个。
- * 这一步只走 API 的 releases/latest（1 次请求），而且用 60 秒的 Cache-Control 让 Cloudflare
- * 边缘缓存住，正常用户一天只会触发极少几次回源。
+ * 更新清单（latest*.yml）本身不带版本号，必须先去 Release 列表找「最新且已发布的」那个。
+ * 这一步只走 API 的 releases/latest（1 次请求），成功结果在 Worker 内缓存，正常用户一天只会触发极少几次回源。
  */
+let latestTagCache: { tag: string; at: number } | null = null
+const LATEST_TAG_TTL_MS = 5 * 60_000
+
 async function resolveLatestTag(env: Env): Promise<string | null> {
+  if (latestTagCache && Date.now() - latestTagCache.at < LATEST_TAG_TTL_MS) {
+    return latestTagCache.tag
+  }
   const res = await githubFetch(env, `${GITHUB_API}/repos/${env.GITHUB_REPO}/releases/latest`, 'application/vnd.github+json')
   if (!res.ok) return null
   const data = (await res.json()) as { tag_name?: string; draft?: boolean; prerelease?: boolean }
   if (!data.tag_name || data.draft) return null
+  latestTagCache = { tag: data.tag_name, at: Date.now() }
   return data.tag_name
 }
 
@@ -156,13 +162,14 @@ export default {
       return new Response('Method Not Allowed\n', { status: 405 })
     }
 
-    if (!env.GITHUB_TOKEN) {
-      return jsonResponse({ ok: false, error: 'GITHUB_TOKEN 未配置' }, 500)
-    }
-
     const fileName = decodeURIComponent(url.pathname.replace(/^\//, ''))
     if (!fileName || fileName.includes('/') || !ALLOWED_FILE.test(fileName)) {
       return notFound('只提供更新清单与安装包')
+    }
+
+    // 先校验路径再查 Secret：非法请求不该从这个端点探出 Worker 的配置状态
+    if (!env.GITHUB_TOKEN) {
+      return jsonResponse({ ok: false, error: 'GITHUB_TOKEN 未配置' }, 500)
     }
 
     try {
