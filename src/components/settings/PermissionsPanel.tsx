@@ -1,32 +1,152 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Accessibility, Check, ExternalLink, RefreshCw, Shield } from 'lucide-react'
+import { useCallback, useEffect, useState } from "react";
+import {
+  Accessibility,
+  Check,
+  ExternalLink,
+  RefreshCw,
+  Shield,
+} from "lucide-react";
+import {
+  SettingButton,
+  SettingGroup,
+  SettingPill,
+  SettingRow,
+} from "./SettingsPrimitives";
 
-type PermissionState = { accessibilitySupported: boolean; accessibility: boolean; pasteAvailable: boolean; platform: string }
+type PermissionState = {
+  accessibilitySupported: boolean;
+  accessibility: boolean;
+  pasteAvailable: boolean;
+  platform: string;
+};
 
+/**
+ * 全局设置 · 系统权限。
+ *
+ * 面板只做三件事：把系统里「这台机器到底给了哪些权限」照实列出来、
+ * 缺的时候给一条直达系统设置的路径、并说明应用不会越界做什么。
+ * 状态每次进入都重新读一次 —— 用户很可能刚刚在系统设置里点完授权再回来。
+ */
 export default function PermissionsPanel() {
-  const [state, setState] = useState<PermissionState | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [state, setState] = useState<PermissionState | null>(null);
+  const [loading, setLoading] = useState(false);
+
   const refresh = useCallback(async () => {
-    setLoading(true)
-    try { setState(await window.electronAPI?.permissionsGet?.() ?? null) }
-    finally { setLoading(false) }
-  }, [])
-  useEffect(() => { void refresh() }, [refresh])
+    setLoading(true);
+    try {
+      setState((await window.electronAPI?.permissionsGet?.()) ?? null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
   const request = async () => {
-    await window.electronAPI?.permissionsRequestAccessibility?.()
-    await refresh()
-  }
+    await window.electronAPI?.permissionsRequestAccessibility?.();
+    await refresh();
+  };
 
-  return <div className="space-y-5 text-[#191918]">
-    <div><h2 className="text-base font-bold">权限管理</h2><p className="mt-1 text-xs text-[#787774]">查看应用依赖的系统权限，并跳转到对应设置页面。</p></div>
-    {!state ? <div className="rounded-md border border-[#E9E8E4] p-4 text-xs text-[#787774]">{window.electronAPI ? '正在读取权限状态…' : '浏览器环境无法读取桌面系统权限。'}</div> : <>
-      <section className="border border-[#E9E8E4] rounded-md divide-y divide-[#F0EFEC]">
-        <div className="p-4 flex items-start gap-3"><span className="w-8 h-8 rounded-md bg-[#F3F3F1] grid place-items-center"><Accessibility className="w-4 h-4 text-[#52514E]"/></span><div className="flex-1"><div className="flex items-center gap-2 text-sm font-semibold">辅助功能 <span className={`text-[10px] font-medium ${state.accessibility ? 'text-emerald-700' : 'text-amber-700'}`}>{state.accessibilitySupported ? state.accessibility ? '已授权' : '未授权' : '系统不需要'}</span></div><p className="mt-1 text-xs leading-5 text-[#787774]">用于将剪贴板内容自动粘贴到其他应用。拒绝授权不会影响复制和手动粘贴。</p></div>{state.accessibility && <Check className="w-4 h-4 text-emerald-600"/>}</div>
-        {state.accessibilitySupported && !state.accessibility && <div className="px-4 pb-4 pl-[60px] flex flex-wrap gap-2"><button onClick={() => void request()} className="h-8 px-3 rounded-md bg-[#1C1C1C] text-white text-xs">请求授权</button><button onClick={() => void window.electronAPI?.clipboardOpenAccessibility?.()} className="h-8 px-3 rounded-md border border-[#E6E6E3] bg-white text-xs flex items-center gap-1.5">打开系统设置<ExternalLink className="w-3 h-3"/></button></div>}
-      </section>
-      <section className="border border-[#E9E8E4] rounded-md p-4 flex items-start gap-3"><Shield className="w-4 h-4 mt-0.5 text-[#787774]"/><div><h3 className="text-sm font-semibold">按需授权</h3><p className="mt-1 text-xs leading-5 text-[#787774]">开发环境检查只读取命令版本和路径。应用不会后台扫描全盘，也不会擅自修改系统设置。</p></div></section>
-      <button onClick={() => void refresh()} disabled={loading} className="h-8 px-3 rounded-md border border-[#E6E6E3] text-xs flex items-center gap-2"><RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`}/>刷新权限状态</button>
-    </>}
-  </div>
+  const supported = state?.accessibilitySupported ?? false;
+  const granted = state?.accessibility ?? false;
+
+  /**
+   * 整组都按「注释行」处理：这几条只是承诺与说明，不是可操作项。
+   * 复用 SettingRow 的 min-h 会拖出一段空白，所以传 className 收高。
+   */
+  const noteRowClass = "min-h-0 py-2.5";
+
+  const accessibilityPill = !state ? (
+    <SettingPill>读取中…</SettingPill>
+  ) : !supported ? (
+    <SettingPill>系统不需要</SettingPill>
+  ) : granted ? (
+    <SettingPill tone="green">
+      <Check size={11} />
+      已授权
+    </SettingPill>
+  ) : (
+    <SettingPill tone="amber">未授权</SettingPill>
+  );
+
+  return (
+    <div className="flex flex-col gap-6">
+      {!state ? (
+        <SettingGroup title="权限状态">
+          <div className="px-4 py-6 text-[12.5px] text-[#5F5E5B]">
+            {window.electronAPI
+              ? "正在读取权限状态…"
+              : "浏览器环境无法读取桌面系统权限，桌面端打包运行后这里会列出实际授权情况。"}
+          </div>
+        </SettingGroup>
+      ) : (
+        <SettingGroup title="权限状态" meta={`当前平台：${state.platform}`}>
+          <SettingRow
+            settingId="perm-accessibility"
+            label="辅助功能 (Accessibility)"
+            badge={accessibilityPill}
+            description="用于把剪贴板内容自动粘贴到其他应用。拒绝授权也不影响复制与手动粘贴。"
+          >
+            {supported && !granted && (
+              <div className="flex items-center gap-2">
+                <SettingButton variant="primary" onClick={() => void request()}>
+                  请求授权
+                </SettingButton>
+                <SettingButton
+                  onClick={() =>
+                    void window.electronAPI?.clipboardOpenAccessibility?.()
+                  }
+                >
+                  <ExternalLink size={13} />
+                  打开系统设置
+                </SettingButton>
+              </div>
+            )}
+            {granted && (
+              <span className="inline-flex items-center gap-1.5 text-[12.5px] text-[#15803D]">
+                <Check size={14} />
+                已可用
+              </span>
+            )}
+          </SettingRow>
+
+          <SettingRow
+            label="刷新权限状态"
+            description="在系统设置里刚改过授权时，点这里重新读取一次"
+          >
+            <SettingButton onClick={() => void refresh()} disabled={loading}>
+              <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
+              刷新
+            </SettingButton>
+          </SettingRow>
+        </SettingGroup>
+      )}
+
+      <SettingGroup title="按需授权">
+        <SettingRow
+          settingId="perm-privacy"
+          className={noteRowClass}
+          label={
+            <span className="inline-flex items-center gap-2 text-[13px] text-[#454542]">
+              <Shield size={13} className="text-[#5F5E5B]" />
+              只读、不扫描、不改系统设置
+            </span>
+          }
+          description="开发环境检查只读取命令的版本与路径；应用不会后台扫描全盘，也不会擅自修改系统设置。用不到的权限可以不授权。"
+        />
+        <SettingRow
+          className={noteRowClass}
+          label={
+            <span className="inline-flex items-center gap-2 text-[13px] text-[#454542]">
+              <Accessibility size={13} className="text-[#5F5E5B]" />
+              辅助功能是唯一敏感项
+            </span>
+          }
+          description="只有「自动粘贴到其他应用」需要它；关掉后其余能力一切照常。"
+        />
+      </SettingGroup>
+    </div>
+  );
 }

@@ -3,7 +3,7 @@
  * 取值需与 SettingsModal 的 SettingsSection 保持一致。
  */
 
-export type AppSettingsTopic = "general" | "cloud-sync" | "ai-channel" | "translate-api" | "speech" | "permissions";
+export type AppSettingsTopic = "general" | "backup" | "ai-channel" | "translate-api" | "speech" | "permissions";
 
 type Listener = (topic: AppSettingsTopic) => void;
 

@@ -1,309 +1,576 @@
-import { useState, useRef } from 'react'
+import { useEffect, useState } from "react";
 import {
-  Archive,
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  FileArchive,
-  FileCode2,
-  FileText,
-  History,
-  Layers,
-  Settings2,
-  ShieldCheck,
-  Upload,
-} from 'lucide-react'
+  AlertTriangle,
+  Check,
+  ChevronRight,
+  CloudDownload,
+  CloudUpload,
+  Copy,
+  Loader2,
+  RotateCcw,
+  Server,
+} from "lucide-react";
+import { useNotes } from "../../context/NotesContext";
 import {
-  exportOfflineBackupZip,
-  importOfflineBackupZip,
-  previewBackupZip,
-  type BackupManifest,
-} from '../../utils/offlineBackup'
-import { useToast } from '../ui/Toast'
-import { useNotes } from '../../context/NotesContext'
+  DEFAULT_SERVER_URL,
+  type CloudflareSyncConfig,
+} from "../../utils/cloudflareSync";
+import { CLOUDFLARE_WORKER_SCRIPT } from "../../utils/cfWorkerScript";
+import { useToast } from "../ui/Toast";
+import { confirmAction } from "../ui/ConfirmDialog";
+import {
+  SegmentedControl,
+  SettingButton,
+  SettingsFooterSlot,
+  SettingGroup,
+  SettingInput,
+  SettingPill,
+  SettingRow,
+  SettingSwitch,
+  SecretInput,
+} from "./SettingsPrimitives";
 
-/** 全局设置 · 备份与恢复面板 */
+/**
+ * 全局设置 · 备份与恢复（纯 Cloudflare 版）
+ *
+ * 只保留一件事：把加密后的笔记与设置推到「你自己的」Cloudflare Worker + KV，
+ * 再从云端拉回来 / 覆盖回本地。
+ *
+ * 与旧版的区别：
+ * - 没有本地 ZIP 打包还原（导出整个 userData 太容易连明文凭据一起带走）；
+ * - 没有 Cloudflare API Token / Account ID / KV 直连表单 —— 客户端不再持有任何
+ *   账号级凭据，控制台里创建 Worker 与 KV 即可；
+ * - 没有本地多版本快照库 —— 备份以云端为准，避免又存一份明文整库。
+ */
 export default function BackupPanel() {
-  const { showToast } = useToast()
-  const { reloadNotes } = useNotes()
+  const {
+    aliveCount,
+    cfConfig,
+    cfSyncStatus,
+    cfSyncMessage,
+    updateCfConfig,
+    triggerCfTest,
+    triggerCfBackup,
+    triggerCfPull,
+    syncSecretsInfo,
+    setSyncRemember,
+    dismissLegacyCredentialNotice,
+  } = useNotes();
 
-  const [exporting, setExporting] = useState(false)
-  const [importing, setImporting] = useState(false)
+  const [formConfig, setFormConfig] = useState<CloudflareSyncConfig>(cfConfig);
+  const [remember, setRememberState] = useState(syncSecretsInfo.remembered);
+  const [testResult, setTestResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const [isTesting, setIsTesting] = useState(false);
+  const [isOperating, setIsOperating] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const { showToast } = useToast();
 
-  // 待导入文件与预览
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  const [previewManifest, setPreviewManifest] = useState<BackupManifest | null>(null)
-  const [importMode, setImportMode] = useState<'merge' | 'overwrite'>('merge')
+  useEffect(() => {
+    setFormConfig(cfConfig);
+  }, [cfConfig]);
 
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    setRememberState(syncSecretsInfo.remembered);
+  }, [syncSecretsInfo.remembered]);
 
-  // 执行导出
-  const handleExport = async () => {
+  const isConfigured = Boolean(
+    cfConfig.enabled && cfConfig.workerUrl && cfConfig.workerToken
+  );
+
+  const handleCopyWorkerScript = async () => {
     try {
-      setExporting(true)
-      const res = await exportOfflineBackupZip()
-      showToast(`已成功导出备份包（包含 ${res.notesCount} 篇笔记）`, 'default')
-    } catch (e) {
-      console.error(e)
-      showToast('导出备份失败，请重试', 'error')
-    } finally {
-      setExporting(false)
+      await navigator.clipboard.writeText(CLOUDFLARE_WORKER_SCRIPT);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      showToast("复制失败，请手动全选脚本", "error");
     }
-  }
+  };
 
-  // 选择文件后触发预读校验
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-
-    if (!file.name.endsWith('.zip')) {
-      showToast('请选择 .zip 格式的备份文件', 'error')
-      return
-    }
-
+  const handleTestConnection = async () => {
+    setIsTesting(true);
+    setTestResult(null);
     try {
-      setSelectedFile(file)
-      const manifest = await previewBackupZip(file)
-      setPreviewManifest(manifest)
+      /* 口令可能还只在表单里（用户刚粘上没保存），所以用表单态测，而不是已保存的配置 */
+      setTestResult(await triggerCfTest(formConfig));
     } catch (err) {
-      console.error(err)
-      showToast('无法读取该 ZIP 文件，请确认是否为 devNotes 导出的备份包', 'error')
-      setSelectedFile(null)
-      setPreviewManifest(null)
-    }
-  }
-
-  // 执行导入
-  const handleImport = async () => {
-    if (!selectedFile) return
-    try {
-      setImporting(true)
-      const res = await importOfflineBackupZip(selectedFile, importMode)
-      await reloadNotes()
-      showToast(
-        `还原完成：${res.notesCount} 篇笔记、${res.snippetsCount} 条代码片段已载入`,
-        'default'
-      )
-      // 清空当前待导入状态
-      setSelectedFile(null)
-      setPreviewManifest(null)
-      if (fileInputRef.current) fileInputRef.current.value = ''
-    } catch (e) {
-      console.error(e)
-      showToast('导入失败，请检查备份文件是否损坏', 'error')
+      setTestResult({
+        ok: false,
+        message: err instanceof Error ? err.message : "测试失败",
+      });
     } finally {
-      setImporting(false)
+      setIsTesting(false);
     }
-  }
+  };
+
+  const handleSaveConfig = async () => {
+    await updateCfConfig(formConfig, remember);
+    setTestResult({
+      ok: true,
+      message: remember
+        ? "配置已保存，口令已写入本机钥匙串"
+        : "配置已保存（口令仅在本次运行有效）",
+    });
+  };
+
+  const runOperation = async (task: () => Promise<unknown>) => {
+    setIsOperating(true);
+    try {
+      await task();
+    } finally {
+      setIsOperating(false);
+    }
+  };
+
+  const handleBackup = () => runOperation(() => triggerCfBackup());
+
+  const handlePullMerge = () => runOperation(() => triggerCfPull("merge"));
+
+  const handlePullOverwrite = () => {
+    void confirmAction({
+      title: "确认用云端备份覆盖本地全部笔记？",
+      description: "警告：将用云端备份完全覆盖本地全部笔记，本地未同步内容将丢失。",
+      confirmLabel: "覆盖本地",
+      danger: true,
+    }).then((ok) => {
+      if (!ok) return;
+      void runOperation(() => triggerCfPull("overwrite"));
+    });
+  };
 
   return (
-    <div className="space-y-6 select-none">
-      {/* 顶部说明横幅 */}
-      <div className="p-4 rounded-xl border border-[#E6E6E3] bg-[#FBFBFA] flex items-start gap-3">
-        <div className="w-8 h-8 rounded-lg bg-[#1C1C1C] text-white flex items-center justify-center shrink-0 mt-0.5">
-          <Archive size={16} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-xs font-bold text-[#191918]">全量离线打包归档</div>
-          <p className="text-[11px] text-[#787774] mt-1 leading-relaxed">
-            将全部 Markdown 笔记、代码片段、工具历史记录及系统个性化偏好打包为标准
-            .zip 文件。导出的笔记包含清晰的独立 .md 纯文本，任何外部编辑器均可直接阅读。
-          </p>
-        </div>
-      </div>
-
-      {/* ================= 一键导出 ================= */}
-      <section className="space-y-3">
-        <h4 className="text-xs font-bold text-[#787774] uppercase tracking-wider">
-          数据导出
-        </h4>
-
-        <div className="p-4 rounded-xl border border-[#E6E6E3] bg-white space-y-4">
-          <div className="flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-[#191918]">打包导出归档 (.zip)</div>
-              <div className="text-[11px] text-[#787774] mt-0.5 leading-relaxed">
-                包含笔记正文、文件夹树、代码片段库、10 款工具历史与快捷键配置
-              </div>
+    <div className="flex flex-col gap-6">
+      {/* 旧凭据泄漏提醒：只提示一次，用户确认后收起 */}
+      {syncSecretsInfo.legacyDropped.length > 0 && (
+        <div className="p-3.5 rounded-[10px] border border-[#FDE68A] bg-[#FFFBEB] flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
+          <div className="min-w-0 flex-1 text-[12px] leading-relaxed text-[#92400E]">
+            <div className="font-semibold text-[13px]">
+              已清理旧版明文保存的 Cloudflare 凭据
             </div>
-            <button
-              type="button"
-              disabled={exporting}
-              onClick={handleExport}
-              className="inline-flex items-center gap-1.5 h-8 px-4 rounded-lg bg-[#1C1C1C] hover:bg-neutral-800 active:scale-95 text-white text-xs font-semibold transition-all cursor-pointer disabled:opacity-40 shrink-0"
-            >
-              <ArrowDownToLine size={13} />
-              <span>{exporting ? '正在打包…' : '立即导出 ZIP'}</span>
-            </button>
+            <p className="mt-1">
+              检测到配置里存有{" "}
+              <span className="font-mono">
+                {syncSecretsInfo.legacyDropped.join(" / ")}
+              </span>
+              ，已从本机配置中删除。这些值曾在开源仓库中暴露过，
+              <strong>请立刻到 Cloudflare 控制台把它们 Revoke 掉</strong>
+              ，再按下方步骤重新部署 Worker。
+            </p>
           </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-[#F3F3F1] text-[11px] text-[#787774]">
-            <div className="flex items-center gap-1.5">
-              <FileText size={12} className="text-[#191918]" />
-              <span>Markdown 笔记</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <FileCode2 size={12} className="text-[#191918]" />
-              <span>代码片段库</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <History size={12} className="text-[#191918]" />
-              <span>各工具历史记录</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Settings2 size={12} className="text-[#191918]" />
-              <span>偏好与快捷键</span>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={dismissLegacyCredentialNotice}
+            className="text-[12px] text-[#92400E] hover:text-[#78350F] font-semibold shrink-0 cursor-pointer"
+          >
+            知道了
+          </button>
         </div>
-      </section>
+      )}
 
-      {/* ================= 一键导入 ================= */}
-      <section className="space-y-3">
-        <h4 className="text-xs font-bold text-[#787774] uppercase tracking-wider">
-          数据恢复
-        </h4>
-
-        <div className="p-4 rounded-xl border border-[#E6E6E3] bg-white space-y-4">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".zip"
-            onChange={handleFileChange}
-            className="hidden"
-          />
-
-          {!selectedFile ? (
-            /* 上传文件提示区 */
-            <div
-              onClick={() => fileInputRef.current?.click()}
-              className="p-6 rounded-xl border-2 border-dashed border-[#E6E6E3] hover:border-[#1C1C1C] hover:bg-[#FBFBFA] transition-all cursor-pointer flex flex-col items-center justify-center text-center gap-2 group"
+      {/* 连接状态 + 手动操作 */}
+      <SettingGroup
+        title="同步状态"
+        meta={
+          cfConfig.lastSyncTime
+            ? `上次备份 ${new Date(cfConfig.lastSyncTime).toLocaleString()}`
+            : "暂无备份记录"
+        }
+      >
+        <SettingRow
+          settingId="backup-actions"
+          label={
+            <span className="inline-flex items-center gap-2">
+              {isConfigured ? "云端备份已就绪" : "尚未配置云端备份"}
+              <SettingPill tone={isConfigured ? "green" : "neutral"}>
+                {isConfigured ? "加密上传" : "未启用"}
+              </SettingPill>
+            </span>
+          }
+          description={
+            isConfigured
+              ? "笔记与设置在本机加密后存进你自己的 Cloudflare KV，云端只见到密文"
+              : "填好 Worker 地址与同步口令并保存后即可启用"
+          }
+        >
+          <div className="flex items-center gap-2">
+            <span className="hidden sm:flex flex-col items-end leading-tight mr-1">
+              <span className="text-[13.5px] font-semibold font-mono text-[#191918]">
+                {aliveCount}
+              </span>
+              <span className="text-[11px] text-[#5F5E5B]">篇本地文档</span>
+            </span>
+            <SettingButton
+              disabled={isOperating || !isConfigured}
+              onClick={() => void handleBackup()}
             >
-              <div className="w-10 h-10 rounded-xl bg-[#F3F3F1] group-hover:bg-[#EAEAE7] text-[#191918] flex items-center justify-center transition-colors">
-                <Upload size={18} />
-              </div>
-              <div className="text-xs font-semibold text-[#191918]">
-                点击或拖拽备份 .zip 文件到此处
-              </div>
-              <div className="text-[11px] text-[#787774]">
-                支持 devNotes 导出的完整本地归档包
-              </div>
-            </div>
-          ) : (
-            /* 已选中备份包的预览信息 */
-            <div className="space-y-3">
-              <div className="p-3.5 rounded-xl border border-[#E6E6E3] bg-[#FBFBFA] flex items-center justify-between">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <FileArchive className="w-5 h-5 text-brand-600 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#191918] truncate">
-                      {selectedFile.name}
-                    </div>
-                    <div className="text-[11px] text-[#787774]">
-                      {(selectedFile.size / 1024).toFixed(1)} KB · 备份于{' '}
-                      {previewManifest
-                        ? new Date(previewManifest.createdAt).toLocaleString('zh-CN', {
-                            hour12: false,
-                          })
-                        : '未知时间'}
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedFile(null)
-                    setPreviewManifest(null)
-                    if (fileInputRef.current) fileInputRef.current.value = ''
-                  }}
-                  className="text-xs text-[#787774] hover:text-rose-600 cursor-pointer"
-                >
-                  更换文件
-                </button>
-              </div>
-
-              {/* 备份内容计数 */}
-              {previewManifest && (
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="p-2.5 rounded-lg border border-[#E6E6E3] bg-white">
-                    <div className="text-xs font-mono font-bold text-[#191918]">
-                      {previewManifest.notesCount} 篇
-                    </div>
-                    <div className="text-[10px] text-[#787774] mt-0.5">Markdown 笔记</div>
-                  </div>
-                  <div className="p-2.5 rounded-lg border border-[#E6E6E3] bg-white">
-                    <div className="text-xs font-mono font-bold text-[#191918]">
-                      {previewManifest.snippetsCount} 条
-                    </div>
-                    <div className="text-[10px] text-[#787774] mt-0.5">代码片段</div>
-                  </div>
-                  <div className="p-2.5 rounded-lg border border-[#E6E6E3] bg-white">
-                    <div className="text-xs font-mono font-bold text-[#191918]">
-                      {previewManifest.historiesCount || '若干'} 项
-                    </div>
-                    <div className="text-[10px] text-[#787774] mt-0.5">工具历史记录</div>
-                  </div>
-                </div>
+              {isOperating ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : (
+                <CloudUpload size={13} />
               )}
+              立即备份
+            </SettingButton>
+            <SettingButton
+              disabled={isOperating || !isConfigured}
+              onClick={() => void handlePullMerge()}
+            >
+              <CloudDownload size={13} />
+              拉取并合并
+            </SettingButton>
+          </div>
+        </SettingRow>
 
-              {/* 导入模式选项 */}
-              <div className="pt-2 border-t border-[#F3F3F1] space-y-2">
-                <div className="text-xs font-semibold text-[#191918]">选择还原方式</div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setImportMode('merge')}
-                    className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
-                      importMode === 'merge'
-                        ? 'border-[#1C1C1C] bg-[#1C1C1C]/5 ring-1 ring-[#1C1C1C]'
-                        : 'border-[#E6E6E3] hover:border-[#1C1C1C]/30 bg-white'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#191918]">
-                      <Layers size={13} />
-                      <span>智能合并（推荐）</span>
-                    </div>
-                    <p className="text-[10px] text-[#787774] mt-1 leading-normal">
-                      保留现有数据，合并备份包中的条目，内容较新者胜出
-                    </p>
-                  </button>
+        <SettingRow
+          label={
+            <span className="inline-flex items-center gap-2">
+              <RotateCcw size={13} className="text-[#B91C1C]" />
+              以云端覆盖本地
+            </span>
+          }
+          description="清空本地笔记并对齐云端版本，执行前请确认云端已是最新备份；不可撤销"
+        >
+          <SettingButton
+            variant="danger"
+            disabled={isOperating || !isConfigured}
+            onClick={handlePullOverwrite}
+          >
+            覆盖本地
+          </SettingButton>
+        </SettingRow>
 
-                  <button
-                    type="button"
-                    onClick={() => setImportMode('overwrite')}
-                    className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
-                      importMode === 'overwrite'
-                        ? 'border-rose-600 bg-rose-50/50 ring-1 ring-rose-600'
-                        : 'border-[#E6E6E3] hover:border-rose-400 bg-white'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-rose-600">
-                      <ShieldCheck size={13} />
-                      <span>完全覆盖还原</span>
-                    </div>
-                    <p className="text-[10px] text-[#787774] mt-1 leading-normal">
-                      以备份文件为准，覆盖替换本地数据，请谨慎操作
-                    </p>
-                  </button>
-                </div>
-              </div>
+        {cfSyncMessage && (
+          <SettingRow
+            label="最近一次同步结果"
+            description={cfSyncMessage}
+            badge={
+              <SettingPill
+                tone={
+                  cfSyncStatus === "error"
+                    ? "red"
+                    : cfSyncStatus === "success"
+                    ? "green"
+                    : "amber"
+                }
+              >
+                {cfSyncStatus === "error"
+                  ? "失败"
+                  : cfSyncStatus === "success"
+                  ? "成功"
+                  : "进行中"}
+              </SettingPill>
+            }
+          />
+        )}
+      </SettingGroup>
 
-              {/* 导入确认按钮 */}
-              <div className="pt-2 flex justify-end">
-                <button
-                  type="button"
-                  disabled={importing}
-                  onClick={handleImport}
-                  className="inline-flex items-center gap-1.5 h-8 px-4 rounded-lg bg-[#1C1C1C] hover:bg-neutral-800 active:scale-95 text-white text-xs font-semibold transition-all cursor-pointer disabled:opacity-40"
+      {/* ================= 接入设置 ================= */}
+      <SettingGroup
+        title="接入设置"
+        meta={
+          syncSecretsInfo.available
+            ? "口令可写入系统钥匙串"
+            : "当前系统无钥匙串"
+        }
+      >
+        <SettingRow
+          settingId="backup-worker"
+          label="开启云端备份"
+          description="允许本机与你自己部署的 Cloudflare Worker 通信"
+        >
+          <SettingSwitch
+            ariaLabel="开启云端备份"
+            checked={Boolean(formConfig.enabled)}
+            onChange={(checked) =>
+              setFormConfig((prev) => ({ ...prev, enabled: checked }))
+            }
+          />
+        </SettingRow>
+
+        <SettingRow
+          stack
+          label="Worker 地址"
+          description="部署在你账号下的 Worker 域名，结尾通常带 .workers.dev"
+        >
+          <SettingInput
+            mono
+            value={formConfig.workerUrl}
+            onChange={(e) =>
+              setFormConfig((prev) => ({
+                ...prev,
+                workerUrl: e.target.value.trim(),
+              }))
+            }
+            placeholder="https://devnotes-sync.<你的子域>.workers.dev"
+            spellCheck={false}
+            aria-label="Worker 地址"
+          />
+        </SettingRow>
+
+        <SettingRow
+          stack
+          label="同步口令"
+          badge={
+            <span className="text-[11.5px] font-normal text-[#5F5E5B]">
+              Worker 的 SYNC_TOKEN
+            </span>
+          }
+          description="部署 Worker 时在 Variables and Secrets 里配置的同一个口令（建议随机 64 位）"
+        >
+          <SecretInput
+            value={formConfig.workerToken}
+            onChange={(e) =>
+              setFormConfig((prev) => ({
+                ...prev,
+                workerToken: e.target.value.trim(),
+              }))
+            }
+            placeholder="部署 Worker 时生成的随机口令（≥32 位）"
+            autoComplete="off"
+            spellCheck={false}
+            aria-label="同步口令"
+          />
+        </SettingRow>
+
+        <SettingRow
+          label="在本机记住口令"
+          description="存进系统钥匙串，明文配置文件与日志里都不出现"
+          disabled={!syncSecretsInfo.available}
+        >
+          <SettingSwitch
+            ariaLabel="在本机记住口令"
+            checked={remember}
+            disabled={!syncSecretsInfo.available}
+            onChange={(checked) => {
+              setRememberState(checked);
+              void setSyncRemember(checked);
+            }}
+          />
+        </SettingRow>
+
+        <SettingRow
+          label="同步 AI / 翻译 API 密钥"
+          description="默认关闭，密钥只留在本机。开启后用同一把同步口令派生密钥单独加密再上云"
+        >
+          <SettingSwitch
+            ariaLabel="同步 AI / 翻译 API 密钥"
+            checked={Boolean(formConfig.syncApiKeys)}
+            onChange={(checked) =>
+              setFormConfig((prev) => ({ ...prev, syncApiKeys: checked }))
+            }
+          />
+        </SettingRow>
+
+        <SettingRow
+          stack
+          label="备用加密口令"
+          description="留空则沿用同步口令。笔记与设置离开本机前用 AES-256-GCM 加密，Worker 和 KV 只见到密文，两端口令必须一致"
+        >
+          <SecretInput
+            value={formConfig.encryptionPassword || ""}
+            onChange={(e) =>
+              setFormConfig((prev) => ({
+                ...prev,
+                encryptionPassword: e.target.value,
+              }))
+            }
+            placeholder="备用加密口令（留空则沿用同步口令）"
+            autoComplete="off"
+            spellCheck={false}
+            aria-label="备用加密口令"
+          />
+        </SettingRow>
+      </SettingGroup>
+
+      {/* ================= 自动化策略 ================= */}
+      <SettingGroup title="自动化">
+        <SettingRow
+          settingId="backup-auto"
+          label="周期性自动备份"
+          description="按固定间隔把最新内容加密推送到 Cloudflare"
+        >
+          <SettingSwitch
+            ariaLabel="周期性自动备份"
+            checked={Boolean(cfConfig.autoBackupEnabled)}
+            onChange={(checked) =>
+              void updateCfConfig({ autoBackupEnabled: checked })
+            }
+          />
+        </SettingRow>
+
+        <SettingRow sub label="备份频率" disabled={!cfConfig.autoBackupEnabled}>
+          <SegmentedControl
+            value={cfConfig.autoBackupIntervalMinutes || 10}
+            options={[5, 10, 15, 30, 60].map((mins) => ({
+              value: mins,
+              label: `${mins} 分钟`,
+            }))}
+            onChange={(mins) =>
+              void updateCfConfig({ autoBackupIntervalMinutes: mins })
+            }
+          />
+        </SettingRow>
+
+        <SettingRow
+          label="停止编辑后自动上传"
+          description="停止编辑 3 秒后静默推送一次，避免手动忘记备份"
+        >
+          <SettingSwitch
+            ariaLabel="停止编辑后自动上传"
+            checked={Boolean(cfConfig.autoSync)}
+            onChange={(checked) => void updateCfConfig({ autoSync: checked })}
+          />
+        </SettingRow>
+
+        <SettingRow
+          label="启动时自动拉取合并"
+          description="每次打开 devNotes 先与云端合流，换机器接着用"
+        >
+          <SettingSwitch
+            ariaLabel="启动时自动拉取合并"
+            checked={Boolean(cfConfig.autoSyncOnStartup)}
+            onChange={(checked) =>
+              void updateCfConfig({ autoSyncOnStartup: checked })
+            }
+          />
+        </SettingRow>
+      </SettingGroup>
+
+      {/* ================= 部署指引 ================= */}
+      <SettingGroup title="部署自己的 Worker" meta="整个过程约 3 分钟">
+        <details className="group" data-setting-id="backup-deploy">
+          <summary className="px-4 py-3 flex items-center gap-2 text-[13px] font-medium text-[#191918] cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden hover:bg-[#F7F7F5] transition-colors">
+            <ChevronRight
+              size={14}
+              className="text-[#5F5E5B] transition-transform group-open:rotate-90 shrink-0"
+            />
+            <Server size={14} className="text-[#5F5E5B] shrink-0" />
+            <span className="flex-1 min-w-0">为什么这套方案不会再泄漏</span>
+            <SettingPill>展开步骤</SettingPill>
+          </summary>
+
+          <div className="px-4 pb-4 pt-1 flex flex-col gap-3.5 border-t border-[#EFECE6]">
+            <p className="text-[12px] leading-relaxed text-[#5F5E5B] mt-3">
+              客户端只保存「Worker 地址 + 同步口令」，
+              <strong className="text-[#191918]">
+                不再保存 Cloudflare API Token
+              </strong>
+              ； 笔记在本地加密后上传，Worker 与 KV
+              只看得到密文。仓库开源也拿不到账号凭据，
+              抓到的密文没有口令也解不开。
+            </p>
+
+            <ol className="text-[12px] text-[#454542] leading-relaxed space-y-2 list-decimal list-inside marker:text-[#9B9A97]">
+              <li>
+                Workers &amp; Pages → Create application → Start with Hello
+                World，命名如 <span className="font-mono">devnotes-sync</span>
+                ，Deploy。
+              </li>
+              <li>
+                进入 Worker → Edit Code，全选删掉模板，粘贴下面的脚本，Deploy。
+              </li>
+              <li>
+                Workers KV（Storage &amp; Databases 下）→ Create
+                instance，名字如 <span className="font-mono">devnotes-kv</span>
+                。
+              </li>
+              <li>
+                Worker → Bindings → Add binding → KV namespace，变量名必须是{" "}
+                <span className="font-mono">SYNC_KV</span>。
+              </li>
+              <li>
+                Worker → Settings → Variables and Secrets 添加{" "}
+                <strong>Secret</strong> 类型{" "}
+                <span className="font-mono">SYNC_TOKEN</span>（建议用随机 64
+                位），把值填回上面的「同步口令」。
+              </li>
+              <li>
+                把 Worker 地址填回上面「Worker
+                地址」，点「测试连接」。浏览器打开{" "}
+                <span className="font-mono">/health</span> 看到{" "}
+                <span className="font-mono">storage: true</span> 才说明 KV
+                绑好了。
+              </li>
+            </ol>
+
+            <div className="relative">
+              <div className="flex items-center justify-between gap-3 pb-1.5">
+                <span className="text-[11.5px] text-[#5F5E5B]">
+                  Worker 网关脚本（与仓库 cloudflare/sync-worker 同源）
+                </span>
+                <SettingButton
+                  onClick={() => void handleCopyWorkerScript()}
+                  className="shrink-0"
                 >
-                  <ArrowUpFromLine size={13} />
-                  <span>{importing ? '正在解压还原…' : '开始导入数据'}</span>
-                </button>
+                  {copied ? (
+                    <>
+                      <Check size={13} className="text-[#15803D]" />
+                      <span className="text-[#15803D] font-semibold">
+                        已复制
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy size={13} />
+                      复制脚本
+                    </>
+                  )}
+                </SettingButton>
               </div>
+              <pre className="p-3.5 bg-[#1C1C1C] text-[#E6E6E3] rounded-[8px] font-mono text-[11px] leading-5 max-h-56 overflow-y-auto overscroll-contain select-text">
+                {CLOUDFLARE_WORKER_SCRIPT}
+              </pre>
             </div>
-          )}
-        </div>
-      </section>
+
+            {DEFAULT_SERVER_URL ? null : (
+              <p className="text-[11.5px] text-[#5F5E5B]">
+                说明：旧版预置的第三方服务器地址已移除，必须填写你自己部署的
+                Worker。
+              </p>
+            )}
+          </div>
+        </details>
+      </SettingGroup>
+
+      <SettingsFooterSlot
+        status={
+          <span
+            className={`truncate ${
+              testResult
+                ? testResult.ok
+                  ? "text-[#15803D]"
+                  : "text-[#B91C1C]"
+                : ""
+            }`}
+          >
+            {testResult
+              ? testResult.message
+              : remember
+              ? "口令保存在系统钥匙串，随保存一起生效"
+              : "口令仅本次运行有效，重启后需重新填写"}
+          </span>
+        }
+        actions={
+          <>
+            <SettingButton
+              disabled={isTesting}
+              onClick={() => void handleTestConnection()}
+            >
+              {isTesting && <Loader2 size={13} className="animate-spin" />}
+              测试连接
+            </SettingButton>
+            <SettingButton
+              variant="primary"
+              onClick={() => void handleSaveConfig()}
+            >
+              保存设置
+            </SettingButton>
+          </>
+        }
+      />
     </div>
-  )
+  );
 }

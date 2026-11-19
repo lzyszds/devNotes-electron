@@ -132,8 +132,8 @@ export const SHORTCUT_BINDINGS: ShortcutBinding[] = [
   },
   {
     id: 'cloud-sync-settings',
-    label: '打开云同步设置',
-    description: '直接进入设置面板的 Cloudflare 同步页',
+    label: '打开备份设置',
+    description: '直接进入设置面板的 Cloudflare 备份页',
     defaultAccelerator: `${PRIMARY}+U`,
     scope: 'app',
   },

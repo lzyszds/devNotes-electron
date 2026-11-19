@@ -32,8 +32,15 @@ export const SPEECH_DEFAULTS: SpeechSettings = {
 }
 
 export const SPEECH_LIMITS = {
+  /*
+   * 音高范围收在 0.5–2。
+   *
+   * 下限是 0 时 normalizeSettings 会把读不出来的 NaN 一律 clamp 成 0 ——
+   * 任何一处参数解析失败的用户都会得到「像花栗鼠一样」的默认音高，
+   * 而且界面上看起来「默认就是 0.0」。0.5 已经够低沉，不值得冒这个险。
+   */
   rate: { min: 0.5, max: 2, step: 0.1 },
-  pitch: { min: 0, max: 2, step: 0.1 },
+  pitch: { min: 0.5, max: 2, step: 0.1 },
   volume: { min: 0, max: 1, step: 0.05 },
 } as const
 
