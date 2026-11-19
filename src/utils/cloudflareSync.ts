@@ -1,5 +1,4 @@
 import {
-  normalizeState,
   sortNotes,
   visibleFolders,
   visibleNotes,
@@ -8,14 +7,12 @@ import {
   type NotesState,
   type ReadingBookmark,
 } from './notesStore'
-import { compressImageToWebp } from './imageCompress'
 import { useUiPrefsStore } from '../store/uiPrefsStore'
 import {
   peekLegacyLocalJson,
   purgeLegacyLocalKeys,
 } from '../store/migrateLocalKey'
-
-export type CloudflareSyncMode = 'worker' | 'kv'
+import { loadSyncSecrets, saveSyncSecrets, deriveSyncCryptKey } from './syncSecrets'
 
 export interface BackupSnapshot {
   id: string
@@ -29,19 +26,18 @@ export interface BackupSnapshot {
 
 export interface CloudflareSyncConfig {
   enabled: boolean
-  mode: CloudflareSyncMode
-  // Worker 模式
+  /** Worker 网关地址（只填域名或完整 URL，例如 https://devnotes-sync.xxx.workers.dev） */
   workerUrl: string
+  /**
+   * 同步口令。只用于登录网关；同时经 SHA-256 派生成本地 AES-256-GCM 密钥。
+   * 落盘时加密（见 secrets.ts），不等于云端登录凭据之外还能多拿一份数据。
+   */
   workerToken: string
-  // KV 模式
-  kvAccountId: string
-  kvNamespaceId: string
-  kvApiToken: string
-  // 端到端加密（可选）
+  // 端到端加密：口令非空即恒定开启（旧配置里 enableE2EE=false 已无意义，保留字段仅为兼容）
   enableE2EE: boolean
   encryptionPassword?: string
   // 敏感密钥同步策略：AI / 翻译的 API Key 默认不出本机，显式开启后才随同步上传
-  //（上传前会用 encryptionPassword 单独加密，见 SENSITIVE_SETTING_KEYS）
+  //（上传前会用同步口令派生的密钥单独加密，见 SENSITIVE_SETTING_KEYS）
   syncApiKeys: boolean
   // 自动化策略
   autoSync: boolean // 本地有修改防抖自动上传
@@ -119,6 +115,25 @@ export interface SyncPayload {
    * 未加密时直接为 StructuredSettings 对象；加密时为密文字符串。
    */
   settings?: StructuredSettings | SettingsSnapshot | string
+}
+
+/**
+ * 新版上云的唯一内容：整份信封先 JSON 序列化，再整体 AES-GCM 加密成 `e1::` 密文。
+ *
+ * 为什么不沿用 SyncPayload 的「JSON 外壳 + 字段各自加密」：
+ * 外壳里的 noteCount / updatedAt / deviceInfo 会以明文留在 KV 里，等于把
+ * 「这个人有多少篇笔记、什么时候备份的」也一起交出去。整份加密后，
+ * KV 里只有一个不透明的字符串，连字段名都看不到。
+ * 旧结构保留在 SyncPayload 里，只用于读回历史备份。
+ */
+export interface SyncEnvelope {
+  version: number
+  updatedAt: number
+  updatedAtIso?: string
+  deviceInfo?: string
+  summary?: SyncPayloadSummary
+  state: NotesState
+  settings?: StructuredSettings
 }
 
 /**
@@ -642,19 +657,19 @@ const CF_CONFIG_STORE_KEY = 'fehelper-cf-sync-config'
 export const SNAPSHOTS_STORE_KEY = 'fehelper-backup-snapshots'
 
 /**
- * 默认自有云端同步服务地址
+ * 默认 Worker 地址：本仓库不再预置任何个人部署的端点。
+ * 空串表示「必须由用户填自己部署的 Worker」，避免把某个人的服务器地址写死进开源产物。
  */
-export const DEFAULT_SERVER_URL = 'https://sync.lzyszds.cn'
+export const DEFAULT_SERVER_URL = ''
+
+/** 旧版硬编码的作者个人服务器地址：只用于识别并清空，不再作为默认值 */
+const LEGACY_DEFAULT_SERVER_URL = 'https://sync.lzyszds.cn'
 
 export const DEFAULT_CF_CONFIG: CloudflareSyncConfig = {
   enabled: false,
-  mode: 'worker',
   workerUrl: DEFAULT_SERVER_URL,
   workerToken: '',
-  kvAccountId: '',
-  kvNamespaceId: '',
-  kvApiToken: '',
-  enableE2EE: false,
+  enableE2EE: true,
   encryptionPassword: '',
   syncApiKeys: false,
   autoSync: false,
@@ -668,27 +683,45 @@ export const DEFAULT_CF_CONFIG: CloudflareSyncConfig = {
 }
 
 // ================= 1. 端到端加密 (Web Crypto AES-256-GCM) =================
-async function getKeyFromPassword(password: string, salt: Uint8Array): Promise<CryptoKey> {
-  const enc = new TextEncoder()
-  const keyMaterial = await window.crypto.subtle.importKey(
-    'raw',
-    enc.encode(password),
-    { name: 'PBKDF2' },
-    false,
-    ['deriveKey']
+/*
+ * 密钥由「同步口令」经 SHA-256 直接派生（不走 PBKDF2）。
+ *
+ * 取舍：口令本身只由持有 Cloudflare 账号的人生成（64 位随机），不需要再靠
+ * 慢哈希拖慢穷举；而且两台设备只要口令一致就必须得到同一把密钥，PBKDF2 每次
+ * 随机 salt 反而要多存一份 salt。SHA-256 派生让「客户端 → 网关」和
+ * 「网关 → KV」只接触密文，Worker 源码公开也无从解出内容。
+ */
+const CRYPT_FINGERPRINT_CONTEXT = 'devnotes-sync-e2ee/v1:'
+export const CIPHER_PREFIX = 'e1::'
+
+export async function encryptData(plainText: string, password: string): Promise<string> {
+  if (!password) throw new Error('缺少同步口令，无法加密')
+  const key = await deriveSyncCryptKey(password)
+  const iv = window.crypto.getRandomValues(new Uint8Array(12))
+  const cipher = await window.crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    new TextEncoder().encode(plainText),
   )
-  return window.crypto.subtle.deriveKey(
-    {
-      name: 'PBKDF2',
-      salt: salt as any,
-      iterations: 100000,
-      hash: 'SHA-256',
-    },
-    keyMaterial,
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt']
-  )
+  return CIPHER_PREFIX + bufferToBase64(iv.buffer) + '.' + bufferToBase64(cipher)
+}
+
+export async function decryptData(payload: string, password: string): Promise<string> {
+  if (!password) throw new Error('缺少同步口令，无法解密')
+  const raw = payload.startsWith(CIPHER_PREFIX) ? payload.slice(CIPHER_PREFIX.length) : payload
+  const [ivB64, dataB64] = raw.split('.')
+  if (!ivB64 || !dataB64) throw new Error('密文格式不正确')
+  const key = await deriveSyncCryptKey(password)
+  try {
+    const plain = await window.crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: new Uint8Array(base64ToBuffer(ivB64)) },
+      key,
+      base64ToBuffer(dataB64),
+    )
+    return new TextDecoder().decode(plain)
+  } catch {
+    throw new Error('解密失败：同步口令与云端数据的加密口令不一致')
+  }
 }
 
 function bufferToBase64(buffer: ArrayBuffer): string {
@@ -709,52 +742,13 @@ function base64ToBuffer(base64: string): ArrayBuffer {
   return bytes.buffer
 }
 
-export async function encryptData(plainText: string, password?: string): Promise<string> {
-  if (!password) return plainText
-
-  const enc = new TextEncoder()
-  const salt = window.crypto.getRandomValues(new Uint8Array(16))
-  const iv = window.crypto.getRandomValues(new Uint8Array(12))
-  const key = await getKeyFromPassword(password, salt)
-
-  const encryptedBuffer = await window.crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv: iv as any },
-    key,
-    enc.encode(plainText)
+/** 仅供测试 / 调试：确认口令派生出的密钥指纹在两台设备上一致 */
+export async function syncKeyFingerprint(password: string): Promise<string> {
+  const digest = await window.crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(CRYPT_FINGERPRINT_CONTEXT + password),
   )
-
-  // 包装 salt (16 bytes) + iv (12 bytes) + ciphertext
-  const combined = new Uint8Array(salt.length + iv.length + encryptedBuffer.byteLength)
-  combined.set(salt, 0)
-  combined.set(iv, salt.length)
-  combined.set(new Uint8Array(encryptedBuffer), salt.length + iv.length)
-
-  return bufferToBase64(combined.buffer)
-}
-
-export async function decryptData(cipherBase64: string, password?: string): Promise<string> {
-  if (!password) return cipherBase64
-
-  try {
-    const rawBuffer = base64ToBuffer(cipherBase64)
-    const rawBytes = new Uint8Array(rawBuffer)
-
-    const salt = rawBytes.slice(0, 16)
-    const iv = rawBytes.slice(16, 28)
-    const data = rawBytes.slice(28)
-
-    const key = await getKeyFromPassword(password, salt)
-    const decryptedBuffer = await window.crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: iv as any },
-      key,
-      data as any
-    )
-
-    const dec = new TextDecoder()
-    return dec.decode(decryptedBuffer)
-  } catch {
-    throw new Error('解密失败：同步加密密码错误或云端数据已损坏')
-  }
+  return bufferToBase64(digest).slice(0, 12)
 }
 
 // ================= 2. 网络传输适配层 (Electron 跨域优先，浏览器原生 fallback) =================
@@ -812,195 +806,91 @@ async function executeRequest(
 }
 
 /**
- * 当前客户端专属应用租户标识
+ * 当前客户端专属应用租户标识（Worker 用它在 KV key 里分命名空间）
  */
 export const APP_SYNC_ID = 'notes'
 
 /**
- * 规范化多应用云同步服务路由：
- * 将用户配置的服务基础地址自动对齐到 `/${app}/sync` 端点，
- * 同时兼容健康检查 `/health` 路径。
+ * 把用户填的 Worker 地址规范化成三个端点。
+ *
+ * 用户可能只填 `devnotes.xxx.workers.dev`（没有协议头），也可能直接粘了带 `/sync`
+ * 或 `/health` 的完整 URL，这里统一收敛到 `https://<域>/sync` + `/health`。
  */
-export function resolveSyncEndpoints(rawServerUrl: string, appId: string = APP_SYNC_ID): {
-  healthUrl: string
-  syncUrl: string
-  uploadUrl: string
-} {
-  let base = (rawServerUrl || DEFAULT_SERVER_URL).trim().replace(/\/+$/, '')
-  // 若传入带有末尾 /sync，先去除
-  if (base.endsWith('/sync')) {
-    base = base.slice(0, -5).replace(/\/+$/, '')
-  }
-  // 若传入末尾已经带有 /notes 或对应 app，提取基础域名
-  if (base.endsWith(`/${appId}`)) {
-    const root = base.slice(0, -(appId.length + 1)).replace(/\/+$/, '')
-    return {
-      healthUrl: `${root}/health`,
-      syncUrl: `${base}/sync`,
-      uploadUrl: `${base}/upload`,
-    }
-  }
+export function resolveSyncEndpoints(
+  rawServerUrl: string,
+  appId: string = APP_SYNC_ID,
+): { healthUrl: string; syncUrl: string; conflicts?: string } {
+  let base = (rawServerUrl || '').trim()
+  if (!base) throw new Error('请填写你的 Worker 地址（例如 https://devnotes-sync.xxx.workers.dev）')
+  if (!/^https?:\/\//i.test(base)) base = `https://${base}`
+  base = base.replace(/\/+$/, '')
+  if (base.endsWith('/sync')) base = base.slice(0, -5)
+  if (base.endsWith('/health')) base = base.slice(0, -7)
+  base = base.replace(/\/+$/, '')
   return {
     healthUrl: `${base}/health`,
-    syncUrl: `${base}/${appId}/sync`,
-    uploadUrl: `${base}/${appId}/upload`,
+    syncUrl: `${base}/sync?app=${encodeURIComponent(appId)}`,
   }
 }
 
 /**
- * 上传笔记图片/媒体附件至统一云端对象存储 (POST /:app/upload)。
+ * 同步口令同时是网关登录凭据和本地加密密钥。
  *
- * 关键优化策略（保护轻量云服务器磁盘）：
- * 1. 客户端使用 Canvas 自动进行高质量 WebP 压缩，长边限制不超过 1920px（避免超清 Retina 截图/4K 巨图撑爆云服务器磁盘）；
- * 2. 压缩率通常达 85%~95%（数 MB 截图压缩为 80~200KB），大幅节省网络上传与下载耗时；
- * 3. 矢量图（SVG）自动跳过转换保留原始无损；
- * 4. 压缩异常时优雅回退原始数据，保障用户输入不中断；
- * 5. 优先使用当前配置的云同步凭据；若未配置或失败，返回错误以便调用方降级为 Data URL。
+ * 先校验再上传：口令太短一旦上云，等于给暴力破解留了口子；长度不够宁可当场拒绝。
  */
-export async function uploadSyncImage(
-  fileOrBase64: File | Blob | string,
-  filename?: string
-): Promise<{ ok: boolean; url?: string; error?: string }> {
-  try {
-    const config = await loadCloudflareConfig()
-    if (!config.enabled) {
-      return { ok: false, error: '未开启云端同步服务' }
-    }
-    const serverUrl = (config.workerUrl || DEFAULT_SERVER_URL).trim()
-    const token = (config.workerToken || '').trim()
-    if (!token || token.length < 8) {
-      return { ok: false, error: '未配置有效的同步凭据 (Token)' }
-    }
-
-    // 1. 客户端 WebP 压缩与格式转换（保护服务器磁盘，SVG 自动保留矢量）
-    let uploadBlob: Blob
-    let isSvg = false
-    const rawName = filename || (fileOrBase64 instanceof File ? fileOrBase64.name : `img_${Date.now()}`)
-    const baseName = rawName.replace(/\.[^.]+$/, '')
-
-    try {
-      const compressResult = await compressImageToWebp(fileOrBase64, {
-        maxEdge: 1920,
-        quality: 0.82,
-      })
-      uploadBlob = compressResult.blob
-      isSvg = compressResult.blob.type === 'image/svg+xml'
-    } catch (compressErr) {
-      console.warn('图片客户端 WebP 压缩跳过/失败，使用原始对象:', compressErr)
-      if (fileOrBase64 instanceof Blob) {
-        uploadBlob = fileOrBase64
-        isSvg = fileOrBase64.type === 'image/svg+xml'
-      } else if (typeof fileOrBase64 === 'string') {
-        const base64Data = fileOrBase64.includes(',') ? fileOrBase64.split(',')[1] : fileOrBase64
-        const mimeMatch = fileOrBase64.match(/^data:([^;]+);base64,/)
-        const mime = mimeMatch ? mimeMatch[1] : 'image/png'
-        const raw = atob(base64Data)
-        const u8 = new Uint8Array(raw.length)
-        for (let i = 0; i < raw.length; i++) {
-          u8[i] = raw.charCodeAt(i)
-        }
-        uploadBlob = new Blob([u8], { type: mime })
-        isSvg = mime === 'image/svg+xml'
-      } else {
-        return { ok: false, error: '不支持的文件类型' }
-      }
-    }
-
-    const finalExt = isSvg ? '.svg' : '.webp'
-    const finalFilename = `${baseName}${finalExt}`
-
-    const { uploadUrl } = resolveSyncEndpoints(serverUrl, APP_SYNC_ID)
-    const formData = new FormData()
-    formData.append('file', uploadBlob, finalFilename)
-
-    // FormData 上传走原生 fetch（Nginx CORS 已全量放行）
-    const fetchRes = await fetch(uploadUrl, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'X-App-Id': APP_SYNC_ID,
-        'x-sync-token': token,
-      },
-      body: formData,
-    })
-    const text = await fetchRes.text()
-    const res = {
-      ok: fetchRes.ok,
-      status: fetchRes.status,
-      text,
-    }
-
-    if (!res.ok) {
-      return { ok: false, error: `服务器上传失败 (HTTP ${res.status}): ${res.text.slice(0, 100)}` }
-    }
-
-    const json = JSON.parse(res.text)
-    if (json.ok && json.url) {
-      return { ok: true, url: json.url }
-    }
-    return { ok: false, error: json.error || '服务器未返回图片地址' }
-  } catch (err: any) {
-    return { ok: false, error: err?.message || '图片上传网络异常' }
+function requireSyncToken(config: CloudflareSyncConfig): string {
+  const token = (config.workerToken || '').trim()
+  if (token.length < 32) {
+    throw new Error('同步口令未设置或长度不足 32 位：请填入部署时生成的随机口令')
   }
+  return token
 }
 
-// ================= 3. Cloudflare 操作层 (Worker & KV) =================
+/**
+ * 上传图片附件 —— 已下线。
+ *
+ * 旧的统一多租户服务器（/notes/upload）随本轮改造一起删除，Cloudflare Worker 网关
+ * 只承接笔记 + 设置的加密快照，不承接二进制附件。调用方收到 ok:false 后会退回
+ * Data URL 内联存储，图片仍能正常显示，只是不跨设备搬运。
+ */
+export async function uploadSyncImage(
+  _fileOrBase64?: unknown,
+  _filename?: string,
+): Promise<{ ok: boolean; url?: string; error?: string }> {
+  return { ok: false, error: '图片直传已下线，改为随笔记内联保存' }
+}
+
+// ================= 3. Cloudflare Worker 网关 =================
 export async function testCloudflareConnection(config: CloudflareSyncConfig): Promise<{
   ok: boolean
   message: string
 }> {
   try {
-    if (config.mode === 'worker') {
-      const serverUrl = (config.workerUrl || DEFAULT_SERVER_URL).trim()
-      if (!serverUrl) {
-        return { ok: false, message: '请填写云端同步服务完整地址' }
-      }
-      const token = (config.workerToken || '').trim()
-      if (token && token.length < 8) {
-        return { ok: false, message: '同步凭据 (Token) 长度需至少 8 位' }
-      }
-
-      const { healthUrl } = resolveSyncEndpoints(serverUrl, APP_SYNC_ID)
-      const res = await executeRequest(healthUrl, {
-        headers: token
-          ? {
-              Authorization: `Bearer ${token}`,
-              'X-App-Id': APP_SYNC_ID,
-              'x-sync-token': token,
-            }
-          : { 'X-App-Id': APP_SYNC_ID },
-      })
-
-      if (res.ok) {
-        return { ok: true, message: '连接成功：统一云端同步平台在线，devNotes 专属空间就绪 (HTTP 200)' }
-      }
-      return {
-        ok: false,
-        message: `服务响应异常 (HTTP ${res.status}): ${res.text.slice(0, 120)}`,
-      }
-    } else {
-      // KV 模式测试
-      if (!config.kvAccountId || !config.kvNamespaceId || !config.kvApiToken) {
-        return { ok: false, message: '请完整填写 Cloudflare Account ID、KV ID 及 API Token' }
-      }
-      const testUrl = `https://api.cloudflare.com/client/v4/accounts/${config.kvAccountId}/storage/kv/namespaces/${config.kvNamespaceId}/values/__ping_test__`
-      const res = await executeRequest(testUrl, {
-        headers: {
-          Authorization: `Bearer ${config.kvApiToken}`,
-        },
-      })
-
-      // 404 说明 KV 存在且 API Token 拥有读取权限，可以访问此 Namespace
-      if (res.ok || res.status === 404) {
-        return { ok: true, message: '连接成功：Cloudflare KV 命名空间认证通过' }
-      }
-      return {
-        ok: false,
-        message: `Cloudflare KV 认证失败 (HTTP ${res.status}): ${res.text.slice(0, 120)}`,
-      }
+    const token = requireSyncToken(config)
+    const { healthUrl, syncUrl } = resolveSyncEndpoints(config.workerUrl)
+    const res = await executeRequest(healthUrl, {
+      headers: { 'X-App-Id': APP_SYNC_ID, 'x-sync-token': token },
+    })
+    if (!res.ok) {
+      return { ok: false, message: `Worker 无响应 (HTTP ${res.status}): ${res.text.slice(0, 120)}` }
     }
+
+    /* /health 不校验口令，所以要再拿真口令打一次 /sync：401 才算真连上 */
+    const probe = await executeRequest(syncUrl, {
+      headers: { Authorization: `Bearer ${token}`, 'X-App-Id': APP_SYNC_ID, 'x-sync-token': token },
+    })
+    if (probe.status === 401) {
+      return { ok: false, message: 'Worker 在线，但同步口令不正确（401）：请核对 Worker 的 SYNC_TOKEN' }
+    }
+    if (probe.status === 404) {
+      return { ok: true, message: '连接成功：Worker 在线、口令通过校验，云端暂无备份（首次备份即可）' }
+    }
+    if (!probe.ok) {
+      return { ok: false, message: `云端返回异常 (HTTP ${probe.status}): ${probe.text.slice(0, 120)}` }
+    }
+    return { ok: true, message: '连接成功：Worker 在线、口令通过校验，已读到云端加密快照' }
   } catch (err: any) {
-    return { ok: false, message: `网络连接错误: ${err?.message || '无法连接到云端同步服务器'}` }
+    return { ok: false, message: err?.message || '无法连接到 Worker' }
   }
 }
 
@@ -1034,32 +924,29 @@ function toSyncPayload(state: NotesState): NotesState {
 // 推送备份到云端
 export async function pushToCloudflare(
   state: NotesState,
-  config: CloudflareSyncConfig
+  config: CloudflareSyncConfig,
 ): Promise<SyncResult> {
   try {
+    const token = requireSyncToken(config)
     const syncState = toSyncPayload(state)
-    const isEncrypted = Boolean(config.enableE2EE && config.encryptionPassword)
 
     // 收集本地设置并转换为分类结构
     const rawSettings = await collectSettings()
 
     /*
-     * API 密钥（AI 渠道 / 翻译服务）默认不出本机。用户显式开启同步密钥时
-     * 必须已有端到端加密密码 —— 密钥单独加密后才注入快照，即使整体 payload
-     * 走明文通道，密钥也始终是密文。
+     * API 密钥（AI 渠道 / 翻译服务）默认不出本机。用户显式开启同步密钥时，
+     * 密钥用同一把口令派生密钥单独加密后才注入快照 —— 即使整份 payload 的
+     * 加密方式将来变了，密钥也始终是独立密文。
      */
     if (config.syncApiKeys) {
-      if (!config.encryptionPassword) {
-        throw new Error('已开启「同步 API 密钥」，请先设置端到端加密密码，否则密钥无法加密上云')
-      }
       const secretSettings = await collectSecretSettings()
-      await encryptSecretSettings(secretSettings, config.encryptionPassword)
+      await encryptSecretSettings(secretSettings, token)
       Object.assign(rawSettings, secretSettings)
     }
 
     const structuredSettings = packStructuredSettings(rawSettings)
 
-    // 统计摘要（方便在管理端一眼看清快照概况）
+    // 统计摘要（在本地算完一起进密文，云端看不到）
     const aliveNotes = syncState.notes.filter((note) => !note.deletedAt)
     const summary: SyncPayloadSummary = {
       noteCount: aliveNotes.length,
@@ -1067,77 +954,42 @@ export async function pushToCloudflare(
       trashedCount: syncState.notes.length - aliveNotes.length,
     }
 
-    // 仅在开启端到端加密时进行 AES 密文加密（密文为字符串）；
-    // 未加密时直接保持原生结构化对象，彻底杜绝反人类的字符串双重序列化
-    let payloadData: NotesState | string
-    let payloadSettings: StructuredSettings | string
-
-    if (isEncrypted) {
-      const rawJson = JSON.stringify(syncState)
-      const settingsJson = JSON.stringify(structuredSettings)
-      payloadData = await encryptData(rawJson, config.encryptionPassword)
-      payloadSettings = await encryptData(settingsJson, config.encryptionPassword)
-    } else {
-      payloadData = syncState
-      payloadSettings = structuredSettings
-    }
-
-    const payload: SyncPayload = {
-      app: APP_SYNC_ID,
-      version: 2,
+    /*
+     * 整份快照一次加密：body 就是一个 `e1::` 开头的字符串，没有 JSON 外壳。
+     * Worker 只校验前缀、原样存进 KV —— 它既解不开，也看不到字段名与计数。
+     * encryptData 自带前缀，这里不要再拼一次。
+     */
+    const envelope: SyncEnvelope = {
+      version: 3,
       updatedAt: Date.now(),
       updatedAtIso: new Date().toISOString(),
       deviceInfo: 'devNotes Desktop',
-      encrypted: isEncrypted,
       summary,
-      data: payloadData,
-      settings: payloadSettings,
+      state: syncState,
+      settings: structuredSettings,
     }
+    const body = await encryptData(JSON.stringify(envelope), token)
 
-    const payloadStr = JSON.stringify(payload)
+    const { syncUrl } = resolveSyncEndpoints(config.workerUrl)
+    const res = await executeRequest(syncUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'text/plain;charset=UTF-8',
+        Authorization: `Bearer ${token}`,
+        'X-App-Id': APP_SYNC_ID,
+        'x-sync-token': token,
+      },
+      body,
+    })
 
-    if (config.mode === 'worker') {
-      const serverUrl = (config.workerUrl || DEFAULT_SERVER_URL).trim()
-      const token = (config.workerToken || '').trim()
-      if (!token || token.length < 8) {
-        throw new Error('同步凭据 (Token) 未设置或长度少于 8 位，请在「接入设置」中配置')
-      }
-      const { syncUrl } = resolveSyncEndpoints(serverUrl, APP_SYNC_ID)
-      // 自有多租户云服务使用 PUT /notes/sync
-      const res = await executeRequest(syncUrl, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-          'X-App-Id': APP_SYNC_ID,
-          'x-sync-token': token,
-        },
-        body: payloadStr,
-      })
-
-      if (!res.ok) {
-        throw new Error(`云端上传失败 (HTTP ${res.status}): ${res.text.slice(0, 120)}`)
-      }
-    } else {
-      const url = `https://api.cloudflare.com/client/v4/accounts/${config.kvAccountId}/storage/kv/namespaces/${config.kvNamespaceId}/values/fehelper_notes_backup`
-      const res = await executeRequest(url, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${config.kvApiToken}`,
-        },
-        body: payloadStr,
-      })
-
-      if (!res.ok) {
-        throw new Error(`Cloudflare KV 保存失败 (HTTP ${res.status}): ${res.text.slice(0, 120)}`)
-      }
+    if (!res.ok) {
+      throw new Error(`云端上传失败 (HTTP ${res.status}): ${res.text.slice(0, 120)}`)
     }
 
     return {
       success: true,
-      message: `备份成功（已同步 ${state.notes.length} 篇文档）`,
-      remoteTime: payload.updatedAt,
+      message: `备份成功（已加密同步 ${aliveNotes.length} 篇文档）`,
+      remoteTime: envelope.updatedAt,
     }
   } catch (err: any) {
     return {
@@ -1145,6 +997,11 @@ export async function pushToCloudflare(
       message: err?.message || '备份至云端失败',
     }
   }
+}
+
+/** 去掉上传前加上的密文前缀；老版本密文没有前缀，原样返回 */
+function stripCipherPrefix(value: string): string {
+  return value.startsWith(CIPHER_PREFIX) ? value.slice(CIPHER_PREFIX.length) : value
 }
 
 // 从云端拉取备份数据
@@ -1157,116 +1014,100 @@ export async function pullFromCloudflare(config: CloudflareSyncConfig): Promise<
   remoteTime?: number
 }> {
   try {
-    let rawPayloadText = ''
+    const token = requireSyncToken(config)
+    const { syncUrl } = resolveSyncEndpoints(config.workerUrl)
+    const res = await executeRequest(syncUrl, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'X-App-Id': APP_SYNC_ID,
+        'x-sync-token': token,
+      },
+    })
 
-    if (config.mode === 'worker') {
-      const serverUrl = (config.workerUrl || DEFAULT_SERVER_URL).trim()
-      const token = (config.workerToken || '').trim()
-      if (!token || token.length < 8) {
-        throw new Error('同步凭据 (Token) 未设置或长度少于 8 位，请在「接入设置」中配置')
-      }
-      const { syncUrl } = resolveSyncEndpoints(serverUrl, APP_SYNC_ID)
-      const res = await executeRequest(syncUrl, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'X-App-Id': APP_SYNC_ID,
-          'x-sync-token': token,
-        },
-      })
-
-      if (res.status === 404 || !res.text || res.text === '{}') {
-        return { success: false, message: '云端暂无备份数据，请先执行一次备份' }
-      }
-      if (!res.ok) {
-        throw new Error(`云端拉取失败 (HTTP ${res.status}): ${res.text.slice(0, 120)}`)
-      }
-      rawPayloadText = res.text
-    } else {
-      const url = `https://api.cloudflare.com/client/v4/accounts/${config.kvAccountId}/storage/kv/namespaces/${config.kvNamespaceId}/values/fehelper_notes_backup`
-      const res = await executeRequest(url, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${config.kvApiToken}`,
-        },
-      })
-
-      if (res.status === 404 || !res.text) {
-        return { success: false, message: 'Cloudflare KV 空间内未找到备份记录' }
-      }
-      if (!res.ok) {
-        throw new Error(`Cloudflare KV 拉取失败 (HTTP ${res.status}): ${res.text.slice(0, 120)}`)
-      }
-      rawPayloadText = res.text
+    if (res.status === 404) {
+      return { success: false, message: '云端暂无备份数据，请先执行一次备份' }
+    }
+    if (res.status === 401) {
+      return { success: false, message: '同步口令不正确（401）：请核对 Worker 的 SYNC_TOKEN' }
+    }
+    if (!res.ok) {
+      throw new Error(`云端拉取失败 (HTTP ${res.status}): ${res.text.slice(0, 120)}`)
     }
 
-    const parsedJson = JSON.parse(rawPayloadText)
-    // 兼容自有服务器包裹结构: { data: <SyncPayload>, updatedAt: ... }
-    let payload: SyncPayload
-    if (parsedJson && typeof parsedJson === 'object') {
-      if (parsedJson.data === null && parsedJson.updatedAt === null) {
-        return { success: false, message: '云端暂无备份数据，请先在当前设备执行一次备份' }
-      }
-      if (
-        parsedJson.data &&
-        typeof parsedJson.data === 'object' &&
-        ('version' in parsedJson.data || 'data' in parsedJson.data)
-      ) {
-        payload = parsedJson.data as SyncPayload
-      } else {
-        payload = parsedJson as SyncPayload
-      }
-    } else {
-      throw new Error('云端返回的数据格式无法解析')
-    }
-
-    // 1. 解析笔记数据：全面兼容结构化对象、旧版未加密字符串、加密密文字符串
-    let remoteNotesState: NotesState
-    if (payload.encrypted) {
-      if (!config.encryptionPassword) {
-        throw new Error('该备份已被端到端加密，请在设置中输入密码后重试解密拉取')
-      }
-      const decrypted = await decryptData(payload.data as string, config.encryptionPassword)
-      remoteNotesState = JSON.parse(decrypted)
-    } else if (typeof payload.data === 'string') {
-      remoteNotesState = JSON.parse(payload.data)
-    } else if (payload.data && typeof payload.data === 'object') {
-      remoteNotesState = payload.data as NotesState
-    } else {
-      throw new Error('备份文档数据为空或格式不正确')
-    }
-
-    // 远端可能是老版本客户端推的（没有 folders / deletedAt 这些字段），
-    // 统一过一遍归一化再交给上层，否则缺字段会在侧栏渲染时炸掉
-    const remoteState = normalizeState(remoteNotesState)
-
-    // 2. 解析设置数据：全面兼容结构化对象、旧版平铺对象、字符串密文/JSON
+    const raw = res.text.trim()
+    let remoteNotesState: NotesState | undefined
     let remoteSettings: SettingsSnapshot | undefined
-    if (payload.settings) {
-      try {
-        let rawSettingsObj: any
-        if (payload.encrypted) {
-          const decrypted = await decryptData(payload.settings as string, config.encryptionPassword)
-          rawSettingsObj = JSON.parse(decrypted)
-        } else if (typeof payload.settings === 'string') {
-          rawSettingsObj = JSON.parse(payload.settings)
-        } else {
-          rawSettingsObj = payload.settings
-        }
-        remoteSettings = unpackStructuredSettings(rawSettingsObj)
-        // 敏感键可能是密文（e2ee:: 前缀），按需解密；解不开的键会被剔除
-        await decryptSecretSettings(remoteSettings, config.encryptionPassword)
-      } catch {
-        // 设置解不开不该让整次拉取失败 —— 笔记才是主体，设置是附带的
+    let remoteTime: number | undefined
+
+    if (raw.startsWith(CIPHER_PREFIX)) {
+      /* 新版：整份信封一次加密；口令不对时 decryptData 会抛「解密失败」 */
+      const envelope = JSON.parse(await decryptData(raw, token)) as SyncEnvelope
+      if (!envelope || typeof envelope !== 'object' || !envelope.state) {
+        throw new Error('云端数据解密后结构不正确：可能不是 devNotes 的备份')
       }
+      remoteNotesState = envelope.state
+      remoteTime = envelope.updatedAt
+      if (envelope.settings) {
+        try {
+          remoteSettings = unpackStructuredSettings(envelope.settings)
+          // 敏感键是独立密文（e2ee:: 前缀），按需解密；解不开的键会被剔除
+          await decryptSecretSettings(remoteSettings, token)
+        } catch {
+          // 设置解不开不该让整次拉取失败 —— 笔记才是主体，设置是附带的
+        }
+      }
+    } else {
+      /* 旧版：JSON 外壳 + 字段各自加密。只读不写，用来找回历史备份 */
+      const payload = JSON.parse(raw) as SyncPayload
+      if (!payload || typeof payload !== 'object' || !payload.data) {
+        throw new Error('云端返回的数据格式无法解析')
+      }
+
+      if (payload.encrypted) {
+        if (typeof payload.data !== 'string') {
+          throw new Error('云端数据格式异常：加密标记与数据类型不匹配')
+        }
+        remoteNotesState = JSON.parse(await decryptData(stripCipherPrefix(payload.data), token))
+      } else if (typeof payload.data === 'string') {
+        remoteNotesState = JSON.parse(payload.data)
+      } else if (payload.data && typeof payload.data === 'object') {
+        remoteNotesState = payload.data as NotesState
+      } else {
+        throw new Error('备份文档数据为空或格式不正确')
+      }
+      remoteTime = payload.updatedAt
+
+      if (payload.settings) {
+        try {
+          let rawSettingsObj: any
+          if (payload.encrypted && typeof payload.settings === 'string') {
+            rawSettingsObj = JSON.parse(
+              await decryptData(stripCipherPrefix(payload.settings), token),
+            )
+          } else if (typeof payload.settings === 'string') {
+            rawSettingsObj = JSON.parse(payload.settings)
+          } else {
+            rawSettingsObj = payload.settings
+          }
+          remoteSettings = unpackStructuredSettings(rawSettingsObj)
+          await decryptSecretSettings(remoteSettings, token)
+        } catch {
+          // 设置解不开不该让整次拉取失败 —— 笔记才是主体，设置是附带的
+        }
+      }
+    }
+
+    if (!remoteNotesState) {
+      throw new Error('备份文档数据为空或格式不正确')
     }
 
     return {
       success: true,
       message: '拉取成功',
-      remoteState,
+      remoteState: remoteNotesState,
       remoteSettings,
-      remoteTime: payload.updatedAt,
+      remoteTime,
     }
   } catch (err: any) {
     return {
@@ -1473,70 +1314,161 @@ export function smartMergeNotes(local: NotesState, remote: NotesState): {
 }
 
 // ================= 5. 配置读写与持久化 =================
-export async function loadCloudflareConfig(): Promise<CloudflareSyncConfig> {
+/** 旧配置里可能残留的字段：统一在加载时抹掉，避免继续被当作可用凭据 */
+type LegacySyncConfig = Partial<CloudflareSyncConfig> & {
+  mode?: string
+  kvAccountId?: string
+  kvNamespaceId?: string
+  kvApiToken?: string
+}
+
+function migrateStoredConfig(
+  stored: LegacySyncConfig | null,
+  sessionToken: string,
+): { config: CloudflareSyncConfig; dropped: string[]; legacyPlainToken: string } {
+  const dropped: string[] = []
+  const cfg: CloudflareSyncConfig = { ...DEFAULT_CF_CONFIG, ...(stored || {}) }
+
+  /*
+   * 清除云端账号级凭据（Cloudflare API Token / Account ID / KV 直连）。
+   *
+   * 这套直连通道已下线：它要求把账号 API Token 存在客户端配置里，仓库开源后
+   * 任何人都能把它读出来。现在客户端只拿「Worker 地址 + 同步口令」，账号级凭据
+   * 永远留在 Cloudflare 控制台。旧值留着只会继续泄漏，这里读到就删。
+   */
+  if (stored?.kvApiToken) dropped.push('kvApiToken')
+  if (stored?.kvAccountId) dropped.push('kvAccountId')
+  if (stored?.kvNamespaceId) dropped.push('kvNamespaceId')
+
+  const legacyPlainToken = String(stored?.workerToken || '').trim()
+
+  cfg.enableE2EE = true
+  /* 口令优先用主进程钥匙串里的；钥匙串没配过时才回落到旧配置里的明文值（随后会被搬走） */
+  cfg.workerToken = (sessionToken || legacyPlainToken).trim()
+  cfg.encryptionPassword = ''
+  cfg.workerUrl = (cfg.workerUrl || '').trim()
+  /* 旧版默认地址指向作者的个人服务器，开源产物里不再预置；指向它的旧配置一律清空重填 */
+  if (cfg.workerUrl === LEGACY_DEFAULT_SERVER_URL) cfg.workerUrl = ''
+  return { config: cfg, dropped, legacyPlainToken }
+}
+
+export interface LoadSyncConfigResult {
+  config: CloudflareSyncConfig
+  /** 从旧配置里清理掉的字段名，界面据此提示用户去 Cloudflare 控制台作废旧 Token */
+  dropped: string[]
+  /** 主进程是否记住了口令（钥匙串可用且用户勾过「本机记住」） */
+  remembered: boolean
+  /** 当前系统是否提供安全存储（macOS / Linux 钥匙串） */
+  secretsAvailable: boolean
+  /** 本次运行才输入、还没落盘的口令：界面可以用它测试连接 */
+  hasSessionToken: boolean
+}
+
+export async function loadCloudflareConfig(): Promise<LoadSyncConfigResult> {
   try {
-    let cfg: CloudflareSyncConfig | null = null
+    const secrets = await loadSyncSecrets()
+    let stored: LegacySyncConfig | null = null
     if (window.electronAPI?.storeGet) {
-      const stored = await window.electronAPI.storeGet(CF_CONFIG_STORE_KEY)
-      if (stored && typeof stored === 'object') {
-        cfg = { ...DEFAULT_CF_CONFIG, ...stored }
+      const raw = await window.electronAPI.storeGet(CF_CONFIG_STORE_KEY)
+      if (raw && typeof raw === 'object') {
+        stored = raw as LegacySyncConfig
         purgeLegacyLocalKeys([CF_CONFIG_STORE_KEY])
       }
     }
-    if (!cfg) {
+    if (!stored) {
       // 一次性从旧 localStorage 迁进 electron-store
-      const legacy = peekLegacyLocalJson<Partial<CloudflareSyncConfig>>(CF_CONFIG_STORE_KEY)
-      if (legacy && typeof legacy === 'object') {
-        cfg = { ...DEFAULT_CF_CONFIG, ...legacy }
-        try {
-          await window.electronAPI?.storeSet?.(CF_CONFIG_STORE_KEY, cfg)
-        } catch {
-          // ignore
-        }
-        purgeLegacyLocalKeys([CF_CONFIG_STORE_KEY])
-      }
+      const legacy = peekLegacyLocalJson<LegacySyncConfig>(CF_CONFIG_STORE_KEY)
+      if (legacy && typeof legacy === 'object') stored = legacy
+      purgeLegacyLocalKeys([CF_CONFIG_STORE_KEY])
     }
-    if (!cfg) return DEFAULT_CF_CONFIG
+
+    const { config, dropped, legacyPlainToken } = migrateStoredConfig(stored, secrets.workerToken)
 
     /*
-     * 老版本迁移：workerUrl 为空的配置补上默认服务地址。
-     *
-     * （旧版还会识别「内置示例 Worker 端点」并重置 —— 那是开发者的个人
-     * Worker 地址，推广版已将其从产物中移除，不再对任何用户暴露。）
+     * 旧配置里的明文口令：搬进主进程钥匙串（如果可用），并从明文 store 里删掉。
+     * 这一步是「泄漏后的止损」—— 之前那份明文 JSON 里就躺着 Cloudflare API Token
+     * 和同步口令，继续留着等于把旧凭据又存了一遍。
      */
-    if (cfg.mode === 'worker' && !cfg.workerUrl) {
-      cfg.workerUrl = DEFAULT_SERVER_URL
+    if (legacyPlainToken && !secrets.workerToken) {
+      await saveSyncSecrets({ workerToken: legacyPlainToken, remember: secrets.available })
+    }
+    if (stored) {
+      await window.electronAPI?.storeSet?.(CF_CONFIG_STORE_KEY, {
+        ...config,
+        workerToken: '',
+        encryptionPassword: '',
+        kvAccountId: '',
+        kvNamespaceId: '',
+        kvApiToken: '',
+      })
     }
 
-    return cfg
+    return {
+      config,
+      dropped,
+      remembered: secrets.remembered,
+      secretsAvailable: secrets.available,
+      hasSessionToken: Boolean(config.workerToken),
+    }
   } catch {
-    return DEFAULT_CF_CONFIG
+    return {
+      config: DEFAULT_CF_CONFIG,
+      dropped: [],
+      remembered: false,
+      secretsAvailable: false,
+      hasSessionToken: false,
+    }
   }
 }
 
-export async function saveCloudflareConfig(config: CloudflareSyncConfig): Promise<void> {
+/**
+ * 保存配置。
+ *
+ * 口令只经单向前送交给主进程：`remember` 决定它是否进钥匙串；
+ * 明文配置文件里永远写 `workerToken: ''` —— 泄漏一次就够了。
+ */
+export async function saveCloudflareConfig(
+  config: CloudflareSyncConfig,
+  remember = false,
+): Promise<{ remembered: boolean; available: boolean }> {
+  const { workerToken, encryptionPassword, ...rest } = config
+  const result = await saveSyncSecrets({
+    workerToken: workerToken || undefined,
+    encryptionPassword,
+    remember,
+  }).catch(() => ({ remembered: false, available: false }))
   try {
-    if (window.electronAPI?.storeSet) {
-      await window.electronAPI.storeSet(CF_CONFIG_STORE_KEY, config)
-    }
+    await window.electronAPI?.storeSet?.(CF_CONFIG_STORE_KEY, {
+      ...rest,
+      workerToken: '',
+      encryptionPassword: '',
+      kvAccountId: '',
+      kvNamespaceId: '',
+      kvApiToken: '',
+      mode: undefined,
+    })
   } catch {
     // ignore
   }
+  return result
 }
 
 export async function loadBackupSnapshots(): Promise<BackupSnapshot[]> {
+  /*
+   * 本地快照已下线：备份只写 Cloudflare（加密后退回网关调用，一次请求就完事）。
+   *
+   * 旧版本在 electron-store 里存过最多 20 份「完整笔记库」，那是明文、且体积可观；
+   * 这里读到就删掉，不再回填 —— 用户的备份以云端为准，本地只留 localStorage 兜底
+   * 形态的轻量 copySnapshot 供「清空数据」前一次性找回，不做多版本备份。
+   */
   try {
+    purgeLegacyLocalKeys([SNAPSHOTS_STORE_KEY])
     if (window.electronAPI?.storeGet) {
       const stored = await window.electronAPI.storeGet(SNAPSHOTS_STORE_KEY)
-      if (Array.isArray(stored)) {
-        // 老版本在 localStorage 里还镜像过一份（leveldb 被它撑到近百 MB）。
-        // 以 store 为准，顺手把这坨历史遗留删掉 —— 不再从 legacy 回填
-        purgeLegacyLocalKeys([SNAPSHOTS_STORE_KEY])
-        return stored
+      if (stored !== undefined && stored !== null) {
+        await window.electronAPI.storeSet(SNAPSHOTS_STORE_KEY, [])
       }
     }
-    // 无 store 数据时也不回填巨型 legacy 快照，只清掉残留
-    purgeLegacyLocalKeys([SNAPSHOTS_STORE_KEY])
   } catch {
     // ignore
   }
@@ -1593,82 +1525,4 @@ export function createSnapshotFromState(
   }
 }
 
-// ================= 6. 1分钟部署 Cloudflare Worker 代码模板 =================
-export const CLOUDFLARE_WORKER_SCRIPT = `/**
- * devNotes Cloudflare Worker 同步网关
- * 部署指南：
- * 1. 登录 Cloudflare Dashboard -> Workers & Pages -> Create Worker
- * 2. 将此代码全选替换并点击 Deploy 保存发布
- * 3. 在 Settings -> Variables 中添加 KV Namespace 绑定 (变量名必须为: FEHELPER_KV)
- * 4. 可选：在 Settings -> Variables 中添加环境变量 SECRET_TOKEN (如: my_secret_key)
- */
-
-export default {
-  async fetch(request, env) {
-    const corsHeaders = {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-sync-token',
-    };
-
-    if (request.method === 'OPTIONS') {
-      return new Response(null, { headers: corsHeaders });
-    }
-
-    // 鉴权校验（如果配置了 SECRET_TOKEN）
-    if (env.SECRET_TOKEN) {
-      const auth = request.headers.get('Authorization') || '';
-      const token = auth.replace('Bearer ', '') || request.headers.get('x-sync-token');
-      if (token !== env.SECRET_TOKEN) {
-        return new Response(JSON.stringify({ error: 'Unauthorized: Invalid sync token' }), {
-          status: 401,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
-      }
-    }
-
-    const url = new URL(request.url);
-
-    // 健康检查探针
-    if (url.pathname === '/health') {
-      return new Response(JSON.stringify({ status: 'ok', service: 'devNotes CF Sync' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-
-    if (url.pathname === '/sync') {
-      if (!env.FEHELPER_KV) {
-        return new Response(JSON.stringify({ error: 'Worker未绑定 FEHELPER_KV 命名空间' }), {
-          status: 500,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
-      }
-
-      // 获取云端备份
-      if (request.method === 'GET') {
-        const data = await env.FEHELPER_KV.get('fehelper_notes_backup');
-        if (!data) {
-          return new Response(JSON.stringify({}), {
-            status: 404,
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          });
-        }
-        return new Response(data, {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
-      }
-
-      // 上传备份
-      if (request.method === 'POST') {
-        const body = await request.text();
-        await env.FEHELPER_KV.put('fehelper_notes_backup', body);
-        return new Response(JSON.stringify({ success: true, savedAt: Date.now() }), {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
-      }
-    }
-
-    return new Response('devNotes Cloudflare Sync Worker is running', { headers: corsHeaders });
-  },
-};
-`
+// Worker 网关源码不在客户端里手抄一份，见 utils/cfWorkerScript（从 cloudflare/sync-worker 内联）

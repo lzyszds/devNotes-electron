@@ -99,6 +99,11 @@ import { captureWindowsRegion, isWindowsNativeAvailable, releaseWindowsNativeRes
 import { lightOcrRecognize, shutdownLightOcr } from './lightOcr'
 import { initDebugLog, mainLog, registerRendererLogIpc } from './debugLog'
 import {
+  loadSyncSecrets,
+  saveSyncSecrets,
+  clearSyncSecrets,
+} from './syncSecrets'
+import {
   MAX_ENTRIES,
   buildEntry,
   shouldCapture,
@@ -1335,6 +1340,8 @@ function createMainWindow() {
     minWidth: 380,
     minHeight: 520,
     title: 'devNotes',
+    // 与 index.html 内联启动页底色（#FAF9F7）对齐：窗口骨架刚建出到首帧绘制之间不再闪纯白或黑块
+    backgroundColor: '#FAF9F7',
     // 无边框：系统的标题栏和菜单栏都不要，顶部只保留应用自绘的那条 bar。
     // 代价是拖拽、双击最大化、最小化/最大化/关闭全部落到渲染层的 drag-region 与三个圆点上。
     frame: false,
@@ -1402,6 +1409,8 @@ function createToolWindow(toolName: string) {
     minWidth: 380,
     minHeight: 520,
     title: `devNotes - ${toolName}`,
+    // 与主窗口一致的暖纸底色，独立工具窗启动期也不闪纯白
+    backgroundColor: '#FAF9F7',
     frame: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -2516,6 +2525,15 @@ function setupIpc() {
     invalidateTrayMarket()
     return gateCredentialStatus()
   })
+
+  /* ---------------- 云同步口令（不进明文配置，走系统钥匙串） ---------------- */
+  ipcMain.handle('sync-secrets-load', () => loadSyncSecrets())
+  ipcMain.handle(
+    'sync-secrets-save',
+    (_event, payload: { workerToken?: string; encryptionPassword?: string; remember?: boolean }) =>
+      saveSyncSecrets(payload || {}),
+  )
+  ipcMain.handle('sync-secrets-clear', () => clearSyncSecrets())
 
   ipcMain.handle('system-kill-process', async (_, pid: number) => {
     return await killProcess(pid)

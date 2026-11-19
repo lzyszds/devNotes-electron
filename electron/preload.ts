@@ -274,6 +274,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('gate-credentials-save', payload),
   gateCredentialsClear: (): Promise<{ configured: boolean; encryptionAvailable: boolean }> =>
     ipcRenderer.invoke('gate-credentials-clear'),
+  /** 云同步口令：存在主进程（系统钥匙串），渲染层只拿回显示用的副本 */
+  syncSecretsLoad: (): Promise<{ workerToken: string; encryptionPassword: string; remembered: boolean; available: boolean }> =>
+    ipcRenderer.invoke('sync-secrets-load'),
+  syncSecretsSave: (payload: { workerToken?: string; encryptionPassword?: string; remember?: boolean }): Promise<{ remembered: boolean; available: boolean }> =>
+    ipcRenderer.invoke('sync-secrets-save', payload),
+  syncSecretsClear: (): Promise<void> => ipcRenderer.invoke('sync-secrets-clear'),
   
   // Notifications
   showNotification: (title: string, body: string, options?: { focusMainWindow?: boolean }) =>
