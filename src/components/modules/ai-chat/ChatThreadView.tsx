@@ -508,6 +508,65 @@ const ReasoningAxis: FC<{ text: string; running: boolean; durationMs?: number }>
   )
 }
 
+/* ============================ 消息正文可折叠 ============================ */
+
+/**
+ * 消息正文可折叠容器：默认最多显示 maxLines 行，超出部分隐藏，
+ * 点击「展开全部」后撑开显示完整内容。用于避免长消息撑爆视口。
+ */
+const CollapsibleContent: FC<{
+  children: ReactNode
+  maxLines?: number
+  /** 单行高度（rem），需与正文的实际行高一致，否则折叠切割点会偏 */
+  lineHeight?: number
+  className?: string
+  label?: string
+}> = ({ children, maxLines = 4, lineHeight = 1.25, className, label = '展开全部' }) => {
+  const [open, setOpen] = useState(false)
+  const [overflowing, setOverflowing] = useState(false)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const maxHeightRem = lineHeight * maxLines
+
+  // 只有内容真的超过 maxLines 行时才露出「展开全部」，短消息保持原样
+  useEffect(() => {
+    if (open) return
+    const el = contentRef.current
+    if (!el) return
+    const check = () => {
+      setOverflowing(el.scrollHeight > el.clientHeight + 1)
+    }
+    check()
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [open, maxHeightRem, children])
+
+  return (
+    <div className={cn('relative', className)}>
+      <div
+        ref={contentRef}
+        className="transition-all duration-200 ease-out"
+        style={{
+          maxHeight: open ? 'none' : `${maxHeightRem}rem`,
+          overflow: open ? 'visible' : 'hidden',
+        }}
+      >
+        {children}
+      </div>
+      {!open && overflowing && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="mt-1.5 inline-flex items-center gap-1 cursor-pointer text-[11px] text-[#191918] underline underline-offset-2 hover:text-[#1C1C1C]"
+        >
+          {label}
+          <ChevronDown size={10} className="text-[#787774] transition-transform duration-200" />
+        </button>
+      )}
+    </div>
+  )
+}
+
 /* ============================ 消息 ============================ */
 
 /** 从 runtime 消息上取项目专属字段（模型名 / 耗时 / 引用标签） */
@@ -727,8 +786,10 @@ const UserMessage: FC = () => {
           </div>
         ) : null}
 
-        <div className="rounded-xl rounded-tr-sm border border-[#E6E6E3] bg-[#F3F3F1] px-4 py-2.5 text-[13px] leading-7 break-words whitespace-pre-wrap text-[#191918] select-text">
-          <MessagePrimitive.Parts components={{ Text: ({ text }) => <>{text}</> }} />
+        <div className="rounded-2xl border border-[#E6E6E3] bg-[#F3F3F1] px-4 py-2.5 text-[13px] leading-4 break-words whitespace-pre-wrap text-[#191918] select-text">
+          <CollapsibleContent lineHeight={1} maxLines={4}>
+            <MessagePrimitive.Parts components={{ Text: ({ text }) => <>{text}</> }} />
+          </CollapsibleContent>
         </div>
 
         <AuiIf condition={(s) => !s.thread.isRunning}>

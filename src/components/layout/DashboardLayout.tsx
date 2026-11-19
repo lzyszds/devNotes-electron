@@ -1693,7 +1693,7 @@ export default function DashboardLayout({
             >
               <main
                 data-tool-canvas
-                className="flex-1 flex flex-col bg-[#FFFFFF] overflow-hidden rounded-r-2xl min-w-0 relative h-full"
+                className="flex-1 flex flex-col bg-[#FFFFFF] overflow-hidden rounded-r-2xl min-w-0 relative h-full select-text"
               >
             {/* 中间内容画布：挂载工具主页面（标题栏已并入各工具 ToolShell 自己的底部状态栏） */}
             <div className="flex-1 overflow-hidden relative bg-[#FFFFFF]">

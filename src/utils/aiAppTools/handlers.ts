@@ -7,6 +7,7 @@
 
 import QRCode from 'qrcode'
 import { lookupIpGeo } from '../ipGeoClient'
+import { AI_JUDGE_HANDLERS } from './handlersAiJudge'
 import { formatDateKey, getLunarDayDetail } from '../lunarCalendar'
 import { useCalendarStore } from '../../store/calendarStore'
 import { useMarketBoardStore } from '../../store/marketBoardStore'
@@ -600,4 +601,5 @@ export const APP_TOOL_HANDLERS: AiAppToolDefinition[] = [
   marketNews,
   marketPortfolio,
   ...DEV_TOOL_HANDLERS,
+  ...AI_JUDGE_HANDLERS,
 ]

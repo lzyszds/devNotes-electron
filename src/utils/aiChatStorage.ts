@@ -82,6 +82,32 @@ export function createNewSession(presetId = 'general', title = '新对话'): AiC
   }
 }
 
+/**
+ * 按 session.id 去重：
+ * 若历史数据因重入更新出现相同 id 的重复项，保留消息更多或更新时间更新的那条，
+ * 彻底杜绝重复 key 引发的「一次新建出两条、删一条把另一条也删掉」及 React 僵尸节点问题。
+ */
+function dedupeSessions(sessions: AiChatSession[]): AiChatSession[] {
+  const map = new Map<string, AiChatSession>()
+  for (const s of sessions) {
+    if (!s || typeof s.id !== 'string') continue
+    const existing = map.get(s.id)
+    if (!existing) {
+      map.set(s.id, s)
+    } else {
+      const existingLen = existing.messages?.length ?? 0
+      const curLen = s.messages?.length ?? 0
+      if (
+        curLen > existingLen ||
+        (curLen === existingLen && (s.updatedAt ?? 0) >= (existing.updatedAt ?? 0))
+      ) {
+        map.set(s.id, s)
+      }
+    }
+  }
+  return Array.from(map.values())
+}
+
 /** 异步 load 填入后的会话列表；首屏在 load 完成前用默认空会话 */
 let cachedSessions: AiChatSession[] | null = null
 /** 当前活跃会话 ID 的内存副本 */
@@ -158,7 +184,7 @@ function seedFromPreload(): void {
     storedSessions.length > 0 &&
     typeof (storedSessions[0] as AiChatSession)?.id === 'string'
   ) {
-    cachedSessions = storedSessions as AiChatSession[]
+    cachedSessions = dedupeSessions(storedSessions as AiChatSession[])
   }
 
   const storedActiveId = preloaded[AI_CHAT_ACTIVE_ID_KEY]
@@ -173,7 +199,8 @@ export function getCachedChatSessions(): AiChatSession[] {
   // 防抖还没落地时，内存里的那份一定比已落盘的新（首次进入组件就先拿它）
   if (pendingSessions) return pendingSessions
   if (cachedSessions) return cachedSessions
-  return [createNewSession('general', '新对话')]
+  cachedSessions = [createNewSession('general', '新对话')]
+  return cachedSessions
 }
 
 /** 同步读取缓存的当前活跃会话 ID */
@@ -184,6 +211,10 @@ export function getCachedActiveSessionId(): string {
 
 /** 读取所有历史会话列表（electron-store；空则一次性迁 localStorage 遗留） */
 export async function loadChatSessions(): Promise<AiChatSession[]> {
+  // 若内存中已有未落盘的新增/修改，优先以内存最新状态为准，防止异步读盘覆盖刚新建的会话
+  if (pendingSessions && pendingSessions.length > 0) {
+    return pendingSessions
+  }
   try {
     let stored: unknown = null
     if (window.electronAPI?.storeGet) {
@@ -205,13 +236,27 @@ export async function loadChatSessions(): Promise<AiChatSession[]> {
       purgeLegacyLocalKeys([AI_CHAT_SESSIONS_STORAGE_KEY])
     }
 
+    if (pendingSessions && pendingSessions.length > 0) {
+      return pendingSessions
+    }
+
     if (Array.isArray(stored) && stored.length > 0) {
-      cachedSessions = stored as AiChatSession[]
+      const rawList = stored as AiChatSession[]
+      const deduped = dedupeSessions(rawList)
+      cachedSessions = deduped
+      if (deduped.length !== rawList.length) {
+        window.electronAPI?.storeSet?.(AI_CHAT_SESSIONS_STORAGE_KEY, deduped).catch(() => {})
+      }
       sessionListeners.forEach((fn) => fn(cachedSessions!))
       return cachedSessions
     }
   } catch {
     // ignore
+  }
+
+  if (cachedSessions && cachedSessions.length > 0) {
+    sessionListeners.forEach((fn) => fn(cachedSessions!))
+    return cachedSessions
   }
 
   // 默认赠送一个初始空会话
@@ -232,14 +277,29 @@ export function saveChatSessions(sessions: AiChatSession[]): void {
    * JSON.stringify / IPC 是切会话卡顿的老来源之一。与磁盘写入共用同一个
    * 300ms 防抖，窗口关闭时由 flushChatSessions 兜底。
    */
-  pendingSessions = sessions
-  cachedSessions = sessions
-  sessionListeners.forEach((fn) => fn(sessions))
+  const cleaned = dedupeSessions(sessions)
+  pendingSessions = cleaned
+  cachedSessions = cleaned
+  sessionListeners.forEach((fn) => fn(cleaned))
 
   if (saveSessionsTimer) clearTimeout(saveSessionsTimer)
   saveSessionsTimer = setTimeout(() => {
     flushChatSessions()
   }, 300)
+}
+
+/**
+ * 基于当前缓存会话列表执行原子更新并广播给所有订阅组件。
+ * 注意：绝不能在 React setState(prev => ...) 的 updater 内部调用 saveChatSessions，
+ * 否则订阅回调在 updater 执行期间同步触发 setState 会导致 updater 被重入执行两次。
+ */
+export function updateChatSessions(
+  updater: (prev: AiChatSession[]) => AiChatSession[]
+): AiChatSession[] {
+  const prev = getCachedChatSessions()
+  const next = dedupeSessions(updater(prev))
+  saveChatSessions(next)
+  return next
 }
 
 /**

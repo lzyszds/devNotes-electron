@@ -7,6 +7,7 @@
  */
 
 export type AppToolGroupId =
+  | 'ai'
   | 'market'
   | 'automation'
   | 'info'
@@ -22,6 +23,11 @@ export type AppToolGroup = {
 
 /** 输入台勾选面板的分组顺序 */
 export const APP_TOOL_GROUPS: AppToolGroup[] = [
+  {
+    id: 'ai',
+    label: 'AI 智能研判',
+    toolNames: ['ai_judgment'],
+  },
   {
     id: 'market',
     label: '行情与资产',
@@ -59,6 +65,7 @@ export const APP_TOOL_GROUPS: AppToolGroup[] = [
  * 偏向「查数帮规划」：持仓、行情、资讯、定时巡检 + 几个无害本地工具。
  */
 export const DEFAULT_ENABLED_APP_TOOLS: string[] = [
+  'ai_judgment',
   'market_portfolio',
   'market_quotes',
   'market_news',

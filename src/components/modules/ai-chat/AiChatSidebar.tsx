@@ -519,7 +519,7 @@ export default function AiChatSidebar() {
             <div className="space-y-1">
               <div className="px-2 py-0.5 text-[10px] font-semibold text-[#787774] tracking-wider uppercase flex items-center justify-between">
                 <span>最近会话</span>
-                <span className="font-mono text-[#9A9996]">{filteredSessions.length}</span>
+                <span className="font-mono text-[#9A9996]">{recentSessions.length}</span>
               </div>
               {recentSessions.map((session) => (
                 <SessionItem

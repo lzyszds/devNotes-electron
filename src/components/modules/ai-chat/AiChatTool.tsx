@@ -56,6 +56,7 @@ import {
   saveChatSessions,
   subscribeActiveSessionId,
   subscribeChatSessions,
+  updateChatSessions,
   type AiChatMessage,
   type AiChatSession,
 } from '../../../utils/aiChatStorage'
@@ -302,13 +303,9 @@ export default function AiChatTool() {
     return getPresetById(activeSession?.presetId || 'general')
   }, [activeSession?.presetId])
 
-  // 持久化更新所有会话
+  // 持久化更新所有会话（走 aiChatStorage 原子更新并经订阅同步，避免在 setState updater 内调用广播造成重入翻倍）
   const updateAndSaveSessions = useCallback((updater: (prev: AiChatSession[]) => AiChatSession[]) => {
-    setSessions((prev) => {
-      const next = updater(prev)
-      saveChatSessions(next)
-      return next
-    })
+    updateChatSessions(updater)
   }, [])
 
   // 切换活跃会话。轻量 UI（侧栏高亮/标题/输入区）用普通 setState 立即提交，点击即刻反馈；
@@ -367,30 +364,30 @@ export default function AiChatTool() {
     showToast(`已切换角色为「${preset.name}」`, 'default')
   }, [activeSession, updateAndSaveSessions, showToast])
 
-  // 删除单场会话。读取「当前会话」走 ref 而非 state 依赖；
-  // 切换目标会话同样走普通 setState 立即提交（消息列表由 deferred 延后渲染）。
+  // 删除单场会话：直接基于最新缓存列表过滤并广播，不在 setSessions updater 内触发订阅通知
   const handleDeleteSession = useCallback((sessionId: string) => {
-    setSessions((currentSessions) => {
-      if (currentSessions.length <= 1) {
-        const fresh = createNewSession('general', '日常全能问答')
-        saveChatSessions([fresh])
-        activeSessionIdRef.current = fresh.id
-        setActiveSessionId(fresh.id)
-        setVisibleMessageCount(MESSAGE_WINDOW_STEP)
-        saveActiveSessionId(fresh.id)
-        return [fresh]
-      }
-      const nextSessions = currentSessions.filter((s) => s.id !== sessionId)
-      saveChatSessions(nextSessions)
-      if (activeSessionIdRef.current === sessionId) {
-        const nextActive = nextSessions[0].id
-        activeSessionIdRef.current = nextActive
-        setActiveSessionId(nextActive)
-        setVisibleMessageCount(MESSAGE_WINDOW_STEP)
-        saveActiveSessionId(nextActive)
-      }
-      return nextSessions
-    })
+    const currentSessions = getCachedChatSessions()
+    const nextSessions = currentSessions.filter((s) => s.id !== sessionId)
+    if (nextSessions.length === 0) {
+      const fresh = createNewSession('general', '日常全能问答')
+      saveChatSessions([fresh])
+      activeSessionIdRef.current = fresh.id
+      setActiveSessionId(fresh.id)
+      setVisibleMessageCount(MESSAGE_WINDOW_STEP)
+      void saveActiveSessionId(fresh.id)
+      return
+    }
+    saveChatSessions(nextSessions)
+    if (
+      activeSessionIdRef.current === sessionId ||
+      !nextSessions.some((s) => s.id === activeSessionIdRef.current)
+    ) {
+      const nextActive = nextSessions[0].id
+      activeSessionIdRef.current = nextActive
+      setActiveSessionId(nextActive)
+      setVisibleMessageCount(MESSAGE_WINDOW_STEP)
+      void saveActiveSessionId(nextActive)
+    }
   }, [])
 
   // 清空当前会话的消息记录

@@ -493,15 +493,25 @@ export default function ClipboardPanel() {
                       {entry.type === 'image' ? (
                         <img
                           /*
-                           * 缩略图走 appdata://clipboard-images/<imageId>.png 直读磁盘，
-                           * 不再从 history JSON 里 load 大块 base64。
-                           * 旧格式 entry（尚未迁移完的兜底）仍有 inline dataURL
+                           * 缩略图走 dnclip://thumb/<imageId> —— 由主进程的 dnclip 协议
+                           * 直接回磁盘上的缩略图字节（见 electron/clipboardImages.ts），
+                           * 不经过 IPC/JSON 搬运。这里曾误写成 appdata://clipboard-images/…，
+                           * 该协议并不存在，导致所有图片显示成裂图。
+                           * 旧格式 entry（尚未迁移、无 imageId）仍有 inline dataURL 兜底。
                            */
                           src={
                             entry.imageId
-                              ? `appdata://clipboard-images/${entry.imageId}.png`
+                              ? `dnclip://thumb/${entry.imageId}`
                               : entry.imageDataUrl
                           }
+                          onError={(e) => {
+                            // 缩略图可能因写入失败缺失：仅回退一次到原图，避免 onError 死循环
+                            const img = e.currentTarget
+                            if (entry.imageId && img.dataset.fallback !== '1') {
+                              img.dataset.fallback = '1'
+                              img.src = `dnclip://image/${entry.imageId}`
+                            }
+                          }}
                           alt="图片"
                           className="w-9 h-9 rounded-md object-cover border border-[#E6E6E3] shrink-0"
                         />
