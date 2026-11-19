@@ -15,15 +15,7 @@ export interface SelectOption<T extends string | number = string> {
   value: T;
   label: string;
   disabled?: boolean;
-  /**
-   * 分组名。相邻且同名的项会被归到一个小标题底下，用来把长清单分段
-   * （如代码块主题按深色/浅色分开）。不必预先排好序，但同组的项要连在一起。
-   */
   group?: string;
-  /**
-   * 子选项。带子选项的项只当分类用 —— Radix Select 没有二级菜单，
-   * 这里展平成 SelectGroup（父 label 当组标题）。
-   */
   children?: SelectOption<T>[];
 }
 
@@ -35,20 +27,11 @@ export interface SelectProps<T extends string | number = string> {
   disabled?: boolean;
   className?: string;
   title?: string;
-  /** 下拉菜单最小宽度，默认与触发器同宽 */
   menuMinWidth?: number | string;
-  /**
-   * 触发器尺寸。sm 给卡片标题栏这类次要位置用 —— 和旁边的小按钮齐平，
-   * 默认 md 与工具页表单一致。
-   */
   size?: "md" | "sm";
-  /**
-   * 展开方向。贴着容器下沿的控件（如卡片底栏）要用 up。
-   */
   placement?: "down" | "up";
 }
 
-/** Radix Select 禁止 value=""，空串用哨兵占位再还原 */
 const EMPTY_SENTINEL = "__devnotes_select_empty__";
 
 function toRadixValue(value: string | number): string {
@@ -66,7 +49,6 @@ function fromRadixValue<T extends string | number>(
   }
   const matched = findOptionByString(options, raw);
   if (matched) return matched.value;
-  /* 数字型 value：选项里是 number，Radix 只给 string */
   const asNum = Number(raw);
   if (Number.isFinite(asNum)) {
     const numHit = findOption(options, asNum as T);
@@ -109,7 +91,6 @@ type RenderBlock<T extends string | number> =
   | { type: "items"; items: SelectOption<T>[] }
   | { type: "group"; label: string; items: SelectOption<T>[] };
 
-/** 把 group / children 展成 Radix 能吃的 Group 结构 */
 function buildBlocks<T extends string | number>(
   options: SelectOption<T>[],
 ): RenderBlock<T>[] {
@@ -145,15 +126,12 @@ function buildBlocks<T extends string | number>(
   return blocks;
 }
 
+/** 与项目其余控件统一：32px 高、7px 圆角、暖灰边框、炭黑聚焦环 */
 const triggerSizes = {
-  md: "h-9 min-w-[88px] px-3 text-xs font-semibold",
-  sm: "h-7 min-w-[76px] px-2 text-[11px] font-medium",
+  md: "h-8 min-w-[88px] px-2.5 text-[13px] font-normal",
+  sm: "h-7 min-w-[76px] px-2 text-[12px] font-medium",
 } as const;
 
-/**
- * 应用内统一下拉：外壳仍是旧 Select API，内核换成 shadcn/Radix Select。
- * 调用方不用改；Dialog 里滚动/点击由 Radix 原生处理。
- */
 export default function Select<T extends string | number = string>({
   value,
   options,
@@ -170,10 +148,6 @@ export default function Select<T extends string | number = string>({
   const selected = findOption(options, value);
   const radixValue = toRadixValue(value);
 
-  /*
-   * 当前值不在 options 里时（例如模型列表还没拉到、但本地已存了模型名），
-   * Radix 会显示空白。补一项，保证触发器上仍能看到当前值。
-   */
   const orphan =
     selected == null && String(value).length > 0
       ? ({ value, label: String(value) } as SelectOption<T>)
@@ -192,7 +166,13 @@ export default function Select<T extends string | number = string>({
   const trigger = (
     <SelectTrigger
       disabled={disabled}
-      className={cn(triggerSizes[size], "w-full", className)}
+      className={cn(
+        triggerSizes[size],
+        "w-full rounded-[7px] border border-[#E6E6E3] bg-white text-[#191918] placeholder:text-[#9B9A97] outline-none transition-all",
+        "shadow-none focus:border-[#1C1C1C] focus:ring-1 focus:ring-[#1C1C1C]",
+        disabled && "opacity-50 cursor-not-allowed",
+        className
+      )}
     >
       <SelectValue placeholder={placeholder} />
     </SelectTrigger>
@@ -210,10 +190,28 @@ export default function Select<T extends string | number = string>({
         side={placement === "up" ? "top" : "bottom"}
         position="popper"
         style={contentStyle}
+        className={cn(
+          // 强制覆盖 shadcn 默认：bg-popover / text-popover-foreground / shadow-md / rounded-md / border
+          "bg-white text-[#191918] shadow-none border border-[#E6E6E3] rounded-[10px]",
+          // 下拉面板柔和阴影（项目统一的模态框阴影色板）
+          "shadow-[0_20px_50px_-12px_rgba(25,25,24,0.16)]",
+          // 限制最大高度（最多360px，不超出屏幕可用高度），超出则滚动；
+          // 配合 shadcn SelectContent 自带的 overflow-y-auto，下拉不会再撑破屏幕
+          "max-h-[min(360px,var(--radix-select-content-available-height))] overflow-y-auto",
+          // 打开/关闭动画：animate-in / animate-out 由 index.css 里的 @utility 补全
+          // （映射到 tw-animate-css 的 --animate-in / --animate-out），配合
+          // fade-in-0 / zoom-in-95 实现淡入 + 微放大，与项目其余浮层完全一致
+          "data-[state=open]:animate-in data-[state=closed]:animate-out",
+          "data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0",
+          "data-[state=open]:zoom-in-95 data-[state=closed]:zoom-out-95"
+        )}
       >
         {orphan && (
           <SelectGroup>
-            <SelectItem value={toRadixValue(orphan.value)}>
+            <SelectItem
+              value={toRadixValue(orphan.value)}
+              className="text-[#191918]"
+            >
               {orphan.label}
             </SelectItem>
           </SelectGroup>
@@ -227,6 +225,12 @@ export default function Select<T extends string | number = string>({
                     key={toRadixValue(item.value)}
                     value={toRadixValue(item.value)}
                     disabled={item.disabled}
+                    className={cn(
+                      "text-[#191918] transition-colors",
+                      disabled && "opacity-40 cursor-not-allowed",
+                      // 悬停态：暖灰底 + 炭黑字，覆盖 shadcn 默认 focus:bg-accent
+                      "data-[highlighted]:bg-[#F7F7F5] data-[highlighted]:text-[#1C1C1C]"
+                    )}
                   >
                     {item.label}
                   </SelectItem>
@@ -236,12 +240,22 @@ export default function Select<T extends string | number = string>({
           }
           return (
             <SelectGroup key={`group-${block.label}-${index}`}>
-              <SelectLabel>{block.label}</SelectLabel>
+              {/* 分组标题：小字号、灰色、半大写，视觉上与选项区分 */}
+              <SelectLabel
+                className="px-3 py-2 text-[11px] font-semibold text-[#5F5E5B] tracking-[0.02em] uppercase"
+              >
+                {block.label}
+              </SelectLabel>
               {block.items.map((item) => (
                 <SelectItem
                   key={toRadixValue(item.value)}
                   value={toRadixValue(item.value)}
                   disabled={item.disabled}
+                  className={cn(
+                    "text-[#191918] transition-colors",
+                    disabled && "opacity-40 cursor-not-allowed",
+                    "data-[highlighted]:bg-[#F7F7F5] data-[highlighted]:text-[#1C1C1C]"
+                  )}
                 >
                   {item.label}
                 </SelectItem>
@@ -250,7 +264,7 @@ export default function Select<T extends string | number = string>({
           );
         })}
         {blocks.length === 0 && !orphan && (
-          <div className="px-3 py-2 text-xs text-slate-400">暂无选项</div>
+          <div className="px-3 py-2 text-xs text-[#5F5E5B]">暂无选项</div>
         )}
       </SelectContent>
     </ShadcnSelect>

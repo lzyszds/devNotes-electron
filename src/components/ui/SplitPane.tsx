@@ -3,25 +3,22 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { useUiPrefsStore } from "../../store/uiPrefsStore";
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+  type ImperativePanelGroupHandle,
+} from "./shadcn/resizable";
 
 /*
- * 可拖拽的左右分栏。
+ * 可拖拽的左右分栏（底层基于 shadcn Resizable 原语）。
  *
- * 动机：工具页的双栏原先都是 `grid lg:grid-cols-2` —— 断点一成不变的五五开。
- * JSON 输入长、对比结果短，或者正则文本长、匹配列表短的时候，用户只能干看着
- * 一半宽度空在那儿。这里把「分几比几」交给用户，比例写进 uiPrefsStore 持久化。
- *
- * 与翻译页那套手写 splitter 的取舍差异：
- * - 那边是两张大卡片 + 挂件（比例气泡、双击复原），拖拽期间 local state 驱动；
- * - 这里是「工具页通用件」，任何工具塞两个卡片进去就能用，气泡和标签都做成
- *   可选参数。指针捕获、select-none、aria 语义两边一致。
- *
- * 移动端（< md）不出现分栏条，退回上下单列：窄屏上左右各 300px 的编辑器
- * 还不如上下堆叠好用。
+ * 保持原有 SplitPaneProps 接口与 uiPrefsStore.splitRatios (0~1) 完全兼容：
+ * - 桌面端（容器宽度足够容纳左右两栏）渲染 ResizablePanelGroup + gutter 把手；
+ * - 窄屏 / 移动端（< 544px）自动退化为上下堆叠单列，避免左右各被挤成细条。
  */
 
 /** 每一侧的最小宽度，低于这个值卡片标题栏的操作区就挤没了 */
@@ -32,7 +29,7 @@ export interface SplitPaneProps {
   storageKey: string;
   left: ReactNode;
   right: ReactNode;
-  /** 初始比例（左栏占比），默认 0.5 */
+  /** 初始比例（左栏占比 0~1），默认 0.5 */
   defaultRatio?: number;
   /** 自定义分栏条标题；不传就用默认文案 */
   handleTitle?: string;
@@ -55,25 +52,23 @@ export default function SplitPane({
   const setSplitRatio = useUiPrefsStore((s) => s.setSplitRatio);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const ratioRef = useRef(stored ?? defaultRatio);
-  const [ratio, setRatio] = useState(stored ?? defaultRatio);
-  const [dragging, setDragging] = useState(false);
-  /** 分栏条是否真的可拖（受容器宽度约束），窄到放不下两栏时直接隐藏 */
+  const groupRef = useRef<ImperativePanelGroupHandle>(null);
+
+  const initialRatio = Math.min(Math.max(stored ?? defaultRatio, 0.15), 0.85);
+  const [ratio, setRatio] = useState(initialRatio);
   const [resizable, setResizable] = useState(true);
+  const [minPct, setMinPct] = useState(20);
 
-  // 别的入口改了同一条比例（云端同步写回、设置页复原）时跟一下
+  // 外部同步（云端恢复 / 重置）时同步布局
   useLayoutEffect(() => {
-    if (dragging) return;
     if (typeof stored !== "number") return;
-    ratioRef.current = stored;
-    setRatio(stored);
-  }, [stored, dragging]);
+    const clamped = Math.min(Math.max(stored, minPct / 100), 1 - minPct / 100);
+    setRatio(clamped);
+    const leftPct = Math.round(clamped * 1000) / 10;
+    groupRef.current?.setLayout([leftPct, 100 - leftPct]);
+  }, [stored, minPct]);
 
-  /*
-   * 容器变窄时把存下来的比例夹回安全区间，并把分栏条藏起来。
-   * 用 ResizeObserver 而不是 window.resize：侧栏展开 / 收起时窗口尺寸没变，
-   * 只是工具区被挤窄了，靠窗口事件收不到。
-   */
+  // 监测容器宽度，窄于两栏最小宽度之和时退化为上下堆叠
   useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -81,13 +76,12 @@ export default function SplitPane({
       const width = el.clientWidth;
       const canResize = width >= MIN_PANE_PX * 2 + 24;
       setResizable(canResize);
-      if (!canResize) return;
-      const min = MIN_PANE_PX / width;
-      const clamped = Math.min(Math.max(ratioRef.current, min), 1 - min);
-      if (clamped !== ratioRef.current) {
-        ratioRef.current = clamped;
-        setRatio(clamped);
-      }
+      if (!canResize || width <= 0) return;
+      const nextMinPct = Math.min(
+        45,
+        Math.max(15, Math.round((MIN_PANE_PX / width) * 100))
+      );
+      setMinPct(nextMinPct);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -95,117 +89,85 @@ export default function SplitPane({
     return () => observer.disconnect();
   }, []);
 
-  const commit = useCallback(
-    (next: number) => {
-      ratioRef.current = next;
-      setSplitRatio(storageKey, next);
+  const handleLayout = useCallback(
+    (sizes: number[]) => {
+      if (sizes.length < 2) return;
+      const nextRatio = Math.min(Math.max(sizes[0] / 100, 0.15), 0.85);
+      setRatio(nextRatio);
+      setSplitRatio(storageKey, Number(nextRatio.toFixed(4)));
     },
     [setSplitRatio, storageKey]
   );
 
-  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setDragging(true);
-  };
-
-  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!dragging) return;
-    const el = containerRef.current;
-    if (!el || el.clientWidth <= 0) return;
-    const rect = el.getBoundingClientRect();
-    const min = MIN_PANE_PX / rect.width;
-    const next = Math.min(
-      Math.max((e.clientX - rect.left) / rect.width, min),
-      1 - min
+  const resetRatio = useCallback(() => {
+    const clamped = Math.min(
+      Math.max(defaultRatio, minPct / 100),
+      1 - minPct / 100
     );
-    ratioRef.current = next;
-    setRatio(next);
-  };
+    const leftPct = Math.round(clamped * 1000) / 10;
+    groupRef.current?.setLayout([leftPct, 100 - leftPct]);
+    setRatio(clamped);
+    setSplitRatio(storageKey, clamped);
+  }, [defaultRatio, minPct, setSplitRatio, storageKey]);
 
-  const handlePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!dragging) return;
-    setDragging(false);
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      /* 指针已经丢了，捕获自然也不存在 */
-    }
-    // 拖拽期间只动 local state（60fps 不掉帧），松手才落盘
-    commit(ratioRef.current);
-  };
+  const leftPctDisplay = Math.round(ratio * 100);
+  const rightPctDisplay = 100 - leftPctDisplay;
+  const badgeText = paneLabels
+    ? `${paneLabels[0]} ${leftPctDisplay}% · ${paneLabels[1]} ${rightPctDisplay}%`
+    : `${leftPctDisplay}% : ${rightPctDisplay}%`;
 
-  const resetRatio = () => {
-    if (!resizable) return;
-    const el = containerRef.current;
-    const min = el && el.clientWidth > 0 ? MIN_PANE_PX / el.clientWidth : 0;
-    commit(Math.min(Math.max(defaultRatio, min), 1 - min));
-  };
+  const defaultLeftPct = Math.round(initialRatio * 1000) / 10;
 
   return (
     <div
       ref={containerRef}
       className={`flex flex-col ${
-        resizable ? "md:flex-row" : ""
-      } md:items-stretch ${
-        dragging ? "select-none cursor-col-resize" : ""
-      } ${className}`}
+        resizable ? "md:flex-row" : "gap-3"
+      } min-h-0 min-w-0 ${className}`}
     >
-      <div
-        className="min-h-0 min-w-0 flex flex-col overflow-hidden"
-        style={resizable ? { flex: `${ratio} 1 0px` } : { flex: "1 1 0px" }}
-      >
-        {left}
-      </div>
-
-      {resizable && (
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-valuenow={Math.round(ratio * 100)}
-          aria-label="拖动调整左右宽度，双击复原"
-          title={handleTitle}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
-          onDoubleClick={resetRatio}
-          className="hidden md:flex items-center justify-center w-3.5 shrink-0 relative select-none cursor-col-resize z-10 group touch-none"
+      {resizable ? (
+        <ResizablePanelGroup
+          ref={groupRef}
+          direction="horizontal"
+          onLayout={handleLayout}
+          className="h-full w-full items-stretch"
         >
-          <div
-            className={`w-[2px] h-full rounded-full transition-colors ${
-              dragging
-                ? "bg-[#1C1C1C]/60"
-                : "bg-transparent group-hover:bg-[#C1C0BD]"
-            }`}
-          />
-          <div
-            className={`absolute top-1/2 -translate-y-1/2 w-[4px] rounded-full transition-all duration-150 shadow-xs ${
-              dragging
-                ? "h-14 bg-[#1C1C1C] scale-110"
-                : "h-8 bg-[#D8D7D3] group-hover:h-12 group-hover:bg-[#1C1C1C] group-hover:scale-105"
-            }`}
-          />
-          {dragging && (
-            <div className="absolute top-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#1C1C1C]/90 text-white text-[10px] font-mono tracking-tight shadow-md pointer-events-none whitespace-nowrap z-20 border border-white/10">
-              {paneLabels
-                ? `${paneLabels[0]} ${Math.round(ratio * 100)}% · ${
-                    paneLabels[1]
-                  } ${Math.round((1 - ratio) * 100)}%`
-                : `${Math.round(ratio * 100)}% : ${Math.round(
-                    (1 - ratio) * 100
-                  )}%`}
-            </div>
-          )}
-        </div>
-      )}
+          <ResizablePanel
+            defaultSize={defaultLeftPct}
+            minSize={minPct}
+            maxSize={100 - minPct}
+            className="min-h-0 min-w-0 flex flex-col overflow-hidden"
+          >
+            {left}
+          </ResizablePanel>
 
-      <div
-        className="min-h-0 min-w-0 flex flex-col overflow-hidden"
-        style={resizable ? { flex: `${1 - ratio} 1 0px` } : { flex: "1 1 0px" }}
-      >
-        {right}
-      </div>
+          <ResizableHandle
+            variant="gutter"
+            withHandle
+            title={handleTitle}
+            onDoubleClick={resetRatio}
+            badge={badgeText}
+          />
+
+          <ResizablePanel
+            defaultSize={100 - defaultLeftPct}
+            minSize={minPct}
+            maxSize={100 - minPct}
+            className="min-h-0 min-w-0 flex flex-col overflow-hidden"
+          >
+            {right}
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      ) : (
+        <>
+          <div className="min-h-0 min-w-0 flex-1 flex flex-col overflow-hidden">
+            {left}
+          </div>
+          <div className="min-h-0 min-w-0 flex-1 flex flex-col overflow-hidden">
+            {right}
+          </div>
+        </>
+      )}
     </div>
   );
 }

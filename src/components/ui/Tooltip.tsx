@@ -11,8 +11,10 @@ export type TooltipProps = {
 }
 export default function Tooltip({ content, children, delay = 400, disabled = false, placement = 'top' }: TooltipProps) {
   if (disabled || !content) return children
-  const trigger = cloneElement(children, {
-    'aria-label': children.props['aria-label'] ?? (typeof content === 'string' ? content : undefined),
+  const trigger = cloneElement(children as ReactElement<Record<string, unknown>>, {
+    'aria-label':
+      (children.props as Record<string, unknown>)['aria-label'] ??
+      (typeof content === 'string' ? content : undefined),
   })
   return (
     <TooltipProvider delayDuration={delay}>

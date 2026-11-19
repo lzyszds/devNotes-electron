@@ -1,0 +1,160 @@
+import { useEffect, useState, type ReactNode } from "react"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "./shadcn/alert-dialog"
+import { buttonVariants } from "./shadcn/button"
+import { cn } from "@/lib/utils"
+
+/*
+ * 全站统一确认弹窗（基于 shadcn AlertDialog）：
+ * 彻底替代原生 window.confirm，提供声明式 <ConfirmDialog> 与命令式 confirmAction() 两种用法。
+ */
+
+export interface ConfirmDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  title: ReactNode
+  description?: ReactNode
+  confirmText?: string
+  cancelText?: string
+  danger?: boolean
+  onConfirm: () => void
+}
+
+export function ConfirmDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  confirmText = "确定",
+  cancelText = "取消",
+  danger = false,
+  onConfirm,
+}: ConfirmDialogProps) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          {description && (
+            <AlertDialogDescription>{description}</AlertDialogDescription>
+          )}
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          {/* 破坏性操作默认把安全焦点放在「取消」按钮上，避免连按回车误删 */}
+          <AlertDialogCancel autoFocus={danger}>{cancelText}</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={onConfirm}
+            className={cn(
+              danger &&
+                buttonVariants({
+                  variant: "destructive",
+                  size: "sm",
+                  className: "bg-rose-600 text-white border-rose-600 hover:bg-rose-700",
+                })
+            )}
+          >
+            {confirmText}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
+export interface ConfirmActionOptions {
+  title: string
+  description?: string
+  confirmText?: string
+  cancelText?: string
+  confirmLabel?: string
+  cancelLabel?: string
+  danger?: boolean
+}
+
+type PendingConfirm = ConfirmActionOptions & {
+  resolve: (confirmed: boolean) => void
+}
+
+let listener: ((req: PendingConfirm | null) => void) | null = null
+
+/**
+ * 命令式确认弹窗：在异步回调/右键菜单里直接 `if (!(await confirmAction(...))) return`
+ */
+export function confirmAction(
+  options: string | ConfirmActionOptions
+): Promise<boolean> {
+  const normalized: ConfirmActionOptions =
+    typeof options === "string"
+      ? { title: "操作确认", description: options, danger: true }
+      : options
+
+  return new Promise<boolean>((resolve) => {
+    if (!listener) {
+      resolve(false)
+      return
+    }
+    listener({ ...normalized, resolve })
+  })
+}
+
+export function ConfirmDialogHost() {
+  const [pending, setPending] = useState<PendingConfirm | null>(null)
+
+  useEffect(() => {
+    listener = setPending
+    return () => {
+      if (listener === setPending) listener = null
+    }
+  }, [])
+
+  if (!pending) return null
+
+  const finish = (ok: boolean) => {
+    const current = pending
+    setPending(null)
+    current.resolve(ok)
+  }
+
+  return (
+    <AlertDialog
+      open={Boolean(pending)}
+      onOpenChange={(open) => {
+        if (!open) finish(false)
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{pending.title}</AlertDialogTitle>
+          {pending.description && (
+            <AlertDialogDescription>{pending.description}</AlertDialogDescription>
+          )}
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel
+            autoFocus={pending.danger ?? true}
+            onClick={() => finish(false)}
+          >
+            {pending.cancelText ?? pending.cancelLabel ?? "取消"}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => finish(true)}
+            className={cn(
+              (pending.danger ?? true) &&
+                "bg-rose-600 text-white border-rose-600 hover:bg-rose-700"
+            )}
+          >
+            {pending.confirmText ?? pending.confirmLabel ?? "确定"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}

@@ -43,5 +43,45 @@ export { default as CountUp } from './CountUp'
 export type { CountUpProps } from './CountUp'
 export { default as SplitPane } from './SplitPane'
 export type { SplitPaneProps } from './SplitPane'
+export { Button, buttonVariants } from './shadcn/button'
+export type { ButtonProps } from './shadcn/button'
+export { Input } from './shadcn/input'
+export { Textarea } from './shadcn/textarea'
+export {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverAnchor,
+} from './shadcn/popover'
+export {
+  ResizablePanelGroup,
+  ResizablePanel,
+  ResizableHandle,
+} from './shadcn/resizable'
+export type {
+  ResizableHandleProps,
+  ImperativePanelHandle,
+  ImperativePanelGroupHandle,
+} from './shadcn/resizable'
+export {
+  AlertDialog,
+  AlertDialogTrigger,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from './shadcn/alert-dialog'
+export {
+  ConfirmDialog,
+  ConfirmDialogHost,
+  confirmAction,
+} from './ConfirmDialog'
+export type {
+  ConfirmDialogProps,
+  ConfirmActionOptions,
+} from './ConfirmDialog'
 export { handleTextareaKeyDown } from '../../utils/textareaIndent'
 export type { TextareaIndentOptions } from '../../utils/textareaIndent'

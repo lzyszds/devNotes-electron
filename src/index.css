@@ -1,6 +1,24 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@import "tw-animate-css";
+@config "../tailwind.config.js";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * tw-animate-css (Tailwind v4 版) 只提供了 --animate-in / --animate-out 这两个
+ * theme 变量，并没有 animate-in / animate-out 这两个 utility —— 而项目里所有从
+ * shadcn 拷来的浮层（Dialog / Popover / DropdownMenu / Select / Tooltip …）都写着
+ * `data-[state=open]:animate-in`。这些类在 v4 下原本根本不存在，于是全项目的
+ * 浮层动画集体失效，只剩各组件自带的一点点过渡，看起来又乱又不统一。
+ *
+ * 这里补两个 utility 把它接上：一处定义，全项目所有浮层动画一次性统一生效。
+ * 配合组件里的 fade-in-0 / zoom-in-95 / slide-in-from-* 共同起作用。
+ */
+@utility animate-in {
+  animation: var(--animate-in);
+}
+@utility animate-out {
+  animation: var(--animate-out);
+}
 
 /*
  * 按钮点击涟漪的宿主约束（涟漪见 utils/clickRipple.ts）：
@@ -44,27 +62,35 @@ button{
 }
 
 :root{
- /* shadcn new-york / neutral 官方亮色 token。 */
+ /*
+  * shadcn 语义变量直接对齐 Notion 极简暖灰阶色板：
+  * --background: #FFFFFF (0 0% 100%)
+  * --foreground: #191918 (60 2% 9.6%)
+  * --primary:    #1C1C1C (0 0% 11%)
+  * --muted:      #F3F3F1 (60 6.7% 94.9%)
+  * --muted-fg:   #787774 (45 1.7% 46.3%)
+  * --border:     #E6E6E3 (60 5.9% 89.6%)
+  */
  --background: 0 0% 100%;
- --foreground: 0 0% 3.9%;
+ --foreground: 60 2% 9.6%;
  --card: 0 0% 100%;
- --card-foreground: 0 0% 3.9%;
+ --card-foreground: 60 2% 9.6%;
  --popover: 0 0% 100%;
- --popover-foreground: 0 0% 3.9%;
- --primary: 0 0% 9%;
- --primary-foreground: 0 0% 98%;
- --secondary: 0 0% 96.1%;
- --secondary-foreground: 0 0% 9%;
- --muted: 0 0% 96.1%;
- --muted-foreground: 0 0% 45.1%;
- --accent: 0 0% 96.1%;
- --accent-foreground: 0 0% 9%;
- --destructive: 0 84.2% 60.2%;
+ --popover-foreground: 60 2% 9.6%;
+ --primary: 0 0% 11%;
+ --primary-foreground: 0 0% 100%;
+ --secondary: 60 6.7% 94.9%;
+ --secondary-foreground: 60 2% 9.6%;
+ --muted: 60 6.7% 94.9%;
+ --muted-foreground: 45 1.7% 46.3%;
+ --accent: 60 6.7% 94.9%;
+ --accent-foreground: 60 2% 9.6%;
+ --destructive: 346.8 77.2% 49.8%;
  --destructive-foreground: 0 0% 98%;
- --border: 0 0% 89.8%;
- --input: 0 0% 89.8%;
- --ring: 0 0% 3.9%;
- --radius: 0.5rem;
+ --border: 60 5.9% 89.6%;
+ --input: 60 5.9% 89.6%;
+ --ring: 0 0% 11%;
+ --radius: 0.4375rem;
 
  /*
  * 翻译页底栏「上下滚翻」槽位的高度。
@@ -629,18 +655,9 @@ textarea{
  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
  }
 
- /* Premium Form Inputs */
- .tool-input{
- @apply w-full h-9 rounded-[10px] border border-slate-200/80 bg-white px-3 text-[13px] text-slate-800 outline-none transition-all duration-200 placeholder:text-slate-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10;
- }
-
- .tool-textarea{
- @apply tool-input h-auto min-h-[200px] resize-none font-mono leading-6 py-3;
- }
-
- /* 滑杆：轨道细、滑块白底描边，深浅两套同一形态 */
+ /* 滑杆：轨道细、滑块白底描边，暖灰阶统一形态 */
  .tool-range{
- @apply w-full h-1.5 cursor-pointer appearance-none rounded-full bg-slate-200 outline-none;
+ @apply w-full h-1.5 cursor-pointer appearance-none rounded-full bg-[#E6E6E3] outline-none;
  }
 
  .tool-range::-webkit-slider-thumb{
@@ -650,8 +667,8 @@ textarea{
  height: 16px;
  border-radius: 9999px;
  background: #fff;
- border: 2px solid rgb(var(--brand-600-rgb, 33 131 151));
- box-shadow: 0 1px 3px rgb(15 23 42 / 0.18);
+ border: 2px solid #1C1C1C;
+ box-shadow: 0 1px 3px rgb(25 25 24 / 0.18);
  transition: transform 150ms ease;
  }
 
@@ -664,21 +681,8 @@ textarea{
  height: 14px;
  border-radius: 9999px;
  background: #fff;
- border: 2px solid rgb(var(--brand-600-rgb, 33 131 151));
- box-shadow: 0 1px 3px rgb(15 23 42 / 0.18);
- }
-
- /* Action Buttons */
- .tool-button-primary{
- @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-brand-600 px-4 h-9 text-[13px] font-semibold text-white shadow-sm shadow-brand-600/20 transition-all duration-150 hover:bg-brand-700 active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none;
- }
-
- .tool-button-secondary{
- @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-600 transition-all duration-150 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none;
- }
-
- .tool-button-accent{
- @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-sky-500 px-4 text-xs font-semibold text-white shadow-sm transition-all duration-150 hover:bg-sky-600 active:scale-[0.98];
+ border: 2px solid #1C1C1C;
+ box-shadow: 0 1px 3px rgb(25 25 24 / 0.18);
  }
 
  /*
@@ -691,18 +695,8 @@ textarea{
  zoom: 0.88;
  }
 
- /* Typography & Labels */
- .tool-label{
- @apply block text-[11px] font-semibold text-slate-500;
- }
-
  .status-note{
  @apply rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed transition-all duration-300;
- }
-
- /* Tool Chips (Categories/Tags) */
- .tool-chip{
- @apply inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-[11px] font-bold text-slate-500 transition-all duration-200 hover:border-slate-900 hover:text-slate-900 cursor-pointer;
  }
 
  .history-overlay{
@@ -4093,4 +4087,129 @@ select:focus-visible{
     width: 18px !important;
     height: 18px !important;
   }
+}
+
+/*
+ * 设置弹窗内容区滚动边界阴影：用 scroll-state 容器查询在上下仍有可滚动内容时
+ * 呈现极淡的粘性渐变阴影，避免手写 scroll 事件监听引起重排与闪烁。
+ */
+.settings-scroller {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  container-type: scroll-state;
+}
+
+.settings-scroller::before,
+.settings-scroller::after {
+  content: "";
+  display: block;
+  position: sticky;
+  height: 10px;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.settings-scroller::before {
+  top: -20px;
+  margin-bottom: -10px;
+  background: linear-gradient(to bottom, rgba(25, 25, 24, 0.06), transparent);
+}
+
+.settings-scroller::after {
+  bottom: -24px;
+  margin-top: -10px;
+  background: linear-gradient(to top, rgba(25, 25, 24, 0.06), transparent);
+}
+
+@container scroll-state(scrollable: block-start) {
+  .settings-scroller::before {
+    opacity: 1;
+  }
+}
+
+@container scroll-state(scrollable: block-end) {
+  .settings-scroller::after {
+    opacity: 1;
+  }
+}
+
+/*
+ * 设置弹窗：原地淡入淡出。
+ *
+ * 这里只动 opacity，一个字都别碰 transform。
+ * 弹窗的居中用的是 Tailwind v4 的 translate 工具类（独立的 translate 属性，
+ * 不是 transform），而 transform 动画会与它叠加：之前套用通用的 content-show，
+ * 动画期间等于把 -50% 又平移了一遍，弹窗从左上角斜着飞进来再「啪」地归位 ——
+ * 看上去就是从左侧滑入。只淡入没有位移，位置全程稳定。
+ */
+@keyframes settings-dialog-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes settings-dialog-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.settings-dialog-enter[data-state="open"] {
+  animation: settings-dialog-fade-in 150ms ease-out both;
+}
+
+.settings-dialog-enter[data-state="closed"] {
+  animation: settings-dialog-fade-out 120ms ease-in both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-dialog-enter[data-state="open"],
+  .settings-dialog-enter[data-state="closed"] {
+    animation-duration: 1ms;
+  }
+}
+
+/* 设置页滑杆：炭黑实心滑块 + 暖灰细轨 */
+.settings-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  background: #e2e2dd;
+  outline: none;
+  cursor: pointer;
+}
+
+.settings-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #1c1c1c;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(25, 25, 24, 0.25);
+  transition: transform 120ms ease;
+}
+
+.settings-range::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+.settings-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #1c1c1c;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(25, 25, 24, 0.25);
 }

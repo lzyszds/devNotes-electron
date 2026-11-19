@@ -107,7 +107,7 @@ export default function ShortcutGuideModal({
       <DialogContent
         showClose={false}
         aria-describedby={undefined}
-        className="relative w-full max-w-md h-auto rounded-3xl bg-white/95 border border-slate-200/80 shadow-[0_25px_70px_-15px_rgba(0,0,0,0.35)] backdrop-blur-2xl p-6 sm:p-7 overflow-hidden text-center"
+        className="relative w-full max-w-md h-auto rounded-3xl bg-white/95 border border-[#E6E6E3]/80 shadow-[0_25px_70px_-15px_rgba(0,0,0,0.35)] backdrop-blur-2xl p-6 sm:p-7 overflow-hidden text-center"
       >
         {/* 背景氛围微光环 */}
         <div className="absolute -top-20 -left-20 w-44 h-44 bg-brand-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -124,7 +124,7 @@ export default function ShortcutGuideModal({
 
             <DialogClose
               type="button"
-              className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              className="p-1.5 rounded-full text-[#9A9996] hover:text-[#2F2F2E] hover:bg-[#F3F3F1] transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </DialogClose>
@@ -138,7 +138,7 @@ export default function ShortcutGuideModal({
               return (
                 <div key={index} className="flex items-center gap-3">
                   {index > 0 && (
-                    <span className="text-xl font-black text-slate-300 ">
+                    <span className="text-xl font-black text-[#9A9996] ">
                       +
                     </span>
                   )}
@@ -151,8 +151,8 @@ export default function ShortcutGuideModal({
                     }}
                     className={`relative min-w-[76px] h-20 px-4 rounded-2xl flex flex-col items-center justify-center font-mono font-bold transition-all duration-150 outline-none select-none cursor-pointer ${
                       isPressed
-                        ? 'translate-y-2 shadow-[0_0_0_0_transparent] bg-slate-100  border-2 border-brand-500 ring-4 ring-brand-500/20'
-                        : 'shadow-[0_8px_0_0_#cbd5e1]  hover:shadow-[0_6px_0_0_#cbd5e1]  hover:translate-y-0.5 border border-slate-200/90  bg-gradient-to-b from-white via-slate-50 to-slate-100   '
+                        ? 'translate-y-2 shadow-[0_0_0_0_transparent] bg-[#F3F3F1]  border-2 border-brand-500 ring-4 ring-brand-500/20'
+                        : 'shadow-[0_8px_0_0_#cbd5e1]  hover:shadow-[0_6px_0_0_#cbd5e1]  hover:translate-y-0.5 border border-[#E6E6E3]/90  bg-gradient-to-b from-white via-[#FBFBFA] to-[#F3F3F1]   '
                     }`}
                   >
                     {/* 键帽顶面微光高光线 */}
@@ -162,14 +162,14 @@ export default function ShortcutGuideModal({
                       className={`text-2xl transition-colors ${
                         isPressed
                           ? 'text-brand-600 '
-                          : 'text-slate-800 '
+                          : 'text-[#191918] '
                       }`}
                     >
                       {key}
                     </span>
 
                     {isCommand && (
-                      <span className="text-[9px] font-sans font-medium text-slate-400 mt-0.5">
+                      <span className="text-[9px] font-sans font-medium text-[#9A9996] mt-0.5">
                         Command
                       </span>
                     )}
@@ -191,7 +191,7 @@ export default function ShortcutGuideModal({
                 按键触发成功！
               </span>
             ) : (
-              <span className="text-xs text-slate-400 flex items-center gap-1 animate-pulse">
+              <span className="text-xs text-[#9A9996] flex items-center gap-1 animate-pulse">
                 <span>敲击键盘上的组合键亦可互动体验</span>
               </span>
             )}
@@ -199,26 +199,26 @@ export default function ShortcutGuideModal({
         </div>
 
         {/* ================= 功能说明区 ================= */}
-        <div className="p-4 rounded-2xl bg-slate-50  border border-slate-100  text-left space-y-1.5">
+        <div className="p-4 rounded-2xl bg-[#FBFBFA]  border border-[#EAEAE7]  text-left space-y-1.5">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-xl bg-brand-50  text-brand-600  flex items-center justify-center flex-shrink-0">
               <Icon className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-slate-800 ">
+              <h3 className="text-sm font-bold text-[#191918] ">
                 {shown.label}
               </h3>
             </div>
           </div>
-          <p className="text-xs text-slate-500  leading-relaxed pl-9">
+          <p className="text-xs text-[#787774]  leading-relaxed pl-9">
             {shown.description}
           </p>
         </div>
 
         {/* ================= 底部按钮动作 ================= */}
         <div className="mt-5 flex items-center justify-between gap-3">
-          <span className="text-[11px] font-mono text-slate-400">
-            按 <kbd className="px-1 py-0.5 rounded bg-slate-100  border border-slate-200 ">Esc</kbd> 退出
+          <span className="text-[11px] font-mono text-[#9A9996]">
+            按 <kbd className="px-1 py-0.5 rounded bg-[#F3F3F1]  border border-[#E6E6E3] ">Esc</kbd> 退出
           </span>
 
           <div className="flex items-center gap-2">
@@ -229,7 +229,7 @@ export default function ShortcutGuideModal({
                   onClose()
                   onTriggerAction(shown.id)
                 }}
-                className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition-colors"
+                className="px-3.5 py-1.5 rounded-xl bg-[#F3F3F1] hover:bg-[#E6E6E3] text-[#2F2F2E] text-xs font-medium transition-colors"
               >
                 立即执行
               </button>

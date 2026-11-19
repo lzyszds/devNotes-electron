@@ -22,7 +22,7 @@ export default function Switch({ checked, onChange, disabled, label, description
     <div className={cn('flex items-center justify-between gap-4', className)}>
       <div className="grid gap-1.5">
         {label && <Label htmlFor={switchId}>{label}</Label>}
-        {description && <p id={`${switchId}-description`} className="text-sm text-muted-foreground">{description}</p>}
+        {description && <p id={`${switchId}-description`} className="text-xs text-muted-foreground">{description}</p>}
       </div>
       {control}
     </div>

@@ -1,4 +1,5 @@
 import type { ComponentType, ReactNode } from 'react'
+import { buttonVariants } from './shadcn/button'
 
 /*
  * 工具页的公共零件：OpenNotas / Notion 极简暖灰阶规范。
@@ -42,17 +43,13 @@ export const META_MONO = 'font-mono text-[11px] text-[#787774]'
 export const SECTION_LABEL =
   'text-[11px] font-semibold text-[#787774]'
 
-/* ---------------- 按钮 ---------------- */
+/* ---------------- 按钮（底层复用 shadcn Button 唯一规范） ---------------- */
 
 export const BTN = {
-  primary:
-    'inline-flex items-center justify-center gap-2 h-8 px-4 rounded-lg bg-[#1C1C1C] text-[13px] font-semibold text-white transition-all duration-150 hover:bg-neutral-800 active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap shadow-xs cursor-pointer',
-  secondary:
-    'inline-flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-lg border border-[#E6E6E3] bg-white text-xs font-semibold text-[#191918] transition-all duration-150 hover:bg-[#F3F3F1] active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap cursor-pointer',
-  ghost:
-    'inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold text-[#787774] transition-all duration-150 hover:bg-[#F3F3F1] hover:text-[#191918] active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap cursor-pointer',
-  danger:
-    'inline-flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-lg border border-rose-200 bg-white text-xs font-semibold text-rose-600 transition-all duration-150 hover:bg-rose-50 active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap cursor-pointer',
+  primary: buttonVariants({ variant: 'default', size: 'sm' }),
+  secondary: buttonVariants({ variant: 'outline', size: 'sm' }),
+  ghost: buttonVariants({ variant: 'ghost', size: 'sm' }),
+  danger: buttonVariants({ variant: 'destructive', size: 'sm' }),
 } as const
 
 export type ButtonVariant = keyof typeof BTN
