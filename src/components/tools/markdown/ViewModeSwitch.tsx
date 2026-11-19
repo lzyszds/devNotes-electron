@@ -41,7 +41,7 @@ type ViewModeSwitchProps = {
 
 export default function ViewModeSwitch({ value, onChange }: ViewModeSwitchProps) {
   return (
-    <div className="flex items-center gap-0.5 rounded-lg border border-slate-200/70 bg-slate-100/80 p-0.5  ">
+    <div className="flex items-center gap-0.5 rounded-lg border border-[#E6E6E3]/70 bg-[#F3F3F1]/80 p-0.5  ">
       {VIEW_ITEMS.map((item) => {
         const active = item.key === value
         const Icon = item.icon
@@ -54,8 +54,8 @@ export default function ViewModeSwitch({ value, onChange }: ViewModeSwitchProps)
               data-view-mode={item.key}
               className={`flex items-center justify-center rounded-md p-1 transition-colors ${
                 active
-                  ? 'bg-white text-slate-900 shadow-2xs  '
-                  : 'text-slate-400 hover:text-slate-700  '
+                  ? 'bg-white text-[#191918] shadow-2xs  '
+                  : 'text-[#9A9996] hover:text-[#2F2F2E]  '
               }`}
             >
               <Icon className="h-3.5 w-3.5" />

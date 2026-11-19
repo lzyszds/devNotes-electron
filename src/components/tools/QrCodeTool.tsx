@@ -18,6 +18,7 @@ import { useToolHistory } from '../../hooks/useToolHistory'
 import { useHistoryContextMenu } from '../../hooks/useHistoryContextMenu'
 import {
   BTN,
+  BTN_ACTIVE,
   META,
   Segmented,
   ToolActionBar,
@@ -244,16 +245,12 @@ export default function QrCodeTool() {
           <>
             <button
               onClick={() => setShowHistory(!showHistory)}
-              className={`tool-button-secondary h-8 ${
-                showHistory
-                  ? 'ring-2 ring-brand-500/20 border-brand-200 text-brand-600  '
-                  : ''
-              }`}
+              className={`${BTN.secondary} ${showHistory ? BTN_ACTIVE : ''}`}
             >
               <History size={15} />
               <span>生成历史</span>
             </button>
-            <button onClick={downloadQR} disabled={!qrDataUrl} className="tool-button-primary h-8 px-5">
+            <button onClick={downloadQR} disabled={!qrDataUrl} className={BTN.primary}>
               <Download size={15} />
               <span>导出图片</span>
             </button>
@@ -290,7 +287,7 @@ export default function QrCodeTool() {
                     type="button"
                     onClick={clearDecode}
                     title="移除图片"
-                    className="text-slate-400 hover:text-rose-500 "
+                    className="text-[#787774] hover:text-rose-500"
                   >
                     <X size={14} />
                   </button>
@@ -300,11 +297,11 @@ export default function QrCodeTool() {
 
             <div className="p-4">
               {decodePreview ? (
-                <div className="flex items-center justify-center bg-slate-50/50  rounded-xl p-4">
+                <div className="flex items-center justify-center bg-[#FBFBFA] rounded-xl p-4">
                   <img
                     src={decodePreview}
                     alt="待解码的二维码"
-                    className="max-w-full max-h-[280px] rounded-lg bg-white ring-1 ring-slate-200/60"
+                    className="max-w-full max-h-[280px] rounded-lg bg-white ring-1 ring-[#E6E6E3]"
                   />
                 </div>
               ) : (
@@ -323,8 +320,8 @@ export default function QrCodeTool() {
                   onClick={() => fileInputRef.current?.click()}
                   className={`flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-12 cursor-pointer transition-colors ${
                     dragging
-                      ? 'border-brand-400 bg-brand-50/60  '
-                      : 'border-slate-200  hover:border-slate-300 '
+                      ? 'border-[#1C1C1C] bg-[#F3F3F1]'
+                      : 'border-[#E6E6E3] hover:border-[#D4D4D0]'
                   }`}
                 >
                   <input
@@ -339,11 +336,11 @@ export default function QrCodeTool() {
                       e.target.value = ''
                     }}
                   />
-                  <ScanLine size={24} className="text-slate-300 " />
-                  <p className="text-[12px] font-medium text-slate-500 ">
+                  <ScanLine size={24} className="text-[#9A9996]" />
+                  <p className="text-[12px] font-medium text-[#191918]">
                     拖入图片，或点击选择
                   </p>
-                  <p className="text-[11px] text-slate-400 ">
+                  <p className="text-[11px] text-[#787774]">
                     支持反色二维码，会同时尝试正反两种
                   </p>
                 </div>
@@ -374,10 +371,10 @@ export default function QrCodeTool() {
                 <p className={`${META} py-8 text-center`}>正在识别…</p>
               ) : decoded ? (
                 <div className="flex flex-col gap-3">
-                  <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/60   px-3.5 py-2.5 text-xs font-semibold text-emerald-700 ">
+                  <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/60 px-3.5 py-2.5 text-xs font-semibold text-emerald-700">
                     识别成功
                   </div>
-                  <div className="max-h-[240px] overflow-y-auto rounded-lg bg-slate-50/70  px-3 py-2 font-mono text-[12px] leading-6 text-slate-700  whitespace-pre-wrap break-all select-text">
+                  <div className="max-h-[240px] overflow-y-auto rounded-lg bg-[#FBFBFA] border border-[#E6E6E3] px-3 py-2 font-mono text-[12px] leading-6 text-[#191918] whitespace-pre-wrap break-all select-text">
                     {decoded.data}
                   </div>
                   <div className="flex items-center justify-between">
@@ -387,7 +384,7 @@ export default function QrCodeTool() {
                       <button
                         type="button"
                         onClick={() => window.electronAPI?.openExternal?.(decoded.data)}
-                        className="text-[11px] font-semibold text-brand-600  hover:underline"
+                        className="text-[11px] font-semibold text-[#191918] underline decoration-[#D4D4D0] hover:decoration-[#1C1C1C]"
                       >
                         在浏览器中打开
                       </button>
@@ -396,7 +393,7 @@ export default function QrCodeTool() {
                 </div>
               ) : (
                 <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
-                  <ScanLine size={24} className="text-slate-200 " />
+                  <ScanLine size={24} className="text-[#9A9996]" />
                   <p className={META}>识别出的内容会显示在这里</p>
                 </div>
               )}
@@ -422,7 +419,7 @@ export default function QrCodeTool() {
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder="输入需要转换成二维码的内容…"
-                className="w-full min-h-[120px] bg-transparent resize-none outline-none text-[13px] leading-6 text-slate-800  placeholder:text-slate-300 "
+                className="w-full min-h-[120px] bg-transparent resize-none outline-none text-[13px] leading-6 text-[#191918] placeholder:text-[#9A9996]"
               />
             </div>
 
@@ -441,10 +438,10 @@ export default function QrCodeTool() {
 
               <div className="p-4 flex flex-col gap-4">
                 <div className="flex items-baseline gap-1.5">
-                  <span className="text-[28px] font-semibold text-slate-900  tabular-nums leading-none">
+                  <span className="text-[28px] font-semibold text-[#191918] tabular-nums leading-none">
                     {size}
                   </span>
-                  <span className="text-[11px] text-slate-400 ">像素</span>
+                  <span className="text-[11px] text-[#787774]">像素</span>
                 </div>
                 <input
                   type="range"
@@ -455,7 +452,7 @@ export default function QrCodeTool() {
                   onChange={(e) => setSize(Number(e.target.value))}
                   className="tool-range"
                 />
-                <p className="text-[11px] text-slate-400 ">120 ~ 500 px，步进 20</p>
+                <p className="text-[11px] text-[#787774]">120 ~ 500 px，步进 20</p>
               </div>
             </ToolCard>
 
@@ -465,7 +462,7 @@ export default function QrCodeTool() {
               <ToolCardHeader title="外观配色" icon={Palette} />
 
               <div className="p-4 flex flex-col gap-2.5">
-                <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/70  bg-slate-50/70  pl-2.5 pr-3 py-2 cursor-pointer">
+                <label className="flex items-center justify-between gap-3 rounded-xl border border-[#E6E6E3] bg-[#FBFBFA] pl-2.5 pr-3 py-2 cursor-pointer">
                   <span className="flex items-center gap-2.5">
                     <input
                       type="color"
@@ -473,12 +470,12 @@ export default function QrCodeTool() {
                       onChange={(e) => setFgColor(e.target.value)}
                       className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer p-0"
                     />
-                    <span className="text-xs font-medium text-slate-600 ">前景色</span>
+                    <span className="text-xs font-medium text-[#191918]">前景色</span>
                   </span>
-                  <span className="text-[11px] font-mono text-slate-400 ">{fgColor}</span>
+                  <span className="text-[11px] font-mono text-[#787774]">{fgColor}</span>
                 </label>
 
-                <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/70  bg-slate-50/70  pl-2.5 pr-3 py-2 cursor-pointer">
+                <label className="flex items-center justify-between gap-3 rounded-xl border border-[#E6E6E3] bg-[#FBFBFA] pl-2.5 pr-3 py-2 cursor-pointer">
                   <span className="flex items-center gap-2.5">
                     <input
                       type="color"
@@ -486,9 +483,9 @@ export default function QrCodeTool() {
                       onChange={(e) => setBgColor(e.target.value)}
                       className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer p-0"
                     />
-                    <span className="text-xs font-medium text-slate-600 ">背景色</span>
+                    <span className="text-xs font-medium text-[#191918]">背景色</span>
                   </span>
-                  <span className="text-[11px] font-mono text-slate-400 ">{bgColor}</span>
+                  <span className="text-[11px] font-mono text-[#787774]">{bgColor}</span>
                 </label>
               </div>
             </ToolCard>
@@ -507,8 +504,8 @@ export default function QrCodeTool() {
             }
           />
 
-          <div className="p-6 flex items-center justify-center bg-slate-50/50  rounded-b-2xl">
-            <div className="rounded-xl overflow-hidden bg-white p-3 shadow-[0_1px_3px_rgba(15,23,42,0.08)] ring-1 ring-slate-200/60">
+          <div className="p-6 flex items-center justify-center bg-[#FBFBFA] rounded-b-2xl">
+            <div className="rounded-xl overflow-hidden bg-white p-3 shadow-xs ring-1 ring-[#E6E6E3]">
               <canvas ref={canvasRef} className="hidden" />
               {qrDataUrl ? (
                 <img
@@ -522,7 +519,7 @@ export default function QrCodeTool() {
                   className="flex items-center justify-center bg-white"
                   style={{ width: size, height: size }}
                 >
-                  <QrCode size={48} className="text-slate-100 animate-pulse" />
+                  <QrCode size={48} className="text-[#EAEAE7] animate-pulse" />
                 </div>
               )}
             </div>

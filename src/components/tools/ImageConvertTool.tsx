@@ -110,10 +110,10 @@ function CopyChip({
       type="button"
       onClick={() => void handleCopy()}
       disabled={disabled}
-      className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors disabled:pointer-events-none disabled:opacity-40 ${
+      className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-40 ${
         copied
-          ? 'bg-emerald-50 text-emerald-600  '
-          : 'bg-slate-100 text-slate-600 hover:bg-brand-50 hover:text-brand-600    '
+          ? 'bg-emerald-50 text-emerald-600'
+          : 'bg-[#F3F3F1] border border-[#E6E6E3] text-[#787774] hover:bg-[#EAEAE7] hover:text-[#191918]'
       }`}
     >
       {copied ? <Check size={12} strokeWidth={2.6} /> : <Copy size={12} />}
@@ -654,11 +654,11 @@ export default function ImageConvertTool() {
           <Segmented value={mode} options={MODE_OPTIONS} onChange={setMode} />
           {mode === 'single' && (
             <>
-              <button onClick={() => inputRef.current?.click()} className="tool-button-secondary h-8">
+              <button onClick={() => inputRef.current?.click()} className={BTN.secondary}>
                 <Upload size={15} />
                 <span>{source ? '更换图片' : '选择图片'}</span>
               </button>
-              <button onClick={download} disabled={!result} className="tool-button-primary h-8 px-5">
+              <button onClick={download} disabled={!result} className={BTN.primary}>
                 <Download size={15} />
                 <span>导出 {activeFormat.label}</span>
               </button>
@@ -719,11 +719,11 @@ export default function ImageConvertTool() {
 
             {source ? (
               <div className="p-4 flex gap-4 items-center">
-                <div className="w-24 h-24 rounded-xl overflow-hidden shrink-0 flex items-center justify-center bg-slate-50  ring-1 ring-slate-200/60 ">
+                <div className="w-24 h-24 rounded-xl overflow-hidden shrink-0 flex items-center justify-center bg-[#FBFBFA] ring-1 ring-[#E6E6E3]">
                   <img src={source.url} alt="源图" className="max-w-full max-h-full object-contain" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-semibold text-slate-800  truncate">
+                  <p className="text-[13px] font-semibold text-[#191918] truncate">
                     {source.file.name}
                   </p>
                   <p className={`${META} mt-1.5`}>
@@ -746,19 +746,19 @@ export default function ImageConvertTool() {
                 onClick={() => inputRef.current?.click()}
                 data-drag={dragging || undefined}
                 data-landing={landing || undefined}
-                className={`drop-zone m-4 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-2 py-10 px-6 ${
+                className={`drop-zone m-4 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-2 py-10 px-6 cursor-pointer ${
                   dragging
-                    ? 'border-brand-400 bg-brand-50/60  '
-                    : 'border-slate-200  hover:border-brand-300 hover:bg-slate-50/60 '
+                    ? 'border-[#1C1C1C] bg-[#F3F3F1]'
+                    : 'border-[#E6E6E3] hover:border-[#D4D4D0] hover:bg-[#FBFBFA]'
                 }`}
               >
-                <span className="drop-zone-icon w-12 h-12 rounded-full bg-brand-50  text-brand-600  flex items-center justify-center">
+                <span className="drop-zone-icon w-12 h-12 rounded-full bg-[#F3F3F1] text-[#191918] flex items-center justify-center">
                   <Upload size={20} />
                 </span>
-                <span className="text-[13px] font-semibold text-slate-700 ">
+                <span className="text-[13px] font-semibold text-[#191918]">
                   把图片拖进来，或点击选择
                 </span>
-                <span className="text-[11px] text-slate-400 ">
+                <span className="text-[11px] text-[#787774]">
                   也可以直接 Ctrl / ⌘ + V 粘贴剪贴板里的图片
                 </span>
               </button>
@@ -799,7 +799,7 @@ export default function ImageConvertTool() {
             }
           />
 
-          <div className="relative p-6 min-h-[240px] flex items-center justify-center bg-slate-50/50 ">
+          <div className="relative p-6 min-h-[240px] flex items-center justify-center bg-[#FBFBFA]">
             {converting && (
               <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/60 ">
                 <DevToolboxLoader size={72} title="" subtitle="" />
@@ -813,9 +813,9 @@ export default function ImageConvertTool() {
                   <img
                     src={source.url}
                     alt="原图"
-                    className="max-w-full max-h-[340px] object-contain rounded-lg shadow-[0_1px_3px_rgba(15,23,42,0.08)] ring-1 ring-slate-200/60"
+                    className="max-w-full max-h-[340px] object-contain rounded-lg shadow-xs ring-1 ring-[#E6E6E3]"
                   />
-                  <span className="absolute left-1.5 bottom-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/70 text-white text-[10px] font-medium tabular-nums">
+                  <span className="absolute left-1.5 bottom-1.5 px-1.5 py-0.5 rounded-md bg-[#1C1C1C]/80 text-white text-[10px] font-medium tabular-nums">
                     {source.width} × {source.height} · 原图
                   </span>
                 </div>
@@ -827,14 +827,14 @@ export default function ImageConvertTool() {
                     src={result.url}
                     alt="转换结果"
                     draggable={false}
-                    className="max-w-full max-h-[340px] object-contain rounded-lg shadow-[0_1px_3px_rgba(15,23,42,0.08)] ring-1 ring-slate-200/60 select-none"
+                    className="max-w-full max-h-[340px] object-contain rounded-lg shadow-xs ring-1 ring-[#E6E6E3] select-none"
                   />
-                  <span className="absolute left-1.5 bottom-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/70 text-white text-[10px] font-medium tabular-nums">
+                  <span className="absolute left-1.5 bottom-1.5 px-1.5 py-0.5 rounded-md bg-[#1C1C1C]/80 text-white text-[10px] font-medium tabular-nums">
                     {result.width} × {result.height}
                   </span>
                 </div>
               ) : (
-                <span className="text-xs text-slate-400 ">正在转换…</span>
+                <span className="text-xs text-[#787774]">正在转换…</span>
               )
             ) : (
               <ToolEmpty
@@ -888,20 +888,20 @@ export default function ImageConvertTool() {
               <div className="flex flex-col gap-2">
                 <span className={SECTION_LABEL}>目标格式</span>
                 <Segmented value={format} options={formatOptions} onChange={setFormat} />
-                <p className="text-[11px] text-slate-400 ">{activeFormat.hint}</p>
+                <p className="text-[11px] text-[#787774]">{activeFormat.hint}</p>
               </div>
 
               {/* 目标体积：只对有损格式有意义，PNG 无损压不到指定大小 */}
               {activeFormat.lossy && (
                 <div className="flex flex-col gap-2">
                   <span className={SECTION_LABEL}>目标体积</span>
-                  <label className="flex items-center gap-3 rounded-xl border border-slate-200/70  bg-slate-50/70  pl-3 pr-2.5 py-2 cursor-text">
+                  <label className="flex items-center gap-3 rounded-xl border border-[#E6E6E3] bg-[#FBFBFA] pl-3 pr-2.5 py-2 cursor-text">
                     <Zap
                       size={15}
                       className={`shrink-0 ${
                         Number(targetKb) > 0
-                          ? 'text-brand-600 '
-                          : 'text-slate-400 '
+                          ? 'text-[#191918]'
+                          : 'text-[#787774]'
                       }`}
                     />
                     <input
@@ -911,13 +911,13 @@ export default function ImageConvertTool() {
                       disabled={!source}
                       onChange={(event) => setTargetKb(event.target.value)}
                       placeholder="留空表示不限制"
-                      className="flex-1 min-w-0 bg-transparent outline-none text-[13px] font-medium text-slate-800  placeholder:text-slate-400  tabular-nums disabled:cursor-not-allowed"
+                      className="flex-1 min-w-0 bg-transparent outline-none text-[13px] font-medium text-[#191918] placeholder:text-[#9A9996] tabular-nums disabled:cursor-not-allowed"
                     />
-                    <span className="text-xs font-semibold text-slate-500  shrink-0">
+                    <span className="text-xs font-semibold text-[#787774] shrink-0">
                       KB
                     </span>
                   </label>
-                  <p className="text-[11px] text-slate-400 ">
+                  <p className="text-[11px] text-[#787774]">
                     填了数值就自动帮你压到这个大小：先降画质，还不够再等比缩尺寸
                   </p>
                 </div>
@@ -930,10 +930,10 @@ export default function ImageConvertTool() {
                   <Tooltip content={lockRatio ? '已锁定宽高比' : '宽高独立'}>
                     <button
                       onClick={() => setLockRatio(!lockRatio)}
-                      className={`inline-flex items-center gap-1 h-6 px-2 rounded-md text-[10px] font-semibold transition-colors ${
+                      className={`inline-flex items-center gap-1 h-6 px-2 rounded-md text-[10px] font-semibold transition-colors cursor-pointer ${
                         lockRatio
-                          ? 'bg-brand-50 text-brand-600  '
-                          : 'bg-slate-100 text-slate-500  '
+                          ? 'bg-[#1C1C1C] text-white'
+                          : 'bg-[#F3F3F1] text-[#787774] border border-[#E6E6E3]'
                       }`}
                     >
                       {lockRatio ? <Link2 size={11} /> : <Link2Off size={11} />}
@@ -943,8 +943,8 @@ export default function ImageConvertTool() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <label className="flex-1 flex items-center gap-2 rounded-lg border border-slate-200/70  bg-slate-50/70  pl-2.5 pr-2 py-1.5 min-w-0">
-                    <span className="text-[11px] font-medium text-slate-400  shrink-0">
+                  <label className="flex-1 flex items-center gap-2 rounded-[7px] border border-[#E6E6E3] bg-[#FBFBFA] pl-2.5 pr-2 py-1.5 min-w-0">
+                    <span className="text-[11px] font-medium text-[#787774] shrink-0">
                       宽
                     </span>
                     <input
@@ -953,13 +953,13 @@ export default function ImageConvertTool() {
                       value={targetWidth || ''}
                       disabled={!source}
                       onChange={(event) => changeWidth(Number(event.target.value))}
-                      className="flex-1 min-w-0 bg-transparent outline-none text-[13px] font-medium text-slate-800  tabular-nums disabled:cursor-not-allowed"
+                      className="flex-1 min-w-0 bg-transparent outline-none text-[13px] font-medium text-[#191918] tabular-nums disabled:cursor-not-allowed"
                     />
-                    <span className="text-[11px] text-slate-400  shrink-0">px</span>
+                    <span className="text-[11px] text-[#787774] shrink-0">px</span>
                   </label>
-                  <span className="text-slate-300  text-xs shrink-0">×</span>
-                  <label className="flex-1 flex items-center gap-2 rounded-lg border border-slate-200/70  bg-slate-50/70  pl-2.5 pr-2 py-1.5 min-w-0">
-                    <span className="text-[11px] font-medium text-slate-400  shrink-0">
+                  <span className="text-[#9A9996] text-xs shrink-0">×</span>
+                  <label className="flex-1 flex items-center gap-2 rounded-[7px] border border-[#E6E6E3] bg-[#FBFBFA] pl-2.5 pr-2 py-1.5 min-w-0">
+                    <span className="text-[11px] font-medium text-[#787774] shrink-0">
                       高
                     </span>
                     <input
@@ -968,9 +968,9 @@ export default function ImageConvertTool() {
                       value={targetHeight || ''}
                       disabled={!source}
                       onChange={(event) => changeHeight(Number(event.target.value))}
-                      className="flex-1 min-w-0 bg-transparent outline-none text-[13px] font-medium text-slate-800  tabular-nums disabled:cursor-not-allowed"
+                      className="flex-1 min-w-0 bg-transparent outline-none text-[13px] font-medium text-[#191918] tabular-nums disabled:cursor-not-allowed"
                     />
-                    <span className="text-[11px] text-slate-400  shrink-0">px</span>
+                    <span className="text-[11px] text-[#787774] shrink-0">px</span>
                   </label>
                 </div>
 
@@ -980,10 +980,10 @@ export default function ImageConvertTool() {
                       key={preset.label}
                       onClick={() => applyPreset(preset)}
                       disabled={!source}
-                      className={`inline-flex items-center h-6 px-2 rounded-md text-[10px] font-semibold transition-colors disabled:opacity-40 disabled:pointer-events-none ${
+                      className={`inline-flex items-center h-6 px-2 rounded-md text-[10px] font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none ${
                         activePreset === preset.label
-                          ? 'bg-brand-600 text-white'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200   '
+                          ? 'bg-[#1C1C1C] text-white'
+                          : 'bg-[#F3F3F1] border border-[#E6E6E3] text-[#787774] hover:bg-[#EAEAE7] hover:text-[#191918]'
                       }`}
                     >
                       {preset.label}
@@ -993,10 +993,10 @@ export default function ImageConvertTool() {
 
                 <div className="flex flex-col gap-2 pt-0.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-slate-500 ">
+                    <span className="text-[11px] font-medium text-[#787774]">
                       等比缩放
                     </span>
-                    <span className="text-[11px] font-semibold text-slate-700  tabular-nums">
+                    <span className="text-[11px] font-semibold text-[#191918] tabular-nums">
                       {scalePercent}%
                     </span>
                   </div>
@@ -1018,7 +1018,7 @@ export default function ImageConvertTool() {
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between">
                     <span className={SECTION_LABEL}>画质</span>
-                    <span className="text-xs font-semibold text-slate-700  tabular-nums">
+                    <span className="text-xs font-semibold text-[#191918] tabular-nums">
                       {quality}%
                     </span>
                   </div>
@@ -1031,7 +1031,7 @@ export default function ImageConvertTool() {
                     onChange={(event) => setQuality(Number(event.target.value))}
                     className="tool-range"
                   />
-                  <p className="text-[11px] text-slate-400 ">
+                  <p className="text-[11px] text-[#787774]">
                     80 ~ 90 通常看不出差别，体积却能小一大截
                     {Number(targetKb) > 0 && '；已指定目标体积，压缩时会自动下调'}
                   </p>
@@ -1040,7 +1040,7 @@ export default function ImageConvertTool() {
 
               {/* 背景色：不支持透明的格式才有意义 */}
               {!activeFormat.alpha && (
-                <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/70  bg-slate-50/70  pl-2.5 pr-3 py-2 cursor-pointer">
+                <label className="flex items-center justify-between gap-3 rounded-xl border border-[#E6E6E3] bg-[#FBFBFA] pl-2.5 pr-3 py-2 cursor-pointer">
                   <span className="flex items-center gap-2.5">
                     <input
                       type="color"
@@ -1048,11 +1048,11 @@ export default function ImageConvertTool() {
                       onChange={(event) => setBgColor(event.target.value)}
                       className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer p-0"
                     />
-                    <span className="text-xs font-medium text-slate-600 ">
+                    <span className="text-xs font-medium text-[#191918]">
                       背景填充色
                     </span>
                   </span>
-                  <span className="text-[11px] font-mono text-slate-400 ">
+                  <span className="text-[11px] font-mono text-[#787774]">
                     {bgColor}
                   </span>
                 </label>
@@ -1073,11 +1073,11 @@ export default function ImageConvertTool() {
         info={
           <>
             <span className="inline-flex items-center gap-1.5">
-              <Scaling size={13} className="text-brand-500" />
+              <Scaling size={13} className="text-[#191918]" />
               改尺寸用右侧「输出尺寸」的输入框或滑杆
             </span>
             <span className="hidden sm:inline-flex items-center gap-1.5">
-              <Frame size={13} className="text-brand-500" />
+              <Frame size={13} className="text-[#191918]" />
               转换全在本机完成，不上传
             </span>
           </>

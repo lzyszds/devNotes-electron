@@ -22,6 +22,7 @@ import {
   ToolShell,
   ToolTag,
   PreviewButton,
+  confirmAction,
   iconButtonClass,
 } from '../ui'
 import Tooltip from '../ui/Tooltip'
@@ -161,10 +162,17 @@ export default function TextScratchpadTool() {
               <Tooltip content="清空草稿（不可撤销）">
                 <button
                   onClick={() => {
-                    if (!text || window.confirm('清空草稿纸？内容无法找回。')) {
+                    if (!text) return
+                    void confirmAction({
+                      title: '清空草稿纸？',
+                      description: '清空后草稿内容将无法找回。',
+                      confirmLabel: '确认清空',
+                      danger: true,
+                    }).then((ok) => {
+                      if (!ok) return
                       setText('')
                       showToast('已清空')
-                    }
+                    })
                   }}
                   disabled={!text}
                   className={iconButtonClass('danger')}
@@ -185,13 +193,13 @@ export default function TextScratchpadTool() {
               spellCheck={false}
               disabled={!loaded}
               placeholder={EMPTY_HINT}
-              className="w-full h-full min-h-[320px] resize-none outline-none bg-transparent px-4 py-3 font-mono text-[13px] leading-6 text-slate-800  placeholder:text-slate-300  disabled:opacity-50"
+              className="w-full h-full min-h-[320px] resize-none outline-none bg-transparent px-4 py-3 font-mono text-[13px] leading-6 text-[#191918] placeholder:text-[#9A9996] disabled:opacity-50"
             />
           ) : (
             <div
               className="scratch-preview h-full overflow-y-auto px-4 py-3 text-[13px] leading-6"
               dangerouslySetInnerHTML={{
-                __html: html || '<p class="text-slate-400">（草稿纸是空的）</p>',
+                __html: html || '<p class="text-[#787774]">（草稿纸是空的）</p>',
               }}
             />
           )}

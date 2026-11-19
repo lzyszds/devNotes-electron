@@ -297,7 +297,7 @@ export default function BitwiseTool() {
       <div className="tool-cascade flex flex-col gap-3.5">
         {/* 位宽选择 */}
         <div className="flex items-center gap-3 flex-wrap">
-          <span className="text-[11px] font-semibold text-slate-500 ">
+          <span className="text-[11px] font-semibold text-[#787774] ">
             数据位宽
           </span>
           <Segmented
@@ -305,7 +305,7 @@ export default function BitwiseTool() {
             options={SIZE_OPTIONS}
             onChange={(value) => changeSize(Number(value) as IntSize)}
           />
-          <span className="text-[11px] text-slate-400 ">
+          <span className="text-[11px] text-[#9A9996] ">
             超出位宽的位会被截断，负数按补码表示
           </span>
         </div>
@@ -330,7 +330,7 @@ export default function BitwiseTool() {
                   value={drafts[base.key]}
                   onChange={(e) => applyInput(base.key, e.target.value)}
                   spellCheck={false}
-                  className="w-full bg-transparent outline-none font-mono text-[15px] tracking-wide text-slate-900  placeholder:text-slate-300 "
+                  className="w-full bg-transparent outline-none font-mono text-[15px] tracking-wide text-[#191918]  placeholder:text-[#9A9996] "
                   placeholder={`输入${base.label}`}
                 />
               </div>
@@ -362,7 +362,7 @@ export default function BitwiseTool() {
                   className={`group flex shrink-0 flex-col items-center gap-0.5 px-1.5 py-1 rounded-md border transition-colors ${
                     on
                       ? 'border-brand-300 bg-brand-50 text-brand-700   '
-                      : 'border-slate-200  text-slate-400 hover:bg-slate-50 '
+                      : 'border-[#E6E6E3]  text-[#9A9996] hover:bg-[#FBFBFA] '
                   }`}
                 >
                   <span className="font-mono text-[11px] font-bold tabular-nums leading-none">
@@ -399,7 +399,7 @@ export default function BitwiseTool() {
                 onChange={(e) => setOperand(e.target.value)}
                 spellCheck={false}
                 placeholder={op === 'shl' || op === 'shr' || op === 'sar' ? '位移位数' : '十六进制操作数'}
-                className="flex-1 min-w-[160px] h-8 px-3 rounded-[10px] border border-slate-200  bg-white  font-mono text-xs outline-none focus:border-brand-400  transition-colors text-slate-800 "
+                className="flex-1 min-w-[160px] h-8 px-3 rounded-[10px] border border-[#E6E6E3]  bg-white  font-mono text-xs outline-none focus:border-brand-400  transition-colors text-[#191918] "
               />
               <button onClick={applyOp} className={BTN.primary}>
                 <Zap size={14} />
@@ -407,7 +407,7 @@ export default function BitwiseTool() {
               </button>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[11px] font-semibold text-slate-400 ">
+              <span className="text-[11px] font-semibold text-[#9A9996] ">
                 常用掩码
               </span>
               {[
@@ -423,7 +423,7 @@ export default function BitwiseTool() {
                   key={preset.label}
                   type="button"
                   onClick={() => setPreset(preset.value, preset.label)}
-                  className="h-6 px-2 rounded-md border border-slate-200  text-[11px] font-mono text-slate-500  hover:border-brand-300 hover:text-brand-600  transition-colors"
+                  className="h-6 px-2 rounded-md border border-[#E6E6E3]  text-[11px] font-mono text-[#787774]  hover:border-brand-300 hover:text-brand-600  transition-colors"
                 >
                   {preset.label}
                 </button>
@@ -542,7 +542,7 @@ function Ieee754Panel() {
             onChange={(e) => setText(e.target.value)}
             spellCheck={false}
             placeholder="输入一个浮点数，如 0.1 / -3.14 / 1e-40"
-            className="flex-1 min-w-[200px] h-9 px-3 rounded-[10px] border border-slate-200  bg-white  font-mono text-[13px] outline-none focus:border-brand-400  transition-colors text-slate-800 "
+            className="flex-1 min-w-[200px] h-9 px-3 rounded-[10px] border border-[#E6E6E3]  bg-white  font-mono text-[13px] outline-none focus:border-brand-400  transition-colors text-[#191918] "
           />
           {decoded && (
             <ToolTag tone="brand">
@@ -581,10 +581,10 @@ function Ieee754Panel() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <span className="text-[11px] font-semibold text-slate-400 ">
+              <span className="text-[11px] font-semibold text-[#9A9996] ">
                 完整位模式（{decoded.totalBits} 位）
               </span>
-              <div className="font-mono text-[12px] leading-6 break-all select-text text-slate-700  bg-slate-50  rounded-lg px-3 py-2 border border-slate-200/70 ">
+              <div className="font-mono text-[12px] leading-6 break-all select-text text-[#2F2F2E]  bg-[#FBFBFA]  rounded-lg px-3 py-2 border border-[#E6E6E3]/70 ">
                 {/*
                   split/join 而不是 replace：替换串里的 $1 是反向引用的占位符，
                   用 '$1 ' 当替换串会把分组匹配结果替换成字面量 "$1"。
@@ -636,20 +636,20 @@ function FieldBlock({
 
   return (
     <div className={`flex-1 min-w-[180px] rounded-xl border px-3 py-2 ${tones[tone]}`}>
-      <p className="text-[11px] font-semibold text-slate-500 ">{label}</p>
-      <p className="font-mono text-[13px] font-bold break-all mt-0.5 text-slate-800 ">
+      <p className="text-[11px] font-semibold text-[#787774] ">{label}</p>
+      <p className="font-mono text-[13px] font-bold break-all mt-0.5 text-[#191918] ">
         {bits}
       </p>
-      <p className="text-[10px] mt-1 text-slate-500 ">{hint}</p>
+      <p className="text-[10px] mt-1 text-[#787774] ">{hint}</p>
     </div>
   )
 }
 
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg border border-slate-200/70  px-2.5 py-2">
-      <p className="text-[10px] text-slate-400 ">{label}</p>
-      <p className="font-mono text-[12px] font-semibold text-slate-800  break-all mt-0.5">
+    <div className="rounded-lg border border-[#E6E6E3]/70  px-2.5 py-2">
+      <p className="text-[10px] text-[#9A9996] ">{label}</p>
+      <p className="font-mono text-[12px] font-semibold text-[#191918]  break-all mt-0.5">
         {value}
       </p>
     </div>

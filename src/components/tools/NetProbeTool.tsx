@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, Eraser, FileWarning, Play, Square } from "lucide-react";
 import {
+  BTN,
   CopyButton,
+  Input,
   META,
   Segmented,
   ToolBadge,
@@ -12,6 +14,7 @@ import {
   ToolShell,
   ToolTag,
   PreviewButton,
+  pillClass,
   type SegmentOption,
 } from "../ui";
 
@@ -135,14 +138,14 @@ function Stat({
   tone?: "neutral" | "emerald" | "rose" | "amber";
 }) {
   const color = {
-    neutral: "text-slate-800 ",
+    neutral: "text-[#191918]",
     emerald: "text-emerald-600 ",
     rose: "text-rose-600 ",
     amber: "text-amber-600 ",
   }[tone];
   return (
-    <div className="rounded-xl border border-slate-200/70 bg-white px-3.5 py-2.5  ">
-      <p className="text-[11px] font-medium text-slate-500 ">
+    <div className="rounded-xl border border-[#E6E6E3] bg-white px-3.5 py-2.5">
+      <p className="text-[11px] font-medium text-[#787774]">
         {label}
       </p>
       <p
@@ -151,7 +154,7 @@ function Stat({
         {value}
       </p>
       {sub && (
-        <p className="mt-0.5 text-[10.5px] text-slate-400 ">
+        <p className="mt-0.5 text-[10.5px] text-[#787774]">
           {sub}
         </p>
       )}
@@ -175,13 +178,13 @@ function Curve({ samples }: { samples: Sample[] }) {
     .join(" ");
 
   return (
-    <div className="rounded-xl border border-slate-200/70 bg-slate-50/60 p-3  ">
-      <div className="mb-1 flex items-center justify-between text-[10.5px] text-slate-400 ">
+    <div className="rounded-xl border border-[#E6E6E3] bg-[#FBFBFA] p-3">
+      <div className="mb-1 flex items-center justify-between text-[10.5px] text-[#787774]">
         <span>延迟曲线（最近 {CURVE_POINTS} 次）</span>
         <span className="font-mono tabular-nums">峰值 {fmtMs(max)}</span>
       </div>
       {points.length === 0 ? (
-        <div className="flex h-[90px] items-center justify-center text-[11px] text-slate-300 ">
+        <div className="flex h-[90px] items-center justify-center text-[11px] text-[#9A9996]">
           开始探测后这里会画出延迟变化
         </div>
       ) : (
@@ -195,7 +198,7 @@ function Curve({ samples }: { samples: Sample[] }) {
             x2={W}
             y1={H - 6}
             y2={H - 6}
-            className="stroke-slate-200 "
+            className="stroke-[#E6E6E3]"
             strokeWidth="1"
           />
           {okPoints && (
@@ -204,7 +207,7 @@ function Curve({ samples }: { samples: Sample[] }) {
               fill="none"
               strokeWidth="2"
               strokeLinejoin="round"
-              className="stroke-brand-500"
+              className="stroke-[#1C1C1C]"
               vectorEffect="non-scaling-stroke"
             />
           )}
@@ -215,7 +218,7 @@ function Curve({ samples }: { samples: Sample[] }) {
                 cx={xOf(i)}
                 cy={yOf(s.ms)}
                 r="2.5"
-                className="fill-brand-500"
+                className="fill-[#1C1C1C]"
               />
             ) : (
               <circle
@@ -482,11 +485,11 @@ export default function NetProbeTool() {
             />
 
             <div className="flex flex-col gap-1.5">
-              <span className="text-[11px] font-semibold text-slate-500 ">
+              <span className="text-[11px] font-semibold text-[#787774]">
                 {isHttp ? "网址" : "域名或 IP"}
               </span>
               <div className="flex items-center gap-2">
-                <input
+                <Input
                   value={target}
                   onChange={(e) => setTarget(e.target.value)}
                   disabled={running}
@@ -494,17 +497,17 @@ export default function NetProbeTool() {
                   placeholder={
                     isHttp ? "https://example.com" : "8.8.8.8 或 example.com"
                   }
-                  className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-[12.5px] text-slate-800 outline-none focus:border-brand-500 disabled:opacity-60   "
+                  className="min-w-0 flex-1 font-mono text-[12.5px]"
                 />
                 {mode === "tcp" && (
-                  <input
+                  <Input
                     value={port}
                     onChange={(e) =>
                       setPort(e.target.value.replace(/\D/g, "").slice(0, 5))
                     }
                     disabled={running}
                     placeholder="端口"
-                    className="w-20 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-[12.5px] text-slate-800 outline-none focus:border-brand-500 disabled:opacity-60   "
+                    className="w-20 font-mono text-[12.5px]"
                   />
                 )}
               </div>
@@ -519,7 +522,7 @@ export default function NetProbeTool() {
                       setTarget(host);
                       if (mode === "tcp" && p) setPort(p);
                     }}
-                    className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10.5px] text-slate-600 hover:bg-brand-50 hover:text-brand-600 disabled:opacity-40    "
+                    className={pillClass(false, "font-mono text-[10.5px]")}
                   >
                     {preset}
                   </button>
@@ -529,23 +532,23 @@ export default function NetProbeTool() {
 
             <div className="grid grid-cols-3 gap-2.5">
               <label className="flex flex-col gap-1">
-                <span className="text-[10.5px] font-semibold text-slate-500 ">
+                <span className="text-[10.5px] font-semibold text-[#787774]">
                   次数
                 </span>
-                <input
+                <Input
                   value={count}
                   onChange={(e) =>
                     setCount(e.target.value.replace(/\D/g, "").slice(0, 3))
                   }
                   disabled={running}
-                  className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 font-mono text-[12.5px] tabular-nums outline-none focus:border-brand-500 disabled:opacity-60   "
+                  className="font-mono text-[12.5px] tabular-nums"
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-[10.5px] font-semibold text-slate-500 ">
+                <span className="text-[10.5px] font-semibold text-[#787774]">
                   间隔 s
                 </span>
-                <input
+                <Input
                   value={intervalSec}
                   onChange={(e) =>
                     setIntervalSec(
@@ -553,14 +556,14 @@ export default function NetProbeTool() {
                     )
                   }
                   disabled={running}
-                  className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 font-mono text-[12.5px] tabular-nums outline-none focus:border-brand-500 disabled:opacity-60   "
+                  className="font-mono text-[12.5px] tabular-nums"
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-[10.5px] font-semibold text-slate-500 ">
+                <span className="text-[10.5px] font-semibold text-[#787774]">
                   超时 s
                 </span>
-                <input
+                <Input
                   value={timeoutSec}
                   onChange={(e) =>
                     setTimeoutSec(
@@ -568,7 +571,7 @@ export default function NetProbeTool() {
                     )
                   }
                   disabled={running}
-                  className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 font-mono text-[12.5px] tabular-nums outline-none focus:border-brand-500 disabled:opacity-60   "
+                  className="font-mono text-[12.5px] tabular-nums"
                 />
               </label>
             </div>
@@ -583,7 +586,7 @@ export default function NetProbeTool() {
               <button
                 type="button"
                 onClick={stop}
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-rose-600 text-[13px] font-semibold text-white shadow-sm hover:bg-rose-700"
+                className={`${BTN.danger} w-full`}
               >
                 <Square size={14} />
                 停止探测
@@ -592,7 +595,7 @@ export default function NetProbeTool() {
               <button
                 type="button"
                 onClick={() => void start()}
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-brand-600 text-[13px] font-semibold text-white shadow-sm shadow-brand-600/20 hover:bg-brand-700"
+                className={`${BTN.primary} w-full`}
               >
                 <Play size={14} />
                 开始探测
@@ -695,7 +698,7 @@ export default function NetProbeTool() {
                   type="button"
                   onClick={() => setSamples([])}
                   disabled={running}
-                  className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-slate-500 hover:bg-slate-100 disabled:opacity-40  "
+                  className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold text-[#787774] hover:bg-[#F3F3F1] hover:text-[#191918] disabled:opacity-40 cursor-pointer"
                 >
                   <Eraser size={12} />
                   清空
@@ -705,7 +708,7 @@ export default function NetProbeTool() {
           />
           <div className="h-full overflow-y-auto">
             <table className="w-full text-left font-mono text-[11.5px] tabular-nums">
-              <thead className="sticky top-0 bg-slate-50 text-[10.5px] text-slate-400  ">
+              <thead className="sticky top-0 bg-[#FBFBFA] border-b border-[#E6E6E3] text-[10.5px] text-[#787774]">
                 <tr>
                   <th className="px-3 py-1.5 font-semibold">#</th>
                   <th className="px-3 py-1.5 font-semibold">时间</th>
@@ -719,13 +722,13 @@ export default function NetProbeTool() {
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 ">
+              <tbody className="divide-y divide-[#EAEAE7]">
                 {recent.map((s, i) => (
-                  <tr key={s.id} className="text-slate-600 ">
-                    <td className="px-3 py-1.5 text-slate-400">
+                  <tr key={s.id} className="text-[#191918]">
+                    <td className="px-3 py-1.5 text-[#787774]">
                       {samples.length - i}
                     </td>
-                    <td className="px-3 py-1.5 text-slate-400">
+                    <td className="px-3 py-1.5 text-[#787774]">
                       {fmtTime(s.at)}
                     </td>
                     <td className="px-3 py-1.5">

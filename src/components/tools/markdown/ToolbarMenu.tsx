@@ -129,13 +129,13 @@ export default function ToolbarMenu({
           className={`flex-shrink-0 flex items-center gap-1 rounded-lg px-2 py-1.5 transition-colors disabled:pointer-events-none disabled:opacity-35 text-xs ${
             open || active
               ? 'bg-brand-50 text-brand-600  '
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900   '
+              : 'text-[#787774] hover:bg-[#F3F3F1] hover:text-[#191918]   '
           } ${className}`}
         >
           <Icon className="h-3.5 w-3.5 flex-shrink-0" />
           {showText && <span className="font-medium leading-none">{label}</span>}
           <ChevronDown
-            className={`h-3 w-3 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`}
+            className={`h-3 w-3 text-[#9A9996] transition-transform ${open ? 'rotate-180' : ''}`}
           />
         </button>
       </Tooltip>
@@ -152,7 +152,7 @@ export default function ToolbarMenu({
               left: `${pos.left}px`,
               width: typeof width === 'number' ? `${width}px` : width,
             }}
-            className="fe-pop fixed z-[85] max-h-[26rem] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-slate-200/80 bg-white p-1.5 shadow-xl  "
+            className="fe-pop fixed z-[85] max-h-[26rem] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-[#E6E6E3]/80 bg-white p-1.5 shadow-xl  "
           >
             {children(handleClose)}
           </div>,

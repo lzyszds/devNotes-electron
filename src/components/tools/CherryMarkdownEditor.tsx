@@ -31,6 +31,7 @@ import {
 } from '../../utils/cherryOutline'
 import { uploadSyncImage } from '../../utils/cloudflareSync'
 import { useUiPrefsStore } from '../../store/uiPrefsStore'
+import { dismissAppSplash } from '../../utils/splash'
 
 type CherryInstance = InstanceType<typeof Cherry>
 
@@ -357,6 +358,11 @@ export default function CherryMarkdownEditor({
       cherry.previewer?.setRealLayout(`${savedSplit}%`, `${100 - savedSplit}%`)
     }
 
+    // Cherry 内核同步构建完成，等浏览器把这一帧编辑器 DOM 排好版再撤下启动遮罩
+    const readyFrame = requestAnimationFrame(() => {
+      dismissAppSplash()
+    })
+
     // 容器尺寸变化时刷新编辑区，避免 Tab 切换后高度异常
     const observer = new ResizeObserver(() => {
       try {
@@ -393,6 +399,7 @@ export default function CherryMarkdownEditor({
     }
 
     return () => {
+      cancelAnimationFrame(readyFrame)
       observer.disconnect()
       try {
         cherry.destroy()

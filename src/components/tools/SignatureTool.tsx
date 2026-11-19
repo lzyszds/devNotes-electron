@@ -58,7 +58,7 @@ function MetaRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline gap-2 min-w-0">
       <span className={SECTION_LABEL}>{label}</span>
-      <span className="font-mono text-[11px] text-slate-600  truncate">{value}</span>
+      <span className="font-mono text-[11px] text-[#787774]  truncate">{value}</span>
     </div>
   )
 }
@@ -97,7 +97,7 @@ function DiffHighlight({ expected, actual }: { expected: string; actual: string 
   return (
     <span className="break-all">
       {render(right)}
-      <span className="block mt-1 text-[11px] text-slate-500  font-sans">
+      <span className="block mt-1 text-[11px] text-[#787774]  font-sans">
         与期望值第 <span className="font-mono font-semibold">{span.first + 1}</span> 位起不同
         {span.last > span.first && (
           <>
@@ -129,10 +129,10 @@ function FileDrop({
 
   if (file) {
     return (
-      <div className="flex items-center gap-3 rounded-lg border border-slate-200/70  bg-slate-50/70  px-3 py-2.5">
+      <div className="flex items-center gap-3 rounded-lg border border-[#E6E6E3]/70  bg-[#FBFBFA]/70  px-3 py-2.5">
         <FileIcon size={16} className="text-brand-500 shrink-0" />
         <div className="min-w-0 flex-1">
-          <p className="text-[12px] font-semibold text-slate-700  truncate">
+          <p className="text-[12px] font-semibold text-[#2F2F2E]  truncate">
             {file.name}
           </p>
           <p className={`${META} tabular-nums`}>{formatBytes(file.size)}</p>
@@ -141,7 +141,7 @@ function FileDrop({
           type="button"
           onClick={onClear}
           title="移除文件"
-          className="shrink-0 text-slate-400 hover:text-rose-500 "
+          className="shrink-0 text-[#9A9996] hover:text-rose-500 "
         >
           <X size={14} />
         </button>
@@ -166,7 +166,7 @@ function FileDrop({
       className={`flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-4 py-6 cursor-pointer transition-colors ${
         dragging
           ? 'border-brand-400 bg-brand-50/60  '
-          : 'border-slate-200  hover:border-slate-300 '
+          : 'border-[#E6E6E3]  hover:border-[#D4D4D0] '
       }`}
     >
       <input
@@ -180,11 +180,11 @@ function FileDrop({
           e.target.value = ''
         }}
       />
-      <FileIcon size={20} className="text-slate-300 " />
-      <p className="text-[12px] font-medium text-slate-500 ">
+      <FileIcon size={20} className="text-[#9A9996] " />
+      <p className="text-[12px] font-medium text-[#787774] ">
         拖入文件，或点击选择
       </p>
-      <p className="text-[11px] text-slate-400 ">
+      <p className="text-[11px] text-[#9A9996] ">
         按原始字节签名，不做任何编码转换
       </p>
     </div>
@@ -346,7 +346,7 @@ export default function SignatureTool() {
                     onChange={(e) => setKey(e.target.value)}
                     placeholder="HMAC 的密钥（Secret Key），任意长度"
                     rows={2}
-                    className="w-full bg-slate-50/70  border border-slate-200/70  rounded-lg px-3 py-2 resize-none outline-none font-mono text-[12px] leading-5 text-slate-800  placeholder:text-slate-400  focus:border-brand-400"
+                    className="w-full bg-[#FBFBFA]/70  border border-[#E6E6E3]/70  rounded-lg px-3 py-2 resize-none outline-none font-mono text-[12px] leading-5 text-[#191918]  placeholder:text-[#9A9996]  focus:border-brand-400"
                   />
                   {keyMissing && (
                     <p className="mt-2 text-[11px] text-amber-600 ">
@@ -404,7 +404,7 @@ export default function SignatureTool() {
                     onChange={(e) => onExpectedChange(e.target.value)}
                     placeholder="从服务端文档 / 日志里复制的签名值，大小写与空白都会自动忽略"
                     rows={3}
-                    className="w-full bg-slate-50/70  border border-slate-200/70  rounded-lg px-3 py-2 resize-none outline-none font-mono text-[12px] leading-5 text-slate-800  placeholder:text-slate-400  focus:border-brand-400"
+                    className="w-full bg-[#FBFBFA]/70  border border-[#E6E6E3]/70  rounded-lg px-3 py-2 resize-none outline-none font-mono text-[12px] leading-5 text-[#191918]  placeholder:text-[#9A9996]  focus:border-brand-400"
                   />
                 </div>
               </ToolCard>
@@ -450,16 +450,16 @@ export default function SignatureTool() {
               {mode === 'verify' && verdict === false && result && (
                 <div className="shrink-0">
                   <p className={`${SECTION_LABEL} mb-1.5`}>实际签名</p>
-                  <div className="font-mono text-[12px] leading-6 text-slate-700  bg-slate-50/70  rounded-lg px-3 py-2">
+                  <div className="font-mono text-[12px] leading-6 text-[#2F2F2E]  bg-[#FBFBFA]/70  rounded-lg px-3 py-2">
                     <DiffHighlight expected={expected} actual={result} />
                   </div>
                 </div>
               )}
 
               <div className="flex-1 min-h-0 flex flex-col">
-                <div className="flex-1 min-h-0 overflow-y-auto select-text whitespace-pre-wrap break-all font-mono text-[13px] leading-6 text-slate-800 ">
+                <div className="flex-1 min-h-0 overflow-y-auto select-text whitespace-pre-wrap break-all font-mono text-[13px] leading-6 text-[#191918] ">
                   {result || (
-                    <span className="text-slate-300 ">
+                    <span className="text-[#9A9996] ">
                       签名结果将在此呈现…
                     </span>
                   )}
@@ -467,7 +467,7 @@ export default function SignatureTool() {
               </div>
 
               {mode === 'verify' && result && (
-                <div className="shrink-0 flex flex-col gap-1.5 border-t border-slate-200/60  pt-3">
+                <div className="shrink-0 flex flex-col gap-1.5 border-t border-[#E6E6E3]/60  pt-3">
                   <MetaRow label="算法" value={algorithm} />
                   <MetaRow label="格式" value={encoding === 'hex' ? 'Hex' : 'Base64'} />
                   <MetaRow label="长度" value={`${result.length} 字符`} />
@@ -489,13 +489,13 @@ export default function SignatureTool() {
           info={
             <>
               {isHmac ? '将按' : '将计算'}
-              <span className="font-semibold text-slate-600 ">
+              <span className="font-semibold text-[#787774] ">
                 {isHmac ? `HMAC-${algorithm}` : `${algorithm} 摘要`}
               </span>
               {isFile && (
                 <>
                   处理
-                  <span className="font-semibold text-slate-600 ">
+                  <span className="font-semibold text-[#787774] ">
                     {file ? file.name : '文件'}
                   </span>
                 </>

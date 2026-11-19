@@ -46,23 +46,23 @@ export default function BookmarkNoteDialog({
 
   return (
     <div
-      className="absolute inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4"
+      className="absolute inset-0 z-[60] flex items-center justify-center bg-[#1C1C1C]/40 p-4"
       onMouseDown={onCancel}
     >
       <div
         data-state={state}
         onMouseDown={(event) => event.stopPropagation()}
-        className="fe-pop w-full max-w-sm rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xl  "
+        className="fe-pop w-full max-w-sm rounded-2xl border border-[#E6E6E3]/80 bg-white p-4 shadow-2xl  "
       >
         <div className="flex items-center gap-2">
           <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-brand-500/10 text-brand-600 ">
             <Bookmark className="h-3.5 w-3.5" />
           </span>
           <div className="min-w-0">
-            <div className="text-[13px] font-semibold text-slate-800 ">
+            <div className="text-[13px] font-semibold text-[#191918] ">
               记下当前位置
             </div>
-            <div className="truncate text-[11px] text-slate-400 ">
+            <div className="truncate text-[11px] text-[#9A9996] ">
               {shown.heading} · 读到 {shown.percent}%
             </div>
           </div>
@@ -78,14 +78,14 @@ export default function BookmarkNoteDialog({
           }}
           maxLength={200}
           placeholder="写一句备注，方便以后认出来（可留空）"
-          className="mt-3 h-9 w-full rounded-[10px] border border-slate-200/80 bg-slate-50 px-3 text-[13px] text-slate-800 outline-none transition-all placeholder:text-slate-300 focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10   "
+          className="mt-3 h-9 w-full rounded-[10px] border border-[#E6E6E3]/80 bg-[#FBFBFA] px-3 text-[13px] text-[#191918] outline-none transition-all placeholder:text-[#9A9996] focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10   "
         />
 
         <div className="mt-3 flex justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
-            className="h-8 rounded-lg px-3 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100  "
+            className="h-8 rounded-lg px-3 text-xs font-medium text-[#787774] transition-colors hover:bg-[#F3F3F1]  "
           >
             取消
           </button>

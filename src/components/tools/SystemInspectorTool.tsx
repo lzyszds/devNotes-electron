@@ -29,6 +29,7 @@ import type {
 import ToolShell from '../ui/ToolShell'
 import SplitPane from '../ui/SplitPane'
 import VirtualList from '../ui/VirtualList'
+import { confirmAction } from '../ui/ConfirmDialog'
 import { useToast } from '../ui/Toast'
 import { usePageVisible } from '../../hooks/usePageVisible'
 
@@ -349,12 +350,12 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
       showToast('释放内存目前仅支持 macOS', 'default')
       return
     }
-    if (
-      !window.confirm(
-        '将执行系统级内存清理（purge）：\n\n只回收文件缓存，不会结束任何应用；系统随后会随使用重新填充缓存。需要输入管理员密码。\n\n继续吗？',
-      )
-    )
-      return
+    const ok = await confirmAction({
+      title: '执行系统级内存清理（purge）？',
+      description: '只回收文件缓存，不会结束任何应用；系统随后会随使用重新填充缓存。需要输入管理员密码。',
+      confirmLabel: '继续清理',
+    })
+    if (!ok) return
     setReleasing(true)
     try {
       const result = await window.electronAPI?.memoryRelease?.()
@@ -368,7 +369,13 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
   const killGroup = useCallback(
     async (proc: LiveProcess) => {
       if (proc.isCurrentApp) return
-      if (!window.confirm(`确定要结束「${proc.displayName}」吗？\n将终止 ${proc.pids.length} 个进程（PID: ${proc.pids.slice(0, 5).join(', ')}${proc.pids.length > 5 ? '…' : ''}）。`)) return
+      const ok = await confirmAction({
+        title: `确定要结束「${proc.displayName}」吗？`,
+        description: `将终止 ${proc.pids.length} 个进程（PID: ${proc.pids.slice(0, 5).join(', ')}${proc.pids.length > 5 ? '…' : ''}）。`,
+        confirmLabel: '结束进程',
+        danger: true,
+      })
+      if (!ok) return
       let failed = 0
       let lastErr = ''
       for (const pid of proc.pids) {

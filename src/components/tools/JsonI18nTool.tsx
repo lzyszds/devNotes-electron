@@ -45,7 +45,7 @@ import {
 } from "../../utils/translateConfig";
 import { openAppSettings } from "../../utils/settingsBus";
 import { LANGUAGES, langName } from "../../utils/languages";
-import { BTN, Checkbox, Select, Switch, ToolBadge, ToolCard, ToolCardFooter, ToolCardHeader, ToolEmpty, ToolHistoryOverlay, ToolNotice, ToolShell, ToolTag, CodeEditor, iconButtonClass } from "../ui";
+import { BTN, BTN_ACTIVE, Checkbox, Select, Switch, ToolBadge, ToolCard, ToolCardFooter, ToolCardHeader, ToolEmpty, ToolHistoryOverlay, ToolNotice, ToolShell, ToolTag, CodeEditor, iconButtonClass } from "../ui";
 import Tooltip from "../ui/Tooltip";
 
 type TranslationMode = "full" | "path" | "key-mapping";
@@ -64,21 +64,21 @@ interface LangResultState extends LangTranslateResult {
 const PROTECTED_TERMS_STORAGE_KEY = "json-i18n-protected-terms";
 const DEFAULT_PROTECTED_TERMS = ["QQlink", "QQLink"];
 
-/** 统一控件尺寸：高度 36px、圆角、字号 —— 数值与 ui/ToolKit 里的设计令牌一致 */
+/** 统一控件尺寸：高度、圆角、字号 —— 数值与 ui/ToolKit 里的暖灰阶设计令牌一致 */
 const UI = {
   row: "flex flex-wrap items-center gap-2 min-h-9",
-  divider: "w-px h-5 bg-slate-200  shrink-0 mx-0.5",
-  btn: "inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-[10px] border border-slate-200  bg-white  text-xs font-semibold text-slate-600  transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 shrink-0   ",
-  btnActive: "inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-[10px] border text-xs font-semibold shrink-0 transition-colors",
-  btnIcon: "inline-flex items-center justify-center h-7 w-7 rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 shrink-0   ",
+  divider: "w-px h-5 bg-[#E6E6E3] shrink-0 mx-0.5",
+  btn: BTN.secondary,
+  btnActive: "inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-[7px] border text-xs font-semibold shrink-0 transition-colors cursor-pointer",
+  btnIcon: "inline-flex items-center justify-center h-7 w-7 rounded-lg text-[#787774] transition-colors hover:bg-[#F3F3F1] hover:text-[#191918] shrink-0 cursor-pointer",
   select: "shrink-0",
   input:
-    "h-9 px-3 rounded-[10px] border border-slate-200/80  bg-white  text-[13px] text-slate-800  outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10 placeholder:text-slate-300 ",
-  segment: "flex h-8 p-0.5 bg-slate-100  rounded-[10px] shrink-0",
-  segmentItem: "h-full px-3 rounded-lg text-[11px] font-semibold transition-colors",
+    "h-8 px-2.5 rounded-[7px] border border-[#E6E6E3] bg-white text-[13px] text-[#191918] outline-none transition focus:border-[#1C1C1C] placeholder:text-[#9A9996]",
+  segment: "flex h-7 p-0.5 bg-[#F3F3F1] border border-[#E6E6E3] rounded-lg shrink-0",
+  segmentItem: "h-full px-2.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer",
   panel:
-    "px-4 md:px-6 py-3 border-b border-slate-100  flex items-center gap-2 flex-wrap min-h-[52px]",
-  label: "text-[11px] font-semibold text-slate-500  shrink-0",
+    "px-4 md:px-6 py-3 border-b border-[#E6E6E3] flex items-center gap-2 flex-wrap min-h-[52px]",
+  label: "text-[11px] font-semibold text-[#787774] shrink-0",
 } as const;
 
 /** 引擎名到中控条缩写标签的映射 */
@@ -134,10 +134,10 @@ const TreeNode = ({
     return (
       <div className="flex items-start py-0.5">
         {label && (
-          <span className="text-slate-900  font-bold mr-2">"{label}":</span>
+          <span className="text-[#191918] font-bold mr-2">"{label}":</span>
         )}
         {renderValue(value)}
-        {!isLast && <span className="text-slate-400 ">,</span>}
+        {!isLast && <span className="text-[#9A9996]">,</span>}
       </div>
     );
   }
@@ -145,26 +145,26 @@ const TreeNode = ({
   return (
     <div className="flex flex-col">
       <div
-        className="flex items-center py-0.5 cursor-pointer hover:bg-slate-50  rounded px-1 -ml-1"
+        className="flex items-center py-0.5 cursor-pointer hover:bg-[#F3F3F1] rounded px-1 -ml-1"
         onClick={() => !isEmpty && setIsExpanded(!isExpanded)}
       >
-        <div className="w-4 h-4 flex items-center justify-center mr-1 text-slate-300 ">
+        <div className="w-4 h-4 flex items-center justify-center mr-1 text-[#9A9996]">
           {!isEmpty &&
             (isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />)}
         </div>
         {label && (
-          <span className="text-slate-900  font-bold mr-2">"{label}":</span>
+          <span className="text-[#191918] font-bold mr-2">"{label}":</span>
         )}
-        <span className="text-slate-400  font-bold">
+        <span className="text-[#787774] font-bold">
           {isArray ? "[" : "{"}
           {!isExpanded && !isEmpty && (
-            <span className="mx-1 text-slate-300  text-[10px]">...</span>
+            <span className="mx-1 text-[#9A9996] text-[10px]">...</span>
           )}
           {!isExpanded && (isArray ? "]" : "}")}
         </span>
       </div>
       {isExpanded && !isEmpty && (
-        <div className="ml-4 border-l border-slate-100  pl-4">
+        <div className="ml-4 border-l border-[#EAEAE7] pl-4">
           {isArray
             ? (value as unknown[]).map((item, i) => (
               <TreeNode
@@ -189,7 +189,7 @@ const TreeNode = ({
       )}
       {isExpanded && (
         <div className="py-0.5">
-          <span className="text-slate-400  font-bold ml-5">
+          <span className="text-[#787774] font-bold ml-5">
             {isArray ? "]" : "}"}
             {!isLast && ","}
           </span>
@@ -589,10 +589,7 @@ export default function JsonI18nTool() {
         <>
           <button
             onClick={() => setShowHistory(!showHistory)}
-            className={`tool-button-secondary h-8 ${showHistory
-              ? "ring-2 ring-brand-500/20 border-brand-200 text-brand-600  "
-              : ""
-              }`}
+            className={`${BTN.secondary} ${showHistory ? BTN_ACTIVE : ""}`}
           >
             <History size={15} />
             <span>历史</span>
@@ -606,7 +603,7 @@ export default function JsonI18nTool() {
                 setView("edit");
                 setDetailLang(null);
               }}
-              className="tool-button-secondary h-8 w-9 p-0 text-rose-500 "
+              className={`${BTN.danger} w-8 px-0`}
             >
               <Trash2 size={15} />
             </button>
@@ -639,7 +636,7 @@ export default function JsonI18nTool() {
         <div className="p-3 shrink-0">
           {/* 不能用 overflow-hidden：语言下拉是 absolute top-full 挂在这里面的，裁掉就整块不可见。
               高度用 min-h-12 兜底，窄屏换行时容器自己变高，而不是把控件裁出白框外 */}
-          <div className="bg-white  border border-slate-200/70  rounded-[10px] shadow-[0_1px_3px_rgba(0,0,0,0.03),0_6px_16px_-4px_rgba(0,0,0,0.03)] px-3 min-h-12 py-1.5 flex items-center gap-2.5 flex-wrap">
+          <div className="bg-white border border-[#E6E6E3] rounded-xl shadow-xs px-3 min-h-12 py-1.5 flex items-center gap-2.5 flex-wrap">
             <div className={UI.segment}>
               {(
                 [
@@ -652,8 +649,8 @@ export default function JsonI18nTool() {
                   key={mode.id}
                   onClick={() => setTranslationMode(mode.id)}
                   className={`${UI.segmentItem} ${translationMode === mode.id
-                    ? "bg-white  text-brand-600  shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
-                    : "text-slate-500  hover:text-slate-800 "
+                    ? "bg-[#1C1C1C] text-white shadow-2xs"
+                    : "text-[#787774] hover:text-[#191918]"
                     }`}
                 >
                   {mode.label}
@@ -682,14 +679,14 @@ export default function JsonI18nTool() {
                 // z 要高过下面那层点外关闭的遮罩（z-10），否则展开时再点按钮会被遮罩吃掉
                 className={`${UI.btn} relative z-20`}
               >
-                <Globe size={14} className="text-slate-400" />
+                <Globe size={14} className="text-[#787774]" />
                 {langName(sourceLang)}
-                <ChevronDown size={14} className="text-slate-400" />
+                <ChevronDown size={14} className="text-[#787774]" />
               </button>
               {showSourceDropdown && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setShowSourceDropdown(false)} />
-                  <div className="absolute top-full left-0 mt-1 bg-white  rounded-lg shadow-lg border border-slate-200  py-1 z-20 w-36 max-h-60 overflow-y-auto">
+                  <div className="absolute top-full left-0 mt-1 bg-white rounded-[10px] shadow-[0_20px_50px_-12px_rgba(25,25,24,0.16)] border border-[#E6E6E3] py-1 z-20 w-36 max-h-60 overflow-y-auto">
                     {LANGUAGES.map((lang) => (
                       <button
                         key={lang.code}
@@ -698,8 +695,8 @@ export default function JsonI18nTool() {
                           setTargetLangs((prev) => prev.filter((c) => c !== lang.code));
                           setShowSourceDropdown(false);
                         }}
-                        className={`w-full text-left px-3 py-2 text-xs text-slate-700  hover:bg-slate-50  ${sourceLang === lang.code
-                          ? "bg-brand-50  text-brand-600  font-semibold"
+                        className={`w-full text-left px-3 py-2 text-xs text-[#191918] hover:bg-[#F3F3F1] ${sourceLang === lang.code
+                          ? "bg-[#F3F3F1] font-semibold"
                           : ""
                           }`}
                       >
@@ -711,33 +708,33 @@ export default function JsonI18nTool() {
               )}
             </div>
 
-            <span className="text-slate-300 text-xs shrink-0">→</span>
+            <span className="text-[#9A9996] text-xs shrink-0">→</span>
 
             <div className="relative">
               <button
                 onClick={() => setShowTargetDropdown(!showTargetDropdown)}
-                className={`${UI.btnActive} relative z-20 border-brand-200  bg-brand-50  text-brand-700  hover:bg-brand-100 `}
+                className={`${UI.btnActive} relative z-20 border-[#1C1C1C] bg-[#1C1C1C] text-white hover:bg-neutral-800`}
               >
                 <Languages size={14} />
                 {targetLangs.length === 0 ? "选择语言" : `${targetLangs.length} 种`}
-                <ChevronDown size={14} className="text-brand-400" />
+                <ChevronDown size={14} className="text-white/70" />
               </button>
               {showTargetDropdown && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setShowTargetDropdown(false)} />
-                  <div className="absolute top-full left-0 mt-1 bg-white  rounded-lg shadow-lg border border-slate-200  py-2 z-20 w-48 max-h-72 overflow-y-auto">
-                    <div className="px-3 pb-2 mb-1 border-b border-slate-100  flex gap-2">
+                  <div className="absolute top-full left-0 mt-1 bg-white rounded-[10px] shadow-[0_20px_50px_-12px_rgba(25,25,24,0.16)] border border-[#E6E6E3] py-2 z-20 w-48 max-h-72 overflow-y-auto">
+                    <div className="px-3 pb-2 mb-1 border-b border-[#EAEAE7] flex gap-2">
                       <button
                         onClick={() =>
                           setTargetLangs(LANGUAGES.map((l) => l.code).filter((c) => c !== sourceLang))
                         }
-                        className="text-[11px] font-semibold text-brand-600  hover:underline"
+                        className="text-[11px] font-semibold text-[#191918] hover:underline"
                       >
                         全选
                       </button>
                       <button
                         onClick={() => setTargetLangs([])}
-                        className="text-[11px] font-semibold text-slate-400  hover:underline"
+                        className="text-[11px] font-semibold text-[#787774] hover:underline"
                       >
                         清空
                       </button>
@@ -748,8 +745,8 @@ export default function JsonI18nTool() {
                         <button
                           key={lang.code}
                           onClick={() => toggleTargetLang(lang.code)}
-                          className={`w-full text-left px-3 py-2 text-xs text-slate-700  hover:bg-slate-50  flex items-center gap-2 ${selected
-                            ? "bg-brand-50  text-brand-600 "
+                          className={`w-full text-left px-3 py-2 text-xs text-[#191918] hover:bg-[#F3F3F1] flex items-center gap-2 ${selected
+                            ? "bg-[#F3F3F1] font-semibold"
                             : ""
                             }`}
                         >
@@ -900,44 +897,44 @@ export default function JsonI18nTool() {
                         setView("detail");
                       }}
                       className={`w-full flex items-center gap-3 rounded-xl px-3.5 h-12 text-left transition-colors ${done && result.data != null
-                        ? "hover:bg-slate-50  cursor-pointer"
+                        ? "hover:bg-[#F3F3F1] cursor-pointer"
                         : "cursor-default"
                         }`}
                     >
                       <span
                         className={`w-2 h-2 rounded-full shrink-0 ${result.translating
-                          ? "bg-brand-500 animate-pulse"
+                          ? "bg-[#1C1C1C] animate-pulse"
                           : result.translatedCount > 0
                             ? "bg-emerald-500"
                             : "bg-amber-500"
                           }`}
                       />
-                      <span className="text-[13px] font-semibold text-slate-900  w-20 shrink-0 truncate">
+                      <span className="text-[13px] font-semibold text-[#191918] w-20 shrink-0 truncate">
                         {langName(lang)}
                       </span>
-                      <span className="text-[11px] font-mono text-slate-400 shrink-0">{lang}</span>
+                      <span className="text-[11px] font-mono text-[#787774] shrink-0">{lang}</span>
                       <div className="flex-1 min-w-0">
                         {result.translating && result.progress ? (
                           <div className="flex items-center gap-2 justify-end">
-                            <div className="w-24 h-1 bg-slate-100  rounded-full overflow-hidden">
+                            <div className="w-24 h-1 bg-[#F3F3F1] rounded-full overflow-hidden">
                               <div
-                                className="h-full bg-brand-500 transition-all duration-200"
+                                className="h-full bg-[#1C1C1C] transition-all duration-200"
                                 style={{ width: `${pct}%` }}
                               />
                             </div>
-                            <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                            <span className="text-[11px] font-mono text-[#787774] shrink-0">
                               {pct}%
                             </span>
                           </div>
                         ) : (
-                          <span className="text-[11px] text-slate-400  truncate block text-right">
+                          <span className="text-[11px] text-[#787774] truncate block text-right">
                             {result.translatedCount}/{result.totalCount} 条
                             {result.apiUsed ? ` · ${result.apiUsed}` : ""}
                           </span>
                         )}
                       </div>
                       {done && result.data != null && (
-                        <ChevronRight size={14} className="text-slate-300  shrink-0" />
+                        <ChevronRight size={14} className="text-[#9A9996] shrink-0" />
                       )}
                     </button>
                   );
@@ -1000,9 +997,9 @@ export default function JsonI18nTool() {
             </ToolCard>
           </div>
         )}
-        <div className="px-4 md:px-6 h-12 border-t border-slate-100  bg-white  shrink-0 flex items-center justify-between gap-3">
+        <div className="px-4 md:px-6 h-12 border-t border-[#E6E6E3] bg-white shrink-0 flex items-center justify-between gap-3">
           <div className="flex items-center gap-4 min-w-0">
-            <span className="text-[11px] text-slate-400  flex items-center gap-1.5">
+            <span className="text-[11px] text-[#787774] flex items-center gap-1.5">
               <Zap size={12} className="text-amber-500" />
               {textConcurrency} workers · 3 语言并行
             </span>
@@ -1013,13 +1010,13 @@ export default function JsonI18nTool() {
             )}
             {isTranslating && progress.total > 0 && (
               <div className="flex items-center gap-2">
-                <div className="w-28 h-1 bg-slate-100  rounded-full overflow-hidden">
+                <div className="w-28 h-1 bg-[#F3F3F1] rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-brand-600 transition-all"
+                    className="h-full bg-[#1C1C1C] transition-all"
                     style={{ width: `${(progress.current / progress.total) * 100}%` }}
                   />
                 </div>
-                <span className="text-[11px] font-mono text-slate-400 ">
+                <span className="text-[11px] font-mono text-[#787774]">
                   {progress.current}/{progress.total}
                 </span>
               </div>
@@ -1028,7 +1025,7 @@ export default function JsonI18nTool() {
           <button
             onClick={translateJson}
             disabled={!input.trim() || isTranslating || targetLangs.length === 0}
-            className="tool-button-primary h-8 px-5"
+            className={BTN.primary}
           >
             {isTranslating ? (
               <>
@@ -1052,18 +1049,18 @@ export default function JsonI18nTool() {
         {/* 翻译中：覆盖层展示实时进度，可随时暂停 */}
         {isTranslating && (
           <div
-            className="absolute inset-0 z-40 bg-white/92  backdrop-blur-sm flex items-center justify-center p-6"
+            className="absolute inset-0 z-40 bg-white/92 backdrop-blur-sm flex items-center justify-center p-6"
             style={{ animation: "overlay-fade-in 200ms ease-out both" }}
           >
-            <div className="w-full max-w-[440px] rounded-2xl border border-slate-200/70  bg-white  shadow-[0_24px_80px_-24px_rgba(15,23,42,0.35)] p-5">
+            <div className="w-full max-w-[440px] rounded-xl border border-[#E6E6E3] bg-white shadow-[0_20px_50px_-12px_rgba(25,25,24,0.16)] p-5">
               {/* 头部：状态 + 暂停 */}
               <div className="flex items-center justify-between gap-3 mb-5">
-                <span className="flex items-center gap-2 text-[13px] font-semibold text-slate-900 ">
+                <span className="flex items-center gap-2 text-[13px] font-semibold text-[#191918]">
                   <span className="flex gap-0.5">
                     {[0, 1, 2].map((i) => (
                       <span
                         key={i}
-                        className="w-1 h-3 rounded-full bg-brand-500 animate-pulse"
+                        className="w-1 h-3 rounded-full bg-[#1C1C1C] animate-pulse"
                         style={{ animationDelay: `${i * 150}ms` }}
                       />
                     ))}
@@ -1076,7 +1073,7 @@ export default function JsonI18nTool() {
                     setStopping(true);
                   }}
                   disabled={stopping}
-                  className={`${UI.btn} ${stopping ? "!text-slate-400" : ""}`}
+                  className={`${UI.btn} ${stopping ? "!text-[#9A9996]" : ""}`}
                 >
                   {stopping ? (
                     <>
@@ -1094,17 +1091,17 @@ export default function JsonI18nTool() {
 
               {/* 总进度 */}
               <div className="flex items-end justify-between gap-3 mb-2">
-                <span className="text-[26px] font-bold leading-none text-slate-900  tabular-nums">
+                <span className="text-[26px] font-bold leading-none text-[#191918] tabular-nums">
                   {progress.total > 0 ? Math.round((progress.current / progress.total) * 100) : 0}
-                  <span className="text-[13px] font-semibold text-slate-400 ml-0.5">%</span>
+                  <span className="text-[13px] font-semibold text-[#787774] ml-0.5">%</span>
                 </span>
-                <span className="text-[11px] text-slate-500  tabular-nums">
+                <span className="text-[11px] text-[#787774] tabular-nums">
                   {progress.current}/{progress.total} 条 · {textConcurrency} workers
                 </span>
               </div>
-              <div className="h-1.5 rounded-full bg-slate-100  overflow-hidden mb-5">
+              <div className="h-1.5 rounded-full bg-[#F3F3F1] overflow-hidden mb-5">
                 <div
-                  className="h-full bg-brand-600 rounded-full transition-[width] duration-300 ease-out"
+                  className="h-full bg-[#1C1C1C] rounded-full transition-[width] duration-300 ease-out"
                   style={{
                     width: `${progress.total > 0 ? Math.max(2, (progress.current / progress.total) * 100) : 2}%`,
                   }}
@@ -1123,20 +1120,20 @@ export default function JsonI18nTool() {
                   return (
                     <div key={lang} className="flex items-center gap-2.5">
                       <span
-                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${done ? "bg-emerald-500" : "bg-brand-500 animate-pulse"
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${done ? "bg-emerald-500" : "bg-[#1C1C1C] animate-pulse"
                           }`}
                       />
-                      <span className="text-[12px] font-medium text-slate-700  w-16 shrink-0 truncate">
+                      <span className="text-[12px] font-medium text-[#191918] w-16 shrink-0 truncate">
                         {langName(lang)}
                       </span>
-                      <div className="flex-1 h-1 rounded-full bg-slate-100  overflow-hidden">
+                      <div className="flex-1 h-1 rounded-full bg-[#F3F3F1] overflow-hidden">
                         <div
-                          className={`h-full rounded-full transition-[width] duration-300 ease-out ${done ? "bg-emerald-500" : "bg-brand-500"
+                          className={`h-full rounded-full transition-[width] duration-300 ease-out ${done ? "bg-emerald-500" : "bg-[#1C1C1C]"
                             }`}
                           style={{ width: `${done ? 100 : Math.max(2, pct)}%` }}
                         />
                       </div>
-                      <span className="text-[10px] font-mono text-slate-400 tabular-nums w-8 text-right shrink-0">
+                      <span className="text-[10px] font-mono text-[#787774] tabular-nums w-8 text-right shrink-0">
                         {done ? "100" : pct}%
                       </span>
                     </div>
@@ -1151,13 +1148,13 @@ export default function JsonI18nTool() {
         {showSettingsModal && (
           <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
             <div
-              className="absolute inset-0 bg-slate-900/30  backdrop-blur-[2px]"
+              className="absolute inset-0 bg-black/25 backdrop-blur-[1px]"
               onClick={() => setShowSettingsModal(false)}
             />
-            <div className="relative w-full max-w-[560px] max-h-[82vh] bg-white  rounded-2xl border border-slate-200/70  shadow-[0_24px_80px_-24px_rgba(15,23,42,0.45)] flex flex-col overflow-hidden">
-              <div className="flex items-center justify-between px-5 h-14 border-b border-slate-100  shrink-0">
-                <span className="flex items-center gap-2 text-[15px] font-bold text-slate-900 ">
-                  <Settings2 size={16} className="text-brand-600 " />
+            <div className="relative w-full max-w-[560px] max-h-[82vh] bg-white rounded-xl border border-[#E6E6E3] shadow-[0_20px_50px_-12px_rgba(25,25,24,0.16)] flex flex-col overflow-hidden">
+              <div className="flex items-center justify-between px-5 h-12 border-b border-[#E6E6E3] bg-[#FBFBFA] shrink-0">
+                <span className="flex items-center gap-2 text-xs font-bold text-[#191918]">
+                  <Settings2 size={14} className="text-[#787774]" />
                   翻译设置
                 </span>
                 <button
@@ -1254,7 +1251,7 @@ export default function JsonI18nTool() {
                       placeholder="原键名"
                       className={`${UI.input} w-28`}
                     />
-                    <span className="text-slate-300  text-xs shrink-0">→</span>
+                    <span className="text-[#9A9996] text-xs shrink-0">→</span>
                     <input
                       type="text"
                       value={newMappingTranslated}
@@ -1262,7 +1259,7 @@ export default function JsonI18nTool() {
                       placeholder="目标键名"
                       className={`${UI.input} w-28`}
                     />
-                    <button onClick={addKeyMapping} className={`${UI.btn} !bg-brand-600 !border-brand-600 !text-white hover:!bg-brand-700`}>
+                    <button onClick={addKeyMapping} className={BTN.primary}>
                       添加
                     </button>
                   </div>
@@ -1271,7 +1268,7 @@ export default function JsonI18nTool() {
                       {keyMappings.map((m, i) => (
                         <span
                           key={i}
-                          className="h-7 inline-flex items-center gap-1 px-2 bg-brand-50  text-brand-600  rounded-lg text-xs font-medium"
+                          className="h-7 inline-flex items-center gap-1 px-2 bg-[#F3F3F1] border border-[#E6E6E3] text-[#191918] rounded-md text-xs font-medium"
                         >
                           {m.original} → {m.translated}
                           <Tooltip content="删除键名映射">
@@ -1283,7 +1280,7 @@ export default function JsonI18nTool() {
                       ))}
                     </div>
                   ) : (
-                    <p className="text-[11px] text-slate-400 ">
+                    <p className="text-[11px] text-[#787774]">
                       仅翻译与映射键名匹配的字段，例如 original → translated。
                     </p>
                   )}
@@ -1319,13 +1316,13 @@ export default function JsonI18nTool() {
                     />
                     <button
                       onClick={addProtectedTerm}
-                      className={`${UI.btn} !bg-amber-600 !border-amber-600 !text-white hover:!bg-amber-700`}
+                      className={BTN.secondary}
                     >
                       添加
                     </button>
                   </div>
                   {protectedTerms.length === 0 && (
-                    <p className="text-[11px] text-slate-400 ">
+                    <p className="text-[11px] text-[#787774]">
                       暂无保护词；默认留有 {DEFAULT_PROTECTED_TERMS.join("、")}。
                     </p>
                   )}
@@ -1339,7 +1336,7 @@ export default function JsonI18nTool() {
                       <button
                         key={mode}
                         onClick={() => setProxyMode(mode)}
-                        className={`${UI.btn} ${proxyMode === mode ? "!border-brand-600 !bg-brand-600 !text-white" : ""
+                        className={`${UI.btn} ${proxyMode === mode ? BTN_ACTIVE : ""
                           }`}
                       >
                         {mode === "system" ? "系统" : mode === "manual" ? "手动" : "直连"}
@@ -1354,13 +1351,13 @@ export default function JsonI18nTool() {
                         className={`${UI.input} w-40 font-mono`}
                       />
                     )}
-                    <button onClick={saveProxyConfig} className={`${UI.btn} !border-slate-800  !bg-slate-800  !text-white`}>
+                    <button onClick={saveProxyConfig} className={BTN.primary}>
                       保存
                     </button>
                     <button
                       onClick={testProxyConnection}
                       disabled={testingProxy}
-                      className={`${UI.btn} !bg-brand-600 !border-brand-600 !text-white hover:!bg-brand-700 disabled:opacity-50`}
+                      className={BTN.secondary}
                     >
                       {testingProxy && <Loader2 size={12} className="animate-spin" />}
                       测试
@@ -1369,7 +1366,7 @@ export default function JsonI18nTool() {
                       <span
                         className={`text-[11px] font-medium ${proxyStatus.includes("成功")
                           ? "text-emerald-600 "
-                          : "text-slate-400 "
+                          : "text-[#787774]"
                           }`}
                       >
                         {proxyStatus}
@@ -1379,7 +1376,7 @@ export default function JsonI18nTool() {
                 </section>
               </div>
 
-              <div className="px-5 py-3 border-t border-slate-100  flex justify-end shrink-0">
+              <div className="px-5 py-3 border-t border-[#E6E6E3] bg-[#FBFBFA] flex justify-end shrink-0">
                 <button onClick={() => setShowSettingsModal(false)} className={BTN.primary}>
                   完成
                 </button>

@@ -94,40 +94,40 @@ export default function AiReviewPanel({ noteId, onInsert }: AiReviewPanelProps) 
       <button
         type="button"
         onClick={() => setCollapsed(false)}
-        className="fixed bottom-4 right-4 z-[75] flex items-center gap-2 rounded-xl border border-slate-200/80 bg-white px-3 py-2 shadow-xl transition-colors hover:bg-slate-50   "
+        className="fixed bottom-4 right-4 z-[75] flex items-center gap-2 rounded-xl border border-[#E6E6E3]/80 bg-white px-3 py-2 shadow-xl transition-colors hover:bg-[#FBFBFA]   "
       >
         {running ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-600 " />
         ) : (
           <Sparkles className="h-3.5 w-3.5 text-brand-600 " />
         )}
-        <span className="text-xs font-medium text-slate-700 ">
+        <span className="text-xs font-medium text-[#2F2F2E] ">
           {running ? `正在${task.actionLabel}…` : `AI ${task.actionLabel}`}
         </span>
-        <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+        <ChevronDown className="h-3.5 w-3.5 text-[#9A9996]" />
       </button>
     )
   }
 
   return (
-    <div className="fixed bottom-4 right-4 z-[75] flex h-[min(70vh,560px)] w-[420px] flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-2xl  ">
-      <div className="flex flex-shrink-0 items-center gap-2 border-b border-slate-200/80 px-3 py-2 ">
+    <div className="fixed bottom-4 right-4 z-[75] flex h-[min(70vh,560px)] w-[420px] flex-col overflow-hidden rounded-xl border border-[#E6E6E3]/80 bg-white shadow-2xl  ">
+      <div className="flex flex-shrink-0 items-center gap-2 border-b border-[#E6E6E3]/80 px-3 py-2 ">
         {running ? (
           <Loader2 className="h-3.5 w-3.5 flex-shrink-0 animate-spin text-brand-600 " />
         ) : (
           <Sparkles className="h-3.5 w-3.5 flex-shrink-0 text-brand-600 " />
         )}
-        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-800 ">
+        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-[#191918] ">
           {running ? `正在${task.actionLabel}…` : `AI ${task.actionLabel}`}
         </span>
-        <span className="text-[10px] tabular-nums text-slate-400">
+        <span className="text-[10px] tabular-nums text-[#9A9996]">
           {running ? `${elapsed}s` : `${ready?.elapsedMs ?? 0} ms`}
         </span>
         <Tooltip content="收起">
           <button
             type="button"
             onClick={() => setCollapsed(true)}
-            className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700  "
+            className="rounded p-1 text-[#9A9996] transition-colors hover:bg-[#F3F3F1] hover:text-[#2F2F2E]  "
           >
             <ChevronDown className="h-3.5 w-3.5" />
           </button>
@@ -136,7 +136,7 @@ export default function AiReviewPanel({ noteId, onInsert }: AiReviewPanelProps) 
           <button
             type="button"
             onClick={running ? cancelAiReview : closeAiReview}
-            className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700  "
+            className="rounded p-1 text-[#9A9996] transition-colors hover:bg-[#F3F3F1] hover:text-[#2F2F2E]  "
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -145,10 +145,10 @@ export default function AiReviewPanel({ noteId, onInsert }: AiReviewPanelProps) 
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-3">
         <section className="flex min-h-0 flex-[0.8] flex-col">
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#9A9996]">
             原文
           </p>
-          <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-200/80 bg-slate-50 p-2 text-[11px] leading-relaxed text-slate-600 select-text   ">
+          <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-[#E6E6E3]/80 bg-[#FBFBFA] p-2 text-[11px] leading-relaxed text-[#787774] select-text   ">
             {task.original}
           </pre>
         </section>
@@ -161,14 +161,14 @@ export default function AiReviewPanel({ noteId, onInsert }: AiReviewPanelProps) 
           >
             AI 结果
             {running && streamed && (
-              <span className="font-normal normal-case tracking-normal text-slate-400">
+              <span className="font-normal normal-case tracking-normal text-[#9A9996]">
                 生成中…
               </span>
             )}
           </p>
           <pre
             ref={resultRef}
-            className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-emerald-200/80 bg-white p-2 text-[11px] leading-relaxed text-slate-800 select-text   "
+            className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-emerald-200/80 bg-white p-2 text-[11px] leading-relaxed text-[#191918] select-text   "
           >
             {running ? (
               streamed ? (
@@ -178,7 +178,7 @@ export default function AiReviewPanel({ noteId, onInsert }: AiReviewPanelProps) 
                   <span className="ml-0.5 inline-block h-3 w-[2px] animate-pulse bg-brand-500 align-middle" />
                 </>
               ) : (
-                <span className="text-slate-400">等待模型响应…</span>
+                <span className="text-[#9A9996]">等待模型响应…</span>
               )
             ) : (
               (ready?.suggested ?? '')
@@ -187,16 +187,16 @@ export default function AiReviewPanel({ noteId, onInsert }: AiReviewPanelProps) 
         </section>
       </div>
 
-      <div className="flex flex-shrink-0 items-center gap-2 border-t border-slate-200/80 px-3 py-2 ">
+      <div className="flex flex-shrink-0 items-center gap-2 border-t border-[#E6E6E3]/80 px-3 py-2 ">
         {running ? (
           <>
-            <span className="min-w-0 flex-1 truncate text-[10px] text-slate-400">
+            <span className="min-w-0 flex-1 truncate text-[10px] text-[#9A9996]">
               {streamed ? '正在边生成边显示，原文不会动' : '原文保持原样，不会自动改写'}
             </span>
             <button
               type="button"
               onClick={cancelAiReview}
-              className="rounded-lg border border-slate-200/80 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100    "
+              className="rounded-lg border border-[#E6E6E3]/80 bg-white px-3 py-1.5 text-xs font-medium text-[#787774] transition-colors hover:bg-[#F3F3F1]    "
             >
               取消
             </button>
@@ -207,7 +207,7 @@ export default function AiReviewPanel({ noteId, onInsert }: AiReviewPanelProps) 
               <button
                 type="button"
                 onClick={() => void copy()}
-                className="flex items-center gap-1 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100    "
+                className="flex items-center gap-1 rounded-lg border border-[#E6E6E3]/80 bg-white px-2.5 py-1.5 text-xs font-medium text-[#787774] transition-colors hover:bg-[#F3F3F1]    "
               >
                 <Copy className="h-3 w-3" />
                 复制
@@ -217,7 +217,7 @@ export default function AiReviewPanel({ noteId, onInsert }: AiReviewPanelProps) 
             <button
               type="button"
               onClick={closeAiReview}
-              className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100  "
+              className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#787774] transition-colors hover:bg-[#F3F3F1]  "
             >
               丢弃
             </button>

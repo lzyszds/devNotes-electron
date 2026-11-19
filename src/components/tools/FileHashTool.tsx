@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2, FileWarning, Fingerprint, Loader2, Upload, X, XCircle } from 'lucide-react'
 import {
+  BTN,
   CopyButton,
+  Input,
   META,
   SECTION_LABEL,
   ToolBadge,
@@ -12,6 +14,7 @@ import {
   ToolShell,
   ToolTag,
   PreviewButton,
+  pillClass,
 } from '../ui'
 
 type Algo = 'md5' | 'sha1' | 'sha256' | 'sha512'
@@ -160,23 +163,23 @@ export default function FileHashTool() {
               }}
               className={`m-3.5 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-7 text-center transition-colors ${
                 dragging
-                  ? 'border-brand-400 bg-brand-50/60  '
-                  : 'border-slate-200 '
+                  ? 'border-[#1C1C1C] bg-[#F3F3F1]'
+                  : 'border-[#E6E6E3]'
               }`}
             >
-              <Upload size={18} className="text-slate-400" />
-              <p className="text-[12.5px] font-semibold text-slate-600 ">把文件拖到这里</p>
-              <button type="button" onClick={() => void pick()} className="text-[11.5px] font-semibold text-brand-600 hover:underline ">
+              <Upload size={18} className="text-[#787774]" />
+              <p className="text-[12.5px] font-semibold text-[#191918]">把文件拖到这里</p>
+              <button type="button" onClick={() => void pick()} className="text-[11.5px] font-semibold text-[#191918] underline decoration-[#D4D4D0] hover:decoration-[#1C1C1C]">
                 或点击选择文件
               </button>
               <p className={META}>大文件在后台流式计算，不会卡住界面</p>
             </div>
 
             {files.length > 0 && (
-              <ul className="divide-y divide-slate-100 border-t border-slate-100  ">
+              <ul className="divide-y divide-[#EAEAE7] border-t border-[#E6E6E3]">
                 {files.map((path) => (
                   <li key={path} className="flex items-center gap-2 px-3.5 py-2">
-                    <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-slate-600 " title={path}>
+                    <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-[#191918]" title={path}>
                       {path.split(/[\\/]/).pop()}
                     </span>
                     <button
@@ -185,7 +188,7 @@ export default function FileHashTool() {
                         setFiles((prev) => prev.filter((p) => p !== path))
                         setResults([])
                       }}
-                      className="text-slate-400 hover:text-rose-500"
+                      className="text-[#787774] hover:text-rose-500"
                     >
                       <X size={13} />
                     </button>
@@ -206,11 +209,7 @@ export default function FileHashTool() {
                       key={algo.id}
                       type="button"
                       onClick={() => toggleAlgo(algo.id)}
-                      className={`rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
-                        on
-                          ? 'bg-brand-600 text-white'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200  '
-                      }`}
+                      className={pillClass(on)}
                     >
                       {algo.label}
                     </button>
@@ -221,22 +220,22 @@ export default function FileHashTool() {
                 type="button"
                 onClick={() => void compute()}
                 disabled={busy || files.length === 0 || algos.length === 0}
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-brand-600 text-[13px] font-semibold text-white shadow-sm shadow-brand-600/20 hover:bg-brand-700 disabled:opacity-40"
+                className={`${BTN.primary} w-full`}
               >
                 {busy ? <Loader2 size={14} className="animate-spin" /> : <Fingerprint size={14} />}
                 {busy ? '计算中…' : '计算哈希'}
               </button>
               {progress && (
                 <div className="flex flex-col gap-1">
-                  <div className="flex items-center justify-between text-[10.5px] text-slate-400 ">
+                  <div className="flex items-center justify-between text-[10.5px] text-[#787774]">
                     <span className="truncate">{progress.path.split(/[\\/]/).pop()}</span>
                     <span className="font-mono tabular-nums">
                       {Math.round((progress.readBytes / Math.max(1, progress.totalBytes)) * 100)}%
                     </span>
                   </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 ">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-[#F3F3F1]">
                     <div
-                      className="h-full bg-brand-500 transition-[width] duration-150"
+                      className="h-full bg-[#1C1C1C] transition-[width] duration-150"
                       style={{ width: `${Math.round((progress.readBytes / Math.max(1, progress.totalBytes)) * 100)}%` }}
                     />
                   </div>
@@ -253,12 +252,12 @@ export default function FileHashTool() {
           <ToolCard fill={false}>
             <ToolCardHeader title="对照期望值" icon={CheckCircle2} sublabel="粘贴官网给出的哈希，自动识别算法" />
             <div className="flex flex-col gap-2 p-3.5">
-              <input
+              <Input
                 value={expected}
                 onChange={(e) => setExpected(e.target.value)}
                 placeholder="粘贴哈希值（32 / 40 / 64 / 128 位十六进制）"
                 spellCheck={false}
-                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-[11.5px] text-slate-800 outline-none focus:border-brand-400   "
+                className="font-mono text-[11.5px]"
               />
               {expectedHex && (
                 <p className={META}>
@@ -322,7 +321,7 @@ export default function FileHashTool() {
                         algos.map((algo) => (
                           <div key={algo} className="flex items-center gap-2.5">
                             <span className={`${SECTION_LABEL} w-14 shrink-0`}>{algo.toUpperCase()}</span>
-                            <span className="min-w-0 flex-1 break-all font-mono text-[11.5px] text-slate-700 ">
+                            <span className="min-w-0 flex-1 break-all font-mono text-[11.5px] text-[#191918]">
                               {item.digests[algo]}
                             </span>
                             {item.digests[algo] && <CopyButton value={item.digests[algo] as string} label={`复制 ${algo.toUpperCase()}`} size={13} />}

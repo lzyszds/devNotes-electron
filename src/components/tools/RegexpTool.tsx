@@ -5,6 +5,9 @@ import { useToolHistory } from '../../hooks/useToolHistory'
 import { useHistoryContextMenu } from '../../hooks/useHistoryContextMenu'
 import {
   BODY_TEXTAREA,
+  BTN,
+  BTN_ACTIVE,
+  Input,
   META,
   SECTION_LABEL,
   Segmented,
@@ -207,11 +210,7 @@ export default function RegexpTool() {
         <>
           <button
             onClick={() => setShowHistory(!showHistory)}
-            className={`tool-button-secondary h-8 ${
-              showHistory
-                ? 'ring-2 ring-brand-500/20 border-brand-200 text-brand-600  '
-                : ''
-            }`}
+            className={`${BTN.secondary} ${showHistory ? BTN_ACTIVE : ''}`}
           >
             <History size={15} />
             <span>匹配历史</span>
@@ -219,7 +218,7 @@ export default function RegexpTool() {
           <button
             onClick={testRegex}
             disabled={!pattern || !testText}
-            className="tool-button-primary h-8 px-5"
+            className={BTN.primary}
           >
             <Search size={15} />
             <span>运行测试</span>
@@ -268,10 +267,10 @@ export default function RegexpTool() {
                     type="button"
                     onClick={() => toggleFlag(f)}
                     title={`修饰符 ${f}`}
-                    className={`h-7 w-7 rounded-lg text-[11px] font-bold uppercase transition-colors ${
+                    className={`h-7 w-7 rounded-lg text-[11px] font-bold uppercase transition-colors cursor-pointer ${
                       active
-                        ? 'bg-brand-600 text-white shadow-sm'
-                        : 'bg-slate-100 text-slate-400 hover:bg-slate-200 hover:text-slate-600    '
+                        ? 'bg-[#1C1C1C] text-white shadow-2xs'
+                        : 'bg-[#F3F3F1] text-[#787774] hover:bg-[#EAEAE7] hover:text-[#191918]'
                     }`}
                   >
                     {f}
@@ -283,28 +282,28 @@ export default function RegexpTool() {
         />
 
         <div className="p-4 space-y-3">
-          <div className="flex items-center gap-2 h-11 rounded-[10px] border border-slate-200/80  bg-white  px-3.5 focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-500/10 transition">
-            <span className="text-base font-mono text-slate-300 ">/</span>
+          <div className="flex items-center gap-2 h-10 rounded-[7px] border border-[#E6E6E3] bg-white px-3.5 focus-within:border-[#1C1C1C] focus-within:ring-2 focus-within:ring-neutral-900/10 transition">
+            <span className="text-base font-mono text-[#9A9996]">/</span>
             <input
               type="text"
               value={pattern}
               onChange={(e) => setPattern(e.target.value)}
               placeholder="在此输入正则表达式 (例如: [a-z0-9]+)"
-              className="flex-1 min-w-0 bg-transparent border-none outline-none font-mono text-[13px] font-medium text-slate-900  placeholder:text-slate-300 "
+              className="flex-1 min-w-0 bg-transparent border-none outline-none font-mono text-[13px] font-medium text-[#191918] placeholder:text-[#9A9996]"
             />
-            <span className="text-base font-mono text-slate-300 ">/</span>
+            <span className="text-base font-mono text-[#9A9996]">/</span>
             <input
               type="text"
               value={flags}
               onChange={(e) => setFlags(e.target.value)}
               placeholder="修饰符"
               title="修饰符"
-              className="w-14 bg-transparent border-none outline-none font-mono text-[13px] font-medium text-brand-600  text-center placeholder:text-slate-300 "
+              className="w-14 bg-transparent border-none outline-none font-mono text-[13px] font-semibold text-[#191918] text-center placeholder:text-[#9A9996]"
             />
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400  shrink-0">
+            <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#787774] shrink-0">
               <Filter size={12} />
               常用库
             </span>
@@ -366,7 +365,7 @@ export default function RegexpTool() {
 
           <div className="flex-1 min-h-0 p-4 flex flex-col">
             {showHighlight ? (
-              <div className="flex-1 min-h-0 overflow-y-auto whitespace-pre-wrap break-all font-mono text-[13px] leading-6 text-slate-800  select-text">
+              <div className="flex-1 min-h-0 overflow-y-auto whitespace-pre-wrap break-all font-mono text-[13px] leading-6 text-[#191918] select-text">
                 {allZeroWidth && (
                   <p className="mb-2 font-sans text-[11px] text-amber-600 ">
                     本次命中的都是零宽匹配（匹配位置而非字符），没有字符可染色 —— 匹配数见右侧列表。
@@ -389,8 +388,8 @@ export default function RegexpTool() {
                           key={i}
                           className={`rounded-[3px] ${
                             isActive
-                              ? 'bg-brand-500 text-white  '
-                              : 'bg-amber-200/70 text-amber-900  '
+                              ? 'bg-[#1C1C1C] text-white'
+                              : 'bg-amber-200/70 text-amber-900'
                           }`}
                         >
                           {part.text}
@@ -399,7 +398,7 @@ export default function RegexpTool() {
                     })
                   })()
                 ) : (
-                  <span className="text-slate-300  not-italic">
+                  <span className="text-[#9A9996] not-italic">
                     先在上面输入文本并运行测试…
                   </span>
                 )}
@@ -467,7 +466,7 @@ export default function RegexpTool() {
                  否则从「无匹配」切到「有匹配」只是内容被换掉，没有过渡 */
               <div
                 key={`${matches.length}-${matches[0]?.value ?? ''}`}
-                className="fe-rise flex-1 divide-y divide-slate-50  overflow-y-auto"
+                className="fe-rise flex-1 divide-y divide-[#EAEAE7] overflow-y-auto"
               >
                 {matches.map((match, i) => (
                   <div
@@ -479,15 +478,15 @@ export default function RegexpTool() {
                     title="点此在左侧高亮这一处"
                     className={`px-4 py-3 flex items-start gap-3 cursor-pointer transition-colors group ${
                       activeMatch === i
-                        ? 'bg-amber-50/70 '
-                        : 'hover:bg-slate-50 '
+                        ? 'bg-amber-50/70'
+                        : 'hover:bg-[#FBFBFA]'
                     }`}
                   >
-                    <span className="text-[10px] font-mono font-bold text-slate-300  group-hover:text-brand-500 transition-colors mt-0.5 w-6 shrink-0">
+                    <span className="text-[10px] font-mono font-bold text-[#9A9996] group-hover:text-[#191918] transition-colors mt-0.5 w-6 shrink-0">
                       #{i + 1}
                     </span>
                     <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-                      <div className="font-mono text-[13px] leading-relaxed text-slate-700  whitespace-pre-wrap break-all select-text">
+                      <div className="font-mono text-[13px] leading-relaxed text-[#191918] whitespace-pre-wrap break-all select-text">
                         {match.value}
                       </div>
                       {/* 捕获组：调试正则时最需要看的就是这几行 */}
@@ -495,12 +494,12 @@ export default function RegexpTool() {
                         <div className="flex flex-col gap-0.5">
                           {match.groups.map((group, gi) => (
                             <div key={gi} className="flex items-baseline gap-2 text-[11px]">
-                              <span className="font-mono text-slate-300  shrink-0">
+                              <span className="font-mono text-[#9A9996] shrink-0">
                                 ${gi + 1}
                               </span>
-                              <span className="font-mono text-brand-600  break-all">
+                              <span className="font-mono text-[#191918] break-all">
                                 {group === null || group === undefined ? (
-                                  <span className="text-slate-300  italic">
+                                  <span className="text-[#9A9996] italic">
                                     （未参与匹配）
                                   </span>
                                 ) : (
@@ -511,17 +510,17 @@ export default function RegexpTool() {
                           ))}
                           {Object.entries(match.named).map(([name, value]) => (
                             <div key={name} className="flex items-baseline gap-2 text-[11px]">
-                              <span className="font-mono text-slate-300  shrink-0">
+                              <span className="font-mono text-[#9A9996] shrink-0">
                                 ${'<' + name + '>'}
                               </span>
-                              <span className="font-mono text-brand-600  break-all">
+                              <span className="font-mono text-[#191918] break-all">
                                 {value ?? ''}
                               </span>
                             </div>
                           ))}
                         </div>
                       )}
-                      <span className="text-[10px] text-slate-300  font-mono">
+                      <span className="text-[10px] text-[#9A9996] font-mono">
                         位置 {match.index}
                       </span>
                     </div>
@@ -561,20 +560,20 @@ export default function RegexpTool() {
         <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
           <div className="flex flex-col gap-1.5">
             <span className={SECTION_LABEL}>替换为</span>
-            <input
+            <Input
               type="text"
               value={replacement}
               onChange={(e) => setReplacement(e.target.value)}
               placeholder="例如 $1-$2，或直接写死文本"
-              className="h-9 rounded-lg border border-slate-200  bg-white  px-3 font-mono text-[12px] text-slate-800  outline-none placeholder:text-slate-300  focus:border-brand-400"
+              className="font-mono text-[12px]"
             />
           </div>
           <div className="flex flex-col gap-1.5 min-w-0">
             <span className={SECTION_LABEL}>替换结果</span>
-            <div className="h-9 rounded-lg border border-slate-200/70  bg-slate-50/70  px-3 flex items-center overflow-hidden">
-              <span className="font-mono text-[12px] text-slate-700  truncate">
+            <div className="h-9 rounded-[7px] border border-[#E6E6E3] bg-[#FBFBFA] px-3 flex items-center overflow-hidden">
+              <span className="font-mono text-[12px] text-[#191918] truncate">
                 {replaced || (
-                  <span className="text-slate-300  not-italic">尚未替换</span>
+                  <span className="text-[#9A9996] not-italic">尚未替换</span>
                 )}
               </span>
             </div>

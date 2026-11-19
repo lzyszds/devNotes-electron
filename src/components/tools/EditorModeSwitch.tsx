@@ -61,7 +61,7 @@ export default function EditorModeSwitch({
 }: EditorModeSwitchProps) {
   if (compact) {
     return (
-      <div className="flex items-center rounded-lg border border-slate-200/70 bg-slate-100/80 p-0.5  ">
+      <div className="flex items-center rounded-lg border border-[#E6E6E3]/70 bg-[#F3F3F1]/80 p-0.5  ">
         {MODE_ITEMS.map((item) => {
           const active = item.key === value
           const Icon = item.icon
@@ -75,8 +75,8 @@ export default function EditorModeSwitch({
                 data-editor-mode={item.key}
                 className={`flex items-center justify-center rounded-md p-1 transition-colors ${
                   active
-                    ? 'bg-white text-slate-900 shadow-2xs  '
-                    : 'text-slate-400 hover:bg-slate-200/70 hover:text-slate-700   '
+                    ? 'bg-white text-[#191918] shadow-2xs  '
+                    : 'text-[#9A9996] hover:bg-[#E6E6E3]/70 hover:text-[#2F2F2E]   '
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -89,7 +89,7 @@ export default function EditorModeSwitch({
   }
 
   return (
-    <div className="flex items-center bg-slate-100  p-0.5 rounded-lg border border-slate-200/50  text-[11px]">
+    <div className="flex items-center bg-[#F3F3F1]  p-0.5 rounded-lg border border-[#E6E6E3]/50  text-[11px]">
       {MODE_ITEMS.map((item) => {
         const active = item.key === value
         const Icon = item.icon
@@ -102,8 +102,8 @@ export default function EditorModeSwitch({
               data-editor-mode={item.key}
               className={`flex items-center gap-1 px-2 py-0.5 rounded-md transition-all ${
                 active
-                  ? 'bg-white  shadow-2xs font-semibold text-slate-900 '
-                  : 'text-slate-500  hover:text-slate-700 '
+                  ? 'bg-white  shadow-2xs font-semibold text-[#191918] '
+                  : 'text-[#787774]  hover:text-[#2F2F2E] '
               }`}
             >
               <Icon className="w-3 h-3" />

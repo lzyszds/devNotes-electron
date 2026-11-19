@@ -161,7 +161,7 @@ export default function BookmarkGutter({
             className={`pointer-events-auto absolute flex h-4 w-4 items-center justify-center rounded transition-transform hover:scale-125 ${
               bookmark.note
                 ? 'text-brand-500 hover:text-brand-600 '
-                : 'text-slate-300 hover:text-brand-500 '
+                : 'text-[#9A9996] hover:text-brand-500 '
             }`}
           >
             <Bookmark className={`h-3.5 w-3.5 ${bookmark.note ? 'fill-current' : ''}`} />

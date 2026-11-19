@@ -16,6 +16,8 @@ import {
 import { useToolHistory } from "../../hooks/useToolHistory";
 import { useHistoryContextMenu } from "../../hooks/useHistoryContextMenu";
 import {
+  BTN,
+  BTN_ACTIVE,
   CodeEditor,
   Segmented,
   ToolBadge,
@@ -74,10 +76,10 @@ const TreeNode = ({
     return (
       <div className="flex items-start py-0.5 group">
         {label && (
-          <span className="text-slate-900  font-bold mr-2">"{label}":</span>
+          <span className="text-[#191918] font-bold mr-2">"{label}":</span>
         )}
         {renderValue(value)}
-        {!isLast && <span className="text-slate-400 ">,</span>}
+        {!isLast && <span className="text-[#9A9996]">,</span>}
       </div>
     );
   }
@@ -85,10 +87,10 @@ const TreeNode = ({
   return (
     <div className="flex flex-col">
       <div
-        className="flex items-center py-0.5 cursor-pointer group hover:bg-slate-50  rounded px-1 -ml-1 transition-colors"
+        className="flex items-center py-0.5 cursor-pointer group hover:bg-[#F3F3F1] rounded px-1 -ml-1 transition-colors"
         onClick={() => !isEmpty && setIsExpanded(!isExpanded)}
       >
-        <div className="w-4 h-4 flex items-center justify-center mr-1 text-slate-300 ">
+        <div className="w-4 h-4 flex items-center justify-center mr-1 text-[#9A9996]">
           {!isEmpty &&
             (isExpanded ? (
               <ChevronDown size={12} />
@@ -97,25 +99,25 @@ const TreeNode = ({
             ))}
         </div>
         {label && (
-          <span className="text-slate-900  font-bold mr-2">"{label}":</span>
+          <span className="text-[#191918] font-bold mr-2">"{label}":</span>
         )}
-        <span className="text-slate-400  font-bold">
+        <span className="text-[#787774] font-bold">
           {isArray ? "[" : "{"}
           {!isExpanded && !isEmpty && (
-            <span className="mx-1 text-slate-300  text-[10px]">...</span>
+            <span className="mx-1 text-[#9A9996] text-[10px]">...</span>
           )}
           {!isExpanded && (isArray ? "]" : "}")}
         </span>
-        {!isExpanded && !isLast && <span className="text-slate-400 ">,</span>}
+        {!isExpanded && !isLast && <span className="text-[#787774]">,</span>}
         {!isExpanded && isArray && value.length > 0 && (
-          <span className="ml-3 text-[10px] font-bold text-slate-400  uppercase tracking-tighter bg-slate-100  px-1.5 rounded">
+          <span className="ml-3 text-[10px] font-bold text-[#787774] uppercase tracking-tighter bg-[#F3F3F1] border border-[#E6E6E3] px-1.5 rounded">
             {value.length} 个项目
           </span>
         )}
       </div>
 
       {isExpanded && !isEmpty && (
-        <div className="ml-4 border-l border-slate-100  pl-4 transition-all">
+        <div className="ml-4 border-l border-[#EAEAE7] pl-4 transition-all">
           {isArray
             ? value.map((item, i) => (
                 <TreeNode
@@ -137,9 +139,9 @@ const TreeNode = ({
 
       {isExpanded && (
         <div className="py-0.5">
-          <span className="text-slate-400  font-bold ml-5">
+          <span className="text-[#787774] font-bold ml-5">
             {isArray ? "]" : "}"}
-            {!isLast && <span className="text-slate-400 ">,</span>}
+            {!isLast && <span className="text-[#787774]">,</span>}
           </span>
         </div>
       )}
@@ -256,24 +258,20 @@ export default function JsonFormatTool() {
         <>
           <button
             onClick={() => setShowHistory(!showHistory)}
-            className={`tool-button-secondary h-8 ${
-              showHistory
-                ? "ring-2 ring-brand-500/20 border-brand-200 text-brand-600  "
-                : ""
-            }`}
+            className={`${BTN.secondary} ${showHistory ? BTN_ACTIVE : ""}`}
           >
             <History size={15} />
             <span>历史记录</span>
           </button>
-          <button onClick={formatJson} className="tool-button-primary h-8 px-5">
+          <button onClick={formatJson} className={BTN.primary}>
             <Wand2 size={15} />
             <span>美化</span>
           </button>
-          <button onClick={compressJson} className="tool-button-secondary h-8">
+          <button onClick={compressJson} className={BTN.secondary}>
             <Minimize2 size={15} />
             <span>压缩</span>
           </button>
-          <button onClick={sortKeys} className="tool-button-secondary h-8">
+          <button onClick={sortKeys} className={BTN.secondary}>
             <ArrowUpDown size={15} />
             <span>排序</span>
           </button>
@@ -284,7 +282,7 @@ export default function JsonFormatTool() {
                 setOutput("");
                 setError("");
               }}
-              className="tool-button-secondary h-8 w-9 p-0 text-rose-500 "
+              className={`${BTN.danger} w-8 px-0`}
             >
               <Trash2 size={15} />
             </button>
@@ -396,7 +394,7 @@ export default function JsonFormatTool() {
                     {parsedOutput ? (
                       <JsonTreeView data={parsedOutput} />
                     ) : (
-                      <div className="text-slate-300  text-xs">
+                      <div className="text-[#9A9996] text-xs">
                         正在渲染树形结构...
                       </div>
                     )}

@@ -15,6 +15,8 @@ import {
 import { useToolHistory } from "../../hooks/useToolHistory";
 import { useHistoryContextMenu } from "../../hooks/useHistoryContextMenu";
 import {
+  BTN,
+  BTN_ACTIVE,
   CodeEditor,
   CopyButton,
   Segmented,
@@ -227,7 +229,7 @@ function ValueCell({ text, tint }: { text: string | null; tint: string }) {
   return (
     <div
       className={`break-all px-3 py-2 ${tint} ${
-        text === null ? "text-slate-300 " : "text-slate-600 "
+        text === null ? "text-[#9A9996]" : "text-[#787774]"
       }`}
       title={text ?? undefined}
     >
@@ -254,7 +256,7 @@ function DiffRow({ entry }: { entry: DiffEntry }) {
         : "";
 
   return (
-    <div className="grid grid-cols-[72px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] font-mono text-[12px] transition-colors hover:bg-slate-50/60 ">
+    <div className="grid grid-cols-[72px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] font-mono text-[12px] transition-colors hover:bg-[#FBFBFA]">
       <div className="px-3 py-2">
         <span
           className={`inline-flex h-5 items-center gap-1 rounded-md px-1.5 font-sans text-[10px] font-semibold ${style.cls}`}
@@ -263,7 +265,7 @@ function DiffRow({ entry }: { entry: DiffEntry }) {
           {style.label}
         </span>
       </div>
-      <div className="break-all px-3 py-2 font-medium text-slate-800 ">
+      <div className="break-all px-3 py-2 font-medium text-[#191918]">
         {entry.path}
       </div>
       <ValueCell
@@ -408,19 +410,19 @@ export default function JsonDiffTool() {
 
     return (
       <div className="flex-1 min-h-0 overflow-auto">
-        <div className="sticky top-0 z-10 grid grid-cols-[72px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] border-b border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-400   ">
+        <div className="sticky top-0 z-10 grid grid-cols-[72px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] border-b border-[#E6E6E3] bg-[#FBFBFA] text-[11px] font-semibold text-[#787774]">
           <div className="px-3 py-2">类型</div>
           <div className="px-3 py-2">路径</div>
           <div className="px-3 py-2">原始 JSON（左）</div>
           <div className="px-3 py-2">比对 JSON（右）</div>
         </div>
-        <div className="divide-y divide-slate-100 ">
+        <div className="divide-y divide-[#EAEAE7]">
           {shown.map((entry, index) => (
             <DiffRow key={`${entry.path}-${index}`} entry={entry} />
           ))}
         </div>
         {visibleEntries.length > MAX_ROWS && (
-          <div className="px-3 py-3 text-center text-[11px] text-slate-400 ">
+          <div className="px-3 py-3 text-center text-[11px] text-[#787774]">
             仅显示前 {MAX_ROWS} 条，完整结果请使用「复制差异报告」
           </div>
         )}
@@ -448,11 +450,7 @@ export default function JsonDiffTool() {
         <>
           <button
             onClick={() => setShowHistory(!showHistory)}
-            className={`tool-button-secondary h-8 ${
-              showHistory
-                ? "ring-2 ring-brand-500/20 border-brand-200 text-brand-600  "
-                : ""
-            }`}
+            className={`${BTN.secondary} ${showHistory ? BTN_ACTIVE : ""}`}
           >
             <History size={15} />
             <span>比对历史</span>
@@ -463,7 +461,7 @@ export default function JsonDiffTool() {
               setRightInput(leftInput);
             }}
             disabled={!leftInput && !rightInput}
-            className="tool-button-secondary h-8 disabled:opacity-40"
+            className={BTN.secondary}
           >
             <ArrowLeftRight size={15} />
             <span>交换左右</span>
@@ -473,7 +471,7 @@ export default function JsonDiffTool() {
               setLeftInput("");
               setRightInput("");
             }}
-            className="tool-button-secondary h-8 text-rose-500 hover:text-rose-600 hover:bg-rose-50 border-rose-100    "
+            className={BTN.danger}
           >
             <Trash2 size={15} />
             <span>清空</span>

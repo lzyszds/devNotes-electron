@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
+import { confirmAction } from '../components/ui/ConfirmDialog'
 import {
   AlignLeft,
   ArrowDownAZ,
@@ -758,10 +759,17 @@ export function useEditorContextMenu({
           danger: true,
           disabled: !hasText,
           onSelect: () => {
-            if (!window.confirm('确定清空全文吗？清空后可以用 ⌘Z 撤销。')) return
-            adapter.setFullText('')
-            adapter.focus()
-            showToast('已清空全文')
+            void confirmAction({
+              title: '确定清空全文吗？',
+              description: '清空后可以用 ⌘Z 撤销。',
+              confirmLabel: '清空全文',
+              danger: true,
+            }).then((ok) => {
+              if (!ok) return
+              adapter.setFullText('')
+              adapter.focus()
+              showToast('已清空全文')
+            })
           },
         },
       ]

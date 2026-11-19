@@ -156,12 +156,12 @@ function BatchRow({
 }) {
   return (
     <li className="flex items-center gap-3 px-4 py-2.5">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-50 ring-1 ring-slate-200/60  ">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#FBFBFA] ring-1 ring-[#E6E6E3]">
         <img src={item.url} alt="" className="max-h-full max-w-full object-contain" />
       </div>
 
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[12.5px] font-semibold text-slate-800 ">
+        <p className="truncate text-[12.5px] font-semibold text-[#191918]">
           {item.file.name}
         </p>
         <p className={`${META} mt-0.5 font-mono tabular-nums`}>
@@ -385,7 +385,7 @@ export default function ImageBatchPanel() {
                   <button
                     onClick={() => inputRef.current?.click()}
                     disabled={running}
-                    className="tool-button-secondary h-7 px-2.5 text-[11px] disabled:opacity-40"
+                    className={`${BTN.secondary} !h-7 px-2.5 text-[11px]`}
                   >
                     <Upload size={13} />
                     <span>继续添加</span>
@@ -405,24 +405,24 @@ export default function ImageBatchPanel() {
               type="button"
               onClick={() => inputRef.current?.click()}
               data-drag={dragging || undefined}
-              className={`drop-zone m-4 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-12 ${
+              className={`drop-zone m-4 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-12 cursor-pointer ${
                 dragging
-                  ? 'border-brand-400 bg-brand-50/60  '
-                  : 'border-slate-200 hover:border-brand-300 hover:bg-slate-50/60  '
+                  ? 'border-[#1C1C1C] bg-[#F3F3F1]'
+                  : 'border-[#E6E6E3] hover:border-[#D4D4D0] hover:bg-[#FBFBFA]'
               }`}
             >
-              <span className="drop-zone-icon flex h-12 w-12 items-center justify-center rounded-full bg-brand-50 text-brand-600  ">
+              <span className="drop-zone-icon flex h-12 w-12 items-center justify-center rounded-full bg-[#F3F3F1] text-[#191918]">
                 <Upload size={20} />
               </span>
-              <span className="text-[13px] font-semibold text-slate-700 ">
+              <span className="text-[13px] font-semibold text-[#191918]">
                 把多张图片拖进来，或点击选择
               </span>
-              <span className="text-[11px] text-slate-400 ">
+              <span className="text-[11px] text-[#787774]">
                 可以一次选多个文件，按住 ⌘ / Ctrl 多选
               </span>
             </button>
           ) : (
-            <ul className="divide-y divide-slate-100 ">
+            <ul className="divide-y divide-[#EAEAE7]">
               {items.map((item) => (
                 <BatchRow
                   key={item.id}
@@ -471,14 +471,14 @@ export default function ImageBatchPanel() {
               <span className={SECTION_LABEL}>目标格式</span>
               <Segmented value={format} options={formatOptions} onChange={setFormat} />
               {activeFormat && (
-                <p className="text-[11px] text-slate-400 ">{activeFormat.hint}</p>
+                <p className="text-[11px] text-[#787774]">{activeFormat.hint}</p>
               )}
             </div>
 
             <div className="flex flex-col gap-2">
               <span className={SECTION_LABEL}>长边上限</span>
               <Segmented value={longEdge} options={LONG_EDGE_OPTIONS} onChange={setLongEdge} />
-              <p className="text-[11px] text-slate-400 ">
+              <p className="text-[11px] text-[#787774]">
                 只缩小不放大，比上限小的图保持原样
               </p>
             </div>
@@ -488,7 +488,7 @@ export default function ImageBatchPanel() {
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between">
                     <span className={SECTION_LABEL}>画质</span>
-                    <span className="text-xs font-semibold text-slate-700  tabular-nums">
+                    <span className="text-xs font-semibold text-[#191918] tabular-nums">
                       {quality}%
                     </span>
                   </div>
@@ -505,13 +505,13 @@ export default function ImageBatchPanel() {
 
                 <div className="flex flex-col gap-2">
                   <span className={SECTION_LABEL}>目标体积</span>
-                  <label className="flex cursor-text items-center gap-3 rounded-xl border border-slate-200/70 bg-slate-50/70 py-2 pl-3 pr-2.5  ">
+                  <label className="flex cursor-text items-center gap-3 rounded-xl border border-[#E6E6E3] bg-[#FBFBFA] py-2 pl-3 pr-2.5">
                     <Zap
                       size={15}
                       className={`shrink-0 ${
                         Number(targetKb) > 0
-                          ? 'text-brand-600 '
-                          : 'text-slate-400 '
+                          ? 'text-[#191918]'
+                          : 'text-[#787774]'
                       }`}
                     />
                     <input
@@ -520,11 +520,11 @@ export default function ImageBatchPanel() {
                       value={targetKb}
                       onChange={(event) => setTargetKb(event.target.value)}
                       placeholder="留空表示不限制"
-                      className="min-w-0 flex-1 bg-transparent text-[13px] font-medium tabular-nums text-slate-800 outline-none placeholder:text-slate-400  "
+                      className="min-w-0 flex-1 bg-transparent text-[13px] font-medium tabular-nums text-[#191918] outline-none placeholder:text-[#9A9996]"
                     />
-                    <span className="shrink-0 text-xs font-semibold text-slate-500 ">KB</span>
+                    <span className="shrink-0 text-xs font-semibold text-[#787774]">KB</span>
                   </label>
-                  <p className="text-[11px] text-slate-400 ">
+                  <p className="text-[11px] text-[#787774]">
                     每张都会单独压到这个大小以内：先降画质，还不够再缩尺寸
                   </p>
                 </div>
@@ -532,7 +532,7 @@ export default function ImageBatchPanel() {
             )}
 
             {activeFormat && !activeFormat.alpha && (
-              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200/70 bg-slate-50/70 py-2 pl-2.5 pr-3  ">
+              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#E6E6E3] bg-[#FBFBFA] py-2 pl-2.5 pr-3">
                 <span className="flex items-center gap-2.5">
                   <input
                     type="color"
@@ -540,9 +540,9 @@ export default function ImageBatchPanel() {
                     onChange={(event) => setBgColor(event.target.value)}
                     className="h-7 w-7 cursor-pointer rounded-lg border-0 bg-transparent p-0"
                   />
-                  <span className="text-xs font-medium text-slate-600 ">背景填充色</span>
+                  <span className="text-xs font-medium text-[#191918]">背景填充色</span>
                 </span>
-                <span className="font-mono text-[11px] text-slate-400 ">{bgColor}</span>
+                <span className="font-mono text-[11px] text-[#787774]">{bgColor}</span>
               </label>
             )}
 
@@ -552,7 +552,7 @@ export default function ImageBatchPanel() {
               </ToolNotice>
             )}
 
-            <div className="flex flex-col gap-2 border-t border-slate-100 pt-4 ">
+            <div className="flex flex-col gap-2 border-t border-[#E6E6E3] pt-4">
               <button
                 onClick={() => void runAll()}
                 disabled={running || items.length === 0}

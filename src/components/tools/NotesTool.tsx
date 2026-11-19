@@ -47,6 +47,7 @@ import {
 import BookmarkNoteDialog from "./markdown/BookmarkNoteDialog";
 import type { ReadingBookmark } from "../../utils/notesStore";
 import { useToast } from "../ui/Toast";
+import { dismissAppSplash, setAppSplashProgress } from "../../utils/splash";
 
 /** 滚动超过这个距离才值得把「返回顶部」露出来 */
 const BACK_TO_TOP_THRESHOLD = 120;
@@ -75,6 +76,23 @@ export default function NotesTool() {
   const { showToast } = useToast();
   const [mode, setMode] = useState<EditorMode>(getEditorMode);
   useEffect(() => subscribeEditorMode(setMode), []);
+
+  // 真实推进启动遮罩的笔记加载里程碑，直到空库视图或编辑器内核真正就绪才退场
+  useEffect(() => {
+    if (!ready) {
+      setAppSplashProgress(0.62, "正在读取本地笔记…", 0.84);
+      return;
+    }
+    if (!activeNote) {
+      const frame = requestAnimationFrame(() => dismissAppSplash());
+      return () => cancelAnimationFrame(frame);
+    }
+    setAppSplashProgress(
+      0.8,
+      mode === "cherry" ? "正在启动双栏编辑器…" : "正在启动所见即所得编辑器…",
+      0.95,
+    );
+  }, [ready, activeNote, mode]);
 
   // 视图三态只有 Cherry 认，但状态放在这里 —— 底部状态栏要显示它
   const [viewMode, setViewMode] = useState<EditorViewMode>(readViewMode);
@@ -407,7 +425,7 @@ export default function NotesTool() {
 
   if (!activeNote) {
     return (
-      <div className="flex h-full items-center justify-center bg-white  text-slate-400 text-xs font-medium">
+      <div className="flex h-full items-center justify-center bg-white  text-[#9A9996] text-xs font-medium">
         暂无选中的笔记，请在左侧新建或选择笔记
       </div>
     );
@@ -562,7 +580,7 @@ export default function NotesTool() {
       )}
 
       {/* 预览态把工具条全收掉了，退出入口只留这一颗（以及 Esc）。
-          配色刻意与文档条同源（实色 bg-slate-50 / 
+          配色刻意与文档条同源（实色 bg-[#FBFBFA] / 
           带透明度后缀的 bg-white/70 命中不了 html[data-theme='…'] .bg-white 那批主题覆盖 */}
       {previewing && (
         <div className="absolute right-5 top-4 z-30">
@@ -571,7 +589,7 @@ export default function NotesTool() {
               type="button"
               onClick={togglePreview}
               aria-label="退出预览"
-              className="flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-500 shadow-xs transition-colors hover:bg-slate-100 hover:text-brand-600     "
+              className="flex items-center gap-1.5 rounded-full border border-[#E6E6E3]/80 bg-[#FBFBFA] px-3 py-1.5 text-[11px] font-medium text-[#787774] shadow-xs transition-colors hover:bg-[#F3F3F1] hover:text-brand-600     "
             >
               <Minimize2 className="w-3.5 h-3.5" />
               退出预览
