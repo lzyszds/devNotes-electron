@@ -87,6 +87,53 @@ let cachedSessions: AiChatSession[] | null = null
 /** 当前活跃会话 ID 的内存副本 */
 let cachedActiveId = ''
 
+type SessionsListener = (sessions: AiChatSession[]) => void
+type ActiveIdListener = (id: string) => void
+export type AiChatSidebarAction =
+  | { type: 'select'; sessionId: string }
+  | { type: 'create'; presetId?: string }
+  | { type: 'change-preset'; presetId: string }
+  | { type: 'toggle-pin'; sessionId: string }
+  | { type: 'toggle-star'; sessionId: string }
+  | { type: 'rename'; sessionId: string; title: string }
+  | { type: 'delete'; sessionId: string }
+  | { type: 'clear-current' }
+
+const sessionListeners = new Set<SessionsListener>()
+const activeIdListeners = new Set<ActiveIdListener>()
+let actionHandler: ((action: AiChatSidebarAction) => void) | null = null
+
+export function subscribeChatSessions(listener: SessionsListener): () => void {
+  sessionListeners.add(listener)
+  return () => {
+    sessionListeners.delete(listener)
+  }
+}
+
+export function subscribeActiveSessionId(listener: ActiveIdListener): () => void {
+  activeIdListeners.add(listener)
+  return () => {
+    activeIdListeners.delete(listener)
+  }
+}
+
+export function registerAiChatActionHandler(
+  handler: ((action: AiChatSidebarAction) => void) | null
+): () => void {
+  actionHandler = handler
+  return () => {
+    if (actionHandler === handler) actionHandler = null
+  }
+}
+
+export function dispatchAiChatAction(action: AiChatSidebarAction): boolean {
+  if (actionHandler) {
+    actionHandler(action)
+    return true
+  }
+  return false
+}
+
 /*
  * 首屏同步种子：preload 在渲染层脚本执行前就把这两个键同步读进 window.electronAPI.preloadedStore
  * （见 electron/preload.ts 的 PRELOADED_STORE_KEYS）。
@@ -160,6 +207,7 @@ export async function loadChatSessions(): Promise<AiChatSession[]> {
 
     if (Array.isArray(stored) && stored.length > 0) {
       cachedSessions = stored as AiChatSession[]
+      sessionListeners.forEach((fn) => fn(cachedSessions!))
       return cachedSessions
     }
   } catch {
@@ -169,6 +217,7 @@ export async function loadChatSessions(): Promise<AiChatSession[]> {
   // 默认赠送一个初始空会话
   const defaultSession = createNewSession('general', '新对话')
   cachedSessions = [defaultSession]
+  sessionListeners.forEach((fn) => fn(cachedSessions!))
   return cachedSessions
 }
 
@@ -185,6 +234,7 @@ export function saveChatSessions(sessions: AiChatSession[]): void {
    */
   pendingSessions = sessions
   cachedSessions = sessions
+  sessionListeners.forEach((fn) => fn(sessions))
 
   if (saveSessionsTimer) clearTimeout(saveSessionsTimer)
   saveSessionsTimer = setTimeout(() => {
@@ -243,6 +293,7 @@ export async function loadActiveSessionId(): Promise<string | null> {
 /** 保存当前停留的会话 ID */
 export async function saveActiveSessionId(id: string): Promise<void> {
   cachedActiveId = id
+  activeIdListeners.forEach((fn) => fn(id))
   try {
     if (window.electronAPI?.storeSet) {
       await window.electronAPI.storeSet(AI_CHAT_ACTIVE_ID_KEY, id)

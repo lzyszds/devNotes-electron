@@ -10,7 +10,7 @@
  * 6. 极致性能保障：React.memo 消息隔离、剔除 highlightAuto 全量正则扫描、60FPS RAF 渲染节流缓冲。
  */
 
-import React, {
+import {
   useCallback,
   useDeferredValue,
   useEffect,
@@ -20,24 +20,14 @@ import React, {
 } from 'react'
 import {
   Bot,
-  Bug,
   ChevronDown,
-  Code2,
   Download,
   FileDown,
-  FileText,
-  Layers,
-  Layout,
-  Pencil,
-  Pin,
-  Plus,
-  Search,
-  ShieldCheck,
   Sparkles,
-  Star,
   Trash2,
 } from 'lucide-react'
 import Tooltip from '../../ui/Tooltip'
+import { Button } from '../../ui/shadcn/button'
 import { useToast } from '../../ui/Toast'
 import { useNotes } from '../../../context/NotesContext'
 import {
@@ -48,7 +38,6 @@ import {
   type AiChannelConfig,
 } from '../../../utils/aiChannel'
 import {
-  AI_CHAT_PRESETS,
   getPresetById,
   type AiChatPreset,
 } from '../../../utils/aiChatPresets'
@@ -62,8 +51,11 @@ import {
   loadActiveSessionId,
   flushChatSessions,
   loadChatSessions,
+  registerAiChatActionHandler,
   saveActiveSessionId,
   saveChatSessions,
+  subscribeActiveSessionId,
+  subscribeChatSessions,
   type AiChatMessage,
   type AiChatSession,
 } from '../../../utils/aiChatStorage'
@@ -98,215 +90,6 @@ const MESSAGE_WINDOW_STEP = 40
  */
 type ChatOutlineItem = OutlineItem & { msgId: string }
 
-/** 角色预设与对应的高精度 SVG 图标映射 */
-function getPresetIcon(presetId: string, className = 'w-4 h-4') {
-  switch (presetId) {
-    case 'developer':
-      return <Code2 className={className} />
-    case 'architect':
-      return <Layers className={className} />
-    case 'frontend':
-      return <Layout className={className} />
-    case 'reviewer':
-      return <ShieldCheck className={className} />
-    case 'bug-fixer':
-      return <Bug className={className} />
-    case 'writer':
-      return <FileText className={className} />
-    case 'general':
-    default:
-      return <Bot className={className} />
-  }
-}
-
-interface SessionItemProps {
-  session: AiChatSession
-  isSelected: boolean
-  isEditing: boolean
-  editingTitle: string
-  onSelect: (id: string) => void
-  onTogglePin: (id: string, e: React.MouseEvent) => void
-  onToggleStar: (id: string, e: React.MouseEvent) => void
-  onStartRename: (session: AiChatSession, e: React.MouseEvent) => void
-  onSaveRename: (id: string) => void
-  onCancelRename: () => void
-  onDelete: (id: string, e: React.MouseEvent) => void
-  onTitleChange: (title: string) => void
-}
-
-/**
- * 侧边栏普通会话卡片（React.memo 缓存）：
- * 切换会话时仅旧会话与新会话触发重绘，其他几十个会话完全跳过 diff。
- * 预览文本严格截取前 50 字，杜绝向 truncate 容器传递几万字导致的 DOM 布局重测卡死。
- */
-const SessionItem = React.memo(function SessionItem({
-  session,
-  isSelected,
-  isEditing,
-  editingTitle,
-  onSelect,
-  onTogglePin,
-  onToggleStar,
-  onStartRename,
-  onSaveRename,
-  onCancelRename,
-  onDelete,
-  onTitleChange,
-}: SessionItemProps) {
-  const lastMsg = session.messages[session.messages.length - 1]
-  const preset = getPresetById(session.presetId)
-
-  const previewText = useMemo(() => {
-    if (!lastMsg?.content) return preset.description || '暂无内容'
-    return lastMsg.content.slice(0, 50).replace(/\s+/g, ' ')
-  }, [lastMsg?.content, preset.description])
-
-  return (
-    <div
-      onClick={() => onSelect(session.id)}
-      /*
-       * 选中态用 ring（box-shadow）而不是 border：此前只有选中项才有 1px 描边，
-       * 点选/取消的瞬间内容区四边各被挤 1px，标题和预览会先抖一下再落位。
-       * ring 画在盒子外面，不参与布局，视觉上仍是同一圈淡描边。
-       */
-      className={`group relative p-2.5 rounded-xl cursor-pointer transition-all ${
-        isSelected
-          ? 'bg-white ring-1 ring-zinc-200/90 shadow-sm'
-          : 'hover:bg-zinc-200/40'
-      }`}
-    >
-      <div className="flex items-center justify-between">
-        {isEditing ? (
-          <input
-            type="text"
-            value={editingTitle}
-            onChange={(e) => onTitleChange(e.target.value)}
-            onBlur={() => onSaveRename(session.id)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') onSaveRename(session.id)
-              if (e.key === 'Escape') onCancelRename()
-            }}
-            autoFocus
-            onClick={(e) => e.stopPropagation()}
-            className="text-xs font-medium text-zinc-900 bg-white border border-zinc-900 rounded px-1 outline-none w-full mr-2"
-          />
-        ) : (
-          <h4
-            className={`text-xs truncate ${
-              isSelected ? 'font-bold text-zinc-900' : 'font-medium text-zinc-800'
-            }`}
-          >
-            {session.title}
-          </h4>
-        )}
-
-        {/* 悬浮操作图标 */}
-        <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button
-            type="button"
-            onClick={(e) => onTogglePin(session.id, e)}
-            className="p-0.5 text-zinc-400 hover:text-zinc-800 cursor-pointer"
-            title={session.pinned ? '取消置顶' : '置顶'}
-          >
-            <Pin size={11} className={session.pinned ? 'fill-zinc-800' : ''} />
-          </button>
-          <button
-            type="button"
-            onClick={(e) => onToggleStar(session.id, e)}
-            className="p-0.5 text-zinc-400 hover:text-amber-500 cursor-pointer"
-            title={session.starred ? '取消收藏' : '收藏'}
-          >
-            <Star size={11} className={session.starred ? 'fill-amber-400 text-amber-500' : ''} />
-          </button>
-          <button
-            type="button"
-            onClick={(e) => onStartRename(session, e)}
-            className="p-0.5 text-zinc-400 hover:text-zinc-800 cursor-pointer"
-            title="重命名"
-          >
-            <Pencil size={11} />
-          </button>
-          <button
-            type="button"
-            onClick={(e) => onDelete(session.id, e)}
-            className="p-0.5 text-zinc-400 hover:text-rose-600 cursor-pointer"
-            title="删除"
-          >
-            <Trash2 size={11} />
-          </button>
-        </div>
-      </div>
-
-      <p className="text-[11px] text-zinc-400 truncate mt-1">
-        {previewText}
-      </p>
-    </div>
-  )
-})
-
-/**
- * 侧边栏置顶会话卡片（React.memo 缓存）
- */
-const PinnedSessionItem = React.memo(function PinnedSessionItem({
-  session,
-  isSelected,
-  onSelect,
-  onTogglePin,
-}: {
-  session: AiChatSession
-  isSelected: boolean
-  onSelect: (id: string) => void
-  onTogglePin: (id: string, e: React.MouseEvent) => void
-}) {
-  const lastMsg = session.messages[session.messages.length - 1]
-  const preset = getPresetById(session.presetId)
-
-  const previewText = useMemo(() => {
-    if (!lastMsg?.content) return preset.description
-    return lastMsg.content.slice(0, 50).replace(/\s+/g, ' ')
-  }, [lastMsg?.content, preset.description])
-
-  return (
-    <div
-      onClick={() => onSelect(session.id)}
-      // 选中态用 ring 而不是 border，避免选中切换时内容被 1px 描边挤压跳动（同 SessionItem）
-      className={`group relative p-2.5 rounded-2xl flex items-center gap-2.5 cursor-pointer transition-all ${
-        isSelected
-          ? 'bg-white ring-1 ring-zinc-200/90 shadow-sm'
-          : 'hover:bg-zinc-200/40'
-      }`}
-    >
-      <div
-        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-sm ${
-          isSelected
-            ? 'bg-zinc-900 text-white'
-            : 'bg-zinc-200/70 text-zinc-700'
-        }`}
-      >
-        {getPresetIcon(session.presetId, 'w-4 h-4')}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between">
-          <h4 className="text-xs font-bold text-zinc-900 truncate">
-            {session.title}
-          </h4>
-          <button
-            type="button"
-            onClick={(e) => onTogglePin(session.id, e)}
-            className="text-zinc-400 hover:text-zinc-800 cursor-pointer"
-            title="取消置顶"
-          >
-            <Pin size={11} className="fill-zinc-400" />
-          </button>
-        </div>
-        <p className="text-[11px] text-zinc-500 truncate mt-0.5">
-          {previewText}
-        </p>
-      </div>
-    </div>
-  )
-})
-
 export default function AiChatTool() {
   const { showToast } = useToast()
   const { insertText, activeNote, notes } = useNotes()
@@ -319,7 +102,7 @@ export default function AiChatTool() {
   }, [])
   const isConfigured = isAiChannelConfigured(aiConfig)
 
-  // 2. 会话列表与当前活跃会话（同步从本地缓存即刻初始化，消除初次进入页面的异步延迟与白屏闪烁）
+  // 2. 会话列表与当前活跃会话（与外层 AiChatSidebar 共享持久化状态）
   const [sessions, setSessions] = useState<AiChatSession[]>(() => getCachedChatSessions())
   const [activeSessionId, setActiveSessionId] = useState<string>(() => {
     const cachedId = getCachedActiveSessionId()
@@ -329,10 +112,15 @@ export default function AiChatTool() {
     }
     return initialList[0]?.id || ''
   })
-  const [sidebarTab, setSidebarTab] = useState<'all' | 'presets' | 'starred'>('all')
-  const [searchKeyword, setSearchKeyword] = useState('')
-  const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
-  const [editingTitle, setEditingTitle] = useState('')
+
+  useEffect(() => {
+    const unsubSessions = subscribeChatSessions(setSessions)
+    const unsubActive = subscribeActiveSessionId(setActiveSessionId)
+    return () => {
+      unsubSessions()
+      unsubActive()
+    }
+  }, [])
 
   // 3. 用户输入与流式响应状态
   const [inputText, setInputText] = useState('')
@@ -401,11 +189,10 @@ export default function AiChatTool() {
     }
   }, [])
 
-  // 5. 显式引用知识库文章状态与弹窗控制（不再全自动静默关联，改由用户按需选配）
+  // 5. 显式引用知识库文章状态与弹窗控制（由 Popover 统一接管关闭行为）
   const [selectedRefNoteIds, setSelectedRefNoteIds] = useState<string[]>([])
   const [isRefModalOpen, setIsRefModalOpen] = useState(false)
   const [pickerSearch, setPickerSearch] = useState('')
-  const refModalContainerRef = useRef<HTMLDivElement>(null!)
 
   // 消息滚动容器（就是 assistant-ui 的 Viewport）与流式渲染缓冲
   const chatContainerRef = useRef<HTMLDivElement>(null!)
@@ -418,30 +205,6 @@ export default function AiChatTool() {
   const pendingReasoningRef = useRef('')
   const rafPendingRef = useRef(false)
   const isNearBottomRef = useRef(true)
-
-  // 点击外部或按下 ESC 键自动关闭引用弹窗
-  useEffect(() => {
-    if (!isRefModalOpen) return
-    const handleClickOutside = (e: MouseEvent) => {
-      if (
-        refModalContainerRef.current &&
-        !refModalContainerRef.current.contains(e.target as Node)
-      ) {
-        setIsRefModalOpen(false)
-      }
-    }
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsRefModalOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [isRefModalOpen])
 
   // 活跃未删除文档列表
   const activeNotesList = useMemo(() => {
@@ -604,51 +367,9 @@ export default function AiChatTool() {
     showToast(`已切换角色为「${preset.name}」`, 'default')
   }, [activeSession, updateAndSaveSessions, showToast])
 
-  // 置顶 / 取消置顶会话
-  const handleTogglePin = useCallback((sessionId: string, e: React.MouseEvent) => {
-    e.stopPropagation()
-    updateAndSaveSessions((prev) =>
-      prev.map((s) => (s.id === sessionId ? { ...s, pinned: !s.pinned } : s)),
-    )
-  }, [updateAndSaveSessions])
-
-  // 收藏 / 取消收藏会话
-  const handleToggleStar = useCallback((sessionId: string, e: React.MouseEvent) => {
-    e.stopPropagation()
-    updateAndSaveSessions((prev) =>
-      prev.map((s) => (s.id === sessionId ? { ...s, starred: !s.starred } : s)),
-    )
-  }, [updateAndSaveSessions])
-
-  // 重命名会话
-  const handleStartRename = useCallback((session: AiChatSession, e: React.MouseEvent) => {
-    e.stopPropagation()
-    setEditingSessionId(session.id)
-    setEditingTitle(session.title)
-  }, [])
-
-  const handleSaveRename = useCallback((sessionId: string) => {
-    const trimmed = editingTitle.trim()
-    if (trimmed) {
-      updateAndSaveSessions((prev) =>
-        prev.map((s) => (s.id === sessionId ? { ...s, title: trimmed, updatedAt: Date.now() } : s)),
-      )
-    }
-    setEditingSessionId(null)
-  }, [editingTitle, updateAndSaveSessions])
-
-  const handleCancelRename = useCallback(() => {
-    setEditingSessionId(null)
-  }, [])
-
-  const handleTitleChange = useCallback((val: string) => {
-    setEditingTitle(val)
-  }, [])
-
-  // 删除单场会话。读取「当前会话」走 ref 而非 state 依赖，避免击穿侧栏整排 memo；
+  // 删除单场会话。读取「当前会话」走 ref 而非 state 依赖；
   // 切换目标会话同样走普通 setState 立即提交（消息列表由 deferred 延后渲染）。
-  const handleDeleteSession = useCallback((sessionId: string, e: React.MouseEvent) => {
-    e.stopPropagation()
+  const handleDeleteSession = useCallback((sessionId: string) => {
     setSessions((currentSessions) => {
       if (currentSessions.length <= 1) {
         const fresh = createNewSession('general', '日常全能问答')
@@ -680,6 +401,55 @@ export default function AiChatTool() {
     )
     showToast('已清空当前会话的上下文记录', 'default')
   }, [activeSession, updateAndSaveSessions, showToast])
+
+  // 接管来自外层 AiChatSidebar 的会话操作（享受流式防打断提示与新建后输入框自动聚焦）
+  useEffect(() => {
+    return registerAiChatActionHandler((action) => {
+      switch (action.type) {
+        case 'select':
+          handleSelectSession(action.sessionId)
+          break
+        case 'create':
+          handleCreateSession(action.presetId)
+          break
+        case 'change-preset':
+          handleChangePreset(action.presetId)
+          break
+        case 'toggle-pin':
+          updateAndSaveSessions((prev) =>
+            prev.map((s) => (s.id === action.sessionId ? { ...s, pinned: !s.pinned } : s))
+          )
+          break
+        case 'toggle-star':
+          updateAndSaveSessions((prev) =>
+            prev.map((s) => (s.id === action.sessionId ? { ...s, starred: !s.starred } : s))
+          )
+          break
+        case 'rename':
+          updateAndSaveSessions((prev) =>
+            prev.map((s) =>
+              s.id === action.sessionId
+                ? { ...s, title: action.title, updatedAt: Date.now() }
+                : s
+            )
+          )
+          break
+        case 'delete':
+          handleDeleteSession(action.sessionId)
+          break
+        case 'clear-current':
+          handleClearCurrentMessages()
+          break
+      }
+    })
+  }, [
+    handleSelectSession,
+    handleCreateSession,
+    handleChangePreset,
+    updateAndSaveSessions,
+    handleDeleteSession,
+    handleClearCurrentMessages,
+  ])
 
   // 滚动到底部（延迟一帧等浏览器布局完成，杜绝强制同步布局测量 Forced Synchronous Layout）
   const scrollToBottom = useCallback((_smooth = false) => {
@@ -1308,214 +1078,24 @@ export default function AiChatTool() {
     }
   }, [scheduleChatOutlineSync, chatOutlineItems, deferredActiveSessionId])
 
-  // 过滤后的会话列表（置顶/普通已经在这里分好，避免在渲染体里再 filter 两遍）
-  const filteredSessions = useMemo(() => {
-    const kw = searchKeyword.trim().toLowerCase()
-    let list = sessions
-    if (sidebarTab === 'starred') {
-      list = list.filter((s) => s.starred)
-    }
-    if (kw) list = list.filter((s) => s.title.toLowerCase().includes(kw))
-    return list
-  }, [sessions, searchKeyword, sidebarTab])
-
-  // 置顶会话与普通会话拆分
-  const pinnedSessions = useMemo(() => {
-    return filteredSessions.filter((s) => s.pinned)
-  }, [filteredSessions])
-
-  const recentSessions = useMemo(() => {
-    return filteredSessions.filter((s) => !s.pinned)
-  }, [filteredSessions])
-
   const isEmptySession = !activeSession || (activeSession.messages.length === 0 && !isStreaming)
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-white select-none">
-      {/* ================= 1. 左侧栏：AI 会话列表与置顶助手 (w-[268px]) ================= */}
-      <section className="w-[268px] bg-zinc-50/70 border-r border-zinc-200/70 flex flex-col shrink-0">
-        {/* 顶部搜索 + 新建会话按钮 */}
-        <div className="p-3 flex items-center gap-2">
-          <div className="flex-1 bg-zinc-200/60 rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 text-xs text-zinc-500">
-            <Search size={13} className="text-zinc-400 shrink-0" />
-            <input
-              type="text"
-              value={searchKeyword}
-              onChange={(e) => setSearchKeyword(e.target.value)}
-              placeholder="搜索会话..."
-              className="bg-transparent outline-none w-full text-zinc-800 placeholder-zinc-400 text-xs"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => handleCreateSession(activePreset.id)}
-            className="bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-medium px-3 py-1.5 rounded-xl shadow-sm flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
-          >
-            <Plus size={13} />
-            <span>新对话</span>
-          </button>
-        </div>
-
-        {/* 分类胶囊切换 */}
-        <div className="px-3 pb-2 flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setSidebarTab('all')}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${sidebarTab === 'all'
-              ? 'bg-zinc-900 text-white'
-              : 'text-zinc-500 hover:bg-zinc-200/60'
-              }`}
-          >
-            全部会话
-          </button>
-          <button
-            type="button"
-            onClick={() => setSidebarTab('presets')}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${sidebarTab === 'presets'
-              ? 'bg-zinc-900 text-white'
-              : 'text-zinc-500 hover:bg-zinc-200/60'
-              }`}
-          >
-            预设助手 ({AI_CHAT_PRESETS.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSidebarTab('starred')}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${sidebarTab === 'starred'
-              ? 'bg-zinc-900 text-white'
-              : 'text-zinc-500 hover:bg-zinc-200/60'
-              }`}
-          >
-            收藏
-          </button>
-        </div>
-
-        {/* 会话列表滚动区 */}
-        <div className="flex-1 overflow-y-auto no-scrollbar px-2.5 py-1 space-y-4">
-          {sidebarTab === 'presets' ? (
-            /* 预设专家助手卡片列表（纯 SVG 图标展示） */
-            <div className="space-y-1.5">
-              <div className="px-2 pb-1 text-[11px] font-medium text-zinc-400">
-                点击切换当前角色或开启专属对话
-              </div>
-              {AI_CHAT_PRESETS.map((preset) => {
-                const isCurrent = activePreset.id === preset.id
-                return (
-                  <div
-                    key={preset.id}
-                    onClick={() => {
-                      handleChangePreset(preset.id)
-                    }}
-                    // 选中态用 ring 而不是 border，避免选中切换时内容被 1px 描边挤压跳动（同 SessionItem）
-                    className={`p-2.5 rounded-2xl flex items-center gap-2.5 cursor-pointer transition-all ${isCurrent
-                      ? 'bg-white ring-1 ring-zinc-200/90 shadow-sm'
-                      : 'hover:bg-zinc-200/40'
-                      }`}
-                  >
-                    <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-sm ${isCurrent
-                        ? 'bg-zinc-900 text-white'
-                        : 'bg-zinc-200/70 text-zinc-700'
-                        }`}
-                    >
-                      {getPresetIcon(preset.id, 'w-4 h-4')}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between">
-                        <h4 className="text-xs font-bold text-zinc-900 truncate">
-                          {preset.name}
-                        </h4>
-                        <span className="text-[10px] text-zinc-400 shrink-0">
-                          {preset.roleTitle.slice(0, 6)}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-zinc-500 truncate mt-0.5">
-                        {preset.description}
-                      </p>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          ) : (
-            /* 会话模式：置顶工作流 + 最近会话 */
-            <>
-              {/* 分组 1：置顶工作流 (PINNED) */}
-              {pinnedSessions.length > 0 && (
-                <div>
-                  <div className="px-2 pb-1.5 text-[11px] font-medium text-zinc-400 flex items-center justify-between">
-                    <span>置顶工作流</span>
-                    <span className="text-[10px]">PINNED</span>
-                  </div>
-                  <div className="space-y-1.5">
-                    {pinnedSessions.map((session) => (
-                      <PinnedSessionItem
-                        key={session.id}
-                        session={session}
-                        isSelected={activeSessionId === session.id}
-                        onSelect={handleSelectSession}
-                        onTogglePin={handleTogglePin}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* 分组 2：所有对话列表 */}
-              <div>
-                <div className="px-2 pb-1.5 text-[11px] font-medium text-zinc-400 flex items-center justify-between">
-                  <span>最近会话</span>
-                  <span className="text-[10px]">{filteredSessions.length} 条</span>
-                </div>
-                <div className="space-y-1">
-                  {recentSessions.map((session) => (
-                    <SessionItem
-                      key={session.id}
-                      session={session}
-                      isSelected={activeSessionId === session.id}
-                      isEditing={editingSessionId === session.id}
-                      editingTitle={editingTitle}
-                      onSelect={handleSelectSession}
-                      onTogglePin={handleTogglePin}
-                      onToggleStar={handleToggleStar}
-                      onStartRename={handleStartRename}
-                      onSaveRename={handleSaveRename}
-                      onCancelRename={handleCancelRename}
-                      onDelete={handleDeleteSession}
-                      onTitleChange={handleTitleChange}
-                    />
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* 底部信息条 */}
-        <div className="p-3 border-t border-zinc-200/70 flex items-center justify-between text-[11px] text-zinc-400">
-          <span>共 {sessions.length} 场对话</span>
-          <button
-            type="button"
-            onClick={handleClearCurrentMessages}
-            className="hover:text-rose-600 transition-colors cursor-pointer"
-          >
-            清空当前会话
-          </button>
-        </div>
-      </section>
-
-      {/* ================= 2. 核心主区：AI 会话交互区 (flex-1 满宽) ================= */}
-      <main className="flex-1 flex flex-col bg-white overflow-hidden relative min-w-0">
+    <div className="flex h-full w-full overflow-hidden bg-[#FFFFFF] text-[#191918] select-none">
+      {/* ================= 核心主区：AI 会话交互区（左侧会话栏已接入全局 WorkspaceSidebar） ================= */}
+      <main className="flex-1 flex flex-col bg-[#FFFFFF] overflow-hidden relative min-w-0">
 
         {/*
-         * 除空白新对话外都挂 40px 细顶栏（与其它工具页同一口径）：
-         * 标题 + 模型胶囊 + 导出 / 清空。模型胶囊本身仍是「点开设置」的入口，
-         * 真正的选模型在输入台的文字微按钮里。
+         * 除空白新对话外都挂 40px 细顶栏（对齐 ToolShell 40px 标准）：
+         * 小图标块 + 标题 + 模型胶囊 + 右端标准 Button（导出 / 清空）。
          */}
         {!isEmptySession && (
-          <div className="h-10 border-b border-zinc-100 px-4 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <h2 className="text-[13px] font-semibold text-zinc-900 truncate max-w-[280px]">
+          <header className="h-10 border-b border-[#E6E6E3] bg-[#FFFFFF] px-3 md:px-4 flex items-center justify-between gap-3 shrink-0 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <span className="h-5 w-5 rounded-[5px] bg-[#1C1C1C] text-white flex items-center justify-center flex-shrink-0">
+                <Bot size={11} />
+              </span>
+              <h2 className="text-xs font-semibold text-[#191918] tracking-[-0.2px] truncate max-w-[280px]">
                 {activeSession?.title || '未命名对话'}
               </h2>
 
@@ -1523,48 +1103,52 @@ export default function AiChatTool() {
                 <button
                   type="button"
                   onClick={() => openAppSettings('general')}
-                  className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] text-zinc-500 cursor-pointer transition-colors hover:bg-zinc-100 hover:text-zinc-800"
+                  className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[11px] font-medium border border-[#E6E6E3] bg-[#F3F3F1] text-[#191918] cursor-pointer transition-colors hover:bg-[#EAEAE7] shrink-0"
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#0b4757]" />
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      isConfigured ? 'bg-[#22C55E]' : 'bg-[#F97316]'
+                    }`}
+                  />
                   <span className="truncate max-w-[160px] font-mono">
                     {aiConfig.model || '未选择模型'}
                   </span>
-                  <ChevronDown size={11} className="text-zinc-400" />
+                  <ChevronDown size={11} className="text-[#787774]" />
                 </button>
               </Tooltip>
             </div>
 
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
+            <div className="flex items-center gap-1 shrink-0">
+              <Button
+                variant="ghost"
+                size="xs"
                 onClick={handleExportMarkdown}
-                className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-800"
                 title="导出为 Markdown 文档"
               >
                 <FileDown size={12} />
                 <span>导出 MD</span>
-              </button>
+              </Button>
 
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="xs"
                 onClick={handleExportJson}
-                className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-800"
                 title="导出为 JSON 结构化数据"
               >
                 <Download size={12} />
                 <span>JSON</span>
-              </button>
+              </Button>
 
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="icon-sm"
                 onClick={handleClearCurrentMessages}
-                className="cursor-pointer rounded-md p-1.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700"
                 title="清空当前上下文"
               >
                 <Trash2 size={13} />
-              </button>
+              </Button>
             </div>
-          </div>
+          </header>
         )}
 
         {/* 消息流 + 输入台：滚动、自动贴底、Enter 发送全交给 assistant-ui 的 Thread */}
@@ -1590,13 +1174,13 @@ export default function AiChatTool() {
             emptyState={
               isEmptySession ? (
                 <div className="flex h-full flex-col items-center justify-center px-6 pb-8 text-center">
-                  <div className="flex size-10 items-center justify-center rounded-full border border-zinc-200/80 text-zinc-400">
+                  <div className="flex size-10 items-center justify-center rounded-full border border-dashed border-[#E6E6E3] bg-[#F3F3F1] text-[#787774]">
                     <Sparkles size={16} />
                   </div>
-                  <h3 className="mt-4 text-[15px] font-medium text-zinc-700">
+                  <h3 className="mt-3.5 text-[14px] font-semibold text-[#191918]">
                     {activePreset.name}
                   </h3>
-                  <p className="mt-1.5 max-w-md text-[12.5px] leading-6 text-zinc-400">
+                  <p className="mt-1 max-w-md text-xs leading-6 text-[#787774]">
                     {activePreset.description}
                   </p>
                   {activePreset.starterPrompts.length > 0 ? (
@@ -1609,7 +1193,7 @@ export default function AiChatTool() {
                             composerApiRef.current?.setText(prompt)
                             composerApiRef.current?.focus()
                           }}
-                          className="cursor-pointer rounded-full border border-zinc-200/80 px-3 py-1.5 text-[12px] text-zinc-500 transition-colors hover:border-zinc-300 hover:bg-white hover:text-zinc-800"
+                          className="cursor-pointer rounded-[7px] border border-[#E6E6E3] bg-[#FBFBFA] px-3 py-1.5 text-xs text-[#787774] transition-colors hover:border-[#1C1C1C]/30 hover:bg-[#F3F3F1] hover:text-[#191918]"
                         >
                           {prompt}
                         </button>
@@ -1648,7 +1232,6 @@ export default function AiChatTool() {
                   selectedIds={selectedRefNoteIds}
                   search={pickerSearch}
                   open={isRefModalOpen}
-                  containerRef={refModalContainerRef}
                   onToggleOpen={() => setIsRefModalOpen((v) => !v)}
                   onSearchChange={setPickerSearch}
                   onToggle={handleToggleRefNote}

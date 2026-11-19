@@ -11,6 +11,7 @@ import {
   useCalendarStore,
   type TimedTaskAction,
   type TimedTaskItem,
+  type TimedTaskNotifyMode,
 } from '../../store/calendarStore'
 import { useMarketBoardStore, type MarketAlert } from '../../store/marketBoardStore'
 import { collectMarketDigest } from '../marketDigest'
@@ -840,6 +841,11 @@ const portsInspect: AiAppToolDefinition = {
 
 /* ---------------- 定时任务（含行情巡检） ---------------- */
 
+function asNotifyMode(v: unknown): TimedTaskNotifyMode {
+  const s = asString(v)
+  return s === 'system' || s === 'in-app' ? s : 'both'
+}
+
 function summarizeTask(t: TimedTaskItem): Record<string, unknown> {
   return {
     id: t.id,
@@ -850,6 +856,7 @@ function summarizeTask(t: TimedTaskItem): Record<string, unknown> {
     intervalMinutes: t.mode === 'interval' ? t.intervalMinutes : undefined,
     dailyTime: t.mode === 'daily-time' ? t.dailyTime : undefined,
     workdaysOnly: t.workdaysOnly,
+    notifyMode: t.notifyMode || 'both',
     enabled: t.enabled,
     digestChangeThreshold: t.digestChangeThreshold,
     digestIncludeNews: t.digestIncludeNews,
@@ -864,6 +871,7 @@ const manageTimedTasks: AiAppToolDefinition = {
   description:
     '管理日历定时任务：list / create / update / delete / toggle / run_now。' +
     'action=market_digest 时会定时采集自选行情与资讯，发现显著波动再桌面通知（不会自动下单）。' +
+    'notifyMode 控制通知出口：both=应用内+系统通知（默认）/ system=仅系统通知 / in-app=仅应用内。' +
     '帮用户配置「每日/每隔 N 分钟行情巡检」时用这个。',
   parameters: {
     type: 'object',
@@ -889,6 +897,11 @@ const manageTimedTasks: AiAppToolDefinition = {
       intervalMinutes: { type: 'number', description: '循环间隔分钟，默认 60' },
       dailyTime: { type: 'string', description: '每日时刻 HH:mm，如 09:30' },
       workdaysOnly: { type: 'boolean', description: '是否仅上班日，默认 false' },
+      notifyMode: {
+        type: 'string',
+        enum: ['both', 'system', 'in-app'],
+        description: '通知方式：both=应用内+系统通知（默认）；system=仅系统通知；in-app=仅应用内',
+      },
       enabled: { type: 'boolean', description: '是否启用，默认 true' },
       digestChangeThreshold: {
         type: 'number',
@@ -936,6 +949,7 @@ const manageTimedTasks: AiAppToolDefinition = {
           intervalMinutes: Math.max(1, Math.round(asNumber(args.intervalMinutes) ?? 60)),
           dailyTime,
           workdaysOnly: asBool(args.workdaysOnly, false),
+          notifyMode: asNotifyMode(args.notifyMode),
           enabled: args.enabled === undefined ? true : asBool(args.enabled, true),
           digestChangeThreshold:
             taskAction === 'market_digest'
@@ -997,6 +1011,7 @@ const manageTimedTasks: AiAppToolDefinition = {
           patch.dailyTime = t
         }
         if (args.workdaysOnly !== undefined) patch.workdaysOnly = asBool(args.workdaysOnly)
+        if (args.notifyMode !== undefined) patch.notifyMode = asNotifyMode(args.notifyMode)
         if (args.enabled !== undefined) patch.enabled = asBool(args.enabled)
         if (args.digestChangeThreshold !== undefined) {
           patch.digestChangeThreshold = Math.max(0.5, asNumber(args.digestChangeThreshold) ?? 3)

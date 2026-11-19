@@ -302,6 +302,7 @@ const calendarToday: AiAppToolDefinition = {
           intervalMinutes: t.mode === 'interval' ? t.intervalMinutes : undefined,
           dailyTime: t.mode === 'daily-time' ? t.dailyTime : undefined,
           workdaysOnly: t.workdaysOnly,
+          notifyMode: t.notifyMode || 'both',
         }))
       const festivalBits = [lunar.festival, lunar.solarTerm, lunar.statutory?.label]
         .filter(Boolean)
