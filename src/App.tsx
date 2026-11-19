@@ -17,6 +17,7 @@ import {
 } from './types'
 import { requestJsonToolboxMode } from './components/tools/JsonToolbox'
 import { useUiPrefsStore } from './store/uiPrefsStore'
+import { dismissAppSplash, setAppSplashProgress } from './utils/splash'
 
 // 桌面端将 IPC 查询缓存限制在应用会话内，持久化偏好仍由 Zustand 管理。
 const queryClient = new QueryClient({
@@ -72,7 +73,13 @@ function App() {
     const root = document.documentElement
     root.classList.remove('dark')
     root.setAttribute('data-theme', 'notion-warm')
-  }, [])
+    // 框架就绪后进入笔记模块懒加载阶段；非笔记首页则直接收起遮罩
+    if (viewMode === 'dashboard' && activeTabId === 'markdown-notes') {
+      setAppSplashProgress(0.36, '正在加载笔记引擎…', 0.68)
+    } else {
+      dismissAppSplash(true)
+    }
+  }, [viewMode, activeTabId])
 
   const openToolRef = useRef<(toolId: string) => void>(() => {})
   useEffect(() => {

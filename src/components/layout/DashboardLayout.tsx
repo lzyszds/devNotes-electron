@@ -33,9 +33,22 @@ import {
 } from "../../types";
 import NotesSidebar from "../modules/markdown-notes/NotesSidebar";
 import SnippetsSidebar from "../modules/snippets/SnippetsSidebar";
+import AiChatSidebar from "../modules/ai-chat/AiChatSidebar";
 import ToolPage from "../../pages/ToolPage";
 import ComputerSuite from "../modules/computer-suite/ComputerSuite";
 import MarketBoard from "../modules/market-board/MarketBoard";
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+  type ImperativePanelHandle,
+} from "../ui/shadcn/resizable";
+import {
+  WorkspaceSidebar,
+  WorkspaceTreePanel,
+  WorkspaceListPanel,
+  WorkspaceSearchInput,
+} from "./WorkspaceSidebar";
 import { useNotes } from "../../context/NotesContext";
 import SettingsModal, {
   SETTINGS_SECTIONS,
@@ -152,7 +165,7 @@ const RAIL_ITEMS: RailItem[] = [
     id: "ai-chat",
     label: "智聊",
     tooltip: "AI 在线会话",
-    keepSidebar: false,
+    keepSidebar: true,
     hasRouteMenu: true,
   },
   {
@@ -248,6 +261,13 @@ export default function DashboardLayout({
   // 二级目录栏扩展控制（类似 Notion / Obsidian 目录树按需展开，默认收起呈现精炼三栏）
   const isFolderTreeOpen = useUiPrefsStore((s) => s.folderTreeOpen);
   const setFolderTreeOpen = useUiPrefsStore((s) => s.setFolderTreeOpen);
+  const workspaceSidebarPct = useUiPrefsStore((s) => s.workspaceSidebarPct);
+  const setWorkspaceSidebarPct = useUiPrefsStore(
+    (s) => s.setWorkspaceSidebarPct,
+  );
+  const resetSidebarWidthStore = useUiPrefsStore((s) => s.resetSidebarWidth);
+  const sidebarPanelRef = useRef<ImperativePanelHandle>(null);
+  const isDraggingSidebarRef = useRef(false);
 
   const toggleFolderTree = () => {
     setFolderTreeOpen(!isFolderTreeOpen);
@@ -414,12 +434,17 @@ export default function DashboardLayout({
     </button>
   ));
 
-  // 翻译、智聊与日历页面不提供外层二级侧边栏，进入时默认强制关闭侧边栏
+  // 翻译、日历与行情看板页面不提供外层二级侧边栏，进入时默认收起外层侧边栏
+  const hasOuterSidebar =
+    !isTranslateActive && !isCalendarActive && !isMarketBoardActive;
+  const hasFolderTree =
+    isMarkdownActive || isSnippetsActive || isToolCollectionActive;
+
   useEffect(() => {
-    if (isTranslateActive || isAiChatActive || isCalendarActive) {
+    if (!hasOuterSidebar) {
       setIsSidebarOpen(false);
     }
-  }, [isTranslateActive, isAiChatActive, isCalendarActive]);
+  }, [hasOuterSidebar]);
 
   /* ---------------- 电脑配置大模块：子工具选择（一级路由内的 tab） ---------------- */
 
@@ -532,8 +557,10 @@ export default function DashboardLayout({
   const openRouteMenu = (route: RouteMenuId, e: React.MouseEvent) => {
     e.preventDefault();
     const goto = (id: string) => {
-      // 翻译与智聊页锁死无侧栏，其余导航进来都展开
-      setIsSidebarOpen(id !== "text-translate" && id !== "ai-chat");
+      // 翻译、日历与行情页无外层侧栏，其余导航进来都展开
+      setIsSidebarOpen(
+        id !== "text-translate" && id !== "calendar" && id !== "market-board",
+      );
       onOpenTool(id);
     };
     const items: ContextMenuItem[] = [];
@@ -807,7 +834,9 @@ export default function DashboardLayout({
     const openTool = (id: string) => {
       onOpenTool(id);
       setIsCmdOpen(false);
-      setIsSidebarOpen(id !== "text-translate" && id !== "ai-chat");
+      setIsSidebarOpen(
+        id !== "text-translate" && id !== "calendar" && id !== "market-board",
+      );
     };
 
     const moduleItems: CmdItem[] = allModules
@@ -970,8 +999,7 @@ export default function DashboardLayout({
       // ⌥⌘D 展开/收起二级目录（不占 SHORTCUT_BINDINGS，没有设置入口，单独判）
       if ((e.metaKey || e.ctrlKey) && e.altKey && e.key.toLowerCase() === "d") {
         e.preventDefault();
-        // 翻译与智聊页面锁死不允许展开
-        if (isTranslateActive || isAiChatActive) return;
+        if (!hasFolderTree) return;
         toggleFolderTree();
         return;
       }
@@ -1018,8 +1046,7 @@ export default function DashboardLayout({
 
         // ⌘B 折叠侧栏
         case "toggle-sidebar":
-          // 翻译与智聊页面锁死不允许展开
-          if (isTranslateActive || isAiChatActive) return;
+          if (!hasOuterSidebar) return;
           setIsSidebarOpen((prev) => !prev);
           return;
 
@@ -1028,7 +1055,7 @@ export default function DashboardLayout({
           return;
 
         case "cloud-sync-settings":
-          openSettings("cloud-sync");
+          openSettings("backup");
           return;
 
         // ⌘S 保存当前笔记：走 context 的统一入口，状态栏会给出已存/失败反馈。
@@ -1067,8 +1094,8 @@ export default function DashboardLayout({
     shortcutMap,
     onOpenTool,
     isMarkdownActive,
-    isTranslateActive,
-    isAiChatActive,
+    hasOuterSidebar,
+    hasFolderTree,
     activeNote,
     saveNow,
     handleCreateNote,
@@ -1114,21 +1141,32 @@ export default function DashboardLayout({
     currentTool,
   ]);
 
-  // 计算侧边栏动态总宽度（默认三栏时为 288px，展开目录树时为 208 + 288 = 496px；翻译、AI 会话与日历页面锁死为 0）
-  const sidebarWidth = useMemo(() => {
-    /* 翻译、智聊与日历页面无需二级侧边栏，强制锁死为 0，防止撑开空白区域 */
-    if (isTranslateActive || isAiChatActive || isCalendarActive) return 0;
-    if (!isSidebarOpen) return 0;
-    if (isMobile) return "100%";
-    return isFolderTreeOpen ? 496 : 288;
-  }, [
-    isTranslateActive,
-    isAiChatActive,
-    isCalendarActive,
-    isSidebarOpen,
-    isMobile,
-    isFolderTreeOpen,
-  ]);
+  // 外层二级侧栏是否实际可见
+  const sidebarVisible = hasOuterSidebar && isSidebarOpen;
+  const folderTreeOffsetPct = hasFolderTree && isFolderTreeOpen ? 15 : 0;
+  const targetSidebarPct = useMemo(
+    () => Math.min(55, Math.max(15, workspaceSidebarPct + folderTreeOffsetPct)),
+    [workspaceSidebarPct, folderTreeOffsetPct],
+  );
+
+  // 当折叠开关、路由或目录树展开状态变化时，同步驱动 ResizablePanel
+  useEffect(() => {
+    const panel = sidebarPanelRef.current;
+    if (!panel) return;
+    if (!sidebarVisible) {
+      if (!panel.isCollapsed()) panel.collapse();
+    } else {
+      if (panel.isCollapsed()) panel.expand();
+      panel.resize(targetSidebarPct);
+    }
+  }, [sidebarVisible, targetSidebarPct]);
+
+  const handleResetSidebarWidth = useCallback(() => {
+    resetSidebarWidthStore();
+    setIsSidebarOpen(true);
+    sidebarPanelRef.current?.expand();
+    sidebarPanelRef.current?.resize(23);
+  }, [resetSidebarWidthStore]);
 
   return (
     <div className="h-screen w-screen overflow-hidden bg-[#FFFFFF] text-[#191918] font-sans flex flex-col antialiased select-none">
@@ -1144,18 +1182,20 @@ export default function DashboardLayout({
           {/* 侧边栏折叠按钮 (⌘B) */}
           <button
             type="button"
-            disabled={isTranslateActive || isAiChatActive}
+            disabled={!hasOuterSidebar}
             onClick={() => {
-              if (isTranslateActive || isAiChatActive) return;
+              if (!hasOuterSidebar) return;
               setIsSidebarOpen((prev) => !prev);
             }}
             className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${
-              isTranslateActive || isAiChatActive
+              !hasOuterSidebar
                 ? "text-black/20 cursor-not-allowed"
+                : isSidebarOpen
+                ? "bg-black/[0.06] text-[#191918] cursor-pointer"
                 : "text-[#787774] hover:text-[#191918] hover:bg-black/[0.04] cursor-pointer"
             }`}
             title={
-              isTranslateActive || isAiChatActive
+              !hasOuterSidebar
                 ? "当前页面无需外层侧边栏"
                 : isSidebarOpen
                 ? "收起侧边栏 (⌘B)"
@@ -1168,21 +1208,21 @@ export default function DashboardLayout({
           {/* 二级目录扩展按钮 (⌥⌘D) */}
           <button
             type="button"
-            disabled={isTranslateActive || isAiChatActive}
+            disabled={!hasFolderTree}
             onClick={() => {
-              if (isTranslateActive || isAiChatActive) return;
+              if (!hasFolderTree) return;
               toggleFolderTree();
             }}
             className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${
-              isTranslateActive || isAiChatActive
+              !hasFolderTree
                 ? "text-black/20 cursor-not-allowed"
                 : isFolderTreeOpen
                 ? "bg-black/[0.06] text-[#191918] cursor-pointer"
                 : "text-[#787774] hover:text-[#191918] hover:bg-black/[0.04] cursor-pointer"
             }`}
             title={
-              isTranslateActive || isAiChatActive
-                ? "当前页面无目录树"
+              !hasFolderTree
+                ? "当前页面无二级分类目录树"
                 : isFolderTreeOpen
                 ? "收起二级目录 (⌥⌘D)"
                 : "展开二级目录 (⌥⌘D)"
@@ -1327,7 +1367,7 @@ export default function DashboardLayout({
             <Tooltip placement="right" content="云端同步设置">
               <button
                 type="button"
-                onClick={() => openSettings("cloud-sync")}
+                onClick={() => openSettings("backup")}
                 className="relative w-8 h-8 flex items-center justify-center rounded-lg text-[#787774] hover:text-[#191918] hover:bg-[#EAEAE7] transition-all cursor-pointer"
               >
                 <Cloud className="w-4 h-4" />
@@ -1372,140 +1412,155 @@ export default function DashboardLayout({
         </aside>
 
         <div className="rounded-2xl mt-0 pb-2.5 pr-2.5 w-[calc(100%-72px)] flex flex-row overflow-hidden">
-          {/* ================= 2. 侧边栏容器（默认精炼三栏 w-72，按需展开二级目录树 w-52+w-72；翻译页面锁死隐藏） ================= */}
-          {/*
-           * 宽度变化（⌘B 收起 / ⌥⌘D 二级目录）刻意不做过渡动画，硬切。
-           * 试过 transition-[width]：列宽在动、列内容（w-72 / w-52 固定宽）不动，
-           * 中间帧全是被拦腰截断的内容；快速连点时Broken中间帧反复出现，
-           * 和「切工具硬切」是同一个教训 —— 与其藏不住的丑中间帧，不如瞬时到位。
-           */}
-          <div
-            style={{ width: sidebarWidth }}
-            className={`flex-shrink-0 flex flex-row overflow-hidden z-20 ${
-              isSidebarOpen &&
-              !isTranslateActive &&
-              !isAiChatActive &&
-              !isCalendarActive
-                ? "opacity-100"
-                : "w-0 opacity-0 border-r-0"
-            }`}
+          <ResizablePanelGroup
+            direction="horizontal"
+            className="h-full w-full overflow-hidden rounded-2xl"
           >
-            {/* 笔记侧栏保活：切走工具时不卸载组件，切回笔记即刻呈现，告别重新加载与初始化延迟 */}
-            <div
-              className="h-full flex flex-row overflow-hidden"
-              style={{
-                display: isMarkdownActive ? "flex" : "none",
-                width: sidebarWidth,
+            {/* ================= 2. 侧边栏 ResizablePanel（统一接管笔记/智聊/代码/电脑配置/工具箱） ================= */}
+            <ResizablePanel
+              ref={sidebarPanelRef}
+              defaultSize={sidebarVisible ? targetSidebarPct : 0}
+              minSize={hasFolderTree && isFolderTreeOpen ? 26 : 15}
+              maxSize={hasFolderTree && isFolderTreeOpen ? 55 : 42}
+              collapsible
+              collapsedSize={0}
+              onCollapse={() => {
+                if (hasOuterSidebar) setIsSidebarOpen(false);
               }}
+              onExpand={() => {
+                if (hasOuterSidebar) setIsSidebarOpen(true);
+              }}
+              onResize={(size) => {
+                if (!sidebarVisible || !isDraggingSidebarRef.current) return;
+                if (size > 8) {
+                  setWorkspaceSidebarPct(
+                    Math.round((size - folderTreeOffsetPct) * 10) / 10,
+                  );
+                }
+              }}
+              className={`h-full overflow-hidden z-20 ${
+                sidebarVisible ? "opacity-100" : "opacity-0 pointer-events-none"
+              }`}
             >
-              <NotesSidebar
-                onCollapse={() => setIsSidebarOpen(false)}
-                isFolderTreeOpen={isFolderTreeOpen}
-                onToggleFolderTree={toggleFolderTree}
-              />
-            </div>
+              {/* 笔记侧栏保活：切走工具时不卸载组件，切回笔记即刻呈现 */}
+              <div
+                className="h-full w-full flex flex-row overflow-hidden"
+                style={{
+                  display: isMarkdownActive ? "flex" : "none",
+                }}
+              >
+                <NotesSidebar
+                  onCollapse={() => setIsSidebarOpen(false)}
+                  isFolderTreeOpen={isFolderTreeOpen}
+                  onToggleFolderTree={toggleFolderTree}
+                />
+              </div>
 
-            {/* 代码片段侧栏保活 */}
-            <div
-              className="h-full flex flex-row overflow-hidden"
-              style={{
-                display: isSnippetsActive ? "flex" : "none",
-                width: sidebarWidth,
-              }}
-            >
-              <SnippetsSidebar
-                onCollapse={() => setIsSidebarOpen(false)}
-                isFolderTreeOpen={isFolderTreeOpen}
-                onToggleFolderTree={toggleFolderTree}
-              />
-            </div>
+              {/* 智聊会话侧栏保活：接入全局 Resizable 与 ⌘B 折叠 */}
+              <div
+                className="h-full w-full flex flex-row overflow-hidden"
+                style={{
+                  display: isAiChatActive ? "flex" : "none",
+                }}
+              >
+                <AiChatSidebar />
+              </div>
 
-            {/* 电脑配置侧栏保活：子工具清单在此切换，模块页常驻不卸载 */}
-            <div
-              className="h-full flex flex-row overflow-hidden"
-              style={{
-                display: isSysSuiteActive ? "flex" : "none",
-                width: sidebarWidth,
-              }}
-            >
-              <section className="w-72 bg-[#F9F9F8] flex flex-col h-full flex-shrink-0">
-                <div className="h-11 px-3 flex items-center justify-between flex-shrink-0">
-                  <span className="font-bold text-xs text-[#191918] tracking-tight">
-                    电脑配置
-                  </span>
-                  <span className="text-[10px] font-mono text-[#9A9996]">
-                    {computerSuiteTools.length} 个子工具
-                  </span>
-                </div>
-                <div className="flex-1 overflow-y-auto p-1.5">
-                  {computerSuiteTools.map((tool) => {
-                    const isSelected = suiteSubTool === tool.id;
-                    return (
-                      <div
-                        key={tool.id}
-                        onClick={() =>
-                          handleSelectSuiteTool(tool.id as ComputerSuiteToolId)
-                        }
-                        className={`group relative px-2.5 py-2 rounded-lg transition-all cursor-pointer flex items-center gap-2.5 ${
-                          isSelected
-                            ? "bg-white shadow-[0_1px_3px_rgba(0,0,0,0.05),0_1px_1px_rgba(0,0,0,0.02)] ring-1 ring-black/[0.08]"
-                            : "bg-transparent hover:bg-black/[0.035] text-[#191918]"
-                        }`}
-                      >
+              {/* 代码片段侧栏保活 */}
+              <div
+                className="h-full w-full flex flex-row overflow-hidden"
+                style={{
+                  display: isSnippetsActive ? "flex" : "none",
+                }}
+              >
+                <SnippetsSidebar
+                  onCollapse={() => setIsSidebarOpen(false)}
+                  isFolderTreeOpen={isFolderTreeOpen}
+                  onToggleFolderTree={toggleFolderTree}
+                />
+              </div>
+
+              {/* 电脑配置侧栏保活：子工具清单在此切换，模块页常驻不卸载 */}
+              <div
+                className="h-full w-full flex flex-row overflow-hidden"
+                style={{
+                  display: isSysSuiteActive ? "flex" : "none",
+                }}
+              >
+                <WorkspaceSidebar>
+                  <WorkspaceListPanel
+                    header={
+                      <div className="flex w-full items-center justify-between">
+                        <span className="font-bold text-xs text-[#191918] tracking-tight">
+                          电脑配置
+                        </span>
+                        <span className="text-[10px] font-mono text-[#9A9996]">
+                          {computerSuiteTools.length} 个子工具
+                        </span>
+                      </div>
+                    }
+                  >
+                    {computerSuiteTools.map((tool) => {
+                      const isSelected = suiteSubTool === tool.id;
+                      return (
                         <div
-                          className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 transition-colors ${
+                          key={tool.id}
+                          onClick={() =>
+                            handleSelectSuiteTool(
+                              tool.id as ComputerSuiteToolId,
+                            )
+                          }
+                          className={`group relative px-2.5 py-2 rounded-lg transition-all cursor-pointer flex items-center gap-2.5 ${
                             isSelected
-                              ? "bg-[#1C1C1C] text-white"
-                              : "bg-black/[0.04] text-[#787774] group-hover:text-[#191918]"
+                              ? "bg-white shadow-[0_1px_3px_rgba(0,0,0,0.05),0_1px_1px_rgba(0,0,0,0.02)] ring-1 ring-black/[0.08]"
+                              : "bg-transparent hover:bg-black/[0.035] text-[#191918]"
                           }`}
                         >
-                          <ToolIcon toolId={tool.id} className="w-3.5 h-3.5" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h4
-                            className={`text-xs truncate ${
+                          <div
+                            className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 transition-colors ${
                               isSelected
-                                ? "font-semibold text-[#191918]"
-                                : "font-normal text-[#191918]"
+                                ? "bg-[#1C1C1C] text-white"
+                                : "bg-black/[0.04] text-[#787774] group-hover:text-[#191918]"
                             }`}
                           >
-                            {tool.name}
-                          </h4>
-                          <p className="text-[11px] line-clamp-1 mt-0.5 text-[#787774]">
-                            {tool.description}
-                          </p>
+                            <ToolIcon
+                              toolId={tool.id}
+                              className="w-3.5 h-3.5"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <h4
+                              className={`text-xs truncate ${
+                                isSelected
+                                  ? "font-semibold text-[#191918]"
+                                  : "font-normal text-[#191918]"
+                              }`}
+                            >
+                              {tool.name}
+                            </h4>
+                            <p className="text-[11px] line-clamp-1 mt-0.5 text-[#787774]">
+                              {tool.description}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            </div>
+                      );
+                    })}
+                  </WorkspaceListPanel>
+                </WorkspaceSidebar>
+              </div>
 
-            {/* 常规工具箱视图：只在工具集合激活时渲染与展示 */}
-            <div
-              className="h-full flex flex-row overflow-hidden"
-              style={{
-                display: isToolCollectionActive ? "flex" : "none",
-                width: sidebarWidth,
-              }}
-            >
-              <div className="flex flex-row h-full w-full select-none overflow-hidden">
-                {/* 二级工具分类栏 (按需展开 w-52) */}
-                <aside
-                  style={{ width: isFolderTreeOpen ? 208 : 0 }}
-                  className={`bg-[#F3F3F1] border-r border-black/[0.06] flex flex-col h-full flex-shrink-0 overflow-hidden ${
-                    isFolderTreeOpen
-                      ? "opacity-100"
-                      : "w-0 opacity-0 border-r-0"
-                  }`}
-                >
-                  <div className="h-11 px-3 flex items-center justify-between flex-shrink-0">
-                    <span className="font-bold text-xs text-[#191918] tracking-tight">
-                      工具分类
-                    </span>
-                  </div>
-                  <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+              {/* 常规工具箱视图：只在工具集合激活时渲染与展示 */}
+              <div
+                className="h-full w-full flex flex-row overflow-hidden"
+                style={{
+                  display: isToolCollectionActive ? "flex" : "none",
+                }}
+              >
+                <WorkspaceSidebar>
+                  <WorkspaceTreePanel
+                    open={isFolderTreeOpen}
+                    title="工具分类"
+                  >
                     {toolCategories.map((cat) => {
                       const isSelected = toolCategory === cat.id;
                       const initialBadge = cat.name.slice(0, 1) || "全";
@@ -1519,18 +1574,18 @@ export default function DashboardLayout({
                           key={cat.id}
                           type="button"
                           onClick={() => setToolCategory(cat.id)}
-                          className={`w-full flex items-center justify-between px-2.5 py-1.5 transition-all text-xs font-medium cursor-pointer rounded-md ${
+                          className={`w-full flex items-center justify-between px-2.5 py-1.5 transition-all text-xs font-medium cursor-pointer rounded-lg ${
                             isSelected
-                              ? "bg-black/[0.06] text-[#191918] font-bold"
-                              : "text-[#787774] hover:text-[#191918] hover:bg-black/[0.03]"
+                              ? "bg-[#EAEAE7] text-[#191918] font-bold shadow-2xs"
+                              : "text-[#787774] hover:text-[#191918] hover:bg-[#EAEAE7]/60"
                           }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <span
-                              className={`w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center flex-shrink-0 ${
+                              className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center flex-shrink-0 ${
                                 isSelected
                                   ? "bg-[#1C1C1C] text-white"
-                                  : "bg-black/[0.06] text-[#191918]"
+                                  : "bg-[#EAEAE7] text-[#191918]"
                               }`}
                             >
                               {initialBadge}
@@ -1543,33 +1598,25 @@ export default function DashboardLayout({
                         </button>
                       );
                     })}
-                  </div>
-                </aside>
+                  </WorkspaceTreePanel>
 
-                {/* 工具记录列表栏 (w-72 = 288px) */}
-                <section className="w-72 bg-[#F9F9F8] flex flex-col h-full flex-shrink-0">
-                  <div className="h-11 px-2.5 flex items-center gap-1.5 flex-shrink-0">
-                    <div className="relative flex-1 flex items-center">
-                      <Search className="w-3 h-3 text-[#9A9996] absolute left-2 pointer-events-none" />
-                      <input
-                        type="text"
+                  <WorkspaceListPanel
+                    header={
+                      <WorkspaceSearchInput
                         value={toolSearch}
-                        onChange={(e) => setToolSearch(e.target.value)}
+                        onChange={setToolSearch}
                         placeholder="搜索工具..."
-                        className="w-full pl-6 pr-5 h-7 text-xs bg-black/[0.035] hover:bg-black/[0.05] focus:bg-white rounded-md outline-none text-[#191918] placeholder-[#9A9996] focus:ring-1 focus:ring-black/[0.12] transition-all border-none"
                       />
-                    </div>
-                  </div>
-
-                  <div className="flex-1 overflow-y-auto p-1.5">
+                    }
+                  >
                     {groupedToolList.map((group) => (
                       <div key={group.id} className="mb-1.5">
                         {/* 粘性分组头：滚动时钉在列表顶部，扫到哪组一目了然 */}
-                        <div className="z-10 px-2.5 py-1 flex items-center justify-between bg-[#F3F3F1] rounded-md mb-2">
+                        <div className="z-10 px-2.5 py-1 flex items-center justify-between bg-[#F3F3F1] rounded-md mb-1.5">
                           <span className="text-[11px] font-extrabold text-[#191918] tracking-wider">
                             {group.name}
                           </span>
-                          <span className="text-[10px] font-mono text-[#C1C0BD]">
+                          <span className="text-[10px] font-mono text-[#9A9996]">
                             {group.items.length}
                           </span>
                         </div>
@@ -1621,17 +1668,33 @@ export default function DashboardLayout({
                         没有匹配的工具 —— 换个关键词试试
                       </p>
                     )}
-                  </div>
-                </section>
+                  </WorkspaceListPanel>
+                </WorkspaceSidebar>
               </div>
-            </div>
-          </div>
+            </ResizablePanel>
 
-          {/* ================= 3. 右侧主画布 (flex-1) ================= */}
-          <main
-            data-tool-canvas
-            className="flex-1 flex flex-col bg-[#FFFFFF] overflow-hidden rounded-r-2xl min-w-0 relative h-full"
-          >
+            <ResizableHandle
+              variant="line"
+              withHandle
+              disabled={!sidebarVisible}
+              onDragging={(dragging) => {
+                isDraggingSidebarRef.current = dragging;
+              }}
+              onDoubleClick={handleResetSidebarWidth}
+              title="拖动调整侧栏宽度 · 双击恢复默认"
+              className={!sidebarVisible ? "hidden" : ""}
+            />
+
+            {/* ================= 3. 右侧主画布 ResizablePanel ================= */}
+            <ResizablePanel
+              defaultSize={sidebarVisible ? 100 - targetSidebarPct : 100}
+              minSize={40}
+              className="h-full min-w-0 overflow-hidden"
+            >
+              <main
+                data-tool-canvas
+                className="flex-1 flex flex-col bg-[#FFFFFF] overflow-hidden rounded-r-2xl min-w-0 relative h-full"
+              >
             {/* 中间内容画布：挂载工具主页面（标题栏已并入各工具 ToolShell 自己的底部状态栏） */}
             <div className="flex-1 overflow-hidden relative bg-[#FFFFFF]">
               <div className="absolute inset-0">
@@ -1707,7 +1770,9 @@ export default function DashboardLayout({
                 </div>
               </div>
             )}
-          </main>
+              </main>
+            </ResizablePanel>
+          </ResizablePanelGroup>
         </div>
       </div>
 
@@ -1821,10 +1886,7 @@ export default function DashboardLayout({
         section={settingsSection}
         onSectionChange={setSettingsSection}
         onClose={() => setIsSettingsOpen(false)}
-        onResetSidebarWidth={() => {
-          setFolderTreeOpen(false);
-          setIsSidebarOpen(true);
-        }}
+        onResetSidebarWidth={handleResetSidebarWidth}
       />
     </div>
   );

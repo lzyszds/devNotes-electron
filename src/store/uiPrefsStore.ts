@@ -51,6 +51,11 @@ type UiPrefsState = {
    */
   splitRatios: Record<string, number>;
   /**
+   * 外层左侧三级记录列表栏宽度占比（百分比 15~42，默认 23 ≈ 288px）。
+   * 供 DashboardLayout 的 ResizablePanelGroup 持久化，并在设置页一键重置。
+   */
+  workspaceSidebarPct: number;
+  /**
    * 智聊「应用工具」勾选清单（工具 name）。
    * 空数组 = 本轮不带任何 tools；默认见 DEFAULT_ENABLED_APP_TOOLS。
    */
@@ -72,6 +77,8 @@ type UiPrefsState = {
   clearSpeedtestHistory: () => void;
   setUsageStats: (stats: Record<string, unknown>) => void;
   setSplitRatio: (key: string, ratio: number) => void;
+  setWorkspaceSidebarPct: (pct: number) => void;
+  resetSidebarWidth: () => void;
   setEnabledAiAppTools: (names: string[]) => void;
   toggleAiAppTool: (name: string, on?: boolean) => void;
 };
@@ -151,6 +158,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       speedtestHistory: [],
       usageStats: {},
       splitRatios: {},
+      workspaceSidebarPct: 23,
       enabledAiAppTools: [...DEFAULT_ENABLED_APP_TOOLS],
       _hasHydrated: false,
       setHasHydrated: (v) => set({ _hasHydrated: v }),
@@ -171,6 +179,10 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       // 比例来自 pointerup，不会高频触发，直接整体替换即可
       setSplitRatio: (key, ratio) =>
         set((s) => ({ splitRatios: { ...s.splitRatios, [key]: ratio } })),
+      setWorkspaceSidebarPct: (pct) =>
+        set({ workspaceSidebarPct: Math.max(15, Math.min(42, pct)) }),
+      resetSidebarWidth: () =>
+        set({ workspaceSidebarPct: 23, folderTreeOpen: false }),
       setEnabledAiAppTools: (enabledAiAppTools) =>
         set({
           enabledAiAppTools: [...new Set(enabledAiAppTools.filter(Boolean))],
@@ -206,6 +218,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         speedtestHistory: s.speedtestHistory,
         usageStats: s.usageStats,
         splitRatios: s.splitRatios,
+        workspaceSidebarPct: s.workspaceSidebarPct,
         enabledAiAppTools: s.enabledAiAppTools,
       }),
       merge: (persisted, current) => {
@@ -224,6 +237,10 @@ export const useUiPrefsStore = create<UiPrefsState>()(
           ...current,
           ...adopted,
           splitRatios: raw.splitRatios ?? {},
+          workspaceSidebarPct:
+            typeof raw.workspaceSidebarPct === "number"
+              ? Math.max(15, Math.min(42, raw.workspaceSidebarPct))
+              : current.workspaceSidebarPct,
           enabledAiAppTools,
         };
       },
