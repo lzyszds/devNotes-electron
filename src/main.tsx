@@ -4,6 +4,7 @@ import { installCapacitorBridge } from './utils/capacitorBridge'
 import { installClickRipple } from './utils/clickRipple'
 import { loadAiChannel } from './utils/aiChannel'
 import { loadTranslateConfig } from './utils/translateConfig'
+import { ConfirmDialogHost } from './components/ui/ConfirmDialog'
 import { dlog } from './utils/debugLog'
 import './index.css'
 
@@ -64,6 +65,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     ) : (
       <App />
     )}
+    <ConfirmDialogHost />
     </Suspense>
   </React.StrictMode>,
 )

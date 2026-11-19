@@ -5,12 +5,356 @@
     <link rel="icon" type="image/png" href="./favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>devNotes</title>
+    <!--
+      首屏极简启动遮罩判定（必须在样式与 body 解析前同步执行）：
+      截图遮罩（?capture）、草稿纸（?scratch）、剪贴板面板（?clipboard）共用同一个 index.html，
+      这些轻量小窗必须跳过启动画面，避免透明遮罩变不透明或弹出无关动画。
+    -->
+    <script>
+      (function () {
+        var s = location.search;
+        if (s.indexOf('capture') !== -1 || s.indexOf('scratch') !== -1 || s.indexOf('clipboard') !== -1) {
+          document.documentElement.dataset.noSplash = '1';
+          return;
+        }
+        window.__DN_SPLASH_START__ = performance.now();
+
+        var reduced =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        var finished = false;
+
+        window.__DN_SPLASH__ = {
+          advance: function (floor, _ceiling, statusText) {
+            if (finished) return;
+            if (statusText) {
+              var st = document.getElementById('app-splash-status');
+              if (st) st.textContent = statusText;
+            }
+            if (reduced && typeof floor === 'number') {
+              var bar = document.getElementById('app-splash-bar');
+              if (bar) bar.style.transform = 'scaleX(' + Math.max(0.16, Math.min(0.96, floor)) + ')';
+            }
+          },
+          finish: function (statusText, onDone) {
+            if (finished) {
+              if (onDone) onDone();
+              return;
+            }
+            finished = true;
+
+            if (statusText) {
+              var st = document.getElementById('app-splash-status');
+              if (st) st.textContent = statusText;
+            }
+
+            var bar = document.getElementById('app-splash-bar');
+            if (!bar || reduced) {
+              if (bar) bar.style.transform = 'scaleX(1)';
+              if (onDone) onDone();
+              return;
+            }
+
+            // 冻结合成线程 CSS 关键帧的当前实时位置，再平滑过渡到 100%，杜绝回弹或跳变
+            var currentTransform = window.getComputedStyle(bar).transform;
+            bar.style.transform = currentTransform && currentTransform !== 'none' ? currentTransform : 'scaleX(0.92)';
+            bar.style.animation = 'none';
+            void bar.offsetWidth;
+            bar.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+            bar.style.transform = 'scaleX(1)';
+
+            var called = false;
+            var done = function () {
+              if (called) return;
+              called = true;
+              if (onDone) onDone();
+            };
+            bar.addEventListener('transitionend', function (e) {
+              if (e.target === bar) done();
+            }, { once: true });
+            setTimeout(done, 250);
+          },
+          stop: function () {
+            finished = true;
+          },
+        };
+
+        // 极端兜底：若启动脚本或笔记引擎异常卡死，12 秒后自动收起遮罩避免永久遮挡窗口
+        window.__DN_SPLASH_FAILSAFE__ = setTimeout(function () {
+          if (window.__DN_SPLASH__) window.__DN_SPLASH__.stop();
+          var el = document.getElementById('app-splash');
+          if (el) el.remove();
+        }, 12000);
+      })();
+    </script>
+    <!--
+      启动画面样式直接内联在 index.html：不等待外部 CSS/JS chunk 下载解析，
+      浏览器首帧即可绘制暖纸底色与品牌动效，消除 Electron 冷启动白屏期。
+    -->
+    <style>
+      html[data-no-splash="1"] #app-splash {
+        display: none !important;
+      }
+
+      #app-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background-color: #FAF9F7;
+        background-image: radial-gradient(rgba(25, 25, 24, 0.065) 1px, transparent 1px);
+        background-size: 24px 24px;
+        color: #191918;
+        font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Inter', 'Segoe UI', sans-serif;
+        user-select: none;
+        -webkit-font-smoothing: antialiased;
+        transition: opacity 180ms ease-out;
+      }
+
+      #app-splash.is-leaving {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      /* 无边框窗口保留顶部 40px 可拖拽区，启动期也能正常拖走窗口 */
+      #app-splash-drag {
+        position: absolute;
+        inset: 0 0 auto 0;
+        height: 40px;
+        -webkit-app-region: drag;
+      }
+
+      #app-splash-inner {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+      }
+
+      #app-splash-card {
+        position: relative;
+        width: 68px;
+        height: 68px;
+        border-radius: 18px;
+        background: #FFFFFF;
+        border: 1px solid #E6E6E3;
+        box-shadow:
+          0 1px 2px rgba(25, 25, 24, 0.04),
+          0 12px 28px -8px rgba(25, 25, 24, 0.09);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+
+      #app-splash-logo {
+        display: block;
+        width: 48px;
+        height: 48px;
+        object-fit: contain;
+        pointer-events: none;
+      }
+
+      #app-splash-brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      #app-splash-title {
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+        color: #191918;
+      }
+
+      #app-splash-badge {
+        font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+        font-size: 10px;
+        font-weight: 500;
+        letter-spacing: 0.12em;
+        line-height: 1;
+        color: #787774;
+        background: #F3F3F1;
+        border: 1px solid #E6E6E3;
+        border-radius: 999px;
+        padding: 3px 7px;
+      }
+
+      #app-splash-progress {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        margin-top: 2px;
+      }
+
+      #app-splash-track {
+        position: relative;
+        width: 136px;
+        height: 3px;
+        border-radius: 999px;
+        background: #EAEAE7;
+        overflow: hidden;
+      }
+
+      #app-splash-bar {
+        width: 100%;
+        height: 100%;
+        border-radius: 999px;
+        background: #1C1C1C;
+        transform-origin: left center;
+        transform: scaleX(0.16);
+      }
+
+      #app-splash-status {
+        font-size: 12px;
+        color: #787774;
+        letter-spacing: 0.01em;
+      }
+
+      /* 仅在允许动态效果时启用位移动画，减少动态偏好下默认保持完整静态呈现 */
+      @media (prefers-reduced-motion: no-preference) {
+        #app-splash {
+          transition:
+            opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+            transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        #app-splash.is-leaving {
+          transform: scale(1.018);
+        }
+
+        #app-splash-card {
+          animation:
+            dn-splash-fade 300ms cubic-bezier(0.22, 1, 0.36, 1) both,
+            dn-splash-spring 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+          animation-timing-function:
+            cubic-bezier(0.22, 1, 0.36, 1),
+            linear(0, 0.09 5%, 0.35 12%, 0.78 24%, 1.03 40%, 1.04 49%, 0.99 68%, 1);
+        }
+
+        /* 卡片表面的微弱纸面高光扫过，只驱动 transform 保持合成层流畅 */
+        #app-splash-card::after {
+          content: "";
+          position: absolute;
+          inset: -20% -60%;
+          background: linear-gradient(
+            105deg,
+            transparent 35%,
+            rgba(255, 255, 255, 0.65) 50%,
+            transparent 65%
+          );
+          transform: translateX(-100%);
+          animation: dn-splash-sheen 1400ms cubic-bezier(0.22, 1, 0.36, 1) 240ms infinite;
+          pointer-events: none;
+        }
+
+        #app-splash-logo {
+          animation:
+            dn-splash-fade 320ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both,
+            dn-splash-logo-pop 460ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+          animation-timing-function:
+            cubic-bezier(0.22, 1, 0.36, 1),
+            linear(0, 0.1 6%, 0.42 15%, 0.85 28%, 1.04 44%, 1.03 54%, 0.99 72%, 1);
+        }
+
+        #app-splash-brand {
+          animation: dn-splash-rise 320ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
+        }
+
+        #app-splash-progress {
+          animation: dn-splash-rise 320ms cubic-bezier(0.22, 1, 0.36, 1) 150ms both;
+        }
+
+        /*
+         * 纯 CSS 合成线程推进：解析 6MB NotesTool chunk 与初始化编辑器期间主线程会短暂阻塞，
+         * 改由 GPU 合成线程以 60/120fps 独立连续推进，彻底消除 JS rAF 被阻塞带来的卡顿感。
+         */
+        #app-splash-bar {
+          animation: dn-splash-creep 3.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+      }
+
+      @keyframes dn-splash-fade {
+        from { opacity: 0; }
+        to { opacity: 1; }
+      }
+
+      @keyframes dn-splash-spring {
+        from { transform: translateY(10px) scale(0.92); }
+        to { transform: translateY(0) scale(1); }
+      }
+
+      @keyframes dn-splash-logo-pop {
+        from { transform: scale(0.86); }
+        to { transform: scale(1); }
+      }
+
+      @keyframes dn-splash-sheen {
+        0% { transform: translateX(-100%); }
+        55%, 100% { transform: translateX(100%); }
+      }
+
+      @keyframes dn-splash-rise {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      @keyframes dn-splash-creep {
+        0% { transform: scaleX(0.04); }
+        15% { transform: scaleX(0.32); }
+        40% { transform: scaleX(0.62); }
+        70% { transform: scaleX(0.81); }
+        100% { transform: scaleX(0.92); }
+      }
+    </style>
   </head>
   <!--
     spellcheck 是可继承的属性：写在 body 上，编辑器正文、引用、各处输入框就全都跟着关掉，
     不用逐个元素去标。笔记正文里中英混杂、代码片段遍地，拼写检查只会画一堆红波浪线。
   -->
   <body spellcheck="false">
+    <div id="app-splash" role="status" aria-label="正在启动 devNotes">
+      <div id="app-splash-drag"></div>
+      <div id="app-splash-inner">
+        <div id="app-splash-card">
+          <img
+            id="app-splash-logo"
+            src="/src/assets/logo.png"
+            alt="devNotes"
+            width="48"
+            height="48"
+            decoding="sync"
+            fetchpriority="high"
+          />
+        </div>
+
+        <div id="app-splash-brand">
+          <span id="app-splash-title">devNotes</span>
+          <span id="app-splash-badge">WORKSPACE</span>
+        </div>
+
+        <div id="app-splash-progress">
+          <div id="app-splash-track">
+            <div id="app-splash-bar"></div>
+          </div>
+          <span id="app-splash-status">正在初始化工作台…</span>
+        </div>
+      </div>
+    </div>
+
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,11 +1,15 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 import electron from 'vite-plugin-electron'
 import renderer from 'vite-plugin-electron-renderer'
 import path from 'path'
 
 // 移动端(Capacitor)只需要 Web 产物，跳过 Electron 主进程打包
 const isCapacitorBuild = process.env.BUILD_TARGET === 'capacitor'
+
+// 原生模块（.node 二进制）不能进打包器，必须保持外部依赖
+const external = ['electron', /^@xitanggg\//, /^@arcships\//]
 
 const electronPlugins = [
   electron([
@@ -20,7 +24,7 @@ const electronPlugins = [
           minify: false,
           outDir: 'dist-electron',
           rollupOptions: {
-            external: ['electron']
+            external
           }
         }
       }
@@ -46,7 +50,7 @@ const electronPlugins = [
 ]
 
 export default defineConfig({
-  plugins: [react(), ...(isCapacitorBuild ? [] : electronPlugins)],
+  plugins: [react(), tailwindcss(), ...(isCapacitorBuild ? [] : electronPlugins)],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src')

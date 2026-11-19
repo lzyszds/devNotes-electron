@@ -4,6 +4,16 @@ declare module '*.png' {
   export default src
 }
 
+declare module '*.css' {
+  const content: string
+  export default content
+}
+
+declare module '*.woff2' {
+  const src: string
+  export default src
+}
+
 // Vite 注入的环境变量。只声明本项目用得到的字段:
 // dev 下 BASE_URL 是 "/",生产构建是 "./"(项目用相对 base,便于 file:// 加载)
 interface ImportMetaEnv {
@@ -503,6 +513,19 @@ interface Window {
     gateCredentialsStatus?: () => Promise<{ configured: boolean; encryptionAvailable: boolean }>
     gateCredentialsSave?: (payload: { key: string; secret: string }) => Promise<{ configured: boolean; encryptionAvailable: boolean }>
     gateCredentialsClear?: () => Promise<{ configured: boolean; encryptionAvailable: boolean }>
+    /** 云同步口令：真身在主进程（系统钥匙串 / 进程内存），这里只取一份显示副本 */
+    syncSecretsLoad?: () => Promise<{
+      workerToken: string
+      encryptionPassword: string
+      remembered: boolean
+      available: boolean
+    }>
+    syncSecretsSave?: (payload: {
+      workerToken?: string
+      encryptionPassword?: string
+      remember?: boolean
+    }) => Promise<{ remembered: boolean; available: boolean }>
+    syncSecretsClear?: () => Promise<void>
     clipboardPaste?: (
       payload: {
         type: 'text' | 'image' | 'file'
