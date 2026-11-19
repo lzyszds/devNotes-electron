@@ -372,7 +372,7 @@ function SymbolIcon({
 
   return (
     <span
-      className="shrink-0 rounded-full border border-zinc-200 bg-zinc-50 overflow-hidden inline-flex items-center justify-center text-[10px] font-semibold text-zinc-600 leading-none"
+      className="shrink-0 rounded-full border border-[#E6E6E3] bg-[#FBFBFA] overflow-hidden inline-flex items-center justify-center text-[10px] font-semibold text-[#787774] leading-none"
       style={{ width: size, height: size, minWidth: size, minHeight: size }}
       aria-hidden
     >
@@ -1371,12 +1371,12 @@ export default function MarketBoard({
       scroll={false}
       showHeader={false}
     >
-      <div className="absolute inset-0 flex flex-col bg-white text-zinc-900 select-none">
+      <div className="absolute inset-0 flex flex-col bg-white text-[#191918] select-none">
         {/* 顶栏控制条：精简且做严格防遮挡/防挤压适配 */}
-        <div className="h-12 px-4 border-b border-zinc-100 flex items-center justify-between gap-3 shrink-0 bg-white">
+        <div className="h-12 px-4 border-b border-[#EAEAE7] flex items-center justify-between gap-3 shrink-0 bg-white">
           {/* 左侧：标签组与源状态 */}
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="bg-zinc-100/90 p-0.5 rounded-xl flex items-center text-xs font-medium shrink-0">
+            <div className="bg-[#F3F3F1]/90 p-0.5 rounded-xl flex items-center text-xs font-medium shrink-0">
               {(
                 [
                   ["explore", "行情发现"],
@@ -1402,8 +1402,8 @@ export default function MarketBoard({
                     onClick={() => handleMarketChange(key)}
                     className={`px-3 py-1 rounded-lg transition-all flex items-center gap-1.5 text-xs ${
                       activeTab
-                        ? "bg-zinc-900 text-white shadow-xs"
-                        : "text-zinc-500 hover:text-zinc-900"
+                        ? "bg-[#1C1C1C] text-white shadow-xs"
+                        : "text-[#787774] hover:text-[#191918]"
                     }`}
                   >
                     {key === "position" && <Wallet className="w-3.5 h-3.5" />}
@@ -1418,7 +1418,7 @@ export default function MarketBoard({
                         className={`min-w-[1.25rem] text-center text-[10px] px-1.5 py-0.5 rounded-full font-mono tabular-nums leading-none ${
                           activeTab
                             ? "bg-white/20 text-white"
-                            : "bg-zinc-200 text-zinc-600"
+                            : "bg-[#E6E6E3] text-[#787774]"
                         }`}
                       >
                         {count}
@@ -1435,8 +1435,8 @@ export default function MarketBoard({
             <div className="relative w-auto h-8" ref={searchBoxRef}>
               {market !== "position" && market !== "news" ? (
                 <>
-                  <div className="h-8 flex items-center bg-zinc-100/80 focus-within:bg-white border border-transparent focus-within:border-zinc-300 rounded-xl pl-2.5 pr-1">
-                    <Search className="w-3.5 h-3.5 text-zinc-400 mr-1.5 shrink-0" />
+                  <div className="h-8 flex items-center bg-[#F3F3F1]/80 focus-within:bg-white border border-transparent focus-within:border-[#D4D4D0] rounded-xl pl-2.5 pr-1">
+                    <Search className="w-3.5 h-3.5 text-[#9A9996] mr-1.5 shrink-0" />
                     <input
                       value={input}
                       onChange={(e) => {
@@ -1475,7 +1475,7 @@ export default function MarketBoard({
                         }
                       }}
                       placeholder="搜中文或代码…"
-                      className="bg-transparent outline-none text-xs w-full text-zinc-800 placeholder:text-zinc-400"
+                      className="bg-transparent outline-none text-xs w-full text-[#191918] placeholder:text-[#9A9996]"
                     />
                     <button
                       onClick={() => {
@@ -1490,15 +1490,15 @@ export default function MarketBoard({
                           addItem();
                         }
                       }}
-                      className="px-2 py-0.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-[10px] font-medium shrink-0"
+                      className="px-2 py-0.5 rounded-lg bg-[#1C1C1C] hover:bg-neutral-800 text-white text-[10px] font-medium shrink-0"
                     >
                       +自选
                     </button>
                   </div>
                   {searchOpen && (
-                    <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-40 rounded-xl border border-zinc-200 bg-white shadow-lg overflow-hidden">
-                      <div className="px-3 py-2 border-b border-zinc-100 bg-zinc-50/80">
-                        <p className="text-[10px] text-zinc-500 leading-relaxed">
+                    <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-40 rounded-xl border border-[#E6E6E3] bg-white shadow-lg overflow-hidden">
+                      <div className="px-3 py-2 border-b border-[#EAEAE7] bg-[#FBFBFA]/80">
+                        <p className="text-[10px] text-[#787774] leading-relaxed">
                           热门搜索：
                         </p>
                       </div>
@@ -1518,7 +1518,7 @@ export default function MarketBoard({
                                   })
                                 }
                                 className={`w-full px-3 py-2 flex items-center gap-2.5 text-left ${
-                                  active ? "bg-zinc-100" : "hover:bg-zinc-50"
+                                  active ? "bg-[#F3F3F1]" : "hover:bg-[#FBFBFA]"
                                 }`}
                               >
                                 <SymbolIcon
@@ -1530,14 +1530,14 @@ export default function MarketBoard({
                                 />
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-1.5">
-                                    <span className="text-xs font-semibold text-zinc-900 truncate">
+                                    <span className="text-xs font-semibold text-[#191918] truncate">
                                       {item.name}
                                     </span>
-                                    <span className="text-[10px] font-mono text-zinc-500">
+                                    <span className="text-[10px] font-mono text-[#787774]">
                                       {item.base}
                                     </span>
                                   </div>
-                                  <div className="text-[10px] text-zinc-400">
+                                  <div className="text-[10px] text-[#9A9996]">
                                     {item.asset === "equity"
                                       ? "美股 / 合成合约"
                                       : "加密货币"}
@@ -1546,13 +1546,13 @@ export default function MarketBoard({
                                       : ""}
                                   </div>
                                 </div>
-                                <Plus className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                                <Plus className="w-3.5 h-3.5 text-[#9A9996] shrink-0" />
                               </button>
                             </li>
                           );
                         })}
                         {!searchSuggestions.length && (
-                          <li className="px-3 py-4 text-center text-[11px] text-zinc-400">
+                          <li className="px-3 py-4 text-center text-[11px] text-[#9A9996]">
                             没有匹配项。可试「微软」「比特币」「NVDA」
                           </li>
                         )}
@@ -1566,7 +1566,7 @@ export default function MarketBoard({
                     setShowCredentialForm((value) => !value);
                     setCredentialError("");
                   }}
-                  className="h-8 w-full px-2.5 rounded-xl border border-zinc-200 hover:bg-zinc-50 flex items-center justify-center gap-1.5 text-[11px] text-zinc-500"
+                  className="h-8 w-full px-2.5 rounded-xl border border-[#E6E6E3] hover:bg-[#FBFBFA] flex items-center justify-center gap-1.5 text-[11px] text-[#787774]"
                   title="配置 Gate.io 只读 API 凭据"
                 >
                   <KeyRound className="w-3.5 h-3.5" />
@@ -1601,7 +1601,7 @@ export default function MarketBoard({
                     ? "正在同步数据…"
                     : "立即刷新"
                 }
-                className="h-7 min-w-[6.5rem] px-2.5 rounded-lg border border-zinc-200 hover:bg-zinc-50 flex items-center justify-center gap-1.5 text-[11px] text-zinc-500"
+                className="h-7 min-w-[6.5rem] px-2.5 rounded-lg border border-[#E6E6E3] hover:bg-[#FBFBFA] flex items-center justify-center gap-1.5 text-[11px] text-[#787774]"
               >
                 <span className="font-mono tabular-nums w-auto text-right">
                   {lastUpdated
@@ -1609,7 +1609,7 @@ export default function MarketBoard({
                     : "--:--:--"}
                 </span>
                 <RefreshCw
-                  className={`w-3.5 h-3.5 shrink-0 text-zinc-600 ${
+                  className={`w-3.5 h-3.5 shrink-0 text-[#787774] ${
                     (market === "explore" ? hotLoading : loading)
                       ? "animate-spin text-amber-600"
                       : ""
@@ -1694,23 +1694,23 @@ export default function MarketBoard({
               !(detailOpen && active) &&
               (market === "position" &&
               (credentialStatus?.configured !== true || showCredentialForm) ? (
-                <section className="max-w-xl mx-auto w-full mt-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
+                <section className="max-w-xl mx-auto w-full mt-8 rounded-2xl border border-[#E6E6E3] bg-white p-6 shadow-xs">
                   <div className="flex items-start gap-3">
-                    <div className="p-2 rounded-xl bg-zinc-100">
-                      <KeyRound className="w-5 h-5 text-zinc-600" />
+                    <div className="p-2 rounded-xl bg-[#F3F3F1]">
+                      <KeyRound className="w-5 h-5 text-[#787774]" />
                     </div>
                     <div>
-                      <h2 className="text-sm font-semibold text-zinc-900">
+                      <h2 className="text-sm font-semibold text-[#191918]">
                         连接 Gate.io 只读账户
                       </h2>
-                      <p className="mt-1 text-xs leading-5 text-zinc-500">
+                      <p className="mt-1 text-xs leading-5 text-[#787774]">
                         请仅使用关闭交易与提现权限的 API
                         Key。凭据经系统安全存储加密后保存在本机，不会上传或打包进应用。
                       </p>
                     </div>
                   </div>
                   {credentialStatus === null ? (
-                    <div className="py-8 text-center text-xs text-zinc-400">
+                    <div className="py-8 text-center text-xs text-[#9A9996]">
                       {credentialError || "正在检查系统安全存储…"}
                     </div>
                   ) : !credentialStatus.encryptionAvailable ? (
@@ -1726,7 +1726,7 @@ export default function MarketBoard({
                       }}
                     >
                       <label className="block">
-                        <span className="text-[11px] font-medium text-zinc-600">
+                        <span className="text-[11px] font-medium text-[#787774]">
                           API Key
                         </span>
                         <input
@@ -1737,12 +1737,12 @@ export default function MarketBoard({
                           type="password"
                           autoComplete="off"
                           spellCheck={false}
-                          className="mt-1.5 w-full h-10 px-3 rounded-xl border border-zinc-200 bg-zinc-50 text-xs font-mono outline-none focus:border-zinc-400 focus:bg-white"
+                          className="mt-1.5 w-full h-10 px-3 rounded-xl border border-[#E6E6E3] bg-[#FBFBFA] text-xs font-mono outline-none focus:border-[#D4D4D0] focus:bg-white"
                           placeholder="输入只读 API Key"
                         />
                       </label>
                       <label className="block">
-                        <span className="text-[11px] font-medium text-zinc-600">
+                        <span className="text-[11px] font-medium text-[#787774]">
                           API Secret
                         </span>
                         <input
@@ -1753,7 +1753,7 @@ export default function MarketBoard({
                           type="password"
                           autoComplete="new-password"
                           spellCheck={false}
-                          className="mt-1.5 w-full h-10 px-3 rounded-xl border border-zinc-200 bg-zinc-50 text-xs font-mono outline-none focus:border-zinc-400 focus:bg-white"
+                          className="mt-1.5 w-full h-10 px-3 rounded-xl border border-[#E6E6E3] bg-[#FBFBFA] text-xs font-mono outline-none focus:border-[#D4D4D0] focus:bg-white"
                           placeholder="输入 API Secret"
                         />
                       </label>
@@ -1784,7 +1784,7 @@ export default function MarketBoard({
                                 setCredentialSecret("");
                                 setCredentialError("");
                               }}
-                              className="h-9 px-4 rounded-xl border border-zinc-200 text-xs text-zinc-600"
+                              className="h-9 px-4 rounded-xl border border-[#E6E6E3] text-xs text-[#787774]"
                             >
                               取消
                             </button>
@@ -1796,7 +1796,7 @@ export default function MarketBoard({
                               !credentialKey.trim() ||
                               !credentialSecret.trim()
                             }
-                            className="h-9 px-4 rounded-xl bg-zinc-900 text-white text-xs disabled:opacity-40"
+                            className="h-9 px-4 rounded-xl bg-[#1C1C1C] text-white text-xs disabled:opacity-40"
                           >
                             {credentialSaving
                               ? "加密保存中…"
@@ -1812,16 +1812,16 @@ export default function MarketBoard({
                   <section className="bg-white p-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <h2 className="text-sm font-semibold text-zinc-900 flex items-center gap-1.5">
+                        <h2 className="text-sm font-semibold text-[#191918] flex items-center gap-1.5">
                           <Compass className="w-4 h-4" />
                           行情发现
                         </h2>
-                        <p className="mt-1 text-[11px] text-zinc-500">
+                        <p className="mt-1 text-[11px] text-[#787774]">
                           Gate USDT 永续按 24h
                           成交额排序。不会搜代码？顶部搜索框输入「微软」「比特币」即可加入自选。
                         </p>
                       </div>
-                      <div className="flex items-center gap-1 bg-zinc-100 p-0.5 rounded-xl text-[11px]">
+                      <div className="flex items-center gap-1 bg-[#F3F3F1] p-0.5 rounded-xl text-[11px]">
                         {(
                           [
                             ["all", "全部"],
@@ -1835,8 +1835,8 @@ export default function MarketBoard({
                             onClick={() => setHotFilter(key)}
                             className={`px-2.5 py-1 rounded-lg ${
                               hotFilter === key
-                                ? "bg-white text-zinc-900 shadow-xs"
-                                : "text-zinc-500 hover:text-zinc-800"
+                                ? "bg-white text-[#191918] shadow-xs"
+                                : "text-[#787774] hover:text-[#191918]"
                             }`}
                           >
                             {label}
@@ -1860,10 +1860,10 @@ export default function MarketBoard({
 
                   <div className="overflow-hidden bg-white">
                     <div className="px-4 py-3 flex items-center justify-between">
-                      <span className="text-xs font-bold text-zinc-800">
+                      <span className="text-xs font-bold text-[#191918]">
                         热门永续合约
                       </span>
-                      <span className="text-[11px] text-zinc-400">
+                      <span className="text-[11px] text-[#9A9996]">
                         {hotLoading && !hotQuotes.length
                           ? "同步中…"
                           : hotTotal
@@ -1898,26 +1898,26 @@ export default function MarketBoard({
                   )}
                   {/* 资产权益与盈亏 4 栏精简概览卡片 */}
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                    <div className="p-3.5 rounded-2xl border border-zinc-200/80 bg-gradient-to-b from-zinc-50/70 to-white shadow-xs">
-                      <div className="flex items-center justify-between text-zinc-400 mb-1.5">
-                        <span className="text-[11px] font-medium text-zinc-500">
+                    <div className="p-3.5 rounded-2xl border border-[#E6E6E3]/80 bg-gradient-to-b from-[#FBFBFA]/70 to-white shadow-xs">
+                      <div className="flex items-center justify-between text-[#9A9996] mb-1.5">
+                        <span className="text-[11px] font-medium text-[#787774]">
                           合约总资产权益
                         </span>
-                        <Wallet className="w-4 h-4 text-zinc-400" />
+                        <Wallet className="w-4 h-4 text-[#9A9996]" />
                       </div>
-                      <div className="text-xl font-bold font-mono tabular-nums text-zinc-900 tracking-tight">
+                      <div className="text-xl font-bold font-mono tabular-nums text-[#191918] tracking-tight">
                         {accountData?.total == null
                           ? accountLoading
                             ? "加载中…"
                             : "--"
                           : `$${fmt(accountData.total, 2)}`}
-                        <span className="text-[11px] font-normal text-zinc-400 ml-1">
+                        <span className="text-[11px] font-normal text-[#9A9996] ml-1">
                           USDT
                         </span>
                       </div>
-                      <div className="text-[10px] text-zinc-400 mt-1 flex items-center justify-between">
+                      <div className="text-[10px] text-[#9A9996] mt-1 flex items-center justify-between">
                         <span>保证金 + 浮动盈亏</span>
-                        <span className="font-mono text-zinc-500">
+                        <span className="font-mono text-[#787774]">
                           100% 净值
                         </span>
                       </div>
@@ -1926,18 +1926,18 @@ export default function MarketBoard({
                     <div
                       className={`p-3.5 rounded-2xl border shadow-xs ${
                         pnlValue == null
-                          ? "border-zinc-200/80 bg-gradient-to-b from-zinc-50/70 to-white"
+                          ? "border-[#E6E6E3]/80 bg-gradient-to-b from-[#FBFBFA]/70 to-white"
                           : pnlValue >= 0
                           ? "border-emerald-200/80 bg-gradient-to-b from-emerald-50/40 to-white"
                           : "border-rose-200/80 bg-gradient-to-b from-rose-50/40 to-white"
                       }`}
                     >
-                      <div className="flex items-center justify-between text-zinc-400 mb-1.5">
-                        <span className="text-[11px] font-medium text-zinc-600">
+                      <div className="flex items-center justify-between text-[#9A9996] mb-1.5">
+                        <span className="text-[11px] font-medium text-[#787774]">
                           持仓未实现盈亏 (收益)
                         </span>
                         {pnlValue == null ? (
-                          <Activity className="w-4 h-4 text-zinc-300" />
+                          <Activity className="w-4 h-4 text-[#9A9996]" />
                         ) : pnlValue >= 0 ? (
                           <TrendingUp className="w-4 h-4 text-emerald-600" />
                         ) : (
@@ -1947,7 +1947,7 @@ export default function MarketBoard({
                       <div
                         className={`text-xl font-bold font-mono tabular-nums tracking-tight ${
                           pnlValue == null
-                            ? "text-zinc-400"
+                            ? "text-[#9A9996]"
                             : pnlValue >= 0
                             ? "text-emerald-600"
                             : "text-rose-600"
@@ -1961,7 +1961,7 @@ export default function MarketBoard({
                         <span
                           className={
                             pnlValue == null
-                              ? "text-zinc-400"
+                              ? "text-[#9A9996]"
                               : pnlValue >= 0
                               ? "text-emerald-600 font-semibold"
                               : "text-rose-600 font-semibold"
@@ -1969,28 +1969,28 @@ export default function MarketBoard({
                         >
                           收益率 {pnlPercent}
                         </span>
-                        <span className="text-zinc-400">浮动净收益</span>
+                        <span className="text-[#9A9996]">浮动净收益</span>
                       </div>
                     </div>
 
-                    <div className="p-3.5 rounded-2xl border border-zinc-200/80 bg-gradient-to-b from-zinc-50/70 to-white shadow-xs">
-                      <div className="flex items-center justify-between text-zinc-400 mb-1.5">
-                        <span className="text-[11px] font-medium text-zinc-500">
+                    <div className="p-3.5 rounded-2xl border border-[#E6E6E3]/80 bg-gradient-to-b from-[#FBFBFA]/70 to-white shadow-xs">
+                      <div className="flex items-center justify-between text-[#9A9996] mb-1.5">
+                        <span className="text-[11px] font-medium text-[#787774]">
                           可用保证金余额
                         </span>
-                        <ShieldCheck className="w-4 h-4 text-zinc-400" />
+                        <ShieldCheck className="w-4 h-4 text-[#9A9996]" />
                       </div>
-                      <div className="text-xl font-bold font-mono tabular-nums text-zinc-900 tracking-tight">
+                      <div className="text-xl font-bold font-mono tabular-nums text-[#191918] tracking-tight">
                         {accountData?.available == null
                           ? "--"
                           : `$${fmt(accountData.available, 2)}`}
-                        <span className="text-[11px] font-normal text-zinc-400 ml-1">
+                        <span className="text-[11px] font-normal text-[#9A9996] ml-1">
                           USDT
                         </span>
                       </div>
-                      <div className="text-[10px] text-zinc-400 mt-1 flex items-center justify-between">
+                      <div className="text-[10px] text-[#9A9996] mt-1 flex items-center justify-between">
                         <span>可开新仓 / 抗波动</span>
-                        <span className="font-mono text-zinc-500">
+                        <span className="font-mono text-[#787774]">
                           占比{" "}
                           {accountData?.total && accountData.available != null
                             ? (
@@ -2004,24 +2004,24 @@ export default function MarketBoard({
                     </div>
 
                     {/* 第 4 张：totalAsset + unrealisedPnl */}
-                    <div className="p-3.5 rounded-2xl border border-zinc-200/80 bg-gradient-to-b from-zinc-50/70 to-white shadow-xs">
-                      <div className="flex items-center justify-between text-zinc-400 mb-1.5">
-                        <span className="text-[11px] font-medium text-zinc-500">
+                    <div className="p-3.5 rounded-2xl border border-[#E6E6E3]/80 bg-gradient-to-b from-[#FBFBFA]/70 to-white shadow-xs">
+                      <div className="flex items-center justify-between text-[#9A9996] mb-1.5">
+                        <span className="text-[11px] font-medium text-[#787774]">
                           总资产估值
                         </span>
-                        <Banknote className="w-4 h-4 text-zinc-400" />
+                        <Banknote className="w-4 h-4 text-[#9A9996]" />
                       </div>
-                      <div className="text-xl font-bold font-mono tabular-nums text-zinc-900 tracking-tight">
+                      <div className="text-xl font-bold font-mono tabular-nums text-[#191918] tracking-tight">
                         {totalAssetValue == null
                           ? accountLoading
                             ? "加载中…"
                             : "--"
                           : `$${fmt(totalAssetValue, 2)}`}
-                        <span className="text-[11px] font-normal text-zinc-400 ml-1">
+                        <span className="text-[11px] font-normal text-[#9A9996] ml-1">
                           USDT
                         </span>
                       </div>
-                      <div className="text-[10px] text-zinc-400 mt-1 flex items-center justify-between gap-2">
+                      <div className="text-[10px] text-[#9A9996] mt-1 flex items-center justify-between gap-2">
                         <span className="truncate">
                           资产{" "}
                           {accountData?.totalAsset == null
@@ -2032,7 +2032,7 @@ export default function MarketBoard({
                             ? "--"
                             : money(pnlValue, "USDT", true)}
                         </span>
-                        <span className="font-mono text-zinc-500 shrink-0">
+                        <span className="font-mono text-[#787774] shrink-0">
                           资产+浮盈
                         </span>
                       </div>
@@ -2043,14 +2043,14 @@ export default function MarketBoard({
                   <div className="overflow-hidden bg-white shrink-0">
                     <div className="px-4 py-3 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-zinc-800">
+                        <span className="text-xs font-bold text-[#191918]">
                           已购股票 / 美股合成资产与合约持仓
                         </span>
-                        <span className="text-[11px] text-zinc-400 hidden sm:inline">
+                        <span className="text-[11px] text-[#9A9996] hidden sm:inline">
                           点击任意行可在右侧面板查看实时 24h K 线走势与深度
                         </span>
                       </div>
-                      <span className="text-[11px] font-mono text-zinc-500">
+                      <span className="text-[11px] font-mono text-[#787774]">
                         占用保证金:{" "}
                         {accountData?.openPositions
                           ? `$${fmt(
@@ -2086,15 +2086,15 @@ export default function MarketBoard({
                     </div>
                   )}
                   {accountData && accountData.spotBalances !== null && (
-                    <div className="rounded-2xl border border-zinc-200/80 overflow-hidden bg-white shrink-0 shadow-xs">
-                      <div className="px-4 py-3 bg-zinc-50/70 border-b border-zinc-200/60 flex items-center justify-between">
+                    <div className="rounded-2xl border border-[#E6E6E3]/80 overflow-hidden bg-white shrink-0 shadow-xs">
+                      <div className="px-4 py-3 bg-[#FBFBFA]/70 border-b border-[#E6E6E3]/60 flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <Coins className="w-4 h-4 text-zinc-500" />
-                          <span className="text-xs font-bold text-zinc-800">
+                          <Coins className="w-4 h-4 text-[#787774]" />
+                          <span className="text-xs font-bold text-[#191918]">
                             现货钱包资产 (Spot Wallet)
                           </span>
                         </div>
-                        <span className="text-[11px] text-zinc-400">
+                        <span className="text-[11px] text-[#9A9996]">
                           非合约保证金资产
                         </span>
                       </div>
@@ -2120,8 +2120,8 @@ export default function MarketBoard({
                           onClick={() => handleSelectSymbol(item.symbol)}
                           className={`text-left p-3.5 rounded-2xl border transition-all ${
                             selectedSymbol === item.symbol
-                              ? "border-zinc-900 bg-white shadow-xs ring-2 ring-zinc-900/5"
-                              : "border-zinc-200/80 bg-gradient-to-b from-zinc-50/70 to-white shadow-xs hover:border-zinc-300"
+                              ? "border-[#1C1C1C] bg-white shadow-xs ring-2 ring-[#1C1C1C]/5"
+                              : "border-[#E6E6E3]/80 bg-gradient-to-b from-[#FBFBFA]/70 to-white shadow-xs hover:border-[#D4D4D0]"
                           }`}
                         >
                           <div className="flex items-center justify-between mb-2">
@@ -2132,7 +2132,7 @@ export default function MarketBoard({
                                   <span className="text-xs font-bold">
                                     {baseSymbol(item.symbol)}
                                   </span>
-                                  <span className="text-[10px] px-1 py-0.5 rounded bg-zinc-200/70 text-zinc-600 font-medium">
+                                  <span className="text-[10px] px-1 py-0.5 rounded bg-[#E6E6E3]/70 text-[#787774] font-medium">
                                     {market === "contract" ? "永续" : "现货"}
                                   </span>
                                 </div>
@@ -2154,7 +2154,7 @@ export default function MarketBoard({
                               <div className="text-base font-bold font-mono tabular-nums">
                                 {money(quote.price, quote.currency)}
                               </div>
-                              <div className="text-[10px] text-zinc-400 mt-0.5 font-mono tabular-nums">
+                              <div className="text-[10px] text-[#9A9996] mt-0.5 font-mono tabular-nums">
                                 {market === "contract"
                                   ? `持仓 ${formatCompact(
                                       quote.openInterest,
@@ -2191,7 +2191,7 @@ export default function MarketBoard({
                       Array.from({ length: 3 - highlights.length }, (_, i) => (
                         <div
                           key={`placeholder-${i}`}
-                          className="min-h-[100px] p-3.5 rounded-2xl border border-dashed border-zinc-200 bg-white/60 flex items-center justify-center text-[11px] text-zinc-400"
+                          className="min-h-[100px] p-3.5 rounded-2xl border border-dashed border-[#E6E6E3] bg-white/60 flex items-center justify-center text-[11px] text-[#9A9996]"
                         >
                           {loading && !quotes.length
                             ? "行情同步中…"
@@ -2204,19 +2204,19 @@ export default function MarketBoard({
                   <div className="overflow-hidden bg-white shrink-0 h-full flex-1 flex flex-col">
                     <div className="px-4 py-3 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-zinc-800">
+                        <span className="text-xs font-bold text-[#191918]">
                           自选{market === "contract" ? "合约" : "现货"}列表
                         </span>
-                        <span className="text-[11px] text-zinc-400">
+                        <span className="text-[11px] text-[#9A9996]">
                           单击看侧栏，双击打开详情
                         </span>
                       </div>
-                      <div className="flex items-center gap-3 text-[11px] text-zinc-500">
+                      <div className="flex items-center gap-3 text-[11px] text-[#787774]">
                         <button
                           onClick={() => setSortBy("default")}
                           className={
                             sortBy === "default"
-                              ? "text-zinc-900 font-medium"
+                              ? "text-[#191918] font-medium"
                               : ""
                           }
                         >
@@ -2226,7 +2226,7 @@ export default function MarketBoard({
                           onClick={() => setSortBy("change")}
                           className={
                             sortBy === "change"
-                              ? "text-zinc-900 font-medium"
+                              ? "text-[#191918] font-medium"
                               : ""
                           }
                         >
@@ -2237,7 +2237,7 @@ export default function MarketBoard({
                             onClick={() => setSortBy("funding")}
                             className={
                               sortBy === "funding"
-                                ? "text-zinc-900 font-medium"
+                                ? "text-[#191918] font-medium"
                                 : ""
                             }
                           >
@@ -2264,20 +2264,20 @@ export default function MarketBoard({
 
           {/* 右侧独立盯盘侧栏；资讯 / AI研判 Tab 全宽，不占侧栏 */}
           {market !== "news" && market !== "research" && (
-            <aside className="hidden xl:flex w-[300px] border-l border-zinc-100 bg-zinc-50/50 p-3.5 flex-col justify-between shrink-0 overflow-y-auto">
+            <aside className="hidden xl:flex w-[300px] border-l border-[#EAEAE7] bg-[#FBFBFA]/50 p-3.5 flex-col justify-between shrink-0 overflow-y-auto">
               <div className="space-y-3.5">
                 {/* 标的概览与 24h K 线微图 */}
-                <section className="p-3.5 rounded-2xl bg-white border border-zinc-200/80 shadow-xs">
+                <section className="p-3.5 rounded-2xl bg-white border border-[#E6E6E3]/80 shadow-xs">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 min-w-0">
                       {active && <SymbolIcon item={active} size={26} />}
                       <div className="min-w-0">
-                        <div className="text-xs font-bold text-zinc-900 truncate">
+                        <div className="text-xs font-bold text-[#191918] truncate">
                           {active?.name
                             ? active.name
                             : active?.symbol ?? "未选择标的"}
                         </div>
-                        <div className="text-[10px] text-zinc-400">
+                        <div className="text-[10px] text-[#9A9996]">
                           {active?.kind === "contract" ||
                           active?.symbol.includes("_")
                             ? "Gate.io 永续合约"
@@ -2308,8 +2308,8 @@ export default function MarketBoard({
 
                   {/* 24h 走势微图 */}
                   {sidebarPoints && (
-                    <div className="mt-3 pt-2.5 border-t border-zinc-100">
-                      <div className="flex items-center justify-between text-[10px] text-zinc-400 mb-1">
+                    <div className="mt-3 pt-2.5 border-t border-[#EAEAE7]">
+                      <div className="flex items-center justify-between text-[10px] text-[#9A9996] mb-1">
                         <span>24h 价格走势</span>
                         <span className="font-mono">
                           {positive ? "↗ 上涨" : "↘ 下跌"}
@@ -2332,11 +2332,11 @@ export default function MarketBoard({
                     </div>
                   )}
 
-                  <div className="mt-3 pt-2.5 border-t border-zinc-100 grid grid-cols-2 gap-2 text-[10px]">
+                  <div className="mt-3 pt-2.5 border-t border-[#EAEAE7] grid grid-cols-2 gap-2 text-[10px]">
                     {active?.asset === "equity" ? (
                       <>
                         <div>
-                          <div className="text-zinc-400">今开</div>
+                          <div className="text-[#9A9996]">今开</div>
                           <div className="mt-0.5 font-mono font-semibold">
                             {activeQuote?.open
                               ? money(activeQuote.open, activeQuote.currency)
@@ -2344,7 +2344,7 @@ export default function MarketBoard({
                           </div>
                         </div>
                         <div>
-                          <div className="text-zinc-400">昨收</div>
+                          <div className="text-[#9A9996]">昨收</div>
                           <div className="mt-0.5 font-mono font-semibold">
                             {activeQuote?.prevClose
                               ? money(
@@ -2355,7 +2355,7 @@ export default function MarketBoard({
                           </div>
                         </div>
                         <div>
-                          <div className="text-zinc-400">最高</div>
+                          <div className="text-[#9A9996]">最高</div>
                           <div className="mt-0.5 font-mono font-semibold">
                             {activeQuote?.high24h
                               ? money(activeQuote.high24h, activeQuote.currency)
@@ -2363,7 +2363,7 @@ export default function MarketBoard({
                           </div>
                         </div>
                         <div>
-                          <div className="text-zinc-400">最低</div>
+                          <div className="text-[#9A9996]">最低</div>
                           <div className="mt-0.5 font-mono font-semibold">
                             {activeQuote?.low24h
                               ? money(activeQuote.low24h, activeQuote.currency)
@@ -2371,7 +2371,7 @@ export default function MarketBoard({
                           </div>
                         </div>
                         <div>
-                          <div className="text-zinc-400">换手率</div>
+                          <div className="text-[#9A9996]">换手率</div>
                           <div className="mt-0.5 font-mono font-semibold">
                             {activeQuote?.turnoverRate != null
                               ? `${fmt(activeQuote.turnoverRate)}%`
@@ -2379,7 +2379,7 @@ export default function MarketBoard({
                           </div>
                         </div>
                         <div>
-                          <div className="text-zinc-400">市盈率 PE</div>
+                          <div className="text-[#9A9996]">市盈率 PE</div>
                           <div className="mt-0.5 font-mono font-semibold">
                             {activeQuote?.pe != null
                               ? fmt(activeQuote.pe)
@@ -2390,7 +2390,7 @@ export default function MarketBoard({
                     ) : (
                       <>
                         <div>
-                          <div className="text-zinc-400">标记价格</div>
+                          <div className="text-[#9A9996]">标记价格</div>
                           <div className="mt-0.5 font-mono font-semibold">
                             {activeQuote?.markPrice
                               ? money(activeQuote.markPrice, "USDT")
@@ -2398,13 +2398,13 @@ export default function MarketBoard({
                           </div>
                         </div>
                         <div>
-                          <div className="text-zinc-400">持仓总量 (OI)</div>
+                          <div className="text-[#9A9996]">持仓总量 (OI)</div>
                           <div className="mt-0.5 font-mono font-semibold">
                             {formatCompact(activeQuote?.openInterest)}
                           </div>
                         </div>
                         <div>
-                          <div className="text-zinc-400">24h 最高</div>
+                          <div className="text-[#9A9996]">24h 最高</div>
                           <div className="mt-0.5 font-mono font-semibold">
                             {activeQuote?.high24h
                               ? money(activeQuote.high24h, activeQuote.currency)
@@ -2412,7 +2412,7 @@ export default function MarketBoard({
                           </div>
                         </div>
                         <div>
-                          <div className="text-zinc-400">24h 最低</div>
+                          <div className="text-[#9A9996]">24h 最低</div>
                           <div className="mt-0.5 font-mono font-semibold">
                             {activeQuote?.low24h
                               ? money(activeQuote.low24h, activeQuote.currency)
@@ -2427,7 +2427,7 @@ export default function MarketBoard({
                     <button
                       type="button"
                       onClick={() => handleOpenDetail(active.symbol)}
-                      className="mt-3 w-full h-8 rounded-xl bg-zinc-900 text-white text-[11px] font-medium inline-flex items-center justify-center gap-1 hover:bg-zinc-800 transition-colors"
+                      className="mt-3 w-full h-8 rounded-xl bg-[#1C1C1C] text-white text-[11px] font-medium inline-flex items-center justify-center gap-1 hover:bg-neutral-800 transition-colors"
                     >
                       {detailOpen ? "已在详情页" : "打开详情"}
                       <ChevronRight className="w-3.5 h-3.5" />
@@ -2436,8 +2436,8 @@ export default function MarketBoard({
 
                   {/* 若用户持有该标的，嵌入显示该标的当前持仓简报 */}
                   {heldPositionForActive && (
-                    <div className="mt-3 pt-2.5 border-t border-zinc-100 bg-zinc-50/70 -mx-3.5 -mb-3.5 p-3 rounded-b-2xl text-[11px]">
-                      <div className="flex items-center justify-between font-medium text-zinc-700 mb-1.5">
+                    <div className="mt-3 pt-2.5 border-t border-[#EAEAE7] bg-[#FBFBFA]/70 -mx-3.5 -mb-3.5 p-3 rounded-b-2xl text-[11px]">
+                      <div className="flex items-center justify-between font-medium text-[#2F2F2E] mb-1.5">
                         <span className="flex items-center gap-1.5">
                           <span
                             className={`w-1.5 h-1.5 rounded-full ${
@@ -2468,7 +2468,7 @@ export default function MarketBoard({
                           )}
                         </span>
                       </div>
-                      <div className="grid grid-cols-2 gap-1 text-[10px] text-zinc-500 font-mono">
+                      <div className="grid grid-cols-2 gap-1 text-[10px] text-[#787774] font-mono">
                         <div>数量: {heldPositionForActive.size} 张</div>
                         <div>
                           成本:{" "}
@@ -2491,12 +2491,12 @@ export default function MarketBoard({
                 {(active?.kind === "contract" ||
                   active?.symbol.includes("_")) &&
                   activeQuote?.longRatio != null && (
-                    <section className="p-3 rounded-2xl bg-white border border-zinc-200/80 shadow-xs">
+                    <section className="p-3 rounded-2xl bg-white border border-[#E6E6E3]/80 shadow-xs">
                       <div className="flex justify-between text-[10px] font-mono mb-1">
                         <span className="text-emerald-600 font-semibold">
                           多头 {(activeQuote.longRatio * 100).toFixed(1)}%
                         </span>
-                        <span className="text-zinc-400">多空持仓比</span>
+                        <span className="text-[#9A9996]">多空持仓比</span>
                         <span className="text-rose-600 font-semibold">
                           空头 {((1 - activeQuote.longRatio) * 100).toFixed(1)}%
                         </span>
@@ -2511,25 +2511,24 @@ export default function MarketBoard({
                   )}
 
                 {/* 价格预警 */}
-                <section className="p-3.5 rounded-2xl bg-white border border-zinc-200/80 shadow-xs space-y-2">
+                <section className="p-3.5 rounded-2xl bg-white border border-[#E6E6E3]/80 shadow-xs space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-zinc-800 flex items-center gap-1.5">
+                    <span className="text-xs font-bold text-[#191918] flex items-center gap-1.5">
                       <Bell className="w-3.5 h-3.5" />
                       价格预警
                     </span>
-                    <span className="text-[10px] text-zinc-400">系统提醒</span>
+                    <span className="text-[10px] text-[#9A9996]">系统提醒</span>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <select
+                    <Select<"above" | "below">
+                      size="sm"
                       value={alertDirection}
-                      onChange={(e) =>
-                        setAlertDirection(e.target.value as "above" | "below")
-                      }
-                      className="bg-zinc-100 rounded-lg px-2 py-1.5 text-xs text-zinc-700 outline-none"
-                    >
-                      <option value="above">高于 ≥</option>
-                      <option value="below">低于 ≤</option>
-                    </select>
+                      onChange={setAlertDirection}
+                      options={[
+                        { value: "above", label: "高于 ≥" },
+                        { value: "below", label: "低于 ≤" },
+                      ]}
+                    />
                     <input
                       value={alertPrice}
                       onChange={(e) => setAlertPrice(e.target.value)}
@@ -2538,11 +2537,11 @@ export default function MarketBoard({
                       placeholder={
                         activeQuote ? fmt(activeQuote.price) : "目标价格"
                       }
-                      className="w-full min-w-0 bg-zinc-100 rounded-lg px-2.5 py-1.5 text-xs font-mono text-zinc-900 outline-none"
+                      className="w-full min-w-0 bg-[#F3F3F1] rounded-lg px-2.5 py-1.5 text-xs font-mono text-[#191918] outline-none"
                     />
                     <button
                       onClick={addAlert}
-                      className="px-2.5 py-1.5 rounded-lg bg-zinc-900 text-white text-xs font-medium shrink-0"
+                      className="px-2.5 py-1.5 rounded-lg bg-[#1C1C1C] text-white text-xs font-medium shrink-0"
                     >
                       添加
                     </button>
@@ -2553,12 +2552,12 @@ export default function MarketBoard({
                       .map((alert) => (
                         <div
                           key={alert.id}
-                          className="flex items-center justify-between text-[11px] bg-zinc-50 px-2 py-1 rounded-lg"
+                          className="flex items-center justify-between text-[11px] bg-[#FBFBFA] px-2 py-1 rounded-lg"
                         >
-                          <span className="text-zinc-600">
+                          <span className="text-[#787774]">
                             {alert.symbol.split(":")[1]?.replace("USDT", "")}{" "}
                             {alert.direction === "above" ? "≥" : "≤"}{" "}
-                            <strong className="font-mono text-zinc-900">
+                            <strong className="font-mono text-[#191918]">
                               {fmt(alert.target)}
                             </strong>
                           </span>
@@ -2578,7 +2577,7 @@ export default function MarketBoard({
                 </section>
               </div>
 
-              <div className="mt-3 text-[10px] text-zinc-400 border-t border-zinc-200/60 pt-2 flex items-center justify-between">
+              <div className="mt-3 text-[10px] text-[#9A9996] border-t border-[#E6E6E3]/60 pt-2 flex items-center justify-between">
                 <span>Gate.io Public & Auth API</span>
                 <span>行情仅供参考</span>
               </div>

@@ -21,6 +21,7 @@ import {
   visibleFolders,
   visibleNotes,
   DEFAULT_CONTENT,
+  PERMANENT_SAMPLE_NOTE_ID,
   type FolderItem,
   type NoteItem,
   type NotesState,
@@ -47,6 +48,15 @@ import {
   type SyncResult,
   type BackupSnapshot,
 } from '../utils/cloudflareSync'
+import { clearSyncSecrets } from '../utils/syncSecrets'
+
+/** 同步口令的安全存储状态，供设置页展示（口令本体永远不回传到组件树） */
+export interface SyncSecretsInfo {
+  remembered: boolean
+  available: boolean
+  /** 旧版配置里被清理掉的账号级凭据字段（如 kvApiToken） */
+  legacyDropped: string[]
+}
 
 export type SaveStatus = 'idle' | 'unsaved' | 'saving' | 'saved' | 'error'
 export type CfSyncStatus = 'idle' | 'syncing' | 'success' | 'error'
@@ -126,10 +136,15 @@ interface NotesContextType {
   cfConfig: CloudflareSyncConfig
   cfSyncStatus: CfSyncStatus
   cfSyncMessage: string
-  updateCfConfig: (cfg: Partial<CloudflareSyncConfig>) => Promise<void>
+  updateCfConfig: (cfg: Partial<CloudflareSyncConfig>, remember?: boolean) => Promise<void>
   triggerCfTest: (customConfig?: CloudflareSyncConfig) => Promise<{ ok: boolean; message: string }>
   triggerCfBackup: () => Promise<SyncResult>
   triggerCfPull: (mode?: 'merge' | 'overwrite') => Promise<SyncResult>
+  /** 同步口令的安全存储状态：是否被本机记住、系统是否支持钥匙串、旧版泄漏字段 */
+  syncSecretsInfo: SyncSecretsInfo
+  setSyncRemember: (remember: boolean) => Promise<void>
+  /** 旧版明文保存过 Cloudflare API Token，需要用户在控制台作废；调用后弹窗不再提示 */
+  dismissLegacyCredentialNotice: () => void
   // 自动备份快照能力
   snapshots: BackupSnapshot[]
   restoreSnapshot: (id: string) => Promise<boolean>
@@ -181,6 +196,14 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
   const [cfSyncStatus, setCfSyncStatus] = useState<CfSyncStatus>('idle')
   const [cfSyncMessage, setCfSyncMessage] = useState<string>('')
   const [snapshots, setSnapshots] = useState<BackupSnapshot[]>([])
+  const [syncSecretsInfo, setSyncSecretsInfo] = useState<SyncSecretsInfo>({
+    remembered: false,
+    available: false,
+    legacyDropped: [],
+  })
+  /* 定时备份的回调在 interval 闭包里，读 ref 才能拿到最新的「是否记住口令」 */
+  const secretsInfoRef = useRef(syncSecretsInfo)
+  secretsInfoRef.current = syncSecretsInfo
 
   const saveTimerRef = useRef<number | null>(null)
   const cfAutoSyncTimerRef = useRef<number | null>(null)
@@ -275,8 +298,17 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
 
   useEffect(() => {
     let cancelled = false
+    /*
+     * 安全网：任何一路读盘卡住（IPC 无回执、钥匙串命令阻塞、超大 store 读取慢）
+     * 都不能让「正在载入文档」永久转圈 —— 超时就先按当前内存态进入可编辑状态。
+     * 这是「永远卡在载入」这类问题的最终兜底，比逐路加超时简单且不会漏掉新增的加载项。
+     */
+    const readyWatchdog = window.setTimeout(() => {
+      if (!cancelled) setReady(true)
+    }, 8000)
     ;(async () => {
-      /*
+      try {
+        /*
        * 4 个读盘操作完全独立，改成并行：
        * 之前串行等待约 200–500ms（每次 electron-store IPC 一个来回），
        * 并行后总时长降为最慢那次的单次耗时。
@@ -311,18 +343,19 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
       // 历史快照
       setSnapshots(storedSnapshots)
 
-      // Cloudflare 同步配置
-      setCfConfig(cfg)
+      // Cloudflare 同步配置（口令由主进程钥匙串提供，明文配置里没有）
+      setCfConfig(cfg.config)
+      setSyncSecretsInfo({
+        remembered: cfg.remembered,
+        available: cfg.secretsAvailable,
+        legacyDropped: cfg.dropped,
+      })
 
       // 启动时自动同步拉取
-      if (
-        cfg.enabled &&
-        cfg.autoSyncOnStartup &&
-        (cfg.workerUrl || (cfg.kvAccountId && cfg.kvNamespaceId))
-      ) {
+      if (cfg.config.enabled && cfg.config.autoSyncOnStartup && cfg.config.workerUrl) {
         setCfSyncStatus('syncing')
         setCfSyncMessage('正在从 Cloudflare 同步...')
-        const res = await pullFromCloudflare(cfg)
+        const res = await pullFromCloudflare(cfg.config)
         if (cancelled) return
         if (res.success && res.remoteState) {
           // 开机同步正是「换台机器接着用」的场景，设置要一并落回本地
@@ -336,9 +369,9 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
           // 编辑器要靠 revision 知道该整篇重载
           await applyExternalState(mergedState)
           const now = Date.now()
-          const updatedCfg = { ...cfg, lastSyncTime: now }
+          const updatedCfg = { ...cfg.config, lastSyncTime: now }
           setCfConfig(updatedCfg)
-          await saveCloudflareConfig(updatedCfg)
+          await saveCloudflareConfig(updatedCfg, cfg.remembered)
           setCfSyncStatus('success')
           setCfSyncMessage(
             `启动同步完成：新增 ${addedFromRemote} 篇，更新 ${updatedFromRemote} 篇` +
@@ -350,10 +383,18 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
           setCfSyncStatus('idle')
         }
       }
+      } catch (e) {
+        // 读盘失败也要退出载入态：先展示空/缓存态，别把用户锁在转圈里
+        console.error('[NotesContext] 初始化读盘失败', e)
+        if (!cancelled) setReady(true)
+      } finally {
+        window.clearTimeout(readyWatchdog)
+      }
     })()
 
     return () => {
       cancelled = true
+      window.clearTimeout(readyWatchdog)
       if (saveTimerRef.current) {
         window.clearTimeout(saveTimerRef.current)
       }
@@ -376,15 +417,23 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
 
     const timer = window.setInterval(async () => {
       if (!stateRef.current.notes.length) return
-      await appendSnapshot(stateRef.current, 'auto')
-      if (
-        cfConfig.enabled &&
-        (cfConfig.workerUrl || (cfConfig.kvAccountId && cfConfig.kvNamespaceId))
-      ) {
+      /* 备份只写 Cloudflare：本地快照已下线，见 loadBackupSnapshots 的注释 */
+      if (cfConfig.enabled && cfConfig.workerUrl && cfConfig.workerToken) {
         if (syncInFlightRef.current) return
         syncInFlightRef.current = true
         try {
-          await pushToCloudflare(stateRef.current, cfConfig)
+          const res = await pushToCloudflare(stateRef.current, cfConfig)
+          if (res.success) {
+            setCfConfig((prev) => {
+              const next = { ...prev, lastSyncTime: Date.now(), lastBackupTime: Date.now() }
+              void saveCloudflareConfig(next, secretsInfoRef.current.remembered)
+              return next
+            })
+            setCfSyncMessage(res.message)
+          } else {
+            setCfSyncStatus('error')
+            setCfSyncMessage(res.message)
+          }
         } finally {
           syncInFlightRef.current = false
         }
@@ -397,9 +446,7 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
     cfConfig.autoBackupIntervalMinutes,
     cfConfig.enabled,
     cfConfig.workerUrl,
-    cfConfig.kvAccountId,
-    cfConfig.kvNamespaceId,
-    appendSnapshot,
+    cfConfig.workerToken,
   ])
 
   // 当笔记被修改，若开启 autoSync，则防抖 3 秒自动上报到 Cloudflare 并生成本地备份快照
@@ -411,15 +458,9 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
       }
 
       cfAutoSyncTimerRef.current = window.setTimeout(async () => {
-        // 1. 防抖生成本地快照
-        if (cfConfig.autoBackupOnEdit !== false) {
-          void appendSnapshot(nextState, 'auto')
-        }
-
-        // 2. 如果开启了云端自动同步则推送到 Cloudflare
+        // 编辑后自动同步：本地快照已下线，只做云端推送（加密在 pushToCloudflare 内完成）
         if (!cfConfig.enabled || !cfConfig.autoSync) return
-        if (cfConfig.mode === 'worker' && !cfConfig.workerUrl) return
-        if (cfConfig.mode === 'kv' && (!cfConfig.kvAccountId || !cfConfig.kvNamespaceId)) return
+        if (!cfConfig.workerUrl || !cfConfig.workerToken) return
         // 与定时备份共用 in-flight 锁：正在推就跳过，避免并发序列化整库 + 打爆接口
         if (syncInFlightRef.current) return
 
@@ -438,7 +479,7 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
           const now = Date.now()
           setCfConfig((prev) => {
             const next = { ...prev, lastSyncTime: now, lastBackupTime: now }
-            void saveCloudflareConfig(next)
+            void saveCloudflareConfig(next, secretsInfoRef.current.remembered)
             return next
           })
         } else {
@@ -447,7 +488,7 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
         }
       }, 3000)
     },
-    [cfConfig, appendSnapshot]
+    [cfConfig]
   )
 
   /*
@@ -850,6 +891,8 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
    */
   const handleDelete = useCallback(
     (id: string) => {
+      // 永久保留的默认样板不允许从列表删除
+      if (id === PERMANENT_SAMPLE_NOTE_ID) return
       const target = stateRef.current.notes.find((note) => note.id === id)
       if (!target || target.deletedAt) return
 
@@ -882,6 +925,8 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
   /** 从回收站彻底删除（调用方负责先确认） */
   const handlePurge = useCallback(
     (id: string) => {
+      // 永久保留的默认样板不允许被彻底删除
+      if (id === PERMANENT_SAMPLE_NOTE_ID) return
       updateState((prev) => {
         const nextNotes = prev.notes.filter((note) => note.id !== id)
         // 彻底删掉的正好是当前活动文档时顺移，否则 activeId 会悬空一整个会话
@@ -920,7 +965,14 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
 
   const handleEmptyTrash = useCallback(() => {
     updateState((prev) => {
-      const nextNotes = prev.notes.filter((note) => !note.deletedAt)
+      const nextNotes = prev.notes
+        .map((note) =>
+          // 永久保留的默认样板永不彻底删除，若在回收站则恢复
+          note.id === PERMANENT_SAMPLE_NOTE_ID
+            ? { ...note, deletedAt: undefined }
+            : note
+        )
+        .filter((note) => !note.deletedAt)
       return {
         ...prev,
         notes: nextNotes,
@@ -1284,12 +1336,28 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
   }, [])
 
   // ================= Cloudflare 同步控制操作 =================
-  const updateCfConfig = useCallback(async (partial: Partial<CloudflareSyncConfig>) => {
-    setCfConfig((prev) => {
-      const next = { ...prev, ...partial }
-      void saveCloudflareConfig(next)
-      return next
-    })
+  const updateCfConfig = useCallback(
+    async (partial: Partial<CloudflareSyncConfig>, remember?: boolean) => {
+      const next = { ...cfConfig, ...partial }
+      setCfConfig(next)
+      const saved = await saveCloudflareConfig(next, remember ?? secretsInfoRef.current.remembered)
+      setSyncSecretsInfo((prev) => ({ ...prev, remembered: saved.remembered, available: saved.available }))
+    },
+    [cfConfig]
+  )
+
+  const setSyncRemember = useCallback(async (remember: boolean) => {
+    if (!remember) {
+      await clearSyncSecrets()
+      setSyncSecretsInfo((prev) => ({ ...prev, remembered: false }))
+      return
+    }
+    const saved = await saveCloudflareConfig(cfConfig, true)
+    setSyncSecretsInfo((prev) => ({ ...prev, remembered: saved.remembered, available: saved.available }))
+  }, [cfConfig])
+
+  const dismissLegacyCredentialNotice = useCallback(() => {
+    setSyncSecretsInfo((prev) => ({ ...prev, legacyDropped: [] }))
   }, [])
 
   const triggerCfTest = useCallback(
@@ -1483,6 +1551,9 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
       triggerCfTest,
       triggerCfBackup,
       triggerCfPull,
+      syncSecretsInfo,
+      setSyncRemember,
+      dismissLegacyCredentialNotice,
       // 快照能力
       snapshots,
       restoreSnapshot,
@@ -1537,6 +1608,9 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
       triggerCfTest,
       triggerCfBackup,
       triggerCfPull,
+      syncSecretsInfo,
+      setSyncRemember,
+      dismissLegacyCredentialNotice,
       snapshots,
       restoreSnapshot,
       deleteSnapshot,

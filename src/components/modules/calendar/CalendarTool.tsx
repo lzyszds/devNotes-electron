@@ -46,6 +46,7 @@ import {
   type EventIconType,
   type TimedTaskAction,
   type TimedTaskItem,
+  type TimedTaskNotifyMode,
 } from '../../../store/calendarStore'
 import { runTimedTaskNow } from '../../../hooks/useAppReminderRunner'
 import {
@@ -60,6 +61,7 @@ import {
   type LunarDayDetail,
 } from '../../../utils/lunarCalendar'
 import { useToast } from '../../ui/Toast'
+import { Select } from '../../ui'
 
 type DetailedWeatherResult = CalendarDetailedWeatherResult
 type CityCoord = CalendarCityCoord
@@ -240,6 +242,7 @@ export default function CalendarTool() {
   const toggleEventDone = useCalendarStore((s) => s.toggleEventDone)
 
   const addTimedTask = useCalendarStore((s) => s.addTimedTask)
+  const updateTimedTask = useCalendarStore((s) => s.updateTimedTask)
   const deleteTimedTask = useCalendarStore((s) => s.deleteTimedTask)
   const toggleTimedTask = useCalendarStore((s) => s.toggleTimedTask)
   const resetIntervalTask = useCalendarStore((s) => s.resetIntervalTask)
@@ -556,22 +559,22 @@ export default function CalendarTool() {
       ]
 
   return (
-    <div className="h-full w-full bg-[#F8F9FB] text-[#1E293B] flex flex-row overflow-hidden select-none p-2 gap-4">
+    <div className="h-full w-full bg-[#FBFBFA] text-[#191918] flex flex-row overflow-hidden select-none p-2 gap-4">
       {/* ================= 左侧：日历主面板 ================= */}
-      <div className="flex-1 min-w-0 bg-white rounded-2xl border border-[#ECEEF2] shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col overflow-hidden px-5 py-4">
+      <div className="flex-1 min-w-0 bg-white rounded-2xl border border-[#E6E6E3] shadow-xs flex flex-col overflow-hidden px-5 py-4">
         {/* 1. 顶部标题与视图切换栏 */}
         <div className="flex items-center justify-between gap-3 flex-shrink-0">
           <div>
-            <h1 className="text-[22px] font-bold text-[#1E293B] tracking-tight leading-tight">
+            <h1 className="text-[22px] font-bold text-[#191918] tracking-tight leading-tight">
               日历
             </h1>
-            <p className="text-xs text-[#8E9299] mt-0.5">
+            <p className="text-xs text-[#787774] mt-0.5">
               记录每一天，规划更好的生活
             </p>
           </div>
 
           {/* 视图切换胶囊：月视图 / 周视图 / 日视图 */}
-          <div className="flex items-center bg-[#F3F5F8] p-1 rounded-full border border-black/[0.04]">
+          <div className="flex items-center bg-[#F3F3F1] p-1 rounded-lg border border-[#E6E6E3]">
             {(
               [
                 { id: 'month', label: '月视图' },
@@ -585,10 +588,10 @@ export default function CalendarTool() {
                   key={tab.id}
                   type="button"
                   onClick={() => setViewMode(tab.id)}
-                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
+                  className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
                     active
-                      ? 'bg-[#E6F0FF] text-[#2563EB] font-semibold shadow-[0_1px_2px_rgba(37,99,235,0.12)]'
-                      : 'text-[#64748B] hover:text-[#1E293B]'
+                      ? 'bg-[#1C1C1C] text-white font-semibold shadow-2xs'
+                      : 'text-[#787774] hover:text-[#191918]'
                   }`}
                 >
                   <CalendarIcon className="w-3.5 h-3.5" />
@@ -604,18 +607,18 @@ export default function CalendarTool() {
               <button
                 type="button"
                 onClick={handlePrev}
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-[#64748B] hover:text-[#1E293B] hover:bg-[#F1F5F9] transition-colors cursor-pointer"
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-[#787774] hover:text-[#191918] hover:bg-[#F3F3F1] transition-colors cursor-pointer"
                 title="上一页"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="text-[15px] font-bold text-[#1E293B] min-w-[104px] text-center tracking-tight">
+              <span className="text-[15px] font-bold text-[#191918] min-w-[104px] text-center tracking-tight">
                 {cursorYear}年{cursorMonth + 1}月
               </span>
               <button
                 type="button"
                 onClick={handleNext}
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-[#64748B] hover:text-[#1E293B] hover:bg-[#F1F5F9] transition-colors cursor-pointer"
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-[#787774] hover:text-[#191918] hover:bg-[#F3F3F1] transition-colors cursor-pointer"
                 title="下一页"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -625,7 +628,7 @@ export default function CalendarTool() {
             <button
               type="button"
               onClick={handleGoToday}
-              className="px-3.5 py-1.5 rounded-full bg-[#EDF4FF] hover:bg-[#DCE9FF] text-[#2563EB] text-xs font-semibold transition-colors cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-[#F3F3F1] border border-[#E6E6E3] hover:bg-[#EAEAE7] text-[#191918] text-xs font-semibold transition-colors cursor-pointer"
             >
               今天
             </button>
@@ -640,11 +643,11 @@ export default function CalendarTool() {
               onClick={() => setCategoryFilter('all')}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all cursor-pointer ${
                 categoryFilter === 'all'
-                  ? 'bg-[#E8F1FF] text-[#2563EB] font-semibold ring-1 ring-[#BFDBFE]'
-                  : 'bg-[#F4F6F9] text-[#64748B] hover:bg-[#EAECEF]'
+                  ? 'bg-[#1C1C1C] text-white font-semibold'
+                  : 'bg-[#F3F3F1] text-[#787774] hover:bg-[#EAEAE7]'
               }`}
             >
-              <span className="w-2 h-2 rounded-full bg-[#2563EB]" />
+              <span className={`w-2 h-2 rounded-full ${categoryFilter === 'all' ? 'bg-white' : 'bg-[#1C1C1C]'}`} />
               <span>全部</span>
             </button>
 
@@ -658,8 +661,8 @@ export default function CalendarTool() {
                   onClick={() => setCategoryFilter(active ? 'all' : cat)}
                   className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all cursor-pointer ${
                     active
-                      ? 'bg-[#E8F1FF] text-[#2563EB] font-semibold ring-1 ring-[#BFDBFE]'
-                      : 'bg-[#F4F6F9] text-[#475569] hover:bg-[#EAECEF]'
+                      ? 'bg-[#1C1C1C] text-white font-semibold'
+                      : 'bg-[#F3F3F1] text-[#787774] hover:bg-[#EAEAE7]'
                   }`}
                 >
                   <span className={`w-2 h-2 rounded-full ${meta.dotColor}`} />
@@ -674,7 +677,7 @@ export default function CalendarTool() {
             <button
               type="button"
               onClick={() => setTimedTaskModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ECFDF5] hover:bg-[#D1FAE5] text-[#059669] border border-[#A7F3D0]/70 text-xs font-medium transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#ECFDF5] hover:bg-[#D1FAE5] text-[#059669] border border-[#A7F3D0]/70 text-xs font-medium transition-colors cursor-pointer"
               title="管理久坐提醒等循环定时任务"
             >
               <Timer className="w-3.5 h-3.5" />
@@ -688,7 +691,7 @@ export default function CalendarTool() {
             <button
               type="button"
               onClick={() => openAddEventForDate(selectedDateKey)}
-              className="flex items-center gap-1 px-3 py-1 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-medium shadow-2xs transition-colors cursor-pointer"
+              className="flex items-center gap-1 px-3 py-1 rounded-lg bg-[#1C1C1C] hover:bg-neutral-800 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>记事项</span>
@@ -700,7 +703,7 @@ export default function CalendarTool() {
         {viewMode === 'month' && (
           <div className="flex-1 flex flex-col min-h-0">
             {/* 星期表头 */}
-            <div className="grid grid-cols-7 pb-2 text-center text-xs font-medium text-[#64748B] flex-shrink-0">
+            <div className="grid grid-cols-7 pb-2 text-center text-xs font-medium text-[#787774] flex-shrink-0">
               {['一', '二', '三', '四', '五', '六', '日'].map((w) => (
                 <div key={w}>{w}</div>
               ))}
@@ -732,10 +735,10 @@ export default function CalendarTool() {
                     onDoubleClick={() => openAddEventForDate(dKey)}
                     className={`group relative rounded-xl p-2 flex flex-col justify-between transition-all cursor-pointer overflow-hidden border ${
                       isSelected
-                        ? 'bg-gradient-to-b from-[#EBF2FF] to-[#DFEAFF] border-[#93C5FD] shadow-[0_2px_8px_rgba(37,99,235,0.12)]'
+                        ? 'bg-[#F3F3F1] border-[#1C1C1C] shadow-2xs'
                         : inMonth
-                        ? 'bg-[#FAFBFD] hover:bg-white border-[#EEF0F4] hover:border-[#CBD5E1]'
-                        : 'bg-[#F5F6F9]/75 border-transparent text-[#9CA3AF]'
+                        ? 'bg-[#FBFBFA] hover:bg-white border-[#EAEAE7] hover:border-[#D4D4D0]'
+                        : 'bg-[#F3F3F1]/50 border-transparent text-[#9A9996]'
                     }`}
                   >
                     {/* 上半部：公历日 + 农历/节气/节日 + 右上角状态点/法定假标 */}
@@ -744,10 +747,8 @@ export default function CalendarTool() {
                         <div
                           className={`text-[15px] font-bold leading-none ${
                             !inMonth
-                              ? 'text-[#9CA3AF]'
-                              : isSelected || isToday
-                              ? 'text-[#1E293B]'
-                              : 'text-[#1E293B]'
+                              ? 'text-[#9A9996]'
+                              : 'text-[#191918]'
                           }`}
                         >
                           {detail.solarDay}
@@ -759,28 +760,28 @@ export default function CalendarTool() {
                               : detail.cellSubType === 'solarTerm'
                               ? 'text-[#3B82F6] font-medium'
                               : !inMonth
-                              ? 'text-[#B0B5BD]'
-                              : 'text-[#8E9299]'
+                              ? 'text-[#9A9996]'
+                              : 'text-[#787774]'
                           }`}
                         >
                           {detail.cellSubText}
                         </div>
                       </div>
 
-                      {/* 右上角：法定休/班 或 蓝/绿提醒圆点 */}
+                      {/* 右上角：法定休/班 或 提醒圆点 */}
                       <div className="flex items-center gap-1 shrink-0">
                         {detail.statutory ? (
                           <span
                             className={`text-[9px] font-bold px-1 py-0.2 rounded ${
                               detail.statutory.type === 'rest'
                                 ? 'bg-[#FFE4E6] text-[#E11D48]'
-                                : 'bg-[#E2E8F0] text-[#475569]'
+                                : 'bg-[#F3F3F1] text-[#787774]'
                             }`}
                           >
                             {detail.statutory.type === 'rest' ? '休' : '班'}
                           </span>
                         ) : isToday || isSelected || hasImportant ? (
-                          <span className="w-2 h-2 rounded-full bg-[#2563EB]" />
+                          <span className="w-2 h-2 rounded-full bg-[#1C1C1C]" />
                         ) : hasReminder ? (
                           <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
                         ) : inMonth && ( date.getDay() === 6 || date.getDay() === 0 ) ? (
@@ -855,22 +856,22 @@ export default function CalendarTool() {
                   onClick={() => setSelectedDateKey(dKey)}
                   className={`rounded-2xl border p-3 flex flex-col min-h-0 transition-all cursor-pointer ${
                     isSelected
-                      ? 'bg-[#EEF4FF] border-[#93C5FD] shadow-xs'
-                      : 'bg-[#FAFBFD] hover:bg-white border-[#ECEEF2]'
+                      ? 'bg-[#F3F3F1] border-[#1C1C1C] shadow-xs'
+                      : 'bg-[#FBFBFA] hover:bg-white border-[#E6E6E3]'
                   }`}
                 >
                   <div className="flex items-center justify-between border-b border-black/[0.05] pb-2 mb-2">
                     <div>
-                      <div className="text-xs text-[#64748B]">{detail.weekdayCN}</div>
-                      <div className="text-lg font-bold text-[#1E293B] flex items-center gap-1.5">
+                      <div className="text-xs text-[#787774]">{detail.weekdayCN}</div>
+                      <div className="text-lg font-bold text-[#191918] flex items-center gap-1.5">
                         <span>{detail.solarDay}</span>
                         {isToday && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#2563EB] text-white">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#1C1C1C] text-white">
                             今
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] text-[#8E9299]">{detail.cellSubText}</div>
+                      <div className="text-[11px] text-[#787774]">{detail.cellSubText}</div>
                     </div>
                     <span
                       className={`text-[10px] px-1.5 py-0.5 rounded-md font-medium ${
@@ -886,7 +887,7 @@ export default function CalendarTool() {
                   {dayWeather && (
                     <div className="flex items-center justify-between bg-white/80 rounded-lg px-2 py-1.5 mb-2 border border-black/[0.04] text-xs">
                       <WeatherColorIcon code={dayWeather.weatherCode} size={16} />
-                      <span className="text-[#475569] font-medium">
+                      <span className="text-[#787774] font-medium">
                         {dayWeather.tempMax}°/{dayWeather.tempMin}°
                       </span>
                     </div>
@@ -927,7 +928,7 @@ export default function CalendarTool() {
                       )
                     })}
                     {dayEvents.length === 0 && (
-                      <div className="text-[11px] text-[#9CA3AF] text-center py-6">
+                      <div className="text-[11px] text-[#9A9996] text-center py-6">
                         无事项
                       </div>
                     )}
@@ -939,7 +940,7 @@ export default function CalendarTool() {
                       e.stopPropagation()
                       openAddEventForDate(dKey)
                     }}
-                    className="mt-2 w-full py-1.5 rounded-lg border border-dashed border-[#CBD5E1] hover:border-[#2563EB] text-[11px] text-[#64748B] hover:text-[#2563EB] flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                    className="mt-2 w-full py-1.5 rounded-lg border border-dashed border-[#D4D4D0] hover:border-[#1C1C1C] text-[11px] text-[#787774] hover:text-[#191918] flex items-center justify-center gap-1 transition-colors cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
                     <span>添加</span>
@@ -953,13 +954,13 @@ export default function CalendarTool() {
         {/* 日视图 */}
         {viewMode === 'day' && (
           <div className="flex-1 flex flex-col gap-3 min-h-0 pt-1 overflow-y-auto pr-1">
-            <div className="rounded-2xl bg-gradient-to-r from-[#EFF6FF] via-[#F5F9FF] to-[#FAFBFD] border border-[#DBEAFE] p-4 flex items-center justify-between">
+            <div className="rounded-2xl bg-[#FBFBFA] border border-[#E6E6E3] p-4 flex items-center justify-between">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-2xl font-extrabold text-[#1E293B]">
+                  <span className="text-2xl font-extrabold text-[#191918]">
                     {selectedLunar.dateKey}
                   </span>
-                  <span className="text-sm font-semibold text-[#2563EB]">
+                  <span className="text-sm font-semibold text-[#191918]">
                     {selectedLunar.weekdayCN}
                   </span>
                   <span
@@ -974,7 +975,7 @@ export default function CalendarTool() {
                       : '休息日'}
                   </span>
                 </div>
-                <div className="text-xs text-[#475569] mt-1">
+                <div className="text-xs text-[#787774] mt-1">
                   农历 {selectedLunar.lunarFullText} · {selectedLunar.ganZhiYear}({selectedLunar.zodiac})年{' '}
                   {selectedLunar.ganZhiMonth}月 {selectedLunar.ganZhiDay}日 · 纳音{selectedLunar.naYin} ·{' '}
                   {selectedLunar.chongSha}
@@ -983,7 +984,7 @@ export default function CalendarTool() {
               <button
                 type="button"
                 onClick={() => setAlmanacModalOpen(true)}
-                className="px-3.5 py-2 rounded-xl bg-white border border-[#DBEAFE] text-xs font-semibold text-[#2563EB] hover:bg-[#EFF6FF] transition-colors cursor-pointer"
+                className="px-3.5 py-2 rounded-xl bg-white border border-[#E6E6E3] text-xs font-semibold text-[#191918] hover:bg-[#F3F3F1] transition-colors cursor-pointer"
               >
                 老黄历 · 择吉看日子 &gt;
               </button>
@@ -991,13 +992,13 @@ export default function CalendarTool() {
 
             <div className="grid grid-cols-2 gap-3 flex-1 min-h-0">
               {/* 当日日程列表 */}
-              <div className="rounded-2xl border border-[#ECEEF2] bg-[#FAFBFD] p-4 flex flex-col">
+              <div className="rounded-2xl border border-[#E6E6E3] bg-[#FBFBFA] p-4 flex flex-col">
                 <div className="flex items-center justify-between mb-3">
-                  <span className="text-sm font-bold text-[#1E293B]">当日日程与提醒</span>
+                  <span className="text-sm font-bold text-[#191918]">当日日程与提醒</span>
                   <button
                     type="button"
                     onClick={() => openAddEventForDate(selectedDateKey)}
-                    className="text-xs text-[#2563EB] font-semibold flex items-center gap-1 cursor-pointer"
+                    className="text-xs text-[#191918] font-semibold flex items-center gap-1 cursor-pointer hover:underline"
                   >
                     <Plus className="w-3.5 h-3.5" /> 新增事项
                   </button>
@@ -1008,7 +1009,7 @@ export default function CalendarTool() {
                     return (
                       <div
                         key={ev.id}
-                        className="p-3 rounded-xl bg-white border border-[#ECEEF2] flex items-center justify-between gap-2"
+                        className="p-3 rounded-xl bg-white border border-[#E6E6E3] flex items-center justify-between gap-2"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <button
@@ -1017,7 +1018,7 @@ export default function CalendarTool() {
                             className={`w-5 h-5 rounded-md flex items-center justify-center cursor-pointer ${
                               ev.done
                                 ? `${meta.checkBg} text-white`
-                                : 'border border-[#CBD5E1] bg-white'
+                                : 'border border-[#D4D4D0] bg-white'
                             }`}
                           >
                             {ev.done && <Check className="w-3.5 h-3.5" />}
@@ -1025,12 +1026,12 @@ export default function CalendarTool() {
                           <div className="min-w-0">
                             <div
                               className={`text-xs font-semibold truncate ${
-                                ev.done ? 'line-through text-[#94A3B8]' : 'text-[#1E293B]'
+                                ev.done ? 'line-through text-[#9A9996]' : 'text-[#191918]'
                               }`}
                             >
                               {ev.title}
                             </div>
-                            <div className="text-[11px] text-[#64748B]">
+                            <div className="text-[11px] text-[#787774]">
                               {ev.time} · {meta.label}
                               {ev.note ? ` · ${ev.note}` : ''}
                             </div>
@@ -1040,7 +1041,7 @@ export default function CalendarTool() {
                           <button
                             type="button"
                             onClick={() => openEditEvent(ev)}
-                            className="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer"
+                            className="p-1.5 rounded-lg text-[#787774] hover:bg-[#F3F3F1] cursor-pointer"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
@@ -1056,7 +1057,7 @@ export default function CalendarTool() {
                     )
                   })}
                   {activeDayEvents.length === 0 && (
-                    <div className="py-12 text-center text-xs text-[#94A3B8]">
+                    <div className="py-12 text-center text-xs text-[#9A9996]">
                       当日暂无安排，点击右上角「新增事项」记录今天
                     </div>
                   )}
@@ -1064,22 +1065,22 @@ export default function CalendarTool() {
               </div>
 
               {/* 十二时辰吉凶速览 */}
-              <div className="rounded-2xl border border-[#ECEEF2] bg-[#FAFBFD] p-4 flex flex-col">
+              <div className="rounded-2xl border border-[#E6E6E3] bg-[#FBFBFA] p-4 flex flex-col">
                 <div className="flex items-center justify-between mb-3">
-                  <span className="text-sm font-bold text-[#1E293B]">
+                  <span className="text-sm font-bold text-[#191918]">
                     十二时辰吉凶 ({selectedLunar.zhiShen} · {selectedLunar.zhiShenLuck})
                   </span>
-                  <span className="text-[11px] text-[#64748B]">建除十二神：{selectedLunar.jianChu}日</span>
+                  <span className="text-[11px] text-[#787774]">建除十二神：{selectedLunar.jianChu}日</span>
                 </div>
                 <div className="grid grid-cols-3 gap-2 flex-1">
                   {selectedLunar.shiChen.map((sc) => (
                     <div
                       key={sc.zhi}
-                      className="rounded-xl bg-white border border-[#ECEEF2] px-2.5 py-2 flex items-center justify-between"
+                      className="rounded-xl bg-white border border-[#E6E6E3] px-2.5 py-2 flex items-center justify-between"
                     >
                       <div>
-                        <div className="text-xs font-bold text-[#1E293B]">{sc.ganZhi}时</div>
-                        <div className="text-[10px] text-[#64748B]">{sc.timeRange}</div>
+                        <div className="text-xs font-bold text-[#191918]">{sc.ganZhi}时</div>
+                        <div className="text-[10px] text-[#787774]">{sc.timeRange}</div>
                       </div>
                       <span
                         className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center ${
@@ -1099,10 +1100,10 @@ export default function CalendarTool() {
         )}
 
         {/* 4. 底部状态图例栏 */}
-        <div className="pt-3 mt-2 border-t border-[#F1F5F9] flex items-center justify-between text-xs text-[#64748B] flex-shrink-0">
+        <div className="pt-3 mt-2 border-t border-[#EAEAE7] flex items-center justify-between text-xs text-[#787774] flex-shrink-0">
           <div className="flex items-center gap-5 flex-wrap">
             <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB]" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#1C1C1C]" />
               <span>今天</span>
             </div>
             <div className="flex items-center gap-1.5">
@@ -1127,7 +1128,7 @@ export default function CalendarTool() {
             </div>
           </div>
 
-          <div className="text-[11px] text-[#94A3B8] hidden xl:block">
+          <div className="text-[11px] text-[#9A9996] hidden xl:block">
             双击任意日期格子可快速添加提醒事项
           </div>
         </div>
@@ -1175,12 +1176,12 @@ export default function CalendarTool() {
             <button
               type="button"
               onClick={() => setCityModalOpen(true)}
-              className="flex items-center gap-1 text-xs font-bold text-[#1E293B] hover:text-[#2563EB] transition-colors cursor-pointer"
+              className="flex items-center gap-1 text-xs font-bold text-[#191918] hover:text-[#1C1C1C] transition-colors cursor-pointer"
               title={`当前模式：${cityMode === 'auto' ? 'DNS 泄漏自动定位' : '手动选择'} (${city.via || ''})`}
             >
-              <MapPin className="w-3.5 h-3.5 text-[#2563EB]" />
+              <MapPin className="w-3.5 h-3.5 text-[#191918]" />
               <span>{city.name}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-[#64748B]" />
+              <ChevronDown className="w-3.5 h-3.5 text-[#787774]" />
             </button>
 
             <button
@@ -1188,7 +1189,7 @@ export default function CalendarTool() {
               onClick={() =>
                 cityMode === 'auto' ? void triggerAutoLocate(false) : void refreshWeather(city)
               }
-              className="text-[11px] text-[#475569] hover:text-[#2563EB] flex items-center gap-1 cursor-pointer"
+              className="text-[11px] text-[#787774] hover:text-[#191918] flex items-center gap-1 cursor-pointer"
               title="点击立即刷新天气与定位"
             >
               <span>实时更新 · {weather?.updatedAt || '09:42'}</span>
@@ -1197,10 +1198,10 @@ export default function CalendarTool() {
 
           {/* 大号温度 + 天气状况 + 空气质量 */}
           <div className="relative z-10 mt-2">
-            <div className="text-[44px] font-extrabold text-[#0F172A] leading-none tracking-tight">
+            <div className="text-[44px] font-extrabold text-[#191918] leading-none tracking-tight">
               {wCur.temp}°
             </div>
-            <div className="text-sm font-bold text-[#1E293B] mt-1">
+            <div className="text-sm font-bold text-[#191918] mt-1">
               {wCur.weatherText}
             </div>
             <div className="flex items-center gap-2 mt-1">
@@ -1208,7 +1209,7 @@ export default function CalendarTool() {
                 <Leaf className="w-3.5 h-3.5 fill-[#22C55E] text-[#16A34A]" />
                 {wCur.aqiLevel} {wCur.aqi}
               </span>
-              <span className="text-[11px] text-[#475569]">
+              <span className="text-[11px] text-[#787774]">
                 体感 {wCur.feelsLike}° · UV {wCur.uvIndex}
               </span>
             </div>
@@ -1219,26 +1220,26 @@ export default function CalendarTool() {
             <div className="flex items-center gap-1.5">
               <Umbrella className="w-4 h-4 text-[#3B82F6] shrink-0" />
               <div className="min-w-0">
-                <div className="text-[10px] text-[#64748B] leading-tight">降雨概率</div>
-                <div className="text-xs font-bold text-[#1D4ED8]">{wCur.precipProb}%</div>
+                <div className="text-[10px] text-[#787774] leading-tight">降雨概率</div>
+                <div className="text-xs font-bold text-[#191918]">{wCur.precipProb}%</div>
               </div>
             </div>
 
             <div className="flex items-center gap-1.5">
               <Wind className="w-4 h-4 text-[#3B82F6] shrink-0" />
               <div className="min-w-0">
-                <div className="text-[10px] text-[#64748B] leading-tight truncate">
+                <div className="text-[10px] text-[#787774] leading-tight truncate">
                   {wCur.windDirection}
                 </div>
-                <div className="text-xs font-bold text-[#1D4ED8]">{wCur.windSpeed} km/h</div>
+                <div className="text-xs font-bold text-[#191918]">{wCur.windSpeed} km/h</div>
               </div>
             </div>
 
             <div className="flex items-center gap-1.5">
               <Droplets className="w-4 h-4 text-[#3B82F6] shrink-0" />
               <div className="min-w-0">
-                <div className="text-[10px] text-[#64748B] leading-tight">湿度</div>
-                <div className="text-xs font-bold text-[#1D4ED8]">{wCur.humidity}%</div>
+                <div className="text-[10px] text-[#787774] leading-tight">湿度</div>
+                <div className="text-xs font-bold text-[#191918]">{wCur.humidity}%</div>
               </div>
             </div>
           </div>
@@ -1247,20 +1248,20 @@ export default function CalendarTool() {
           <div className="relative z-10 mt-3 pt-2.5 border-t border-[#BFDBFE]/50 grid grid-cols-5 gap-1 text-center">
             {wHourly.slice(0, 5).map((h: CalendarHourlyWeatherItem, i: number) => (
               <div key={i} className="flex flex-col items-center gap-1">
-                <span className="text-[11px] text-[#475569]">{h.hourLabel}</span>
+                <span className="text-[11px] text-[#787774]">{h.hourLabel}</span>
                 <WeatherColorIcon code={h.weatherCode} isNight={h.isNight} size={20} />
-                <span className="text-xs font-bold text-[#0F172A]">{h.temp}°</span>
+                <span className="text-xs font-bold text-[#191918]">{h.temp}°</span>
               </div>
             ))}
           </div>
         </div>
 
         {/* 2. 今日事项（或当前选中日事项）卡片 */}
-        <div className="rounded-2xl bg-white border border-[#ECEEF2] p-3.5 shadow-[0_2px_8px_rgba(15,23,42,0.02)] flex-shrink-0">
+        <div className="rounded-2xl bg-white border border-[#E6E6E3] p-3.5 shadow-2xs flex-shrink-0">
           <div className="flex items-center justify-between mb-2.5">
             <div className="flex items-center gap-1.5">
-              <Clock className="w-4 h-4 text-[#1E293B]" />
-              <span className="text-[13px] font-bold text-[#1E293B]">
+              <Clock className="w-4 h-4 text-[#191918]" />
+              <span className="text-[13px] font-bold text-[#191918]">
                 {selectedDateKey === todayKey
                   ? '今日事项'
                   : `${selectedLunar.solarMonth}月${selectedLunar.solarDay}日事项`}
@@ -1270,14 +1271,14 @@ export default function CalendarTool() {
               <button
                 type="button"
                 onClick={() => openAddEventForDate(selectedDateKey)}
-                className="text-xs text-[#2563EB] hover:underline font-medium cursor-pointer"
+                className="text-xs text-[#191918] hover:underline font-semibold cursor-pointer"
               >
                 + 新增
               </button>
               <button
                 type="button"
                 onClick={() => setAllEventsModalOpen(true)}
-                className="text-xs text-[#64748B] hover:text-[#1E293B] flex items-center cursor-pointer"
+                className="text-xs text-[#787774] hover:text-[#191918] flex items-center cursor-pointer"
               >
                 <span>全部</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -1293,7 +1294,7 @@ export default function CalendarTool() {
                 <div
                   key={ev.id}
                   onClick={() => openEditEvent(ev)}
-                  className="px-3 py-2 rounded-xl bg-[#F8FAFC] hover:bg-[#F1F5F9] transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                  className="px-3 py-2 rounded-xl bg-[#FBFBFA] border border-[#EAEAE7] hover:bg-[#F3F3F1] transition-colors flex items-center justify-between gap-2 cursor-pointer"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <button
@@ -1305,14 +1306,14 @@ export default function CalendarTool() {
                       className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                         ev.done
                           ? `${meta.checkBg} text-white`
-                          : 'border border-[#CBD5E1] bg-white hover:border-[#2563EB]'
+                          : 'border border-[#D4D4D0] bg-white hover:border-[#1C1C1C]'
                       }`}
                     >
                       {ev.done && <Check className="w-3 h-3 stroke-[2.5]" />}
                     </button>
                     <span
                       className={`text-xs font-medium truncate ${
-                        ev.done ? 'text-[#334155]' : 'text-[#1E293B]'
+                        ev.done ? 'text-[#787774] line-through' : 'text-[#191918]'
                       }`}
                     >
                       {ev.title}
@@ -1320,13 +1321,13 @@ export default function CalendarTool() {
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-xs font-mono text-[#475569]">{ev.time}</span>
+                    <span className="text-xs font-mono text-[#787774]">{ev.time}</span>
                     {isRecurring ? (
                       <RefreshCw className="w-3.5 h-3.5 text-[#3B82F6]" />
                     ) : (
                       <Bell
                         className={`w-3.5 h-3.5 ${
-                          ev.remindEnabled ? 'text-[#F59E0B] fill-[#FDE68A]' : 'text-[#94A3B8]'
+                          ev.remindEnabled ? 'text-[#F59E0B] fill-[#FDE68A]' : 'text-[#9A9996]'
                         }`}
                       />
                     )}
@@ -1336,7 +1337,7 @@ export default function CalendarTool() {
             })}
 
             {activeDayEvents.length === 0 && (
-              <div className="py-4 text-center text-xs text-[#94A3B8] bg-[#F8FAFC] rounded-xl">
+              <div className="py-4 text-center text-xs text-[#9A9996] bg-[#FBFBFA] border border-dashed border-[#E6E6E3] rounded-xl">
                 当天暂无事项，点击「+ 新增」添加提醒
               </div>
             )}
@@ -1344,22 +1345,22 @@ export default function CalendarTool() {
         </div>
 
         {/* 3. 工作安排（大小周 / 单双休自动记录与切换）卡片 */}
-        <div className="rounded-2xl bg-white border border-[#ECEEF2] p-3.5 shadow-[0_2px_8px_rgba(15,23,42,0.02)] flex-shrink-0">
+        <div className="rounded-2xl bg-white border border-[#E6E6E3] p-3.5 shadow-2xs flex-shrink-0">
           <div className="flex items-center justify-between mb-2.5">
             <div className="flex items-center gap-1.5">
-              <Clock className="w-4 h-4 text-[#1E293B]" />
-              <span className="text-[13px] font-bold text-[#1E293B]">工作安排</span>
+              <Clock className="w-4 h-4 text-[#191918]" />
+              <span className="text-[13px] font-bold text-[#191918]">工作安排</span>
             </div>
 
             {/* 大小周 / 单双休 二选一切换胶囊 */}
-            <div className="flex items-center bg-[#F3F5F8] p-0.5 rounded-full border border-black/[0.04]">
+            <div className="flex items-center bg-[#F3F3F1] p-0.5 rounded-lg border border-[#E6E6E3]">
               <button
                 type="button"
                 onClick={() => setWorkScheduleMode('big-small')}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium transition-all cursor-pointer ${
+                className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
                   workSchedule.mode === 'big-small'
-                    ? 'bg-[#E6F0FF] text-[#2563EB] font-semibold shadow-2xs'
-                    : 'text-[#64748B] hover:text-[#1E293B]'
+                    ? 'bg-[#1C1C1C] text-white font-semibold shadow-2xs'
+                    : 'text-[#787774] hover:text-[#191918]'
                 }`}
               >
                 <CalendarIcon className="w-3 h-3" />
@@ -1368,10 +1369,10 @@ export default function CalendarTool() {
               <button
                 type="button"
                 onClick={() => setWorkScheduleMode('standard-Weekend')}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium transition-all cursor-pointer ${
+                className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
                   workSchedule.mode === 'standard-Weekend'
-                    ? 'bg-[#E6F0FF] text-[#2563EB] font-semibold shadow-2xs'
-                    : 'text-[#64748B] hover:text-[#1E293B]'
+                    ? 'bg-[#1C1C1C] text-white font-semibold shadow-2xs'
+                    : 'text-[#787774] hover:text-[#191918]'
                 }`}
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60" />
@@ -1380,17 +1381,17 @@ export default function CalendarTool() {
             </div>
           </div>
 
-          <div className="rounded-xl bg-[#F8FAFC] border border-[#EEF2F6] p-3">
+          <div className="rounded-xl bg-[#FBFBFA] border border-[#EAEAE7] p-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-lg bg-[#E2E8F0]/70 flex items-center justify-center text-[#475569]">
+                <div className="w-7 h-7 rounded-lg bg-[#F3F3F1] border border-[#E6E6E3] flex items-center justify-center text-[#191918]">
                   <Briefcase className="w-3.5 h-3.5" />
                 </div>
                 <div>
-                  <div className="text-xs font-bold text-[#1E293B]">
+                  <div className="text-xs font-bold text-[#191918]">
                     本周：{workSummary.curLabel}
                   </div>
-                  <div className="text-[11px] text-[#64748B] mt-0.5">
+                  <div className="text-[11px] text-[#787774] mt-0.5">
                     下周：{workSummary.nextLabel}
                   </div>
                 </div>
@@ -1401,7 +1402,7 @@ export default function CalendarTool() {
                 <button
                   type="button"
                   onClick={toggleAnchorWeekRest}
-                  className="text-[11px] px-2 py-1 rounded-lg bg-white border border-[#E2E8F0] hover:border-[#93C5FD] text-[#475569] hover:text-[#2563EB] transition-colors cursor-pointer"
+                  className="text-[11px] px-2 py-1 rounded-lg bg-white border border-[#E6E6E3] hover:bg-[#F3F3F1] text-[#191918] font-medium transition-colors cursor-pointer"
                   title="点击翻转本周是单休还是双休，后续周自动交替推算"
                 >
                   翻转本周期
@@ -1414,7 +1415,7 @@ export default function CalendarTool() {
                       workSchedule.standardSubMode === 'double' ? 'single' : 'double'
                     )
                   }
-                  className="text-[11px] px-2 py-1 rounded-lg bg-white border border-[#E2E8F0] hover:border-[#93C5FD] text-[#475569] hover:text-[#2563EB] transition-colors cursor-pointer"
+                  className="text-[11px] px-2 py-1 rounded-lg bg-white border border-[#E6E6E3] hover:bg-[#F3F3F1] text-[#191918] font-medium transition-colors cursor-pointer"
                 >
                   切换为{workSchedule.standardSubMode === 'double' ? '固定单休' : '标准双休'}
                 </button>
@@ -1422,9 +1423,9 @@ export default function CalendarTool() {
             </div>
 
             {/* 周一至周日工作/休息圆点轨道 */}
-            <div className="mt-3 pt-2 border-t border-[#E2E8F0]/60">
+            <div className="mt-3 pt-2 border-t border-[#EAEAE7]">
               <div className="relative flex items-center justify-between px-2">
-                <div className="absolute left-3 right-3 top-1/2 -translate-y-1/2 h-[2px] bg-[#E2E8F0]" />
+                <div className="absolute left-3 right-3 top-1/2 -translate-y-1/2 h-[2px] bg-[#E6E6E3]" />
                 {workSummary.weekDays.map((wd) => (
                   <div
                     key={wd.dateKey}
@@ -1434,17 +1435,17 @@ export default function CalendarTool() {
                   >
                     <span
                       className={`w-2.5 h-2.5 rounded-full transition-transform ${
-                        wd.isSelected ? 'scale-125 ring-2 ring-[#2563EB]/30 ' : ''
-                      }${wd.isWork ? 'bg-[#3B82F6]' : 'bg-[#CBD5E1]'}`}
+                        wd.isSelected ? 'scale-125 ring-2 ring-[#1C1C1C]/25 ' : ''
+                      }${wd.isWork ? 'bg-[#1C1C1C]' : 'bg-[#D4D4D0]'}`}
                     />
                   </div>
                 ))}
               </div>
-              <div className="flex items-center justify-between px-1.5 mt-1.5 text-[10px] text-[#64748B]">
+              <div className="flex items-center justify-between px-1.5 mt-1.5 text-[10px] text-[#787774]">
                 {workSummary.weekDays.map((wd) => (
                   <span
                     key={wd.dateKey}
-                    className={wd.isSelected ? 'text-[#2563EB] font-bold' : ''}
+                    className={wd.isSelected ? 'text-[#191918] font-bold' : ''}
                   >
                     {wd.label}
                   </span>
@@ -1457,14 +1458,14 @@ export default function CalendarTool() {
         {/* 4. 黄历 · 看日子 卡片 */}
         <div
           onClick={() => setAlmanacModalOpen(true)}
-          className="rounded-2xl bg-gradient-to-br from-[#FFFDFB] via-[#FFF9F5] to-[#FEF4EE] border border-[#F5E6DC] p-3.5 shadow-[0_2px_8px_rgba(15,23,42,0.02)] cursor-pointer hover:border-[#FDBA74] transition-all flex-shrink-0"
+          className="rounded-2xl bg-gradient-to-br from-[#FFFDFB] via-[#FFF9F5] to-[#FEF4EE] border border-[#F5E6DC] p-3.5 shadow-2xs cursor-pointer hover:border-[#FDBA74] transition-all flex-shrink-0"
         >
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-1.5">
               <Compass className="w-4 h-4 text-[#B45309]" />
-              <span className="text-[13px] font-bold text-[#1E293B]">黄历 · 看日子</span>
+              <span className="text-[13px] font-bold text-[#191918]">黄历 · 看日子</span>
             </div>
-            <span className="text-xs text-[#64748B] flex items-center">
+            <span className="text-xs text-[#787774] flex items-center">
               更多 <ChevronRight className="w-3.5 h-3.5" />
             </span>
           </div>
@@ -1484,7 +1485,7 @@ export default function CalendarTool() {
                 <span className="w-4 h-4 rounded-full bg-[#22C55E] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
                   宜
                 </span>
-                <span className="text-[#334155] font-medium truncate max-w-[115px]">
+                <span className="text-[#191918] font-medium truncate max-w-[115px]">
                   {selectedLunar.yi.slice(0, 3).join('、')}
                 </span>
               </div>
@@ -1492,7 +1493,7 @@ export default function CalendarTool() {
                 <span className="w-4 h-4 rounded-full bg-[#EF4444] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
                   忌
                 </span>
-                <span className="text-[#334155] font-medium truncate max-w-[115px]">
+                <span className="text-[#191918] font-medium truncate max-w-[115px]">
                   {selectedLunar.ji.slice(0, 3).join('、')}
                 </span>
               </div>
@@ -1501,12 +1502,12 @@ export default function CalendarTool() {
         </div>
 
         {/* 5. 底部数据来源与刷新状态栏 */}
-        <div className="mt-auto pt-1 px-1 flex items-center justify-between text-[11px] text-[#94A3B8]">
+        <div className="mt-auto pt-1 px-1 flex items-center justify-between text-[11px] text-[#9A9996]">
           <span>数据来源: 中国节假日、天气服务</span>
           <button
             type="button"
             onClick={() => void refreshWeather(city)}
-            className="flex items-center gap-1 hover:text-[#475569] cursor-pointer"
+            className="flex items-center gap-1 hover:text-[#787774] cursor-pointer"
           >
             <span>更新时间: {weather?.updatedAt || '09:42'}</span>
             <RefreshCw className={`w-3 h-3 ${weatherLoading ? 'animate-spin' : ''}`} />
@@ -1552,6 +1553,7 @@ export default function CalendarTool() {
           onReset={resetIntervalTask}
           onDelete={deleteTimedTask}
           onAdd={addTimedTask}
+          onNotifyModeChange={(id, mode) => updateTimedTask(id, { notifyMode: mode })}
           onTestNotify={(task) => {
             void runTimedTaskNow(task, showToast)
           }}
@@ -1670,16 +1672,16 @@ function EventFormModal({
       <form
         onClick={(e) => e.stopPropagation()}
         onSubmit={handleSubmit}
-        className="w-[440px] max-w-full bg-white rounded-2xl border border-[#E2E8F0] shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="w-[440px] max-w-full bg-white rounded-xl border border-[#E6E6E3] shadow-[0_20px_50px_-12px_rgba(25,25,24,0.16)] overflow-hidden animate-in fade-in zoom-in-95 duration-150"
       >
-        <div className="px-5 py-3.5 border-b border-[#F1F5F9] flex items-center justify-between">
-          <h3 className="text-sm font-bold text-[#1E293B]">
+        <div className="px-5 py-3.5 border-b border-[#E6E6E3] bg-[#FBFBFA] flex items-center justify-between">
+          <h3 className="text-sm font-bold text-[#191918]">
             {initial ? '编辑日历事项' : '添加日历标记 / 提醒事项'}
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer"
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-[#787774] hover:bg-[#F3F3F1] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -1687,13 +1689,13 @@ function EventFormModal({
 
         <div className="p-5 space-y-3.5 text-xs">
           <div>
-            <label className="block font-semibold text-[#475569] mb-1">事项标题</label>
+            <label className="block font-semibold text-[#787774] mb-1">事项标题</label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="例如：项目演示、体检、提交报告、健身打卡..."
-              className="w-full h-9 px-3 rounded-xl border border-[#CBD5E1] focus:border-[#2563EB] outline-none text-xs text-[#1E293B]"
+              className="w-full h-9 px-3 rounded-[7px] border border-[#E6E6E3] focus:border-[#1C1C1C] outline-none text-xs text-[#191918]"
               autoFocus
               required
             />
@@ -1701,27 +1703,27 @@ function EventFormModal({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-[#475569] mb-1">日期</label>
+              <label className="block font-semibold text-[#787774] mb-1">日期</label>
               <input
                 type="date"
                 value={targetDate}
                 onChange={(e) => setTargetDate(e.target.value)}
-                className="w-full h-9 px-3 rounded-xl border border-[#CBD5E1] focus:border-[#2563EB] outline-none text-xs text-[#1E293B]"
+                className="w-full h-9 px-3 rounded-[7px] border border-[#E6E6E3] focus:border-[#1C1C1C] outline-none text-xs text-[#191918]"
               />
             </div>
             <div>
-              <label className="block font-semibold text-[#475569] mb-1">提醒时间</label>
+              <label className="block font-semibold text-[#787774] mb-1">提醒时间</label>
               <input
                 type="time"
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
-                className="w-full h-9 px-3 rounded-xl border border-[#CBD5E1] focus:border-[#2563EB] outline-none text-xs text-[#1E293B]"
+                className="w-full h-9 px-3 rounded-[7px] border border-[#E6E6E3] focus:border-[#1C1C1C] outline-none text-xs text-[#191918]"
               />
             </div>
           </div>
 
           <div>
-            <label className="block font-semibold text-[#475569] mb-1">分类标记</label>
+            <label className="block font-semibold text-[#787774] mb-1">分类标记</label>
             <div className="grid grid-cols-4 gap-2">
               {(Object.keys(CATEGORY_META) as EventCategory[]).map((cat) => {
                 const meta = CATEGORY_META[cat]
@@ -1731,10 +1733,10 @@ function EventFormModal({
                     key={cat}
                     type="button"
                     onClick={() => setCategory(cat)}
-                    className={`py-2 rounded-xl border flex items-center justify-center gap-1.5 font-medium cursor-pointer ${
+                    className={`py-2 rounded-lg border flex items-center justify-center gap-1.5 font-medium cursor-pointer ${
                       active
-                        ? 'bg-[#EFF6FF] border-[#2563EB] text-[#2563EB] font-bold'
-                        : 'border-[#E2E8F0] text-[#475569] hover:bg-[#F8FAFC]'
+                        ? 'bg-[#F3F3F1] border-[#1C1C1C] text-[#191918] font-bold'
+                        : 'border-[#E6E6E3] text-[#787774] hover:bg-[#FBFBFA]'
                     }`}
                   >
                     <span className={`w-2 h-2 rounded-full ${meta.dotColor}`} />
@@ -1746,7 +1748,7 @@ function EventFormModal({
           </div>
 
           <div>
-            <label className="block font-semibold text-[#475569] mb-1">图标样式</label>
+            <label className="block font-semibold text-[#787774] mb-1">图标样式</label>
             <div className="grid grid-cols-3 gap-1.5">
               {ICON_OPTIONS.map((opt) => (
                 <button
@@ -1755,8 +1757,8 @@ function EventFormModal({
                   onClick={() => setIconType(opt.id)}
                   className={`px-2.5 py-1.5 rounded-lg border flex items-center gap-1.5 cursor-pointer ${
                     iconType === opt.id
-                      ? 'bg-[#EFF6FF] border-[#2563EB] text-[#2563EB] font-semibold'
-                      : 'border-[#E2E8F0] text-[#475569] hover:bg-[#F8FAFC]'
+                      ? 'bg-[#F3F3F1] border-[#1C1C1C] text-[#191918] font-semibold'
+                      : 'border-[#E6E6E3] text-[#787774] hover:bg-[#FBFBFA]'
                   }`}
                 >
                   {renderEventSmallIcon(opt.id, 'w-3.5 h-3.5')}
@@ -1768,16 +1770,17 @@ function EventFormModal({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-[#475569] mb-1">重复周期</label>
-              <select
+              <label className="block font-semibold text-[#787774] mb-1">重复周期</label>
+              <Select<'none' | 'daily' | 'workdays'>
                 value={repeat}
-                onChange={(e) => setRepeat(e.target.value as 'none' | 'daily' | 'workdays')}
-                className="w-full h-9 px-2.5 rounded-xl border border-[#CBD5E1] outline-none text-xs text-[#1E293B] bg-white"
-              >
-                <option value="none">单次事项</option>
-                <option value="daily">每天重复</option>
-                <option value="workdays">仅上班日重复</option>
-              </select>
+                onChange={setRepeat}
+                options={[
+                  { value: 'none', label: '单次事项' },
+                  { value: 'daily', label: '每天重复' },
+                  { value: 'workdays', label: '仅上班日重复' },
+                ]}
+                className="w-full"
+              />
             </div>
             <div className="flex items-end pb-1">
               <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -1785,31 +1788,31 @@ function EventFormModal({
                   type="checkbox"
                   checked={remindEnabled}
                   onChange={(e) => setRemindEnabled(e.target.checked)}
-                  className="rounded border-[#CBD5E1] text-[#2563EB]"
+                  className="rounded border-[#D4D4D0] text-[#1C1C1C]"
                 />
-                <span className="text-[#334155] font-medium">到点发送系统桌面通知</span>
+                <span className="text-[#191918] font-medium">到点发送系统桌面通知</span>
               </label>
             </div>
           </div>
 
           <div>
-            <label className="block font-semibold text-[#475569] mb-1">备注说明（可选）</label>
+            <label className="block font-semibold text-[#787774] mb-1">备注说明（可选）</label>
             <input
               type="text"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="补充地点、会议链接或注意事项..."
-              className="w-full h-9 px-3 rounded-xl border border-[#CBD5E1] focus:border-[#2563EB] outline-none text-xs text-[#1E293B]"
+              className="w-full h-9 px-3 rounded-[7px] border border-[#E6E6E3] focus:border-[#1C1C1C] outline-none text-xs text-[#191918]"
             />
           </div>
         </div>
 
-        <div className="px-5 py-3 bg-[#F8FAFC] border-t border-[#F1F5F9] flex items-center justify-between">
+        <div className="px-5 py-3 bg-[#FBFBFA] border-t border-[#E6E6E3] flex items-center justify-between">
           {onDelete ? (
             <button
               type="button"
               onClick={onDelete}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold text-[#EF4444] hover:bg-[#FEE2E2]/60 flex items-center gap-1 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-[#EF4444] hover:bg-[#FEE2E2]/60 flex items-center gap-1 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>删除</span>
@@ -1821,13 +1824,13 @@ function EventFormModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-1.5 rounded-xl text-xs font-medium text-[#64748B] hover:bg-[#E2E8F0]/60 cursor-pointer"
+              className="px-4 py-1.5 rounded-lg border border-[#E6E6E3] bg-white text-xs font-medium text-[#191918] hover:bg-[#F3F3F1] cursor-pointer"
             >
               取消
             </button>
             <button
               type="submit"
-              className="px-4 py-1.5 rounded-xl text-xs font-semibold bg-[#2563EB] hover:bg-[#1D4ED8] text-white cursor-pointer"
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#1C1C1C] hover:bg-neutral-800 text-white cursor-pointer"
             >
               保存事项
             </button>
@@ -1850,6 +1853,7 @@ function TimedTasksModal({
   onDelete,
   onAdd,
   onTestNotify,
+  onNotifyModeChange,
 }: {
   tasks: TimedTaskItem[]
   nowTick: number
@@ -1859,6 +1863,7 @@ function TimedTasksModal({
   onDelete: (id: string) => void
   onAdd: (item: Omit<TimedTaskItem, 'id'>) => void
   onTestNotify: (item: TimedTaskItem) => void
+  onNotifyModeChange?: (id: string, mode: TimedTaskNotifyMode) => void
 }) {
   const [title, setTitle] = useState('')
   const [desc, setDesc] = useState('')
@@ -1867,6 +1872,7 @@ function TimedTasksModal({
   const [intervalMinutes, setIntervalMinutes] = useState(45)
   const [dailyTime, setDailyTime] = useState('15:00')
   const [workdaysOnly, setWorkdaysOnly] = useState(true)
+  const [notifyMode, setNotifyMode] = useState<TimedTaskNotifyMode>('both')
   const [digestThreshold, setDigestThreshold] = useState(3)
 
   const handleCreate = (e: React.FormEvent) => {
@@ -1881,6 +1887,7 @@ function TimedTasksModal({
           : `${title.trim()}时间到了，注意休息调节！`),
       mode,
       action,
+      notifyMode,
       intervalMinutes: Math.max(1, Number(intervalMinutes) || 45),
       dailyTime,
       workdaysOnly,
@@ -1899,19 +1906,19 @@ function TimedTasksModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-[560px] max-w-full bg-white rounded-2xl border border-[#E2E8F0] shadow-xl overflow-hidden flex flex-col max-h-[85vh]"
+        className="w-[560px] max-w-full bg-white rounded-xl border border-[#E6E6E3] shadow-[0_20px_50px_-12px_rgba(25,25,24,0.16)] overflow-hidden flex flex-col max-h-[85vh]"
       >
-        <div className="px-5 py-3.5 border-b border-[#F1F5F9] flex items-center justify-between">
+        <div className="px-5 py-3.5 border-b border-[#E6E6E3] bg-[#FBFBFA] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Timer className="w-4 h-4 text-[#059669]" />
-            <h3 className="text-sm font-bold text-[#1E293B]">
+            <h3 className="text-sm font-bold text-[#191918]">
               定时任务（提醒 / 行情资讯巡检）
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer"
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-[#787774] hover:bg-[#F3F3F1] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -1934,12 +1941,12 @@ function TimedTasksModal({
                   className={`p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3 ${
                     task.enabled
                       ? 'bg-[#F0FDF4]/60 border-[#BBF7D0]'
-                      : 'bg-[#F8FAFC] border-[#E2E8F0] opacity-75'
+                      : 'bg-[#FBFBFA] border-[#E6E6E3] opacity-75'
                   }`}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-[#1E293B]">{task.title}</span>
+                      <span className="text-xs font-bold text-[#191918]">{task.title}</span>
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-white border border-black/[0.06] text-[#059669] font-medium">
                         {task.mode === 'interval'
                           ? `每 ${task.intervalMinutes} 分钟循环`
@@ -1954,17 +1961,44 @@ function TimedTasksModal({
                         </span>
                       )}
                       {task.workdaysOnly && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#DBEAFE] text-[#1D4ED8]">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F3F3F1] text-[#191918]">
                           仅上班日
                         </span>
                       )}
+                      {onNotifyModeChange && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onNotifyModeChange(
+                              task.id,
+                              task.notifyMode === 'both'
+                                ? 'system'
+                                : task.notifyMode === 'system'
+                                  ? 'in-app'
+                                  : 'both',
+                            )
+                          }
+                          className={`text-[10px] px-1.5 py-0.5 rounded border cursor-pointer hover:opacity-80 ${
+                            (task.notifyMode || 'both') === 'in-app'
+                              ? 'bg-white border-black/[0.08] text-[#787774]'
+                              : 'bg-[#EDE9FE] border-[#DDD6FE] text-[#6D28D9]'
+                          }`}
+                          title="点击切换：应用内 + 系统通知 → 仅系统通知 → 仅应用内"
+                        >
+                          {(task.notifyMode || 'both') === 'both'
+                            ? '应用内+系统通知'
+                            : task.notifyMode === 'system'
+                              ? '仅系统通知'
+                              : '仅应用内'}
+                        </button>
+                      )}
                     </div>
-                    <p className="text-[11px] text-[#64748B] mt-1 truncate">{task.description}</p>
+                    <p className="text-[11px] text-[#787774] mt-1 truncate">{task.description}</p>
                     {task.mode === 'interval' && task.enabled && (
                       <div className="text-[11px] text-[#059669] font-mono mt-1 flex items-center gap-2">
                         <span>下次提醒倒计时：{mm}:{ss}</span>
                         {task.todayTriggeredCount ? (
-                          <span className="text-[#64748B]">
+                          <span className="text-[#787774]">
                             · 今日已提醒 {task.todayTriggeredCount} 次
                           </span>
                         ) : null}
@@ -1977,7 +2011,7 @@ function TimedTasksModal({
                       <button
                         type="button"
                         onClick={() => onReset(task.id)}
-                        className="p-1.5 rounded-lg bg-white border border-[#E2E8F0] text-[#475569] hover:text-[#2563EB] cursor-pointer"
+                        className="p-1.5 rounded-lg bg-white border border-[#E6E6E3] text-[#787774] hover:text-[#191918] cursor-pointer"
                         title="重置本轮倒计时"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
@@ -1986,7 +2020,7 @@ function TimedTasksModal({
                     <button
                       type="button"
                       onClick={() => onTestNotify(task)}
-                      className="px-2 py-1 rounded-lg bg-white border border-[#E2E8F0] text-[11px] text-[#475569] hover:text-[#2563EB] cursor-pointer"
+                      className="px-2 py-1 rounded-lg bg-white border border-[#E6E6E3] text-[11px] text-[#787774] hover:text-[#191918] cursor-pointer"
                       title="立即弹出一次系统通知测试"
                     >
                       测试
@@ -1997,7 +2031,7 @@ function TimedTasksModal({
                       className={`p-1.5 rounded-lg border cursor-pointer ${
                         task.enabled
                           ? 'bg-[#10B981] border-[#059669] text-white'
-                          : 'bg-white border-[#CBD5E1] text-[#64748B]'
+                          : 'bg-white border-[#D4D4D0] text-[#787774]'
                       }`}
                       title={task.enabled ? '暂停任务' : '开启任务'}
                     >
@@ -2020,16 +2054,16 @@ function TimedTasksModal({
           {/* 新增自定义定时提醒 */}
           <form
             onSubmit={handleCreate}
-            className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3 text-xs"
+            className="p-4 rounded-xl bg-[#FBFBFA] border border-[#E6E6E3] space-y-3 text-xs"
           >
-            <div className="font-bold text-[#1E293B]">新增定时任务</div>
+            <div className="font-bold text-[#191918]">新增定时任务</div>
             <div className="grid grid-cols-2 gap-2.5">
               <input
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="任务名称（如：久坐提醒、早盘行情巡检）"
-                className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white outline-none"
+                className="h-8 px-2.5 rounded-[7px] border border-[#E6E6E3] bg-white outline-none focus:border-[#1C1C1C]"
                 required
               />
               <input
@@ -2037,28 +2071,42 @@ function TimedTasksModal({
                 value={desc}
                 onChange={(e) => setDesc(e.target.value)}
                 placeholder="说明（可选）"
-                className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white outline-none"
+                className="h-8 px-2.5 rounded-[7px] border border-[#E6E6E3] bg-white outline-none focus:border-[#1C1C1C]"
               />
             </div>
 
             <div className="flex items-center gap-3 flex-wrap">
-              <select
+              <Select<TimedTaskAction>
+                size="sm"
                 value={action}
-                onChange={(e) => setAction(e.target.value as TimedTaskAction)}
-                className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white outline-none"
-              >
-                <option value="remind">普通提醒（桌面通知）</option>
-                <option value="market_digest">行情资讯巡检（发现波动再通知）</option>
-              </select>
+                onChange={setAction}
+                options={[
+                  { value: 'remind', label: '普通提醒（桌面通知）' },
+                  { value: 'market_digest', label: '行情资讯巡检（发现波动再通知）' },
+                ]}
+              />
 
-              <select
+              <Select<'interval' | 'daily-time'>
+                size="sm"
                 value={mode}
-                onChange={(e) => setMode(e.target.value as 'interval' | 'daily-time')}
-                className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white outline-none"
-              >
-                <option value="interval">按间隔时间循环</option>
-                <option value="daily-time">每天固定时刻</option>
-              </select>
+                onChange={setMode}
+                options={[
+                  { value: 'interval', label: '按间隔时间循环' },
+                  { value: 'daily-time', label: '每天固定时刻' },
+                ]}
+              />
+
+              <Select<TimedTaskNotifyMode>
+                size="sm"
+                value={notifyMode}
+                onChange={setNotifyMode}
+                title="到点时用哪种方式提醒"
+                options={[
+                  { value: 'both', label: '通知方式：应用内 + 系统通知' },
+                  { value: 'system', label: '通知方式：仅系统通知' },
+                  { value: 'in-app', label: '通知方式：仅应用内' },
+                ]}
+              />
 
               {mode === 'interval' ? (
                 <div className="flex items-center gap-1.5">
@@ -2069,7 +2117,7 @@ function TimedTasksModal({
                     max={480}
                     value={intervalMinutes}
                     onChange={(e) => setIntervalMinutes(Number(e.target.value))}
-                    className="w-16 h-8 px-2 rounded-lg border border-[#CBD5E1] bg-white text-center outline-none"
+                    className="w-16 h-8 px-2 rounded-[7px] border border-[#E6E6E3] bg-white text-center outline-none focus:border-[#1C1C1C]"
                   />
                   <span>分钟</span>
                 </div>
@@ -2078,7 +2126,7 @@ function TimedTasksModal({
                   type="time"
                   value={dailyTime}
                   onChange={(e) => setDailyTime(e.target.value)}
-                  className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] bg-white outline-none"
+                  className="h-8 px-2.5 rounded-[7px] border border-[#E6E6E3] bg-white outline-none focus:border-[#1C1C1C]"
                 />
               )}
 
@@ -2092,7 +2140,7 @@ function TimedTasksModal({
                     step={0.5}
                     value={digestThreshold}
                     onChange={(e) => setDigestThreshold(Number(e.target.value) || 3)}
-                    className="w-16 h-8 px-2 rounded-lg border border-[#CBD5E1] bg-white text-center outline-none"
+                    className="w-16 h-8 px-2 rounded-[7px] border border-[#E6E6E3] bg-white text-center outline-none focus:border-[#1C1C1C]"
                   />
                   <span>% 才通知</span>
                 </div>
@@ -2109,7 +2157,7 @@ function TimedTasksModal({
 
               <button
                 type="submit"
-                className="ml-auto px-3.5 py-1.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold cursor-pointer"
+                className="ml-auto px-3.5 py-1.5 rounded-lg bg-[#1C1C1C] hover:bg-neutral-800 text-white font-semibold cursor-pointer"
               >
                 + 添加定时任务
               </button>
@@ -2172,17 +2220,17 @@ function CitySelectorModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-[480px] max-w-full bg-white rounded-2xl border border-[#E2E8F0] shadow-xl overflow-hidden flex flex-col max-h-[82vh]"
+        className="w-[480px] max-w-full bg-white rounded-xl border border-[#E6E6E3] shadow-[0_20px_50px_-12px_rgba(25,25,24,0.16)] overflow-hidden flex flex-col max-h-[82vh]"
       >
-        <div className="px-5 py-3.5 border-b border-[#F1F5F9] flex items-center justify-between">
+        <div className="px-5 py-3.5 border-b border-[#E6E6E3] bg-[#FBFBFA] flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <MapPin className="w-4 h-4 text-[#2563EB]" />
-            <h3 className="text-sm font-bold text-[#1E293B]">城市定位与手动切换</h3>
+            <MapPin className="w-4 h-4 text-[#191918]" />
+            <h3 className="text-sm font-bold text-[#191918]">城市定位与手动切换</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer"
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-[#787774] hover:bg-[#F3F3F1] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -2190,22 +2238,22 @@ function CitySelectorModal({
 
         <div className="p-5 space-y-4 overflow-y-auto">
           {/* 自动定位（DNS 泄漏获取国内真实 IP 地址）卡片 */}
-          <div className="p-3.5 rounded-xl bg-gradient-to-r from-[#EFF6FF] to-[#F8FAFC] border border-[#BFDBFE] flex items-center justify-between gap-3">
+          <div className="p-3.5 rounded-xl bg-[#FBFBFA] border border-[#E6E6E3] flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[#1D4ED8]">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#191918]">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 <span>自动定位（DNS 泄漏穿透 · 绕过 VPN 代理）</span>
               </div>
-              <p className="text-[11px] text-[#475569] mt-1 leading-relaxed">
+              <p className="text-[11px] text-[#787774] mt-1 leading-relaxed">
                 通过本机物理网卡向国内递归 DNS (223.5.5.5 / 119.29.29.29) 发起 ECS 泄漏探测，开启 VPN 也能精准识别国内真实所在城市。
               </p>
-              <div className="text-[11px] text-[#1E293B] font-medium mt-1.5">
+              <div className="text-[11px] text-[#191918] font-medium mt-1.5">
                 当前：{currentCity.name}
                 {currentCity.ip ? ` · 真实国内 IP: ${currentCity.ip}` : ''}
                 {currentCity.isp ? ` (${currentCity.isp})` : ''}
               </div>
               {currentCity.via && (
-                <div className="text-[10px] text-[#64748B] mt-0.5">
+                <div className="text-[10px] text-[#787774] mt-0.5">
                   通道：{currentCity.via}
                 </div>
               )}
@@ -2215,7 +2263,7 @@ function CitySelectorModal({
               type="button"
               disabled={locating}
               onClick={onAutoLocate}
-              className="px-3 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-xs font-semibold shrink-0 cursor-pointer flex items-center gap-1.5"
+              className="px-3 py-2 rounded-lg bg-[#1C1C1C] hover:bg-neutral-800 disabled:opacity-60 text-white text-xs font-semibold shrink-0 cursor-pointer flex items-center gap-1.5"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${locating ? 'animate-spin' : ''}`} />
               <span>{locating ? '探测中...' : cityMode === 'auto' ? '重新探测' : '设为自动'}</span>
@@ -2225,17 +2273,17 @@ function CitySelectorModal({
           {/* 手动搜索与热门城市网格 */}
           <div>
             <div className="relative flex items-center mb-3">
-              <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-3 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#9A9996] absolute left-3 pointer-events-none" />
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="手动搜索国内/全球城市名称或拼音（如：上海、深圳、成都）..."
-                className="w-full h-9 pl-8 pr-3 rounded-xl border border-[#CBD5E1] focus:border-[#2563EB] outline-none text-xs"
+                className="w-full h-9 pl-8 pr-3 rounded-[7px] border border-[#E6E6E3] focus:border-[#1C1C1C] outline-none text-xs text-[#191918]"
               />
             </div>
 
-            <div className="text-[11px] font-semibold text-[#64748B] mb-2">
+            <div className="text-[11px] font-semibold text-[#787774] mb-2">
               {query.trim() ? '搜索结果' : '常用城市（点击即切换为手动城市）'}
             </div>
             <div className="grid grid-cols-4 gap-2 max-h-60 overflow-y-auto pr-1">
@@ -2246,10 +2294,10 @@ function CitySelectorModal({
                     key={`${item.province}-${item.name}`}
                     type="button"
                     onClick={() => onSelectManual(item)}
-                    className={`px-2.5 py-2 rounded-xl border text-xs font-medium truncate transition-all cursor-pointer ${
+                    className={`px-2.5 py-2 rounded-lg border text-xs font-medium truncate transition-all cursor-pointer ${
                       isSelected
-                        ? 'bg-[#EFF6FF] border-[#2563EB] text-[#2563EB] font-bold'
-                        : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#334155]'
+                        ? 'bg-[#1C1C1C] border-[#1C1C1C] text-white font-bold'
+                        : 'bg-[#FBFBFA] hover:bg-[#F3F3F1] border-[#E6E6E3] text-[#191918]'
                     }`}
                   >
                     {item.name}
@@ -2299,20 +2347,20 @@ function AlmanacAuspiciousModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-[620px] max-w-full bg-white rounded-2xl border border-[#E2E8F0] shadow-xl overflow-hidden flex flex-col max-h-[86vh]"
+        className="w-[620px] max-w-full bg-white rounded-xl border border-[#E6E6E3] shadow-[0_20px_50px_-12px_rgba(25,25,24,0.16)] overflow-hidden flex flex-col max-h-[86vh]"
       >
-        <div className="px-5 py-3.5 border-b border-[#F1F5F9] flex items-center justify-between bg-[#FFFDFB]">
+        <div className="px-5 py-3.5 border-b border-[#E6E6E3] flex items-center justify-between bg-[#FFFDFB]">
           <div className="flex items-center gap-2">
             <Compass className="w-4 h-4 text-[#DC2626]" />
-            <h3 className="text-sm font-bold text-[#1E293B]">传统老黄历 · 择吉看日子</h3>
+            <h3 className="text-sm font-bold text-[#191918]">传统老黄历 · 择吉看日子</h3>
           </div>
 
-          <div className="flex items-center bg-[#F3F5F8] p-0.5 rounded-full">
+          <div className="flex items-center bg-[#F3F3F1] p-0.5 rounded-lg border border-[#E6E6E3]">
             <button
               type="button"
               onClick={() => setTab('almanac')}
-              className={`px-3 py-1 rounded-full text-xs font-semibold cursor-pointer ${
-                tab === 'almanac' ? 'bg-white text-[#DC2626] shadow-2xs' : 'text-[#64748B]'
+              className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                tab === 'almanac' ? 'bg-white text-[#DC2626] shadow-2xs' : 'text-[#787774]'
               }`}
             >
               当日黄历详解
@@ -2320,8 +2368,8 @@ function AlmanacAuspiciousModal({
             <button
               type="button"
               onClick={() => setTab('auspicious')}
-              className={`px-3 py-1 rounded-full text-xs font-semibold cursor-pointer flex items-center gap-1 ${
-                tab === 'auspicious' ? 'bg-white text-[#DC2626] shadow-2xs' : 'text-[#64748B]'
+              className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer flex items-center gap-1 ${
+                tab === 'auspicious' ? 'bg-white text-[#DC2626] shadow-2xs' : 'text-[#787774]'
               }`}
             >
               <Sparkles className="w-3 h-3" />
@@ -2332,7 +2380,7 @@ function AlmanacAuspiciousModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer"
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-[#787774] hover:bg-[#F3F3F1] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -2407,28 +2455,28 @@ function AlmanacAuspiciousModal({
 
             {/* 冲煞与彭祖百忌 */}
             <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                <div className="text-[#64748B] mb-1">冲煞方位</div>
-                <div className="font-bold text-[#1E293B]">{selectedDetail.chongSha}</div>
+              <div className="p-3 rounded-xl bg-[#FBFBFA] border border-[#E6E6E3]">
+                <div className="text-[#787774] mb-1">冲煞方位</div>
+                <div className="font-bold text-[#191918]">{selectedDetail.chongSha}</div>
               </div>
-              <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                <div className="text-[#64748B] mb-1">彭祖百忌</div>
-                <div className="font-bold text-[#1E293B]">{selectedDetail.pengZu}</div>
+              <div className="p-3 rounded-xl bg-[#FBFBFA] border border-[#E6E6E3]">
+                <div className="text-[#787774] mb-1">彭祖百忌</div>
+                <div className="font-bold text-[#191918]">{selectedDetail.pengZu}</div>
               </div>
             </div>
 
             {/* 十二时辰吉凶 */}
             <div>
-              <div className="text-xs font-bold text-[#1E293B] mb-2">当日十二时辰吉凶</div>
+              <div className="text-xs font-bold text-[#191918] mb-2">当日十二时辰吉凶</div>
               <div className="grid grid-cols-4 gap-2">
                 {selectedDetail.shiChen.map((sc) => (
                   <div
                     key={sc.zhi}
-                    className="p-2 rounded-xl border border-[#E2E8F0] bg-[#FAFBFD] flex items-center justify-between text-xs"
+                    className="p-2 rounded-xl border border-[#E6E6E3] bg-[#FBFBFA] flex items-center justify-between text-xs"
                   >
                     <div>
-                      <div className="font-bold text-[#1E293B]">{sc.ganZhi}时</div>
-                      <div className="text-[10px] text-[#64748B]">{sc.timeRange}</div>
+                      <div className="font-bold text-[#191918]">{sc.ganZhi}时</div>
+                      <div className="text-[10px] text-[#787774]">{sc.timeRange}</div>
                     </div>
                     <span
                       className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
@@ -2448,7 +2496,7 @@ function AlmanacAuspiciousModal({
           /* 择吉「看日子」查询面板 */
           <div className="p-5 overflow-y-auto space-y-4 flex-1">
             <div className="space-y-2.5">
-              <div className="text-xs font-bold text-[#1E293B]">1. 选择要办的事项（看日子）</div>
+              <div className="text-xs font-bold text-[#191918]">1. 选择要办的事项（看日子）</div>
               <div className="grid grid-cols-4 gap-2">
                 {AUSPICIOUS_TOPICS.map((item) => {
                   const active = topic === item.id
@@ -2460,7 +2508,7 @@ function AlmanacAuspiciousModal({
                       className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                         active
                           ? 'bg-[#FEF2F2] border-[#DC2626] text-[#DC2626]'
-                          : 'bg-[#F8FAFC] hover:bg-[#F1F5F9] border-[#E2E8F0] text-[#1E293B]'
+                          : 'bg-[#FBFBFA] hover:bg-[#F3F3F1] border-[#E6E6E3] text-[#191918]'
                       }`}
                     >
                       <div className="text-xs font-bold">{item.label}</div>
@@ -2471,9 +2519,9 @@ function AlmanacAuspiciousModal({
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-xs bg-[#F8FAFC] px-3.5 py-2.5 rounded-xl border border-[#E2E8F0]">
+            <div className="flex items-center justify-between text-xs bg-[#FBFBFA] px-3.5 py-2.5 rounded-xl border border-[#E6E6E3]">
               <div className="flex items-center gap-3">
-                <span className="font-semibold text-[#475569]">查询范围：</span>
+                <span className="font-semibold text-[#787774]">查询范围：</span>
                 {[30, 60, 90].map((d) => (
                   <button
                     key={d}
@@ -2482,7 +2530,7 @@ function AlmanacAuspiciousModal({
                     className={`px-2.5 py-1 rounded-lg font-medium cursor-pointer ${
                       rangeDays === d
                         ? 'bg-[#DC2626] text-white'
-                        : 'bg-white text-[#475569] border border-[#CBD5E1]'
+                        : 'bg-white text-[#191918] border border-[#E6E6E3]'
                     }`}
                   >
                     未来 {d} 天
@@ -2490,7 +2538,7 @@ function AlmanacAuspiciousModal({
                 ))}
               </div>
 
-              <label className="flex items-center gap-1.5 cursor-pointer font-medium text-[#334155]">
+              <label className="flex items-center gap-1.5 cursor-pointer font-medium text-[#191918]">
                 <input
                   type="checkbox"
                   checked={weekendOnly}
@@ -2501,20 +2549,20 @@ function AlmanacAuspiciousModal({
             </div>
 
             <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-              <div className="text-xs font-bold text-[#475569]">
+              <div className="text-xs font-bold text-[#787774]">
                 共找到 {auspiciousList.length} 个宜「{topic}」的黄道吉日：
               </div>
               {auspiciousList.map(({ detail, daysFromNow, isWeekend }) => (
                 <div
                   key={detail.dateKey}
-                  className="p-3 rounded-xl border border-[#E2E8F0] hover:border-[#FCA5A5] bg-white flex items-center justify-between gap-3"
+                  className="p-3 rounded-xl border border-[#E6E6E3] hover:border-[#FCA5A5] bg-white flex items-center justify-between gap-3"
                 >
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-[#1E293B]">{detail.dateKey}</span>
+                      <span className="text-xs font-bold text-[#191918]">{detail.dateKey}</span>
                       <span
                         className={`text-[11px] font-semibold ${
-                          isWeekend ? 'text-[#DC2626]' : 'text-[#475569]'
+                          isWeekend ? 'text-[#DC2626]' : 'text-[#787774]'
                         }`}
                       >
                         {detail.weekdayCN}
@@ -2526,7 +2574,7 @@ function AlmanacAuspiciousModal({
                         {daysFromNow === 0 ? '今天' : `${daysFromNow}天后`}
                       </span>
                     </div>
-                    <div className="text-[11px] text-[#64748B] mt-1">
+                    <div className="text-[11px] text-[#787774] mt-1">
                       {detail.ganZhiYear}年 {detail.ganZhiMonth}月 {detail.ganZhiDay}日 · 值神{detail.zhiShen} · 宜：
                       {detail.yi.join('、')}
                     </div>
@@ -2536,7 +2584,7 @@ function AlmanacAuspiciousModal({
                     <button
                       type="button"
                       onClick={() => onJumpToDate(detail.dateKey)}
-                      className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] hover:bg-[#F8FAFC] text-xs text-[#475569] cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-lg border border-[#E6E6E3] hover:bg-[#F3F3F1] text-xs text-[#191918] cursor-pointer"
                     >
                       查看当天
                     </button>
@@ -2591,22 +2639,22 @@ function AllEventsModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-[520px] max-w-full bg-white rounded-2xl border border-[#E2E8F0] shadow-xl overflow-hidden flex flex-col max-h-[82vh]"
+        className="w-[520px] max-w-full bg-white rounded-xl border border-[#E6E6E3] shadow-[0_20px_50px_-12px_rgba(25,25,24,0.16)] overflow-hidden flex flex-col max-h-[82vh]"
       >
-        <div className="px-5 py-3.5 border-b border-[#F1F5F9] flex items-center justify-between">
-          <h3 className="text-sm font-bold text-[#1E293B]">全部日程与提醒事项 ({sorted.length})</h3>
+        <div className="px-5 py-3.5 border-b border-[#E6E6E3] bg-[#FBFBFA] flex items-center justify-between">
+          <h3 className="text-sm font-bold text-[#191918]">全部日程与提醒事项 ({sorted.length})</h3>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onAdd}
-              className="px-3 py-1 rounded-lg bg-[#2563EB] text-white text-xs font-semibold cursor-pointer"
+              className="px-3 py-1 rounded-lg bg-[#1C1C1C] hover:bg-neutral-800 text-white text-xs font-semibold cursor-pointer"
             >
               + 新增
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer"
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-[#787774] hover:bg-[#F3F3F1] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -2619,14 +2667,14 @@ function AllEventsModal({
             return (
               <div
                 key={ev.id}
-                className="p-3 rounded-xl border border-[#ECEEF2] hover:bg-[#F8FAFC] flex items-center justify-between gap-3"
+                className="p-3 rounded-xl border border-[#E6E6E3] hover:bg-[#FBFBFA] flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <button
                     type="button"
                     onClick={() => onToggleDone(ev.id)}
                     className={`w-4 h-4 rounded flex items-center justify-center shrink-0 cursor-pointer ${
-                      ev.done ? `${meta.checkBg} text-white` : 'border border-[#CBD5E1] bg-white'
+                      ev.done ? `${meta.checkBg} text-white` : 'border border-[#D4D4D0] bg-white'
                     }`}
                   >
                     {ev.done && <Check className="w-3 h-3" />}
@@ -2635,7 +2683,7 @@ function AllEventsModal({
                     <div className="flex items-center gap-2">
                       <span
                         className={`text-xs font-bold truncate ${
-                          ev.done ? 'line-through text-[#94A3B8]' : 'text-[#1E293B]'
+                          ev.done ? 'line-through text-[#9A9996]' : 'text-[#191918]'
                         }`}
                       >
                         {ev.title}
@@ -2646,7 +2694,7 @@ function AllEventsModal({
                         {meta.label}
                       </span>
                     </div>
-                    <div className="text-[11px] text-[#64748B]">
+                    <div className="text-[11px] text-[#787774]">
                       {ev.dateKey} {ev.time}
                       {ev.repeat && ev.repeat !== 'none'
                         ? ` · ${ev.repeat === 'daily' ? '每天' : '上班日'}`
@@ -2659,7 +2707,7 @@ function AllEventsModal({
                   <button
                     type="button"
                     onClick={() => onEdit(ev)}
-                    className="p-1.5 rounded-lg text-[#64748B] hover:bg-[#E2E8F0]/50 cursor-pointer"
+                    className="p-1.5 rounded-lg text-[#787774] hover:bg-[#F3F3F1] cursor-pointer"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                   </button>

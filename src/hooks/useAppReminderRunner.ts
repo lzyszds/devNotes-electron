@@ -3,17 +3,39 @@
  *
  * 以前写在 CalendarTool 里，离开日历页就哑火。挂到 DashboardLayout 后，
  * 只要主窗口还在，久坐提醒 / 每日行情巡检都会继续跑。
+ *
+ * 通知出口按任务的 notifyMode 分流（both / system / in-app），日历事项固定两条都发。
  */
 
 import { useEffect, useRef } from 'react'
 import {
   useCalendarStore,
+  type TimedTaskNotifyMode,
   type TimedTaskItem,
 } from '../store/calendarStore'
 import { formatDateKey, getDayWorkStatus } from '../utils/lunarCalendar'
 import { collectMarketDigest } from '../utils/marketDigest'
 
 type ToastFn = (message: string, tone?: 'default' | 'error') => void
+
+function resolveNotifyMode(task: TimedTaskItem): TimedTaskNotifyMode {
+  return task.notifyMode || 'both'
+}
+
+/**
+ * 按任务的「通知方式」分别走两条出口：
+ * 应用内 Toast 和系统通知互不依赖——用户可能正把窗口切走或藏到托盘里。
+ */
+function dispatchNotify(task: TimedTaskItem, title: string, body: string, showToast?: ToastFn) {
+  const mode = resolveNotifyMode(task)
+  if (mode !== 'in-app') {
+    /* focusMainWindow：点通知能把藏到托盘的主窗口唤回来，否则点一下没有任何反馈 */
+    void window.electronAPI?.showNotification?.(title, body, { focusMainWindow: true })
+  }
+  if (mode !== 'system') {
+    showToast?.(`⏰ ${task.title}：${task.description || '时间到了'}`, 'default')
+  }
+}
 
 function markTaskFired(task: TimedTaskItem, now: number, dateKey: string) {
   const state = useCalendarStore.getState()
@@ -31,6 +53,9 @@ function markTaskFired(task: TimedTaskItem, now: number, dateKey: string) {
 
 async function runTaskAction(task: TimedTaskItem, showToast?: ToastFn) {
   const action = task.action || 'remind'
+  const mode = resolveNotifyMode(task)
+  const viaSystem = mode !== 'in-app'
+  const viaToast = mode !== 'system'
 
   if (action === 'market_digest') {
     try {
@@ -39,35 +64,39 @@ async function runTaskAction(task: TimedTaskItem, showToast?: ToastFn) {
         includeNews: task.digestIncludeNews,
       })
       if (!digest.notable) {
-        /* 「发现行情才通知」：太平淡就静默，只在 toast 里轻轻带一句 */
-        showToast?.(`📡 ${task.title}：暂无显著行情`, 'default')
+        /* 「发现行情才通知」：太平淡就静默，只在 toast 里轻轻带一句（关掉应用内提醒时彻底静默） */
+        if (viaToast) showToast?.(`📡 ${task.title}：暂无显著行情`, 'default')
         return
       }
-      void window.electronAPI?.showNotification?.(digest.title, digest.body, {
-        focusMainWindow: false,
-      })
-      showToast?.(`📡 ${digest.title}`, 'default')
+      if (viaSystem) {
+        void window.electronAPI?.showNotification?.(digest.title, digest.body, {
+          focusMainWindow: true,
+        })
+      }
+      if (viaToast) showToast?.(`📡 ${digest.title}`, 'default')
     } catch (err) {
       const message = err instanceof Error ? err.message : '行情巡检失败'
-      void window.electronAPI?.showNotification?.(
-        `📡 ${task.title} · 巡检失败`,
-        message,
-        { focusMainWindow: false },
-      )
-      showToast?.(message, 'error')
+      if (viaSystem) {
+        void window.electronAPI?.showNotification?.(
+          `📡 ${task.title} · 巡检失败`,
+          message,
+          { focusMainWindow: true },
+        )
+      }
+      if (viaToast) showToast?.(message, 'error')
     }
     return
   }
 
-  void window.electronAPI?.showNotification?.(
+  dispatchNotify(
+    task,
     task.mode === 'daily-time' ? `🔔 每日定时 · ${task.title}` : `⏰ 定时提醒 · ${task.title}`,
     task.description ||
       (task.mode === 'interval'
         ? `已满 ${task.intervalMinutes} 分钟，请起身活动放松一下！`
         : `时间到了（${task.dailyTime}）`),
-    { focusMainWindow: false },
+    showToast,
   )
-  showToast?.(`⏰ ${task.title}：${task.description || '时间到了'}`, 'default')
 }
 
 /**

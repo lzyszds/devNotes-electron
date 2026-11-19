@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { Copy, Pencil, Star, Trash2 } from 'lucide-react'
 import { useContextMenu } from '../../ui/ContextMenu'
+import { confirmAction } from '../../ui/ConfirmDialog'
 import { useToast } from '../../ui/Toast'
 import { copyText } from '../../../utils/clipboard'
 import { useSnippets, PLACEHOLDER_RE, type Snippet } from './useSnippets'
@@ -79,9 +80,16 @@ export default function SnippetListContextMenu({
         danger: true,
         icon: <Trash2 className="w-3.5 h-3.5" />,
         onSelect: () => {
-          if (!window.confirm(`删除片段「${item.title || '未命名'}」？此操作不可撤销。`)) return
-          void remove(item.id)
-          showToast('已删除')
+          void confirmAction({
+            title: `删除片段「${item.title || '未命名'}」？`,
+            description: '此操作不可撤销。',
+            confirmLabel: '确认删除',
+            danger: true,
+          }).then((ok) => {
+            if (!ok) return
+            void remove(item.id)
+            showToast('已删除')
+          })
         },
       },
     ])

@@ -18,6 +18,7 @@ import { AUTO_TARGET, useTranslate, useTranslateOutput } from '../../../context/
 import Tooltip from '../../ui/Tooltip'
 import {
   BTN,
+  BTN_ACTIVE,
   Checkbox,
   Select,
   ToolActionBar,
@@ -155,14 +156,14 @@ const TranslationOutput = memo(function TranslationOutput({
 }) {
   const output = useTranslateOutput()
   return (
-    <div className="flex-1 select-text overflow-y-scroll whitespace-pre-wrap break-words text-[13px] leading-7 text-slate-800 ">
+    <div className="flex-1 select-text overflow-y-scroll whitespace-pre-wrap break-words text-[13px] leading-7 text-[#191918]">
       {output ? output : isTranslating ? (
-        <span className="flex items-center gap-2 text-brand-600 ">
+        <span className="flex items-center gap-2 text-[#191918]">
           <Loader2 size={14} className="animate-spin flex-shrink-0" />
           <span>翻译中{progress.total > 0 ? ` ${progress.current}/${progress.total}` : '…'}</span>
         </span>
       ) : (
-        <span className="text-slate-300 ">译文将实时在此呈现…</span>
+        <span className="text-[#9A9996]">译文将实时在此呈现…</span>
       )}
     </div>
   )
@@ -860,7 +861,7 @@ export default function TextTranslateTool() {
             <button
               onClick={() => void window.electronAPI?.startCapture?.()}
               disabled={!window.electronAPI?.startCapture}
-              className="tool-button-secondary h-8"
+              className={BTN.secondary}
             >
               <ScanText size={15} />
               <span>截图取字</span>
@@ -880,7 +881,7 @@ export default function TextTranslateTool() {
             <button
               type="button"
               onClick={() => openAppSettings('speech')}
-              className="tool-button-secondary h-8"
+              className={BTN.secondary}
             >
               <Volume2 size={15} />
               <span>朗读设置</span>
@@ -889,10 +890,7 @@ export default function TextTranslateTool() {
 
           <button
             onClick={() => setShowHistory(!showHistory)}
-            className={`tool-button-secondary h-8 ${showHistory
-              ? 'ring-2 ring-brand-500/20 border-brand-200 text-brand-600  '
-              : ''
-              }`}
+            className={`${BTN.secondary} ${showHistory ? BTN_ACTIVE : ''}`}
           >
             <History size={15} />
             <span>历史记录</span>
@@ -952,9 +950,9 @@ export default function TextTranslateTool() {
           >
             <ToolCard className="h-full min-h-0 overflow-hidden flex flex-col">
               {/* 语言区自己换行，整条不做横向滚动 —— 滚动容器会把「更多」下拉截断在边上 */}
-              <div className="flex items-start justify-between gap-2 px-4 py-2 min-h-11 border-b border-slate-100  shrink-0">
+              <div className="flex items-start justify-between gap-2 px-4 py-2 min-h-11 border-b border-[#E6E6E3] shrink-0">
                 <div className="flex flex-wrap items-center gap-1 min-w-0">
-                  <span className="text-[11px] font-medium text-slate-400  mr-1 shrink-0">
+                  <span className="text-[11px] font-medium text-[#787774] mr-1 shrink-0">
                     源语言
                   </span>
                   {SOURCE_PILLS.map((code) => {
@@ -1019,7 +1017,7 @@ export default function TextTranslateTool() {
                     e.preventDefault()
                     void handleTranslate()
                   }}
-                  className="w-full flex-1 bg-transparent resize-none outline-none text-[13px] leading-7 text-slate-800  placeholder:text-slate-300 "
+                  className="w-full flex-1 bg-transparent resize-none outline-none text-[13px] leading-7 text-[#191918] placeholder:text-[#9A9996]"
                 />
               </div>
 
@@ -1038,11 +1036,11 @@ export default function TextTranslateTool() {
                         size="sm"
                         checked={unwrapLines}
                         onChange={setUnwrapLines}
-                        label={<span className="text-[11px] font-normal text-slate-500 ">合并断行（PDF/代码）</span>}
+                        label={<span className="text-[11px] font-normal text-[#787774]">合并断行（PDF/代码）</span>}
                       />
                       {input && (
                         <>
-                          <span className="text-slate-200 ">|</span>
+                          <span className="text-[#E6E6E3]">|</span>
                           <button
                             onClick={clearAll}
                             className="flex items-center gap-1 text-[11px] transition-colors hover:text-rose-600 "
@@ -1084,26 +1082,26 @@ export default function TextTranslateTool() {
             onPointerUp={handleSplitPointerUp}
             onPointerCancel={handleSplitPointerUp}
             onDoubleClick={handleSplitDoubleClick}
-            className={`hidden md:flex items-center justify-center w-3.5 shrink-0 relative select-none cursor-col-resize z-10 group touch-none ${isDraggingSplit ? 'text-brand-500' : ''
+            className={`hidden md:flex items-center justify-center w-3.5 shrink-0 relative select-none cursor-col-resize z-10 group touch-none ${isDraggingSplit ? 'text-[#191918]' : ''
               }`}
           >
             {/* 分割线背景轨道 */}
             <div
               className={`w-[2px] h-full transition-colors rounded-full ${isDraggingSplit
-                  ? 'bg-brand-500/80 shadow-[0_0_8px_rgba(var(--brand-rgb,59,130,246),0.5)]'
-                  : 'bg-transparent group-hover:bg-slate-300 dark:group-hover:bg-slate-700'
+                  ? 'bg-[#1C1C1C]'
+                  : 'bg-transparent group-hover:bg-[#E6E6E3]'
                 }`}
             />
             {/* 居中把手药丸 */}
             <div
               className={`absolute top-1/2 -translate-y-1/2 w-[4px] rounded-full transition-all duration-150 shadow-xs ${isDraggingSplit
-                  ? 'h-14 bg-brand-600 scale-110 shadow-sm'
-                  : 'h-8 bg-slate-300 dark:bg-slate-600 group-hover:h-12 group-hover:bg-brand-500 group-hover:scale-105'
+                  ? 'h-14 bg-[#1C1C1C] scale-110 shadow-sm'
+                  : 'h-8 bg-[#D4D4D0] group-hover:h-12 group-hover:bg-[#787774] group-hover:scale-105'
                 }`}
             />
             {/* 拖拽时的实时比例气泡 */}
             {isDraggingSplit && (
-              <div className="absolute top-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-slate-800/90 dark:bg-slate-900/90 text-white text-[10px] font-mono tracking-tight shadow-md pointer-events-none whitespace-nowrap z-20 backdrop-blur-xs border border-white/10">
+              <div className="absolute top-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#1C1C1C] text-white text-[10px] font-mono tracking-tight shadow-md pointer-events-none whitespace-nowrap z-20 border border-white/10">
                 {Math.round(splitRatio * 100)}% : {Math.round((1 - splitRatio) * 100)}%
               </div>
             )}
@@ -1115,9 +1113,9 @@ export default function TextTranslateTool() {
             style={isDesktop ? { flex: `${1 - splitRatio} 1 0px` } : undefined}
           >
             <ToolCard className="h-full min-h-0 overflow-hidden flex flex-col">
-              <div className="flex items-start justify-between gap-2 px-4 py-2 min-h-11 border-b border-slate-100  shrink-0">
+              <div className="flex items-start justify-between gap-2 px-4 py-2 min-h-11 border-b border-[#E6E6E3] shrink-0">
                 <div className="flex flex-wrap items-center gap-1 min-w-0">
-                  <span className="text-[11px] font-medium text-slate-400  mr-1 shrink-0">
+                  <span className="text-[11px] font-medium text-[#787774] mr-1 shrink-0">
                     目标语言
                   </span>
 
@@ -1180,7 +1178,7 @@ export default function TextTranslateTool() {
                       />
                       {/* 有内容时把这次实际要译到的语言亮出来，省得猜方向 */}
                       {input.trim() && (
-                        <span className="text-brand-600  font-medium truncate">
+                        <span className="text-[#191918] font-medium truncate">
                           → {langName(effectiveTarget)}
                         </span>
                       )}
@@ -1190,7 +1188,7 @@ export default function TextTranslateTool() {
                   {/* 已有译文时重新翻译，正文不动（避免整段闪一下），进度落在这里 */}
                   <span className="font-mono font-medium shrink-0">
                     {isTranslating ? (
-                      <span className="flex items-center gap-1.5 text-brand-600 ">
+                      <span className="flex items-center gap-1.5 text-[#191918]">
                         <Loader2 size={12} className="animate-spin" />
                         翻译中…
                       </span>
@@ -1229,17 +1227,17 @@ export default function TextTranslateTool() {
                 onChange={setAutoTranslate}
                 label={`实时自动翻译（防抖 ${AUTO_DEBOUNCE_MS}ms）`}
               />
-              <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-400 ">
+              <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-[#787774]">
                 <span>快捷键:</span>
-                <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-slate-100  border border-slate-200  border-b-2 rounded text-slate-500 ">
+                <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-[#F3F3F1] border border-[#E6E6E3] border-b-2 rounded text-[#787774]">
                   Enter
                 </kbd>
                 <span>立即翻译</span>
-                <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-slate-100  border border-slate-200  border-b-2 rounded text-slate-500 ">
+                <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-[#F3F3F1] border border-[#E6E6E3] border-b-2 rounded text-[#787774]">
                   Shift
                 </kbd>
                 <span>+</span>
-                <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-slate-100  border border-slate-200  border-b-2 rounded text-slate-500 ">
+                <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-[#F3F3F1] border border-[#E6E6E3] border-b-2 rounded text-[#787774]">
                   Enter
                 </kbd>
                 <span>换行</span>

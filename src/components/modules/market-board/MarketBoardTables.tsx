@@ -155,7 +155,7 @@ function SymbolIcon({
 
   return (
     <span
-      className="shrink-0 rounded-full border border-zinc-200 bg-zinc-50 overflow-hidden inline-flex items-center justify-center text-[10px] font-semibold text-zinc-600 leading-none"
+      className="shrink-0 rounded-full border border-[#E6E6E3] bg-[#FBFBFA] overflow-hidden inline-flex items-center justify-center text-[10px] font-semibold text-[#787774] leading-none"
       style={{ width: size, height: size, minWidth: size, minHeight: size }}
       aria-hidden
     >
@@ -193,7 +193,7 @@ function ChangeBadge({
           ? up
             ? "bg-emerald-50 text-emerald-600"
             : "bg-rose-50 text-rose-600"
-          : "text-zinc-400"
+          : "text-[#9A9996]"
       }`}
     >
       <span className="w-3 h-3 inline-flex items-center justify-center">
@@ -238,7 +238,7 @@ function EmptyState({
     );
   }
   return (
-    <div className="py-8 text-center text-xs text-zinc-400">
+    <div className="py-8 text-center text-xs text-[#9A9996]">
       <Star className="w-5 h-5 mx-auto mb-2 opacity-50" />
       {children}
     </div>
@@ -287,14 +287,14 @@ export function HotQuotesDataTable({
               />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-zinc-900 truncate">
+                  <span className="font-bold text-[#191918] truncate">
                     {quote.name || catalogDisplayName(base) || base}
                   </span>
-                  <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-500 leading-none">
+                  <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-[#F3F3F1] text-[#787774] leading-none">
                     {quote.asset === "equity" ? "美股合成" : "加密"}
                   </span>
                 </div>
-                <div className="text-[10px] font-mono text-zinc-400 mt-0.5">
+                <div className="text-[10px] font-mono text-[#9A9996] mt-0.5">
                   {quote.symbol}
                 </div>
               </div>
@@ -307,7 +307,7 @@ export function HotQuotesDataTable({
         header: () => <span className="w-full text-right">最新价</span>,
         size: 110,
         cell: ({ row }) => (
-          <div className="w-full text-right font-mono tabular-nums font-semibold text-zinc-900">
+          <div className="w-full text-right font-mono tabular-nums font-semibold text-[#191918]">
             {money(row.original.price, row.original.currency)}
           </div>
         ),
@@ -327,7 +327,7 @@ export function HotQuotesDataTable({
         header: () => <span className="w-full text-right">成交额</span>,
         size: 110,
         cell: ({ row }) => (
-          <div className="w-full text-right font-mono tabular-nums text-zinc-700">
+          <div className="w-full text-right font-mono tabular-nums text-[#2F2F2E]">
             {formatCompact(row.original.turnover24h, row.original.currency)}
           </div>
         ),
@@ -378,8 +378,8 @@ export function HotQuotesDataTable({
                 }}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium ${
                   inWatch
-                    ? "bg-zinc-100 text-zinc-400 cursor-default"
-                    : "bg-zinc-900 text-white hover:bg-zinc-800"
+                    ? "bg-[#F3F3F1] text-[#9A9996] cursor-default"
+                    : "bg-[#1C1C1C] text-white hover:bg-neutral-800"
                 }`}
               >
                 <Plus className="w-3 h-3" />
@@ -416,7 +416,7 @@ export function HotQuotesDataTable({
         }
       />
       {data.length > 0 && (
-        <div className="shrink-0 h-8 border-t border-zinc-100 flex items-center justify-center text-[10px] text-zinc-400 bg-zinc-50/60">
+        <div className="shrink-0 h-8 border-t border-[#EAEAE7] flex items-center justify-center text-[10px] text-[#9A9996] bg-[#FBFBFA]/60">
           {loadingMore
             ? "加载更多…"
             : hasMore
@@ -460,7 +460,7 @@ export function PositionsDataTable({
           return (
             <div className="relative flex items-center gap-2.5 min-h-[30px] pl-2">
               <span
-                className={`absolute left-0 top-1 bottom-1 w-1 rounded-r bg-zinc-900 transition-opacity ${
+                className={`absolute left-0 top-1 bottom-1 w-1 rounded-r bg-[#1C1C1C] transition-opacity ${
                   isSelected ? "opacity-100" : "opacity-0"
                 }`}
               />
@@ -473,14 +473,14 @@ export function PositionsDataTable({
               />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-zinc-900 text-xs truncate">
+                  <span className="font-bold text-[#191918] text-xs truncate">
                     {stockName}
                   </span>
-                  <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-600 font-medium leading-none">
+                  <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-[#F3F3F1] text-[#787774] font-medium leading-none">
                     {isEquitySymbol(pos.symbol) ? "美股合成" : "合约"}
                   </span>
                 </div>
-                <div className="text-[10px] font-mono text-zinc-400 mt-0.5">
+                <div className="text-[10px] font-mono text-[#9A9996] mt-0.5">
                   {pos.contract}
                 </div>
               </div>
@@ -515,10 +515,10 @@ export function PositionsDataTable({
         size: 130,
         cell: ({ row }) => (
           <div className="w-full text-right font-mono tabular-nums">
-            <div className="text-zinc-700 text-[10px]">
+            <div className="text-[#2F2F2E] text-[10px]">
               成本 {money(row.original.entryPrice, "USDT")}
             </div>
-            <div className="text-[10px] text-zinc-400 mt-0.5">
+            <div className="text-[10px] text-[#9A9996] mt-0.5">
               现价 {money(row.original.markPrice, "USDT")}
             </div>
           </div>
@@ -557,12 +557,12 @@ export function PositionsDataTable({
         size: 120,
         cell: ({ row }) => (
           <div className="w-full text-right font-mono tabular-nums">
-            <div className="text-zinc-700 text-xs">
+            <div className="text-[#2F2F2E] text-xs">
               {row.original.liqPrice > 0
                 ? money(row.original.liqPrice, "USDT")
                 : "无强平风险"}
             </div>
-            <div className="text-[10px] text-zinc-400 mt-0.5">
+            <div className="text-[10px] text-[#9A9996] mt-0.5">
               保证金 {money(row.original.margin, "USDT")}
             </div>
           </div>
@@ -588,8 +588,8 @@ export function PositionsDataTable({
                 }}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all inline-flex items-center gap-1 ${
                   isSelected
-                    ? "bg-zinc-900 text-white shadow-xs"
-                    : "border border-zinc-200 text-zinc-600 hover:bg-zinc-900 hover:text-white hover:border-zinc-900"
+                    ? "bg-[#1C1C1C] text-white shadow-xs"
+                    : "border border-[#E6E6E3] text-[#787774] hover:bg-[#1C1C1C] hover:text-white hover:border-[#1C1C1C]"
                 }`}
               >
                 <Eye className="w-3 h-3" />
@@ -635,7 +635,7 @@ export function PositionsDataTable({
           selectedSymbol === pos.contract ||
           selectedSymbol === pos.symbol ||
           selectedSymbol === pos.contract.replace("_", "");
-        return isSelected ? "bg-zinc-100/70 hover:bg-zinc-100/90" : undefined;
+        return isSelected ? "bg-[#F3F3F1]/70 hover:bg-[#F3F3F1]/90" : undefined;
       }}
     />
   );
@@ -660,7 +660,7 @@ export function SpotBalancesDataTable({
               item={{ symbol: row.original.currency, asset: "crypto" }}
               size={26}
             />
-            <span className="font-bold text-zinc-900 text-xs">
+            <span className="font-bold text-[#191918] text-xs">
               {row.original.currency}
             </span>
           </div>
@@ -671,7 +671,7 @@ export function SpotBalancesDataTable({
         header: () => <span className="w-full text-right">可用</span>,
         size: 140,
         cell: ({ row }) => (
-          <div className="w-full text-right font-mono tabular-nums text-xs text-zinc-800">
+          <div className="w-full text-right font-mono tabular-nums text-xs text-[#191918]">
             {row.original.available.toLocaleString(undefined, {
               maximumFractionDigits: 8,
             })}
@@ -683,7 +683,7 @@ export function SpotBalancesDataTable({
         header: () => <span className="w-full text-right pr-2">冻结</span>,
         size: 140,
         cell: ({ row }) => (
-          <div className="w-full text-right font-mono tabular-nums text-xs text-zinc-500 pr-2">
+          <div className="w-full text-right font-mono tabular-nums text-xs text-[#787774] pr-2">
             {row.original.locked.toLocaleString(undefined, {
               maximumFractionDigits: 8,
             })}
@@ -749,19 +749,19 @@ export function WatchlistDataTable({
           return (
             <div className="relative flex items-center gap-2.5 min-h-[30px] pl-2">
               <span
-                className={`absolute left-0 top-1 bottom-1 w-1 rounded-r bg-zinc-900 transition-opacity ${
+                className={`absolute left-0 top-1 bottom-1 w-1 rounded-r bg-[#1C1C1C] transition-opacity ${
                   selected ? "opacity-100" : "opacity-0"
                 }`}
               />
               <SymbolIcon item={item} size={30} />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-zinc-900 text-xs truncate">
+                  <span className="font-bold text-[#191918] text-xs truncate">
                     {item.asset === "equity" && item.symbol.length < 8
                       ? item.name
                       : baseSymbol(item.symbol)}
                   </span>
-                  <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-500 font-medium leading-none">
+                  <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-[#F3F3F1] text-[#787774] font-medium leading-none">
                     {market === "contract"
                       ? "合约"
                       : item.asset === "crypto"
@@ -769,7 +769,7 @@ export function WatchlistDataTable({
                       : "股票"}
                   </span>
                 </div>
-                <div className="text-[10px] font-mono text-zinc-400 mt-0.5 truncate">
+                <div className="text-[10px] font-mono text-[#9A9996] mt-0.5 truncate">
                   {item.symbol}
                 </div>
               </div>
@@ -784,7 +784,7 @@ export function WatchlistDataTable({
         cell: ({ row }) => {
           const { quote } = row.original;
           return (
-            <div className="w-full text-right font-mono tabular-nums font-bold text-xs text-zinc-900 min-w-[5.5rem]">
+            <div className="w-full text-right font-mono tabular-nums font-bold text-xs text-[#191918] min-w-[5.5rem]">
               {quote
                 ? money(quote.price, quote.currency)
                 : loading
@@ -869,7 +869,7 @@ export function WatchlistDataTable({
                     }${quote.fundingRate.toFixed(4)}%`
                   : "--"}
               </div>
-              <div className="text-[10px] text-zinc-400">
+              <div className="text-[10px] text-[#9A9996]">
                 {quote?.nextFundingTime
                   ? `${countdown(quote.nextFundingTime)} 后结算`
                   : "--"}
@@ -893,12 +893,12 @@ export function WatchlistDataTable({
           const quote = row.original.quote;
           return (
             <div className="w-full text-right pr-2 font-mono tabular-nums">
-              <div className="font-semibold text-zinc-800 text-xs">
+              <div className="font-semibold text-[#191918] text-xs">
                 {market === "contract"
                   ? formatCompact(quote?.openInterest)
                   : formatCompact(quote?.turnover24h, quote?.currency)}
               </div>
-              <div className="text-[10px] text-zinc-400">
+              <div className="text-[10px] text-[#9A9996]">
                 {market === "contract"
                   ? `24h 额 ${formatCompact(quote?.turnover24h)}`
                   : quote?.turnover24h != null
@@ -921,7 +921,7 @@ export function WatchlistDataTable({
                 e.stopPropagation();
                 onRemove(row.original.item);
               }}
-              className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1.5 rounded-lg text-zinc-400 hover:text-rose-600 hover:bg-rose-50 transition-all"
+              className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1.5 rounded-lg text-[#9A9996] hover:text-rose-600 hover:bg-rose-50 transition-all"
               title="移出自选"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -964,7 +964,7 @@ export function WatchlistDataTable({
           : undefined
       }
       rowClassName={(row) =>
-        row.selected ? "group bg-zinc-100/70 hover:bg-zinc-100/90" : "group"
+        row.selected ? "group bg-[#F3F3F1]/70 hover:bg-[#F3F3F1]/90" : "group"
       }
     />
   );

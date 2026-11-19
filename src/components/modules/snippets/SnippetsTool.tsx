@@ -19,6 +19,7 @@ import {
   ToolShell,
   ToolTag,
   buttonClass,
+  confirmAction,
   iconButtonClass,
   pillClass,
 } from "../../ui";
@@ -235,7 +236,7 @@ export default function SnippetsTool() {
           <>
             <div className="flex items-start justify-between gap-3 px-4 py-3 shrink-0">
               <div className="min-w-0">
-                <h3 className="text-[15px] font-bold text-slate-900  truncate">
+                <h3 className="text-[15px] font-bold text-[#191918]  truncate">
                   {selected.title || "未命名片段"}
                 </h3>
                 <p className={`${META} mt-0.5 flex items-center flex-wrap gap-1.5`}>
@@ -273,17 +274,17 @@ export default function SnippetsTool() {
                 <Tooltip content="删除">
                   <button
                     onClick={() => {
-                      if (
-                        !window.confirm(
-                          `删除片段「${
-                            selected.title || "未命名"
-                          }」？此操作不可撤销。`,
-                        )
-                      )
-                        return;
-                      void remove(selected.id);
-                      select(null);
-                      showToast("已删除");
+                      void confirmAction({
+                        title: `删除片段「${selected.title || "未命名"}」？`,
+                        description: "此操作不可撤销。",
+                        confirmLabel: "确认删除",
+                        danger: true,
+                      }).then((ok) => {
+                        if (!ok) return;
+                        void remove(selected.id);
+                        select(null);
+                        showToast("已删除");
+                      });
                     }}
                     className={iconButtonClass("neutral")}
                   >
@@ -359,26 +360,26 @@ function SnippetEditor({
 
         <div className="flex-1 min-h-0 flex flex-col gap-3 p-4 overflow-y-auto">
           <label className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-semibold text-slate-500 ">
+            <span className="text-[11px] font-semibold text-[#787774] ">
               标题
             </span>
             <input
               value={draft.title}
               onChange={(e) => onChange({ ...draft, title: e.target.value })}
               placeholder="例如：Docker 全量清理"
-              className="h-9 px-3 rounded-[10px] border border-slate-200  bg-white  text-[13px] outline-none focus:border-brand-400  transition-colors text-slate-800 "
+              className="h-9 px-3 rounded-[10px] border border-[#E6E6E3]  bg-white  text-[13px] outline-none focus:border-brand-400  transition-colors text-[#191918] "
             />
           </label>
 
           <div className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-semibold text-slate-500 ">
+            <span className="text-[11px] font-semibold text-[#787774] ">
               标签
             </span>
             <div className="flex items-center gap-1.5 flex-wrap">
               {draft.tags.map((tag) => (
                 <span
                   key={tag}
-                  className="inline-flex items-center gap-1 h-6 px-2 rounded-md bg-slate-100  text-[11px] text-slate-600 "
+                  className="inline-flex items-center gap-1 h-6 px-2 rounded-md bg-[#F3F3F1]  text-[11px] text-[#787774] "
                 >
                   {tag}
                   <button
@@ -389,7 +390,7 @@ function SnippetEditor({
                         tags: draft.tags.filter((t) => t !== tag),
                       })
                     }
-                    className="text-slate-400 hover:text-rose-500"
+                    className="text-[#9A9996] hover:text-rose-500"
                   >
                     ×
                   </button>
@@ -406,13 +407,13 @@ function SnippetEditor({
                 }}
                 onBlur={addTag}
                 placeholder="回车添加"
-                className="h-6 w-24 px-2 rounded-md border border-slate-200  bg-transparent text-[11px] outline-none focus:border-brand-400 text-slate-700 "
+                className="h-6 w-24 px-2 rounded-md border border-[#E6E6E3]  bg-transparent text-[11px] outline-none focus:border-brand-400 text-[#2F2F2E] "
               />
             </div>
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-semibold text-slate-500 ">
+            <span className="text-[11px] font-semibold text-[#787774] ">
               语言
             </span>
             {/*
@@ -437,7 +438,7 @@ function SnippetEditor({
           </div>
 
           <label className="flex flex-col gap-1.5 flex-1 min-h-0">
-            <span className="text-[11px] font-semibold text-slate-500 ">
+            <span className="text-[11px] font-semibold text-[#787774] ">
               内容
             </span>
             <textarea
@@ -459,7 +460,7 @@ function SnippetEditor({
                 "docker system prune -a -f\n\n# {{端口}} 之类的位置用占位符标出来"
               }
               /* 原生 resize-y：写多行命令时往下长比横向挤更顺手 */
-              className="flex-1 min-h-[200px] w-full resize-y rounded-xl border border-slate-200  bg-slate-50  px-3.5 py-3 font-mono text-[13px] leading-6 outline-none focus:border-brand-400  transition-colors text-slate-800 "
+              className="flex-1 min-h-[200px] w-full resize-y rounded-xl border border-[#E6E6E3]  bg-[#FBFBFA]  px-3.5 py-3 font-mono text-[13px] leading-6 outline-none focus:border-brand-400  transition-colors text-[#191918] "
             />
           </label>
         </div>

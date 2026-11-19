@@ -1,0 +1,119 @@
+/**
+ * 应用启动遮罩（index.html 中的 #app-splash）的阶段进度与退场控制器。
+ *
+ * 设计意图：
+ * 1. 进度条由 index.html 内联的帧率无关阻尼器（rAF）从第 0ms 起连续推进，
+ *    各阶段只抬高下限（floor）与允许天花板（ceiling），彻底消除“卡住一段再突然跳一截”的阶梯感；
+ * 2. 真实跟踪冷启动里程碑：HTML 解析 -> App 框架挂载 -> NotesTool 懒加载 chunk
+ *    -> 本地笔记读盘（NotesContext.ready）-> 编辑器引擎（Cherry / Milkdown）就绪；
+ * 3. 收尾时由阻尼器平滑冲线至 100%，随后淡出并从 DOM 移除节点。
+ */
+
+interface InlineSplashController {
+  advance: (floor?: number, ceiling?: number, statusText?: string) => void
+  finish: (statusText?: string, onDone?: () => void) => void
+  stop: () => void
+}
+
+declare global {
+  interface Window {
+    __DN_SPLASH_START__?: number
+    __DN_SPLASH_FAILSAFE__?: ReturnType<typeof setTimeout>
+    __DN_SPLASH__?: InlineSplashController
+  }
+}
+
+const MIN_SPLASH_MS = 380
+let dismissed = false
+
+function removeSplashElement(el: HTMLElement) {
+  let cleaned = false
+  const cleanup = () => {
+    if (cleaned) return
+    cleaned = true
+    window.__DN_SPLASH__?.stop()
+    el.remove()
+  }
+
+  el.classList.add('is-leaving')
+
+  // 若用户开启了减少动态效果且当前没有任何运行中的过渡，直接移除节点
+  if (typeof el.getAnimations === 'function' && el.getAnimations().length === 0) {
+    cleanup()
+    return
+  }
+
+  el.addEventListener(
+    'transitionend',
+    (event) => {
+      if (event.target === el) cleanup()
+    },
+    { once: true },
+  )
+
+  // 兜底：防止某些平台窗口隐藏或后台节流导致 transitionend 未触发
+  setTimeout(cleanup, 360)
+}
+
+/**
+ * 推进启动遮罩的阶段区间与状态文案（退场后自动空操作）。
+ */
+export function setAppSplashProgress(
+  floor: number,
+  statusText?: string,
+  ceiling = Math.min(0.96, floor + 0.2),
+): void {
+  if (dismissed) return
+  window.__DN_SPLASH__?.advance(floor, ceiling, statusText)
+}
+
+export function dismissAppSplash(immediate = false): void {
+  if (dismissed) return
+  dismissed = true
+
+  if (window.__DN_SPLASH_FAILSAFE__ !== undefined) {
+    clearTimeout(window.__DN_SPLASH_FAILSAFE__)
+    window.__DN_SPLASH_FAILSAFE__ = undefined
+  }
+
+  const el = document.getElementById('app-splash')
+  if (!el) {
+    window.__DN_SPLASH__?.stop()
+    return
+  }
+
+  const prefersReducedMotion =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  if (prefersReducedMotion || immediate) {
+    window.__DN_SPLASH__?.advance(1, 1, '工作台已就绪')
+    removeSplashElement(el)
+    return
+  }
+
+  const startedAt = window.__DN_SPLASH_START__ ?? 0
+  const elapsed = Math.max(0, performance.now() - startedAt)
+  const minRemain = Math.max(0, MIN_SPLASH_MS - elapsed)
+
+  const beginLeave = () => {
+    // 冲线到 100% 后停顿 1 帧让用户看到满格状态，再平滑淡出
+    setTimeout(() => {
+      requestAnimationFrame(() => removeSplashElement(el))
+    }, 60)
+  }
+
+  const triggerFinish = () => {
+    if (window.__DN_SPLASH__) {
+      window.__DN_SPLASH__.finish('工作台已就绪', beginLeave)
+    } else {
+      beginLeave()
+    }
+  }
+
+  if (minRemain > 0) {
+    setTimeout(triggerFinish, minRemain)
+  } else {
+    triggerFinish()
+  }
+}

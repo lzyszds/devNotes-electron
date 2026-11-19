@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Search, Star, Tags, X } from 'lucide-react'
+import { Star, Tags } from 'lucide-react'
 import { ToolEmpty } from '../../ui'
 import DevToolboxLoader from '../../ui/DevToolboxLoader'
+import {
+  WorkspaceSidebar,
+  WorkspaceTreePanel,
+  WorkspaceListPanel,
+  WorkspaceSearchInput,
+  WorkspaceNewButton,
+} from '../../layout/WorkspaceSidebar'
 import { useSnippets, filterSnippets, type Snippet } from './useSnippets'
 import SnippetListContextMenu from './SnippetListContextMenu'
 
@@ -30,137 +37,109 @@ export default function SnippetsSidebar({
   )
 
   return (
-    <div className="flex flex-row h-full w-full select-none overflow-hidden">
+    <WorkspaceSidebar>
       {/* ================= 第 2 栏：标签分类栏 (w-52 = 208px，按需展开) ================= */}
-      <aside
-        style={{ width: isFolderTreeOpen ? 208 : 0 }}
-        className={`bg-[#F3F3F1] border-r border-[#E6E6E3] flex flex-col h-full flex-shrink-0 overflow-hidden ${isFolderTreeOpen ? 'opacity-100' : 'w-0 opacity-0 border-r-0'
-          }`}
-      >
-        <div className="h-12 px-3 border-b border-[#E6E6E3] flex items-center justify-between flex-shrink-0">
-          <span className="font-bold text-sm text-[#191918] tracking-tight">代码片段</span>
-          <button
-            type="button"
+      <WorkspaceTreePanel
+        open={isFolderTreeOpen}
+        title="代码片段"
+        action={
+          <WorkspaceNewButton
             onClick={() => {
               window.dispatchEvent(new CustomEvent('snippets:new'))
             }}
-            className="flex items-center gap-1 bg-[#1C1C1C] hover:bg-neutral-800 text-white rounded-full px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors shadow-2xs"
+            label="新建"
             title="新建代码片段"
-          >
-            <Plus className="w-3 h-3" />
-            <span>新建</span>
-          </button>
+          />
+        }
+      >
+        <div className="pb-1 px-1">
+          <span className="text-[10px] font-semibold text-[#787774] tracking-wider uppercase">
+            标签分类
+          </span>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-2 py-3 space-y-1">
-          <div className="pb-1 px-1">
-            <span className="text-[10px] font-semibold text-[#787774] tracking-wider uppercase">
-              标签分类
-            </span>
-          </div>
+        {allTags.map((tag) => {
+          const isSelected = activeTag === tag
+          const count =
+            tag === '全部'
+              ? snippets.length
+              : snippets.filter((s) => s.tags.includes(tag)).length
+          const initialBadge = tag.trim().slice(0, 1) || '标'
 
-          {allTags.map((tag) => {
-            const isSelected = activeTag === tag
-            const count =
-              tag === '全部'
-                ? snippets.length
-                : snippets.filter((s) => s.tags.includes(tag)).length
-            const initialBadge = tag.trim().slice(0, 1) || '标'
-
-            return (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => setActiveTag(tag)}
-                className={`w-full flex items-center justify-between px-2.5 py-1.5 transition-all text-xs font-medium cursor-pointer ${isSelected
-                  ? 'bg-[#EAEAE7] text-[#191918] font-bold rounded-lg shadow-2xs'
-                  : 'text-[#787774] hover:text-[#191918] hover:bg-[#EAEAE7]/60 rounded-lg'
-                  }`}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center flex-shrink-0 ${isSelected ? 'bg-[#1C1C1C] text-white' : 'bg-[#EAEAE7] text-[#191918]'
-                      }`}
-                  >
-                    {initialBadge}
-                  </span>
-                  <span className="truncate">{tag}</span>
-                </div>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full text-[#787774]">
-                  {count}
+          return (
+            <button
+              key={tag}
+              type="button"
+              onClick={() => setActiveTag(tag)}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 transition-all text-xs font-medium cursor-pointer ${isSelected
+                ? 'bg-[#EAEAE7] text-[#191918] font-bold rounded-lg shadow-2xs'
+                : 'text-[#787774] hover:text-[#191918] hover:bg-[#EAEAE7]/60 rounded-lg'
+                }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center flex-shrink-0 ${isSelected ? 'bg-[#1C1C1C] text-white' : 'bg-[#EAEAE7] text-[#191918]'
+                    }`}
+                >
+                  {initialBadge}
                 </span>
-              </button>
-            )
-          })}
-        </div>
-      </aside>
+                <span className="truncate">{tag}</span>
+              </div>
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full text-[#787774]">
+                {count}
+              </span>
+            </button>
+          )
+        })}
+      </WorkspaceTreePanel>
 
-      {/* ================= 第 3 栏：片段记录列表栏 (w-72 = 288px) ================= */}
-      <section className="w-72 bg-[#F9F9F8] border-r border-black/[0.06] flex flex-col h-full flex-shrink-0">
-        <div className="h-11 px-2.5 flex items-center gap-1.5 flex-shrink-0">
-          <div className="relative flex-1 flex items-center">
-            <Search className="w-3 h-3 text-[#9A9996] absolute left-2 pointer-events-none" />
-            <input
-              type="text"
+      {/* ================= 第 3 栏：片段记录列表栏（自适应填满 ResizablePanel） ================= */}
+      <WorkspaceListPanel
+        header={
+          <>
+            <WorkspaceSearchInput
               value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
+              onChange={setKeyword}
               placeholder="搜标题、正文或标签…"
-              className="w-full pl-6 pr-5 h-7 text-xs bg-black/[0.035] hover:bg-black/[0.05] focus:bg-white rounded-md outline-none text-[#191918] placeholder-[#9A9996] focus:ring-1 focus:ring-black/[0.12] transition-all border-none"
             />
-            {keyword && (
-              <button
-                type="button"
-                onClick={() => setKeyword('')}
-                className="absolute right-1.5 text-[#9A9996] hover:text-[#191918]"
-                title="清空"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            )}
+            <WorkspaceNewButton
+              onClick={() => {
+                window.dispatchEvent(new CustomEvent('snippets:new'))
+              }}
+              label="新增"
+              title="新增片段"
+            />
+          </>
+        }
+      >
+        {!loaded ? (
+          <div className="py-10 flex items-center justify-center">
+            {/* 窄侧栏列表区：小号图形，不带文案（标题栏已有「片段库」） */}
+            <DevToolboxLoader size={44} title="" subtitle="" />
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              window.dispatchEvent(new CustomEvent('snippets:new'))
-            }}
-            className="h-7 px-2.5 bg-[#1C1C1C] hover:bg-neutral-800 text-white rounded-md text-xs font-medium flex items-center gap-1 flex-shrink-0 transition-colors shadow-2xs cursor-pointer"
-            title="新增片段"
-          >
-            <Plus className="w-3 h-3" />
-            <span>新增</span>
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-1.5 space-y-1">
-          {!loaded ? (
-            <div className="py-10 flex items-center justify-center">
-              {/* 窄侧栏列表区：小号图形，不带文案（标题栏已有「片段库」） */}
-              <DevToolboxLoader size={44} title="" subtitle="" />
-            </div>
-          ) : !filtered.length ? (
-            <div className="h-48 flex flex-col items-center justify-center text-center px-4 text-xs text-[#787774]">
-              <ToolEmpty
-                icon={Tags}
-                title={snippets.length ? '没有匹配的片段' : '还没有片段'}
-                hint={
-                  snippets.length
-                    ? '换个关键词，或切到「全部」标签'
-                    : '点右上角「新增」收藏第一条命令'
-                }
-              />
-            </div>
-          ) : (
-            filtered.map((item) => (
-              <SnippetListRow
-                key={item.id}
-                item={item}
-                onAfterSelect={onAfterSelect}
-              />
-            ))
-          )}
-        </div>
-      </section>
-    </div>
+        ) : !filtered.length ? (
+          <div className="h-48 flex flex-col items-center justify-center text-center px-4 text-xs text-[#787774]">
+            <ToolEmpty
+              icon={Tags}
+              title={snippets.length ? '没有匹配的片段' : '还没有片段'}
+              hint={
+                snippets.length
+                  ? '换个关键词，或切到「全部」标签'
+                  : '点右上角「新增」收藏第一条命令'
+              }
+            />
+          </div>
+        ) : (
+          filtered.map((item) => (
+            <SnippetListRow
+              key={item.id}
+              item={item}
+              onAfterSelect={onAfterSelect}
+            />
+          ))
+        )}
+      </WorkspaceListPanel>
+    </WorkspaceSidebar>
   )
 }
 

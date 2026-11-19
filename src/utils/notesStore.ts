@@ -117,6 +117,9 @@ const STORE_KEY = 'fehelper-markdown-notes'
 /** 仅供一次性迁移：peekLegacy / purgeLegacy，业务路径不再读写 */
 const LEGACY_LOCAL_KEY = 'fehelper-markdown-notes'
 
+/** 永久保留的默认样板笔记 id —— 绝不允许从列表删除，固定排在最底下 */
+export const PERMANENT_SAMPLE_NOTE_ID = 'note_permanent_sample'
+
 export const DEFAULT_CONTENT = `# ✨ Markdown 全特性与工具支持全景样板
 
 欢迎使用现代 Markdown 工作台！本文档汇总了当前编辑器原生支持的**所有排版元素、快捷指令、格式化语法与开发工具特性**，方便您随时查阅与对照渲染效果。
@@ -379,7 +382,7 @@ export function normalizeReadingBookmarks(raw: unknown): ReadingBookmark[] {
 export function createEmptyNote(partial?: Partial<NoteItem>): NoteItem {
   const now = Date.now()
   return {
-    id: createId(),
+    id: partial?.id || createId(),
     title: partial?.title || '未命名笔记',
     content: partial?.content ?? DEFAULT_CONTENT,
     createdAt: partial?.createdAt ?? now,
@@ -425,11 +428,16 @@ export function trashedNotes(notes: NoteItem[]): NoteItem[] {
 }
 
 /**
- * 文档列表的统一排序：书签组永远在最上，其余按更新时间倒序。
+ * 文档列表的统一排序：书签组永远在最上，其余按更新时间倒序，
+ * 永久保留的默认样板笔记固定排在列表最底部。
  * 侧栏列表与「下一篇文章是谁」这类顺移逻辑共用同一口径，避免两处各写一份。
  */
 export function sortNotes(notes: NoteItem[]): NoteItem[] {
   return [...notes].sort((a, b) => {
+    const aPermanent = a.id === PERMANENT_SAMPLE_NOTE_ID
+    const bPermanent = b.id === PERMANENT_SAMPLE_NOTE_ID
+    // 永久样板笔记固定在最后：a 永久时排后，b 永久时排前
+    if (aPermanent !== bPermanent) return aPermanent ? 1 : -1
     if (Boolean(a.bookmarked) !== Boolean(b.bookmarked)) return a.bookmarked ? -1 : 1
     return b.updatedAt - a.updatedAt
   })
@@ -589,6 +597,27 @@ function stateFreshness(state: NotesState): number {
   return Math.max(noteStamps, folderStamps)
 }
 
+/**
+ * 确保状态里始终包含一篇永久保留的默认样板笔记。
+ * 缺失时追加一篇（内容用 DEFAULT_CONTENT、标题用完整样板名），
+ * 并固定其 id，后续删除/彻底删除/清空回收站都不会碰它。
+ */
+function ensurePermanentSample(state: NotesState): NotesState {
+  const hasPermanent = state.notes.some((n) => n.id === PERMANENT_SAMPLE_NOTE_ID)
+  if (hasPermanent) return state
+  const sample = createEmptyNote({
+    id: PERMANENT_SAMPLE_NOTE_ID,
+    title: '✨ Markdown 全特性与工具支持全景样板',
+    content: DEFAULT_CONTENT,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  })
+  return {
+    ...state,
+    notes: [...state.notes, sample],
+  }
+}
+
 export async function loadNotesState(): Promise<NotesState> {
   const fromElectron = await readFromElectron()
   const fromLegacy = peekLegacyNotesState()
@@ -598,27 +627,27 @@ export async function loadNotesState(): Promise<NotesState> {
     if (stateFreshness(fromLegacy) > stateFreshness(fromElectron)) {
       await saveNotesState(fromLegacy)
       purgeLegacyLocalKeys([LEGACY_LOCAL_KEY])
-      return fromLegacy
+      return ensurePermanentSample(fromLegacy)
     }
     purgeLegacyLocalKeys([LEGACY_LOCAL_KEY])
-    return fromElectron
+    return ensurePermanentSample(fromElectron)
   }
 
   if (fromElectron) {
     purgeLegacyLocalKeys([LEGACY_LOCAL_KEY])
-    return fromElectron
+    return ensurePermanentSample(fromElectron)
   }
 
   if (fromLegacy) {
     await saveNotesState(fromLegacy)
     purgeLegacyLocalKeys([LEGACY_LOCAL_KEY])
-    return fromLegacy
+    return ensurePermanentSample(fromLegacy)
   }
 
   const note = createEmptyNote()
   const initial = { notes: [note], folders: [], activeId: note.id }
   void saveNotesState(initial)
-  return initial
+  return ensurePermanentSample(initial)
 }
 
 /**

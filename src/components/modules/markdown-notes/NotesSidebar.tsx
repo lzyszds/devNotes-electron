@@ -12,15 +12,20 @@ import {
   FolderOpen,
   Inbox,
   Pencil,
-  Plus,
-  Search,
   Star,
   Trash2,
-  X,
 } from 'lucide-react'
 import { useNotes } from '../../../context/NotesContext'
 import { useToast } from '../../ui/Toast'
 import { useContextMenu } from '../../ui/ContextMenu'
+import { confirmAction } from '../../ui/ConfirmDialog'
+import {
+  WorkspaceSidebar,
+  WorkspaceTreePanel,
+  WorkspaceListPanel,
+  WorkspaceSearchInput,
+  WorkspaceNewButton,
+} from '../../layout/WorkspaceSidebar'
 import type { NoteItem } from '../../../utils/notesStore'
 
 /** 侧栏时间戳：今天给时分，昨天给「昨天」，今年给月日，更早给年月日 */
@@ -82,7 +87,7 @@ interface NoteCardItemProps {
   isDragging: boolean
   isRenaming: boolean
   renameDraft: string
-  renameInputRef: React.RefObject<HTMLInputElement>
+  renameInputRef: React.RefObject<HTMLInputElement | null>
   onSelect: (id: string) => void
   onContextMenu: (e: ReactMouseEvent, note: NoteItem) => void
   onDragStart: (e: ReactDragEvent, note: NoteItem) => void
@@ -305,8 +310,14 @@ export default function NotesSidebar({
     }
   }, [showToast])
 
-  const purgeOne = useCallback((note: NoteItem) => {
-    if (!window.confirm(`彻底删除「${note.title}」？此操作不可恢复。`)) return
+  const purgeOne = useCallback(async (note: NoteItem) => {
+    const ok = await confirmAction({
+      title: '彻底删除文档',
+      description: `彻底删除「${note.title || '未命名笔记'}」？此操作不可恢复。`,
+      confirmText: '彻底删除',
+      danger: true,
+    })
+    if (!ok) return
     handlePurge(note.id)
     showToast('已彻底删除')
   }, [handlePurge, showToast])
@@ -434,9 +445,15 @@ export default function NotesSidebar({
     ])
   }, [openContextMenu, handleRestore, showToast, copyNote, purgeOne])
 
-  const emptyTrash = () => {
+  const emptyTrash = async () => {
     if (trashed.length === 0) return
-    if (!window.confirm(`彻底删除回收站中的 ${trashed.length} 篇文档？此操作不可恢复。`)) return
+    const ok = await confirmAction({
+      title: '清空回收站',
+      description: `彻底删除回收站中的 ${trashed.length} 篇文档？此操作不可恢复。`,
+      confirmText: '清空回收站',
+      danger: true,
+    })
+    if (!ok) return
     handleEmptyTrash()
     showToast('回收站已清空')
   }
@@ -491,29 +508,19 @@ export default function NotesSidebar({
   const bookmarkedCount = notes.filter((n) => n.bookmarked).length
 
   return (
-    <div className="flex flex-row h-full w-full select-none overflow-hidden">
+    <WorkspaceSidebar>
       {/* ================= 第 2 栏：分类目录栏 (w-52 = 208px，按需展开) ================= */}
-      <aside
-        style={{ width: isFolderTreeOpen ? 208 : 0 }}
-        className={`bg-[#F3F3F1] border-r border-[#E6E6E3] flex flex-col h-full flex-shrink-0 overflow-hidden ${isFolderTreeOpen ? 'opacity-100' : 'w-0 opacity-0 border-r-0'
-          }`}
-      >
-        {/* 顶部：48px 对齐，左侧粗体标题，右侧炭黑新建胶囊按钮 */}
-        <div className="h-12 px-3 border-b border-[#E6E6E3] flex items-center justify-between flex-shrink-0">
-          <span className="font-bold text-sm text-[#191918] tracking-tight">知识库</span>
-          <button
-            type="button"
+      <WorkspaceTreePanel
+        open={isFolderTreeOpen}
+        title="知识库"
+        action={
+          <WorkspaceNewButton
             onClick={newFolder}
-            className="flex items-center gap-1 bg-[#1C1C1C] hover:bg-neutral-800 text-white rounded-full px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors shadow-2xs"
+            label="新建"
             title="新建分类文件夹"
-          >
-            <Plus className="w-3 h-3" />
-            <span>新建</span>
-          </button>
-        </div>
-
-        {/* 分类项垂直列表 */}
-        <div className="flex-1 overflow-y-auto px-2 py-3 space-y-1">
+          />
+        }
+      >
           {/* 1. 全部文档 */}
           {(() => {
             const isSelected = scope.type === 'all'
@@ -654,13 +661,14 @@ export default function NotesSidebar({
                       label: '删除文件夹',
                       icon: <Trash2 className="w-3.5 h-3.5" />,
                       danger: true,
-                      onSelect: () => {
-                        if (
-                          !window.confirm(
-                            `删除文件夹「${folder.name}」？其中的文档会回到「未分类」，不会被删除。`
-                          )
-                        )
-                          return
+                      onSelect: async () => {
+                        const ok = await confirmAction({
+                          title: '删除文件夹',
+                          description: `删除文件夹「${folder.name}」？其中的文档会回到「未分类」，不会被删除。`,
+                          confirmText: '删除文件夹',
+                          danger: true,
+                        })
+                        if (!ok) return
                         handleDeleteFolder(folder.id)
                         showToast('文件夹已删除，文档已回到未分类')
                       },
@@ -721,60 +729,49 @@ export default function NotesSidebar({
               </div>
             )
           })()}
-        </div>
-      </aside>
+      </WorkspaceTreePanel>
 
-      {/* ================= 第 3 栏：记录列表栏 (w-72 = 288px) ================= */}
-      <section className="w-72 bg-[#F9F9F8] flex flex-col h-full flex-shrink-0">
-        {/* 顶部：目录展开按钮 + 现代极简微型搜索框 + 炭黑 +新增 按钮 */}
-        <div className="h-11 px-2.5 flex items-center gap-1.5 flex-shrink-0">
-
-          <div className="relative flex-1 flex items-center">
-            <Search className="w-3 h-3 text-[#9A9996] absolute left-2 pointer-events-none" />
-            <input
-              type="text"
+      {/* ================= 第 3 栏：记录列表栏（自适应填满 ResizablePanel） ================= */}
+      <WorkspaceListPanel
+        header={
+          <>
+            <WorkspaceSearchInput
               value={localKeyword}
-              onChange={(e) => setLocalKeyword(e.target.value)}
+              onChange={setLocalKeyword}
+              onClear={() => setKeyword('')}
               placeholder="搜索文档..."
-              className="w-full pl-6 pr-5 h-7 text-xs bg-black/[0.035] hover:bg-black/[0.05] focus:bg-white rounded-md outline-none text-[#191918] placeholder-[#9A9996] focus:ring-1 focus:ring-black/[0.12] transition-all border-none"
             />
-            {(keyword || localKeyword) && (
-              <button
-                type="button"
-                onClick={() => { setLocalKeyword(''); setKeyword('') }}
-                className="absolute right-1.5 text-[#9A9996] hover:text-[#191918]"
-                title="清空"
-              >
-                <X className="w-3 h-3" />
-              </button>
+            {scope.type !== 'trash' && (
+              <WorkspaceNewButton
+                onClick={() => handleCreate(scope.type === 'folder' ? scope.folderId : null)}
+                label="新增"
+                title="新建文档 (⌘N)"
+              />
             )}
-          </div>
-          {scope.type !== 'trash' && (
+          </>
+        }
+        onDragOver={(e) => {
+          if (!draggingNoteId || scope.type !== 'all') return
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'move'
+        }}
+        onDrop={(e) => {
+          e.preventDefault()
+          settleDrag(null)
+        }}
+        footer={
+          scope.type === 'trash' ? (
             <button
               type="button"
-              onClick={() => handleCreate(scope.type === 'folder' ? scope.folderId : null)}
-              className="h-7 px-2.5 bg-[#1C1C1C] hover:bg-neutral-800 text-white rounded-md text-xs font-medium flex items-center gap-1 flex-shrink-0 transition-colors cursor-pointer shadow-2xs"
-              title="新建文档 (⌘N)"
+              onClick={() => void emptyTrash()}
+              disabled={trashed.length === 0}
+              className="w-full h-7 px-3 rounded-md text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
-              <Plus className="w-3 h-3" />
-              <span>新增</span>
+              清空回收站 ({trashed.length})
             </button>
-          )}
-        </div>
-
-        {/* 记录列表流：现代原生卡片清单 */}
-        <div
-          className="flex-1 overflow-y-auto p-1.5 space-y-1"
-          onDragOver={(e) => {
-            if (!draggingNoteId || scope.type !== 'all') return
-            e.preventDefault()
-            e.dataTransfer.dropEffect = 'move'
-          }}
-          onDrop={(e) => {
-            e.preventDefault()
-            settleDrag(null)
-          }}
-        >
+          ) : undefined
+        }
+      >
           {filteredNotes.map((note) => {
             const isActive = note.id === activeNote?.id && scope.type !== 'trash'
             const inTrash = scope.type === 'trash'
@@ -816,22 +813,7 @@ export default function NotesSidebar({
               </p>
             </div>
           )}
-        </div>
-
-        {/* 回收站清空按钮 */}
-        {scope.type === 'trash' && (
-          <div className="p-2.5 border-t border-[#E6E6E3] bg-[#F9F9F8]">
-            <button
-              type="button"
-              onClick={emptyTrash}
-              disabled={trashed.length === 0}
-              className="w-full py-1.5 px-3 rounded-lg text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-            >
-              清空回收站 ({trashed.length})
-            </button>
-          </div>
-        )}
-      </section>
-    </div>
+      </WorkspaceListPanel>
+    </WorkspaceSidebar>
   )
 }

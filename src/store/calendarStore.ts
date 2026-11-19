@@ -39,6 +39,14 @@ export interface CalendarEventItem {
  */
 export type TimedTaskAction = 'remind' | 'market_digest'
 
+/**
+ * 定时任务触发后的通知出口：
+ * - both：应用内 Toast + 系统通知（默认，兼容旧数据）
+ * - system：只走系统通知（窗口最小化到托盘也能看见）
+ * - in-app：只弹应用内 Toast
+ */
+export type TimedTaskNotifyMode = 'both' | 'system' | 'in-app'
+
 export interface TimedTaskItem {
   id: string
   title: string
@@ -51,6 +59,8 @@ export interface TimedTaskItem {
   /** 是否仅在上班日触发 */
   workdaysOnly: boolean
   enabled: boolean
+  /** 通知方式；缺省按 both 处理，兼容旧数据 */
+  notifyMode?: TimedTaskNotifyMode
   /** 触发动作；缺省按 remind 处理，兼容旧数据 */
   action?: TimedTaskAction
   /**

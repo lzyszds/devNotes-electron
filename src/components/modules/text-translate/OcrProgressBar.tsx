@@ -215,29 +215,29 @@ function ProgressPane({ run }: { run: OcrRunState | null }) {
         {done ? (
           <Check size={13} className="text-emerald-600" />
         ) : (
-          <Loader2 size={13} className="animate-spin text-brand-500" />
+          <Loader2 size={13} className="animate-spin text-[#191918]" />
         )}
       </span>
 
       <span
-        className={`shrink-0 text-[11px] ${done ? 'text-emerald-600' : 'text-slate-700 '}`}
+        className={`shrink-0 text-[11px] ${done ? 'text-emerald-600' : 'text-[#191918]'}`}
       >
         {label}
       </span>
 
       {/* 实测耗时：识别中一直往上走，完成时定格成总耗时 */}
-      <span className="w-11 shrink-0 font-mono tabular-nums text-slate-400" title="本次识别已用时间">
+      <span className="w-11 shrink-0 font-mono tabular-nums text-[#787774]" title="本次识别已用时间">
         {formatMs(elapsed)}
       </span>
 
-      <div className="h-1 min-w-10 flex-1 overflow-hidden rounded-full bg-slate-200/80">
+      <div className="h-1 min-w-10 flex-1 overflow-hidden rounded-full bg-[#E6E6E3]">
         <div
-          className={`fe-ocr-fill h-full rounded-full ${done ? 'bg-emerald-500' : 'bg-brand-500'}`}
+          className={`fe-ocr-fill h-full rounded-full ${done ? 'bg-emerald-500' : 'bg-[#1C1C1C]'}`}
           style={{ width: `${shown * 100}%` }}
         />
       </div>
 
-      <span className="w-8 shrink-0 text-right font-mono tabular-nums text-slate-500">
+      <span className="w-8 shrink-0 text-right font-mono tabular-nums text-[#787774]">
         {percent}%
       </span>
     </div>

@@ -171,7 +171,7 @@ export default function CaptureOverlay() {
   // 出错时给一块不透底的界面 + 能用的关闭按钮，绝不能让用户卡在全屏遮罩里
   if (error) {
     return (
-      <div className="fixed inset-0 flex items-center justify-center bg-slate-900 text-white text-sm">
+      <div className="fixed inset-0 flex items-center justify-center bg-[#1C1C1C] text-white text-sm">
         <div className="text-center">
           <p className="mb-3">{error}</p>
           {/* 按钮直接调 close，不走 window.electronAPI —— 出错的场景里那个接口
@@ -188,7 +188,7 @@ export default function CaptureOverlay() {
   }
 
   // 截图还没到：这时窗口通常还没 show（主进程等 reveal 信号），这块底只作兜底
-  if (!shot) return <div className="fixed inset-0 bg-slate-900" />
+  if (!shot) return <div className="fixed inset-0 bg-[#1C1C1C]" />
 
   return (
     <div
@@ -238,7 +238,7 @@ export default function CaptureOverlay() {
           />
           {/* 尺寸标签：放在选框下方，贴到屏幕底部时改放上方 */}
           <div
-            className="absolute px-2 py-0.5 rounded-md bg-slate-900/85 text-white text-[11px] font-semibold tabular-nums pointer-events-none"
+            className="absolute px-2 py-0.5 rounded-md bg-[#1C1C1C]/85 text-white text-[11px] font-semibold tabular-nums pointer-events-none"
             style={{
               left: selection.x,
               top:
@@ -254,7 +254,7 @@ export default function CaptureOverlay() {
 
       {/* 首次进入时的操作提示 */}
       {!selection && (
-        <div className="absolute left-1/2 top-10 -translate-x-1/2 px-4 py-2 rounded-xl bg-slate-900/85 text-white text-[13px] pointer-events-none">
+        <div className="absolute left-1/2 top-10 -translate-x-1/2 px-4 py-2 rounded-xl bg-[#1C1C1C]/85 text-white text-[13px] pointer-events-none">
           拖拽框选要识别的区域 · Esc 取消
         </div>
       )}
