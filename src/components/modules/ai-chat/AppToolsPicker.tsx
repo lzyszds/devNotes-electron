@@ -122,12 +122,9 @@ export const AppToolsPicker: FC = () => {
                         checked={checked}
                         onChange={(on) => toggle(item.name, on)}
                         label={
-                          <span className="flex min-w-0 flex-col gap-0.5">
+                          <span className="flex min-w-0 flex-col gap-0.5 cursor-pointer">
                             <span className="flex items-center gap-1.5 text-xs font-medium text-[#191918]">
                               {item.label}
-                              {checked ? (
-                                <Check size={11} className="text-[#22C55E]" />
-                              ) : null}
                             </span>
                             <span className="line-clamp-2 text-[10.5px] leading-snug font-normal text-[#787774]">
                               {item.description}

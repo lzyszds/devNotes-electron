@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 /*
@@ -46,14 +47,14 @@ export default function CaptureOverlay() {
    * 遮罩层会盖住整个屏幕，一旦关不掉用户就卡死了，所以必须有兜底。
    */
   const close = useCallback(() => {
-    const api = window.electronAPI
+    const api = platform.native
     if (api?.cancelCapture) void api.cancelCapture()
     else window.close()
   }, [])
 
   // 主进程把截图推过来（也可能是窗口打开时已经在等，见 preload 的实现）
   useEffect(() => {
-    const api = window.electronAPI
+    const api = platform.native
     if (!api?.onCaptureReady) {
       setError('截图接口不可用')
       return
@@ -97,7 +98,7 @@ export default function CaptureOverlay() {
     if (!error && (!shot || loadedSource !== shot.dataUrl)) return
     let secondFrame = 0
     const firstFrame = requestAnimationFrame(() => {
-      secondFrame = requestAnimationFrame(() => window.electronAPI?.notifyCaptureShown?.())
+      secondFrame = requestAnimationFrame(() => platform.native.notifyCaptureShown())
     })
     return () => {
       cancelAnimationFrame(firstFrame)
@@ -157,7 +158,7 @@ export default function CaptureOverlay() {
     try {
       if (!imageRef.current) throw new Error('截图底图未就绪')
       const cropped = cropSelection(imageRef.current, shot, selection)
-      await window.electronAPI?.finishCapture?.(cropped)
+      await platform.native.finishCapture(cropped)
     } catch (e) {
       setError(e instanceof Error ? e.message : '裁剪失败')
     }
@@ -174,7 +175,7 @@ export default function CaptureOverlay() {
       <div className="fixed inset-0 flex items-center justify-center bg-[#1C1C1C] text-white text-sm">
         <div className="text-center">
           <p className="mb-3">{error}</p>
-          {/* 按钮直接调 close，不走 window.electronAPI —— 出错的场景里那个接口
+          {/* 按钮直接调 close，不走 platform.native —— 出错的场景里那个接口
               本身可能就不可用，再依赖它等于没给退路 */}
           <button
             onClick={close}

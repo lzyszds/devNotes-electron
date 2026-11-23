@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 /**
  * 同步口令派生出的本地加密密钥。
  *
@@ -14,7 +15,7 @@ type SyncSecrets = { workerToken: string; encryptionPassword: string }
  * 之后每次保存配置只经 IPC 单向前送，不回读明文。
  */
 export async function loadSyncSecrets(): Promise<SyncSecrets & { remembered: boolean; available: boolean }> {
-  const api = window.electronAPI
+  const api = platform.native
   if (!api?.syncSecretsLoad) return { workerToken: '', encryptionPassword: '', remembered: false, available: false }
   try {
     return await api.syncSecretsLoad()
@@ -26,13 +27,13 @@ export async function loadSyncSecrets(): Promise<SyncSecrets & { remembered: boo
 export async function saveSyncSecrets(
   payload: Partial<SyncSecrets> & { remember?: boolean },
 ): Promise<{ remembered: boolean; available: boolean }> {
-  const api = window.electronAPI
+  const api = platform.native
   if (!api?.syncSecretsSave) throw new Error('当前环境不支持安全存储（缺少主进程桥）')
   return api.syncSecretsSave(payload)
 }
 
 export async function clearSyncSecrets(): Promise<void> {
-  await window.electronAPI?.syncSecretsClear?.()
+  await platform.native.syncSecretsClear()
 }
 
 /** 口令 → AES-256-GCM 密钥（不可导出、只能加解密） */

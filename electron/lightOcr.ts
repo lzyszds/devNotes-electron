@@ -21,6 +21,12 @@ import path from 'node:path'
  * 读不了 asar（native .node 也一样）， Hence package.json 的 asarUnpack 配置。
  * asar 内的 require.resolve 会指向 app.asar/...，统一替换成
  * app.asar.unpacked 后再 existsSync。
+ *
+ * 模型包（ppocrv6-small）不能按后端裁文件：native 会按 SHA256SUMS 和
+ * manifest.files 整包校验，少一个 webgpu / CoreML 文件引擎直接起不来。
+ * 应用本身不做 PDF OCR，所以 darwin/win32 包里的 pdfium 中文字体
+ * （NotoSansSC，约 8MB）可以不打进安装包；PDF 识别路径是懒加载，
+ * 字体缺失只影响那条没接上的能力。
  */
 
 export type LightOcrOutcome =

@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 /** 用户自定义翻译接口的请求构造与响应解析：OpenAI 兼容 / LibreTranslate */
 
 import { translateFetch } from "./translateFetch";
@@ -220,7 +221,7 @@ export function parseLibreTranslateResponse(raw: string): AdapterOutcome {
 }
 
 function inElectron(): boolean {
-  return typeof window !== "undefined" && !!window.electronAPI?.translateFetch;
+  return typeof window !== "undefined" && !!platform.translate.fetch;
 }
 
 /** 主进程代理请求失败时补一句排障提示 */

@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 /*
  * 第二批应用工具：局域网互传、WebSocket 探测、JSON 工具箱、电脑套件
  * （内存释放 / 进程内存 / 网速 / 网络探测 / 端口占用）。
@@ -38,7 +39,7 @@ const lanTransfer: AiAppToolDefinition = {
     additionalProperties: false,
   },
   async execute(args) {
-    const api = window.electronAPI
+    const api = platform.native
     if (!api?.lanStatus) return failResult('局域网互传仅桌面版可用')
     const action = asString(args.action) || 'status'
     try {
@@ -451,7 +452,7 @@ const memoryRelease: AiAppToolDefinition = {
     if (!asBool(args.confirm)) {
       return failResult('释放内存需要 confirm=true；请向用户确认后再调用')
     }
-    const api = window.electronAPI
+    const api = platform.native
     if (!api?.memoryRelease) return failResult('一键释放内存仅桌面版 / macOS 可用')
     try {
       const result = await api.memoryRelease()
@@ -485,7 +486,7 @@ const analyzeMemory: AiAppToolDefinition = {
     additionalProperties: false,
   },
   async execute(args) {
-    const api = window.electronAPI
+    const api = platform.native
     if (!api?.systemInfo) return failResult('系统内存分析仅桌面版可用')
     const limit = Math.min(40, Math.max(1, Math.round(asNumber(args.limit) ?? 15)))
     const query = asString(args.query).toLowerCase()
@@ -555,7 +556,7 @@ const speedTest: AiAppToolDefinition = {
     additionalProperties: false,
   },
   async execute() {
-    const api = window.electronAPI
+    const api = platform.native
     const start = api?.speedtestStart
     const onEvent = api?.onSpeedtestEvent
     if (!start || !onEvent) {
@@ -638,7 +639,7 @@ const netProbe: AiAppToolDefinition = {
     additionalProperties: false,
   },
   async execute(args) {
-    const api = window.electronAPI
+    const api = platform.native
     const mode = asString(args.mode)
     try {
       if (mode === 'tcp') {
@@ -783,7 +784,7 @@ const portsInspect: AiAppToolDefinition = {
     additionalProperties: false,
   },
   async execute(args) {
-    const api = window.electronAPI
+    const api = platform.native
     if (!api?.portsInspect) return failResult('端口排查仅桌面版可用')
 
     const killPid = asNumber(args.killPid)
@@ -1164,7 +1165,7 @@ const runMarketDigestNow: AiAppToolDefinition = {
       })
       const shouldNotify = args.notify === undefined ? true : asBool(args.notify, true)
       if (shouldNotify && digest.notable) {
-        void window.electronAPI?.showNotification?.(digest.title, digest.body, {
+        void platform.notifications.show?.(digest.title, digest.body, {
           focusMainWindow: false,
         })
       }

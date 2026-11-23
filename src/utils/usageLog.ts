@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 /**
  * 使用行为的轻量日志（electron-store；旧 localStorage 仅一次性 peek 迁移）。
  *
@@ -104,7 +105,7 @@ function readJSON<T extends Record<string, number>>(key: string, fallback: T): T
 
   if (!storeHydrateStarted.has(key)) {
     storeHydrateStarted.add(key)
-    const api = window.electronAPI
+    const api = platform.native
     if (api?.storeGet) {
       void api.storeGet(key).then((stored) => {
         if (!stored || typeof stored !== 'object') return
@@ -119,7 +120,7 @@ function readJSON<T extends Record<string, number>>(key: string, fallback: T): T
 }
 
 function writeJSON(key: string, value: unknown): void {
-  const api = window.electronAPI
+  const api = platform.native
   if (api?.storeSet) {
     void api.storeSet(key, value).catch(() => {
       /* 磁盘已满或受限时静默跳过，避免影响应用主功能 */
@@ -129,7 +130,7 @@ function writeJSON(key: string, value: unknown): void {
 
 function writeJSONSync(key: string, value: unknown): void {
   try {
-    window.electronAPI?.storeSetSync?.(key, value)
+    platform.store.flushSync?.(key, value)
   } catch {
     /* ignore */
   }

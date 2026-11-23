@@ -1,28 +1,30 @@
 /**
- * Android(Capacitor)环境下补齐 window.electronAPI。
+ * Capacitor(Android / iOS) 适配器 —— 用原生插件实现与 Electron 同形的 Platform。
  *
- * 渲染层的原生能力全部走 `window.electronAPI?.xxx` 可选链，桌面端由 preload 注入。
- * 移动端没有 preload，这里用 Capacitor 插件实现同名 API，
- * 让既有调用路径原样生效，而不是在每个调用点再加一层平台分支。
+ * 这里的逻辑原本散在 utils/capacitorBridge.ts（那份是往 window.electronAPI 上
+ * 补齐同名方法供旧代码调用）。现在它收敛进 platform 层：业务直接用 platform.xxx，
+ * 不再经过 window 全局对象。
  */
-import { Capacitor, CapacitorHttp } from '@capacitor/core'
+import { CapacitorHttp } from '@capacitor/core'
 import { Preferences } from '@capacitor/preferences'
 import { Clipboard } from '@capacitor/clipboard'
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem'
 import { App } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
+import type { Platform, TranslateRequest } from './types'
+import { createUnsupportedNative } from './types'
 
 // 笔记文件落在应用沙箱的 Documents 目录下
 const NOTES_DIR = 'devNotes'
 
-/** electron-store 存的是任意 JSON，而 Preferences 只接受字符串，这里做编解码 */
-async function storeGet(key: string) {
+/** electron-store 存任意 JSON，Preferences 只收字符串，这里做编解码 */
+async function storeGet<T = unknown>(key: string): Promise<T | null> {
   const { value } = await Preferences.get({ key })
   if (value == null) return null
   try {
-    return JSON.parse(value)
+    return JSON.parse(value) as T
   } catch {
-    return value
+    return value as unknown as T
   }
 }
 
@@ -38,13 +40,7 @@ async function storeDelete(key: string) {
  * 走 CapacitorHttp 原生网络栈，绕开 WebView 的 CORS 限制。
  * 桌面端这一步是主进程代理做的，移动端没有主进程。
  */
-async function translateFetch(options: {
-  url: string
-  method?: string
-  headers?: Record<string, string>
-  body?: string
-  timeout?: number
-}) {
+async function translateFetch(options: TranslateRequest) {
   try {
     let data: unknown
     if (options.body) {
@@ -68,8 +64,7 @@ async function translateFetch(options: {
     return {
       ok: response.status >= 200 && response.status < 300,
       status: response.status,
-      text:
-        typeof response.data === 'string' ? response.data : JSON.stringify(response.data),
+      text: typeof response.data === 'string' ? response.data : JSON.stringify(response.data),
     }
   } catch (error) {
     return {
@@ -139,45 +134,70 @@ async function notesSaveFile(options: { content: string; defaultPath?: string })
   return { path: result.uri, name }
 }
 
-export function installCapacitorBridge() {
-  if (!Capacitor.isNativePlatform() || window.electronAPI) return
+export const mobilePlatform: Platform = {
+  kind: 'mobile',
 
-  window.electronAPI = {
-    // 桌面窗口控制，移动端无对应概念
-    minimizeWindow: async () => {},
-    maximizeWindow: async () => {},
-    closeWindow: async () => {},
-    openTool: async () => {},
-    showNotification: async () => {},
-    getAppVersion: async () => (await App.getInfo()).version,
+  store: {
+    get: storeGet,
+    set: storeSet,
+    delete: storeDelete,
+    // 移动端无同步持久化通道；pagehide 落盘交给系统生命周期
+    flushSync: () => false,
+  },
 
-    storeGet,
-    storeSet,
-    storeDelete,
+  // 移动端无窗口控制概念
+  window: {
+    minimize: () => {},
+    maximize: () => {},
+    close: () => {},
+  },
 
-    clipboardWrite: async (text: string) => {
+  clipboard: {
+    read: async () => (await Clipboard.read()).value ?? '',
+    write: async (text) => {
       await Clipboard.write({ string: text })
     },
-    clipboardRead: async () => (await Clipboard.read()).value ?? '',
+  },
 
-    translateFetch,
+  app: {
+    getVersion: async () => (await App.getInfo()).version,
+  },
 
-    // 代理是 Electron 主进程的能力，移动端直连，留空实现保证调用方不报错
-    getProxyConfig: async () => ({ mode: 'system' as const }),
-    setProxyConfig: async (config) => config,
-    testProxy: async () => ({ ok: true, proxy: '', status: 200 }),
+  notifications: {
+    // 移动端通知由系统/后续插件负责，先保证调用不报错
+    show: async () => {},
+  },
 
-    notesOpenFile,
-    notesSaveFile,
+  translate: {
+    fetch: translateFetch,
+  },
 
-    openExternal: async (url: string) => {
+  // 代理是 Electron 主进程能力，移动端直连，给出等价默认实现
+  proxy: {
+    get: async () => ({ mode: 'direct' }),
+    set: async (cfg) => cfg,
+    test: async () => ({ ok: true, proxy: '', status: 200 }),
+  },
+
+  notes: {
+    open: notesOpenFile,
+    save: notesSaveFile,
+    // 退出前落盘是桌面端生命周期特性；移动端交给系统
+    onFlushRequest: () => () => {},
+  },
+
+  shell: {
+    openExternal: async (url) => {
       await Browser.open({ url })
     },
+  },
 
-    // 文件关联是桌面端特性(双击 .md)，移动端不会触发
-    onOpenFileRequest: () => () => {},
-    notifyRendererReady: async () => {},
-    // 退出前落盘同样是桌面端特性；移动端由系统负责生命周期
-    onNotesFlushRequest: () => () => {},
-  }
+  openTool: async () => {},
+
+  // 文件关联（双击 .md）是桌面端特性，移动端不会触发
+  onOpenFileRequest: () => () => {},
+
+  notifyRendererReady: async () => {},
+
+  native: createUnsupportedNative(),
 }

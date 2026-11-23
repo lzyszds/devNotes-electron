@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 /*
  * OpenAI 兼容接口的流式翻译。
  *
@@ -70,7 +71,7 @@ export async function translateStream(
   if (!url) return { ok: false, text: '', error: '未填写 Base URL' }
   if (!config.model.trim()) return { ok: false, text: '', error: '未填写模型名' }
 
-  const api = window.electronAPI
+  const api = platform.native
   const startStream = api?.startTranslateStream
   if (!api || !startStream) {
     return { ok: false, text: '', error: '当前环境不支持流式翻译' }

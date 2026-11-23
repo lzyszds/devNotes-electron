@@ -1,3 +1,4 @@
+import { platform } from '../../../platform'
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ExternalLink,
@@ -213,7 +214,7 @@ export default function MarketNewsPanel({ active }: { active: boolean }) {
       force?: boolean;
       silent?: boolean;
     }) => {
-      const api = window.electronAPI?.marketNews;
+      const api = platform.native.marketNews;
       if (!api) {
         setError("请在桌面版查看 Gate 资讯");
         return;
@@ -521,8 +522,8 @@ function openNewsUrl(url: string) {
   const href = normalizeNewsUrl(url);
   if (!href) return;
   // Electron 里走主进程 openExternal，比 <a target=_blank> 更稳（不会被应用内导航吞掉）
-  if (window.electronAPI?.openExternal) {
-    void window.electronAPI.openExternal(href);
+  if (platform.shell.openExternal) {
+    void platform.shell.openExternal(href);
     return;
   }
   window.open(href, "_blank", "noopener,noreferrer");

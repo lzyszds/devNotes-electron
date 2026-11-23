@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 /**
  * 一次性把旧 localStorage 迁进 electron-store，然后删掉旧 key。
  * 仅迁移期允许碰 localStorage；业务路径禁止再读写。
@@ -49,7 +50,7 @@ export async function adoptLegacyLocalJson<T>(
   storeKey: string,
   legacyKey: string,
 ): Promise<T | undefined> {
-  const api = window.electronAPI;
+  const api = platform.native;
   if (api?.storeGet) {
     try {
       const existing = await api.storeGet(storeKey);

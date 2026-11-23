@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 import {
   sortNotes,
   visibleFolders,
@@ -83,6 +84,8 @@ export interface StructuredSettings {
   clipboard?: {
     history?: unknown[]
   }
+  /** 代码片段库 */
+  snippets?: unknown
   /** 项目级 AI 渠道多服务商独立配置 */
   aiChannel?: unknown
   /** 各独立工具设置 */
@@ -168,6 +171,8 @@ export const SYNCED_SETTING_KEYS = [
   // 各工具的局部设置
   'json-i18n-settings',
   'json-i18n-protected-terms',
+  // 代码片段库（纯文本、体量小；拉取时按 id 合并而非覆盖，见 applySettings）
+  'snippets-hub',
 ] as const
 
 /**
@@ -310,7 +315,7 @@ function applyUiPrefValue(key: string, value: unknown): boolean {
  */
 export async function collectSettings(): Promise<SettingsSnapshot> {
   const snapshot: SettingsSnapshot = {}
-  const api = window.electronAPI
+  const api = platform.native
 
   for (const key of SYNCED_SETTING_KEYS) {
     try {
@@ -352,7 +357,7 @@ export async function collectSettings(): Promise<SettingsSnapshot> {
  */
 async function collectSecretSettings(): Promise<SettingsSnapshot> {
   const snapshot: SettingsSnapshot = {}
-  const api = window.electronAPI
+  const api = platform.native
 
   for (const key of SENSITIVE_SETTING_KEYS) {
     try {
@@ -456,7 +461,7 @@ function mergeClipboardHistory(localList: any[], remoteList: any[]): any[] {
  * 整体替换会把本地已有但远端没有的设置抹掉。
  */
 export async function applySettings(snapshot: SettingsSnapshot): Promise<number> {
-  const api = window.electronAPI
+  const api = platform.native
 
   let applied = 0
   for (const key of [...SYNCED_SETTING_KEYS, ...SENSITIVE_SETTING_KEYS]) {
@@ -488,6 +493,21 @@ export async function applySettings(snapshot: SettingsSnapshot): Promise<number>
           snapshot[key] as any[]
         )
         await api?.storeSet?.(key, merged)
+      } else if (key === 'snippets-hub' && Array.isArray(snapshot[key])) {
+        /*
+         * 片段库按 id 合并而不是覆盖：直接 storeSet 会让两台设备互相冲掉对方新加的片段。
+         * 合并后写盘，再通知片段的模块级缓存刷新，否则 UI 还停在旧列表上。
+         */
+        const { mergeSnippets, reloadSnippets } = await import(
+          '../components/modules/snippets/useSnippets'
+        )
+        const localCurrent = (await api?.storeGet?.(key)) || []
+        const merged = mergeSnippets(
+          Array.isArray(localCurrent) ? (localCurrent as any[]) : [],
+          snapshot[key] as any[]
+        )
+        await api?.storeSet?.(key, merged)
+        await reloadSnippets()
       } else {
         // fehelper-theme / fehelper-sidebar-width 等：仅 electron-store
         await api?.storeSet?.(key, snapshot[key])
@@ -576,6 +596,10 @@ export function packStructuredSettings(flat: SettingsSnapshot): StructuredSettin
     }
   }
 
+  if (flat['snippets-hub'] !== undefined) {
+    result.snippets = flat['snippets-hub']
+  }
+
   if (flat['ai-channel-config'] !== undefined) {
     result.aiChannel = flat['ai-channel-config']
   }
@@ -633,6 +657,9 @@ export function unpackStructuredSettings(settings: any): SettingsSnapshot {
   }
   if (settings.clipboard && typeof settings.clipboard === 'object') {
     if (settings.clipboard.history !== undefined) flat['clipboard-history'] = settings.clipboard.history
+  }
+  if (settings.snippets !== undefined) {
+    flat['snippets-hub'] = settings.snippets
   }
   if (settings.aiChannel !== undefined) {
     flat['ai-channel-config'] = settings.aiChannel
@@ -761,9 +788,9 @@ async function executeRequest(
   }
 ): Promise<{ ok: boolean; status: number; text: string }> {
   // 1. Electron 代理，彻底避免 CORS 跨域问题
-  if (window.electronAPI?.translateFetch) {
+  if (platform.translate.fetch) {
     try {
-      const res = await window.electronAPI.translateFetch({
+      const res = await platform.translate.fetch({
         url,
         method: options.method || 'GET',
         headers: options.headers,
@@ -1368,8 +1395,8 @@ export async function loadCloudflareConfig(): Promise<LoadSyncConfigResult> {
   try {
     const secrets = await loadSyncSecrets()
     let stored: LegacySyncConfig | null = null
-    if (window.electronAPI?.storeGet) {
-      const raw = await window.electronAPI.storeGet(CF_CONFIG_STORE_KEY)
+    if (platform.store.get) {
+      const raw = await platform.store.get(CF_CONFIG_STORE_KEY)
       if (raw && typeof raw === 'object') {
         stored = raw as LegacySyncConfig
         purgeLegacyLocalKeys([CF_CONFIG_STORE_KEY])
@@ -1393,7 +1420,7 @@ export async function loadCloudflareConfig(): Promise<LoadSyncConfigResult> {
       await saveSyncSecrets({ workerToken: legacyPlainToken, remember: secrets.available })
     }
     if (stored) {
-      await window.electronAPI?.storeSet?.(CF_CONFIG_STORE_KEY, {
+      await platform.store.set?.(CF_CONFIG_STORE_KEY, {
         ...config,
         workerToken: '',
         encryptionPassword: '',
@@ -1438,7 +1465,7 @@ export async function saveCloudflareConfig(
     remember,
   }).catch(() => ({ remembered: false, available: false }))
   try {
-    await window.electronAPI?.storeSet?.(CF_CONFIG_STORE_KEY, {
+    await platform.store.set?.(CF_CONFIG_STORE_KEY, {
       ...rest,
       workerToken: '',
       encryptionPassword: '',
@@ -1463,10 +1490,10 @@ export async function loadBackupSnapshots(): Promise<BackupSnapshot[]> {
    */
   try {
     purgeLegacyLocalKeys([SNAPSHOTS_STORE_KEY])
-    if (window.electronAPI?.storeGet) {
-      const stored = await window.electronAPI.storeGet(SNAPSHOTS_STORE_KEY)
+    if (platform.store.get) {
+      const stored = await platform.store.get(SNAPSHOTS_STORE_KEY)
       if (stored !== undefined && stored !== null) {
-        await window.electronAPI.storeSet(SNAPSHOTS_STORE_KEY, [])
+        await platform.store.set(SNAPSHOTS_STORE_KEY, [])
       }
     }
   } catch {
@@ -1485,8 +1512,8 @@ export async function saveBackupSnapshots(snapshots: BackupSnapshot[]): Promise<
    * 重建」的冗余数据，不值得占着渲染主线程和存储配额。
    */
   try {
-    if (window.electronAPI?.storeSet) {
-      await window.electronAPI.storeSet(SNAPSHOTS_STORE_KEY, snapshots)
+    if (platform.store.set) {
+      await platform.store.set(SNAPSHOTS_STORE_KEY, snapshots)
     }
   } catch {
     // ignore

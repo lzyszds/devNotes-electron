@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 /**
  * 统一的剪贴板读写封装。
  * 优先走主进程 Electron clipboard(打包后 file:// 场景下最可靠),
@@ -8,8 +9,8 @@ export async function copyText(text: string): Promise<boolean> {
   if (!text) return false
 
   try {
-    if (window.electronAPI?.clipboardWrite) {
-      await window.electronAPI.clipboardWrite(text)
+    if (platform.clipboard.write) {
+      await platform.clipboard.write(text)
       return true
     }
   } catch {
@@ -42,8 +43,8 @@ export async function copyText(text: string): Promise<boolean> {
 
 export async function readText(): Promise<string> {
   try {
-    if (window.electronAPI?.clipboardRead) {
-      const text = await window.electronAPI.clipboardRead()
+    if (platform.clipboard.read) {
+      const text = await platform.clipboard.read()
       return typeof text === 'string' ? text : ''
     }
   } catch {

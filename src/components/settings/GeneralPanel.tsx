@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import { useEffect, useState } from "react";
 import {
   AlertCircle,
@@ -112,7 +113,7 @@ export default function GeneralPanel({
   const [trayStatus, setTrayStatus] = useState<TrayStatusConfig | null>(null);
 
   useEffect(() => {
-    window.electronAPI
+    platform.native
       ?.trayStatusGet?.()
       .then(setTrayStatus)
       .catch(() => setTrayStatus(null));
@@ -124,7 +125,7 @@ export default function GeneralPanel({
     const optimistic = { ...trayStatus, ...patch };
     setTrayStatus(optimistic);
     try {
-      const next = await window.electronAPI?.trayStatusSet?.(optimistic);
+      const next = await platform.native.trayStatusSet(optimistic);
       if (next) setTrayStatus(next);
     } catch {
       setTrayStatus(optimistic);
@@ -137,20 +138,20 @@ export default function GeneralPanel({
   };
 
   useEffect(() => {
-    window.electronAPI
+    platform.native
       ?.getAppVersion()
       .then(setVersion)
       .catch(() => setVersion(""));
 
     // 先订阅再读取缓存，避免读取期间刚好收到下载完成事件而被旧缓存覆盖。
     let receivedStatus = false;
-    const unsub = window.electronAPI?.onUpdateStatus?.((status) => {
+    const unsub = platform.native.onUpdateStatus((status) => {
       receivedStatus = true;
       setUpdateStatus(status as UpdateStatusInfo);
     });
 
     // 读取当前已有更新状态缓存
-    window.electronAPI?.getUpdateStatus?.().then((status) => {
+    platform.native.getUpdateStatus().then((status) => {
       if (!status || receivedStatus) return;
       setUpdateStatus(status as UpdateStatusInfo);
 
@@ -165,7 +166,7 @@ export default function GeneralPanel({
         s.state === "not-available" &&
         Date.now() - (s.checkedAt || 0) > 10 * 60 * 1000;
       if (isStale) {
-        window.electronAPI?.checkForUpdates?.().catch(() => undefined);
+        platform.native.checkForUpdates().catch(() => undefined);
       }
     });
 
@@ -175,8 +176,8 @@ export default function GeneralPanel({
   const handleCheckUpdate = async () => {
     setUpdateStatus({ state: "checking" });
     try {
-      if (window.electronAPI?.checkForUpdates) {
-        const res: any = await window.electronAPI.checkForUpdates();
+      if (platform.native.checkForUpdates) {
+        const res: any = await platform.native.checkForUpdates();
         if (res && res.state === "dev-mode") {
           setUpdateStatus(res);
         }
@@ -195,7 +196,7 @@ export default function GeneralPanel({
   };
 
   const handleInstallNow = () => {
-    window.electronAPI?.installUpdate?.();
+    platform.native.installUpdate();
   };
 
   return (

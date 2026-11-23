@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import { useCallback, useEffect, useState } from 'react'
 import { Check, CircleAlert, RotateCw, Terminal } from 'lucide-react'
 import ToolShell from '../ui/ToolShell'
@@ -11,8 +12,8 @@ export default function DeveloperEnvironmentTool() {
   const refresh = useCallback(async () => {
     setBusy(true); setError('')
     try {
-      if (!window.electronAPI?.systemDevTools) throw new Error('开发环境检查需要桌面版运行')
-      setItems(await window.electronAPI.systemDevTools())
+      if (!platform.native.systemDevTools) throw new Error('开发环境检查需要桌面版运行')
+      setItems(await platform.native.systemDevTools())
     } catch (cause) { setError(cause instanceof Error ? cause.message : '检查失败') }
     finally { setBusy(false) }
   }, [])

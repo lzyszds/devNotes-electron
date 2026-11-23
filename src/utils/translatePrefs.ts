@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 /*
  * 翻译页的选项偏好：引擎、实时翻译、合并断行、识别语言。
  *
@@ -70,7 +71,7 @@ export function mergeTranslatePrefs(partial?: Partial<TranslatePrefs> | null): T
 
 export async function loadTranslatePrefs(): Promise<TranslatePrefs> {
   try {
-    const saved = await window.electronAPI?.storeGet?.(TRANSLATE_PREFS_KEY)
+    const saved = await platform.store.get?.(TRANSLATE_PREFS_KEY)
     return mergeTranslatePrefs(saved as Partial<TranslatePrefs> | undefined)
   } catch {
     return { ...DEFAULT_TRANSLATE_PREFS }
@@ -79,7 +80,7 @@ export async function loadTranslatePrefs(): Promise<TranslatePrefs> {
 
 export async function saveTranslatePrefs(prefs: TranslatePrefs): Promise<void> {
   try {
-    await window.electronAPI?.storeSet?.(TRANSLATE_PREFS_KEY, prefs)
+    await platform.store.set?.(TRANSLATE_PREFS_KEY, prefs)
   } catch {
     // 存不进去不影响本次会话使用，忽略
   }

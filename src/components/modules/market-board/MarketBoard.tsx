@@ -1,3 +1,4 @@
+import { platform } from '../../../platform'
 import { usePageVisible } from "../../../hooks/usePageVisible";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -499,7 +500,7 @@ export default function MarketBoard({
   }, []);
 
   useEffect(() => {
-    void window.electronAPI
+    void platform.native
       ?.gateCredentialsStatus?.()
       .then((status) => {
         if (alive.current) setCredentialStatus(status);
@@ -597,7 +598,7 @@ export default function MarketBoard({
   }, [market]);
 
   const refreshAccount = useCallback(async () => {
-    const api = window.electronAPI?.marketAccount;
+    const api = platform.native.marketAccount;
     if (!api || credentialStatus?.configured !== true) return;
     const gen = accountGen.current;
     const seq = ++accountSeq.current;
@@ -656,7 +657,7 @@ export default function MarketBoard({
   }, [credentialStatus?.configured, accountCache, accountData]);
 
   const saveCredentials = async () => {
-    const api = window.electronAPI?.gateCredentialsSave;
+    const api = platform.native.gateCredentialsSave;
     if (!api || credentialSaving) return;
     setCredentialSaving(true);
     setCredentialError("");
@@ -688,7 +689,7 @@ export default function MarketBoard({
   };
 
   const clearCredentials = async () => {
-    const api = window.electronAPI?.gateCredentialsClear;
+    const api = platform.native.gateCredentialsClear;
     if (!api) return;
     try {
       const status = await api();
@@ -724,7 +725,7 @@ export default function MarketBoard({
   ]);
 
   const refresh = useCallback(async () => {
-    const api = window.electronAPI?.marketQuotes;
+    const api = platform.native.marketQuotes;
     if (!api) {
       setError("请在桌面版中查看实时行情");
       setHasLoaded(true);
@@ -985,7 +986,7 @@ export default function MarketBoard({
     let cancelled = false;
     void (async () => {
       try {
-        const result = await window.electronAPI?.marketCandles?.({
+        const result = await platform.native.marketCandles({
           symbol: active.symbol,
           kind: active.kind,
         });
@@ -1020,7 +1021,7 @@ export default function MarketBoard({
         const candleKey = `${item.kind}:${item.symbol.toUpperCase()}`;
         if (candlesMap[candleKey] && candlesMap[candleKey].length > 0) continue;
         try {
-          const res = await window.electronAPI?.marketCandles?.({
+          const res = await platform.native.marketCandles({
             symbol: item.symbol,
             kind: item.kind,
           });
@@ -1243,7 +1244,7 @@ export default function MarketBoard({
    */
   const loadHotQuotes = useCallback(
     async (opts?: { force?: boolean; silent?: boolean }) => {
-      const api = window.electronAPI?.marketHot;
+      const api = platform.native.marketHot;
       if (!api) {
         setHotError("请在桌面版查看行情发现");
         return;
@@ -1296,7 +1297,7 @@ export default function MarketBoard({
   );
 
   const loadMoreHotQuotes = useCallback(async () => {
-    const api = window.electronAPI?.marketHot;
+    const api = platform.native.marketHot;
     if (!api || hotLoadingMoreRef.current || !hotHasMoreRef.current) return;
     hotLoadingMoreRef.current = true;
     setHotLoadingMore(true);

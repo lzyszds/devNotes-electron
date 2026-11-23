@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 /*
  * AI 在线会话：会话持久化存储与会话生命周期管理。
  *
@@ -161,7 +162,7 @@ export function dispatchAiChatAction(action: AiChatSidebarAction): boolean {
 }
 
 /*
- * 首屏同步种子：preload 在渲染层脚本执行前就把这两个键同步读进 window.electronAPI.preloadedStore
+ * 首屏同步种子：preload 在渲染层脚本执行前就把这两个键同步读进 platform.native.preloadedStore
  * （见 electron/preload.ts 的 PRELOADED_STORE_KEYS）。
  *
  * 没有它的时候，刷新后首屏只能先渲染一个默认空会话 —— 也就是先看到「新对话」开场，
@@ -174,7 +175,7 @@ let seeded = false
 
 function seedFromPreload(): void {
   seeded = true
-  const preloaded = window.electronAPI?.preloadedStore
+  const preloaded = platform.native.preloadedStore
   if (!preloaded) return
 
   const storedSessions = preloaded[AI_CHAT_SESSIONS_STORAGE_KEY]
@@ -217,8 +218,8 @@ export async function loadChatSessions(): Promise<AiChatSession[]> {
   }
   try {
     let stored: unknown = null
-    if (window.electronAPI?.storeGet) {
-      stored = await window.electronAPI.storeGet(AI_CHAT_SESSIONS_STORAGE_KEY)
+    if (platform.store.get) {
+      stored = await platform.store.get(AI_CHAT_SESSIONS_STORAGE_KEY)
     }
 
     if (!stored || !Array.isArray(stored) || stored.length === 0) {
@@ -226,7 +227,7 @@ export async function loadChatSessions(): Promise<AiChatSession[]> {
       if (Array.isArray(legacy) && legacy.length > 0) {
         stored = legacy
         try {
-          await window.electronAPI?.storeSet?.(AI_CHAT_SESSIONS_STORAGE_KEY, legacy)
+          await platform.store.set?.(AI_CHAT_SESSIONS_STORAGE_KEY, legacy)
         } catch {
           /* ignore */
         }
@@ -245,7 +246,7 @@ export async function loadChatSessions(): Promise<AiChatSession[]> {
       const deduped = dedupeSessions(rawList)
       cachedSessions = deduped
       if (deduped.length !== rawList.length) {
-        window.electronAPI?.storeSet?.(AI_CHAT_SESSIONS_STORAGE_KEY, deduped).catch(() => {})
+        platform.store.set?.(AI_CHAT_SESSIONS_STORAGE_KEY, deduped).catch(() => {})
       }
       sessionListeners.forEach((fn) => fn(cachedSessions!))
       return cachedSessions
@@ -315,16 +316,16 @@ export function flushChatSessions(): void {
   if (!sessions) return
   pendingSessions = null
   cachedSessions = sessions
-  if (window.electronAPI?.storeSet) {
-    window.electronAPI.storeSet(AI_CHAT_SESSIONS_STORAGE_KEY, sessions).catch(() => {})
+  if (platform.store.set) {
+    platform.store.set(AI_CHAT_SESSIONS_STORAGE_KEY, sessions).catch(() => {})
   }
 }
 
 /** 读取上次停留的会话 ID */
 export async function loadActiveSessionId(): Promise<string | null> {
   try {
-    if (window.electronAPI?.storeGet) {
-      const stored = await window.electronAPI.storeGet(AI_CHAT_ACTIVE_ID_KEY)
+    if (platform.store.get) {
+      const stored = await platform.store.get(AI_CHAT_ACTIVE_ID_KEY)
       if (typeof stored === 'string') {
         cachedActiveId = stored
         purgeLegacyLocalKeys([AI_CHAT_ACTIVE_ID_KEY])
@@ -336,7 +337,7 @@ export async function loadActiveSessionId(): Promise<string | null> {
     if (legacy) {
       cachedActiveId = legacy
       try {
-        await window.electronAPI?.storeSet?.(AI_CHAT_ACTIVE_ID_KEY, legacy)
+        await platform.store.set?.(AI_CHAT_ACTIVE_ID_KEY, legacy)
       } catch {
         /* ignore */
       }
@@ -355,8 +356,8 @@ export async function saveActiveSessionId(id: string): Promise<void> {
   cachedActiveId = id
   activeIdListeners.forEach((fn) => fn(id))
   try {
-    if (window.electronAPI?.storeSet) {
-      await window.electronAPI.storeSet(AI_CHAT_ACTIVE_ID_KEY, id)
+    if (platform.store.set) {
+      await platform.store.set(AI_CHAT_ACTIVE_ID_KEY, id)
     }
   } catch {
     // ignore

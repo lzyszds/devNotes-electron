@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 /*
  * 行情资讯巡检：给定时任务 market_digest 用。
  *
@@ -36,7 +37,7 @@ export async function collectMarketDigest(options?: {
   const contracts = watchlist.filter((x) => x.kind === 'contract').map((x) => x.symbol)
 
   let quotes = store.quotesCache
-  const quotesApi = window.electronAPI?.marketQuotes
+  const quotesApi = platform.native.marketQuotes
   if (quotesApi && (spot.length || contracts.length)) {
     try {
       const fresh = await quotesApi({ spot, contracts })
@@ -63,7 +64,7 @@ export async function collectMarketDigest(options?: {
 
   let news: MarketDigestResult['news'] = []
   if (includeNews) {
-    const newsApi = window.electronAPI?.marketNews
+    const newsApi = platform.native.marketNews
     let items = store.newsCache?.items ?? []
     if (newsApi) {
       try {

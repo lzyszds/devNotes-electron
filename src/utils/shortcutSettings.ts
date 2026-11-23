@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 /*
  * 全局与应用内快捷键的定义与存储。
  *
@@ -393,7 +394,7 @@ export function getShortcutMap(): ShortcutMap {
  *  2. 云端同步把设置写回本地之后 —— 内存缓存还是旧值，得刷新才会生效
  */
 export async function refreshShortcutMap(): Promise<ShortcutMap> {
-  const api = window.electronAPI
+  const api = platform.native
   try {
     // store 尚无权威数据时，一次性把旧 localStorage 迁进去再删
     if (api?.storeGet) {
@@ -438,7 +439,7 @@ export async function saveShortcutMap(next: ShortcutMap): Promise<{ failed: stri
   cachedMap = next
 
   let failed: string[] = []
-  const api = window.electronAPI
+  const api = platform.native
   if (api?.setShortcuts) {
     try {
       const result = await api.setShortcuts(next)
@@ -494,7 +495,7 @@ export function setRecordingShortcut(next: boolean): void {
   if (recording === next) return
   recording = next
   // 全局快捷键在主进程注册，那边也得暂停，否则录 ⌥A 时窗口会被真的唤起
-  window.electronAPI?.setShortcutRecording?.(next)
+  platform.native.setShortcutRecording(next)
   recordingListeners.forEach((listener) => listener(next))
 }
 

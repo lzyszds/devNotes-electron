@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import { useState, useRef, useEffect } from 'react'
 import QRCode from 'qrcode'
 import jsQR from 'jsqr'
@@ -383,7 +384,7 @@ export default function QrCodeTool() {
                     {/^https?:\/\//i.test(decoded.data) && (
                       <button
                         type="button"
-                        onClick={() => window.electronAPI?.openExternal?.(decoded.data)}
+                        onClick={() => platform.shell.openExternal?.(decoded.data)}
                         className="text-[11px] font-semibold text-[#191918] underline decoration-[#D4D4D0] hover:decoration-[#1C1C1C]"
                       >
                         在浏览器中打开

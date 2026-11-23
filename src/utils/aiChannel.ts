@@ -7,6 +7,7 @@
  */
 
 import { peekLegacyLocalJson, purgeLegacyLocalKeys } from '../store/migrateLocalKey'
+import { platform } from '../platform'
 import { PROVIDER_PRESETS, type ProviderPreset } from './translateConfig'
 import { translateFetch } from './translateFetch'
 
@@ -159,7 +160,7 @@ export async function persistChannelModelsCache(
   const next = withChannelModelsCache(cachedConfig, channelId, baseUrl, apiKey, models)
   cachedConfig = next
   try {
-    await window.electronAPI?.storeSet?.(AI_CHANNEL_STORAGE_KEY, next)
+    await platform.store.set(AI_CHANNEL_STORAGE_KEY, next)
   } catch {
     // ignore
   }
@@ -471,16 +472,14 @@ export async function loadAiChannel(): Promise<AiChannelConfig> {
   try {
     let stored: unknown = null
 
-    if (window.electronAPI?.storeGet) {
-      stored = await window.electronAPI.storeGet(AI_CHANNEL_STORAGE_KEY)
-    }
+    stored = await platform.store.get(AI_CHANNEL_STORAGE_KEY)
 
     if (!stored || typeof stored !== 'object') {
       const legacy = peekLegacyLocalJson<Partial<AiChannelConfig>>(AI_CHANNEL_STORAGE_KEY)
       if (legacy && typeof legacy === 'object') {
         stored = legacy
         try {
-          await window.electronAPI?.storeSet?.(AI_CHANNEL_STORAGE_KEY, legacy)
+          await platform.store.set(AI_CHANNEL_STORAGE_KEY, legacy)
         } catch {
           /* ignore */
         }
@@ -546,7 +545,7 @@ export async function saveAiChannel(config: AiChannelConfig): Promise<AiChannelC
   publish(next)
 
   try {
-    await window.electronAPI?.storeSet?.(AI_CHANNEL_STORAGE_KEY, next)
+    await platform.store.set?.(AI_CHANNEL_STORAGE_KEY, next)
   } catch {
     // ignore
   }

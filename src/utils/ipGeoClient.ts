@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 /*
  * IP 归属地客户端：Electron 走主进程 IPC（跟随代理）；Web 直连 fetch。
  * 本地属性分析见 ipAddress.ts；泄漏探针仅 Electron 可用。
@@ -170,19 +171,19 @@ async function webLookup(ipInput: string, backupOnly: boolean): Promise<IpGeoLoo
 }
 
 export async function lookupIpGeo(ip?: string): Promise<IpGeoLookupResult> {
-  const api = window.electronAPI
+  const api = platform.native
   if (api?.ipGeoLookup) return api.ipGeoLookup(ip ?? '')
   return webLookup(ip ?? '', false)
 }
 
 export async function lookupBackupOnly(ip?: string): Promise<IpGeoLookupResult> {
-  const api = window.electronAPI
+  const api = platform.native
   if (api?.ipGeoLookupBackup) return api.ipGeoLookupBackup(ip ?? '')
   return webLookup(ip ?? '', true)
 }
 
 export async function collectProbe(ip: string): Promise<IpGeoProbeBundle | null> {
-  const api = window.electronAPI
+  const api = platform.native
   if (!api?.ipGeoProbe) return null
   return api.ipGeoProbe(ip)
 }

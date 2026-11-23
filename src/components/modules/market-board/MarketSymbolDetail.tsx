@@ -1,3 +1,4 @@
+import { platform } from '../../../platform'
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -219,7 +220,7 @@ export default function MarketSymbolDetail({
 
   const fetchChart = useCallback(
     async (silent = false) => {
-      const api = window.electronAPI?.marketCandles;
+      const api = platform.native.marketCandles;
       if (!api) return;
       const seq = ++seqRef.current;
       if (!silent) setChartLoading(true);
@@ -241,7 +242,7 @@ export default function MarketSymbolDetail({
 
   const fetchTrades = useCallback(
     async (silent = false) => {
-      const api = window.electronAPI?.marketTrades;
+      const api = platform.native.marketTrades;
       if (!api) return;
       const seq = ++tradeSeq.current;
       if (!silent) setTradeLoading(true);
@@ -264,7 +265,7 @@ export default function MarketSymbolDetail({
 
   const fetchNews = useCallback(
     async (options?: { force?: boolean; silent?: boolean }) => {
-      const api = window.electronAPI?.marketSymbolNews;
+      const api = platform.native.marketSymbolNews;
       if (!api) return;
       const seq = ++newsSeq.current;
       if (!options?.silent) {
@@ -340,8 +341,8 @@ export default function MarketSymbolDetail({
 
   const handleOpenNews = (url?: string) => {
     if (!url) return;
-    if (window.electronAPI?.openExternal) {
-      void window.electronAPI.openExternal(url);
+    if (platform.shell.openExternal) {
+      void platform.shell.openExternal(url);
     } else {
       window.open(url, "_blank", "noopener,noreferrer");
     }

@@ -1,3 +1,4 @@
+import { platform } from '../../../platform'
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import {
   Calendar as CalendarIcon,
@@ -284,8 +285,8 @@ export default function CalendarTool() {
     async (targetCity = city) => {
       setWeatherLoading(true)
       try {
-        if (window.electronAPI?.calendarFetchWeather) {
-          const res = await window.electronAPI.calendarFetchWeather({
+        if (platform.native.calendarFetchWeather) {
+          const res = await platform.native.calendarFetchWeather({
             city: targetCity.name,
             lat: targetCity.lat,
             lon: targetCity.lon,
@@ -357,8 +358,8 @@ export default function CalendarTool() {
     async (silent = false) => {
       setLocatingAuto(true)
       try {
-        if (window.electronAPI?.calendarLocateAuto) {
-          const geo = await window.electronAPI.calendarLocateAuto()
+        if (platform.native.calendarLocateAuto) {
+          const geo = await platform.native.calendarLocateAuto()
           const nextCity = {
             name: geo.city,
             province: geo.province,
@@ -2202,8 +2203,8 @@ function CitySelectorModal({
   useEffect(() => {
     let cancelled = false
     const run = async () => {
-      if (window.electronAPI?.calendarSearchCities) {
-        const list = await window.electronAPI.calendarSearchCities(query)
+      if (platform.native.calendarSearchCities) {
+        const list = await platform.native.calendarSearchCities(query)
         if (!cancelled) setResults(list)
       }
     }

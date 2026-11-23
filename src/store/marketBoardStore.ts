@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { electronPersistStorage } from "./electronPersistStorage";
@@ -334,7 +335,7 @@ function isDefaultWatchlist(list: MarketWatchItem[]): boolean {
 
 /** 兼容旧 electron-store 里单独存的 watchlist / alerts */
 export async function hydrateMarketBoardFromLegacyStore() {
-  const api = window.electronAPI;
+  const api = platform.native;
   if (!api?.storeGet) return;
   try {
     const watch = await api.storeGet("market-board-watchlist-v1");

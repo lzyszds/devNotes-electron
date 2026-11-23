@@ -1,56 +1,44 @@
 import type { StateStorage } from "zustand/middleware";
+import { platform } from "../platform";
 
 /**
- * zustand persist → 主进程 electron-store。
- * 无 Electron IPC 时（纯 Web）退到进程内 Map，绝不回写 localStorage。
+ * zustand persist → 主进程 electron-store（经 Platform 端口）。
  *
- * zustand 传入的是 JSON 字符串；我们 parse 后把对象交给 storeSet，
- * 读回时再 stringify，避免 electron-store 里再套一层转义字符串。
+ * 走 platform.store 后不再直接摸 window.electronAPI：
+ * 桌面端转发到 electron-store，移动端落 Capacitor Preferences，
+ * 纯 Web 退到进程内 Map（见 platform/web.ts），绝不回写 localStorage。
+ *
+ * zustand 传入的是 JSON 字符串；我们 parse 后把对象交给 store，
+ * 读回时再 stringify，避免存储层里再套一层转义字符串。
  */
-const memoryFallback = new Map<string, string>();
-
 export const electronPersistStorage: StateStorage = {
   getItem: async (name) => {
-    const api = window.electronAPI;
-    if (api?.storeGet) {
-      try {
-        const value = await api.storeGet(name);
-        if (value == null) return null;
-        return typeof value === "string" ? value : JSON.stringify(value);
-      } catch {
-        return null;
-      }
+    try {
+      const value = await platform.store.get<string>(name);
+      if (value == null) return null;
+      return typeof value === "string" ? value : JSON.stringify(value);
+    } catch {
+      return null;
     }
-    return memoryFallback.get(name) ?? null;
   },
   setItem: async (name, value) => {
-    const api = window.electronAPI;
-    if (api?.storeSet) {
+    try {
+      let parsed: unknown = value;
       try {
-        let parsed: unknown = value;
-        try {
-          parsed = JSON.parse(value);
-        } catch {
-          /* 非 JSON 就原样存 */
-        }
-        await api.storeSet(name, parsed);
+        parsed = JSON.parse(value);
       } catch {
-        /* 写失败不抛到 UI */
+        /* 非 JSON 就原样存 */
       }
-      return;
+      await platform.store.set(name, parsed);
+    } catch {
+      /* 写失败不抛到 UI */
     }
-    memoryFallback.set(name, value);
   },
   removeItem: async (name) => {
-    const api = window.electronAPI;
-    if (api?.storeDelete) {
-      try {
-        await api.storeDelete(name);
-      } catch {
-        /* ignore */
-      }
-      return;
+    try {
+      await platform.store.delete(name);
+    } catch {
+      /* ignore */
     }
-    memoryFallback.delete(name);
   },
 };

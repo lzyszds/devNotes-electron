@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 /*
  * 全局提醒调度：定时任务 + 日历事项到点提醒。
  *
@@ -30,7 +31,7 @@ function dispatchNotify(task: TimedTaskItem, title: string, body: string, showTo
   const mode = resolveNotifyMode(task)
   if (mode !== 'in-app') {
     /* focusMainWindow：点通知能把藏到托盘的主窗口唤回来，否则点一下没有任何反馈 */
-    void window.electronAPI?.showNotification?.(title, body, { focusMainWindow: true })
+    void platform.notifications.show?.(title, body, { focusMainWindow: true })
   }
   if (mode !== 'system') {
     showToast?.(`⏰ ${task.title}：${task.description || '时间到了'}`, 'default')
@@ -69,7 +70,7 @@ async function runTaskAction(task: TimedTaskItem, showToast?: ToastFn) {
         return
       }
       if (viaSystem) {
-        void window.electronAPI?.showNotification?.(digest.title, digest.body, {
+        void platform.notifications.show?.(digest.title, digest.body, {
           focusMainWindow: true,
         })
       }
@@ -77,7 +78,7 @@ async function runTaskAction(task: TimedTaskItem, showToast?: ToastFn) {
     } catch (err) {
       const message = err instanceof Error ? err.message : '行情巡检失败'
       if (viaSystem) {
-        void window.electronAPI?.showNotification?.(
+        void platform.notifications.show?.(
           `📡 ${task.title} · 巡检失败`,
           message,
           { focusMainWindow: true },
@@ -170,7 +171,7 @@ export function useAppReminderRunner(showToast?: ToastFn) {
             (ev.repeat === 'workdays' && isWorkday)
           if (matchDay && ev.time === curHHmm && ev.lastNotifiedDate !== curDateKey) {
             state.updateEvent(ev.id, { lastNotifiedDate: curDateKey })
-            void window.electronAPI?.showNotification?.(
+            void platform.notifications.show?.(
               `📅 日历事项提醒 · ${ev.title}`,
               `计划时间 ${ev.time}${ev.note ? ` · ${ev.note}` : ''}`,
               { focusMainWindow: true },

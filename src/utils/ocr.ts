@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 /*
  * 图片文字识别（OCR）。
  *
@@ -287,7 +288,7 @@ async function lightOcrText(
   image: string,
   onProgress?: (progress: OcrProgress) => void,
 ): Promise<string | null> {
-  const call = window.electronAPI?.lightOcr
+  const call = platform.native.lightOcr
   if (!call || lightSupported === false) return null
   // 起点先给一条「正在起引擎」，之后全部由主进程按引擎耗时推上来
   onProgress?.({ progress: 0, stage: 'engine', status: '准备识别引擎', weight: 15 })
@@ -297,7 +298,7 @@ async function lightOcrText(
   const startedAt = performance.now()
   let unsubscribe = () => {}
   if (onProgress) {
-    unsubscribe = window.electronAPI?.onOcrProgress?.((p) => {
+    unsubscribe = platform.native.onOcrProgress((p) => {
       if (p.requestId !== requestId) return
       onProgress({
         progress: p.value,

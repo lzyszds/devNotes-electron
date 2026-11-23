@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { handleTextareaKeyDown } from '../../utils/textareaIndent'
 import { Check, Copy, Eraser, Minus, Pin, PinOff, X } from 'lucide-react'
@@ -42,7 +43,7 @@ export default function ScratchpadApp() {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const saveTimer = useRef<number | null>(null)
 
-  const api = window.electronAPI
+  const api = platform.native
 
   /* ---------------- 载入与落盘 ---------------- */
 

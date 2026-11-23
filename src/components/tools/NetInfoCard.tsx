@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { Globe, Loader2, Network, RefreshCw, Wifi } from 'lucide-react'
@@ -28,7 +29,7 @@ function parseHostPort(raw: string): { host: string; port: number } | string {
 }
 
 export default function NetInfoCard() {
-  const api = window.electronAPI
+  const api = platform.native
   const available = !!api?.netInfoInterfaces
 
   const [interfaces, setInterfaces] = useState<LocalInterface[]>([])

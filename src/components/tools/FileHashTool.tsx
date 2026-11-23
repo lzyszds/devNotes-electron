@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2, FileWarning, Fingerprint, Loader2, Upload, X, XCircle } from 'lucide-react'
 import {
@@ -41,7 +42,7 @@ function guessAlgo(value: string): Algo | null {
 }
 
 export default function FileHashTool() {
-  const api = window.electronAPI
+  const api = platform.native
   const available = !!api?.hashCompute
 
   const [files, setFiles] = useState<string[]>([])

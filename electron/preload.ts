@@ -284,7 +284,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Notifications
   showNotification: (title: string, body: string, options?: { focusMainWindow?: boolean }) =>
     ipcRenderer.invoke('show-notification', title, body, options),
-  
+  /** 对本地 Electron.app 做 ad-hoc 代码签名，用于修复 macOS 开发版系统通知无法弹出授权框的问题 */
+  codesignElectronApp: () => ipcRenderer.invoke('codesign-electron-app'),
+
   // App info
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
 
@@ -610,7 +612,8 @@ declare global {
         title: string,
         body: string,
         options?: { focusMainWindow?: boolean }
-      ) => Promise<void>
+      ) => Promise<{ ok: boolean; reason?: string }>
+      codesignElectronApp: () => Promise<{ ok: boolean; reason?: string }>
       getAppVersion: () => Promise<string>
       checkForUpdates: () => Promise<unknown>
       installUpdate: () => Promise<void>

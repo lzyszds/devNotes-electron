@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { handleTextareaKeyDown } from '../../utils/textareaIndent'
 import {
@@ -51,7 +52,7 @@ const EMPTY_HINT = `随手写点什么。
 
 export default function TextScratchpadTool() {
   const { showToast } = useToast()
-  const api = window.electronAPI
+  const api = platform.native
 
   const [text, setText] = useState('')
   const [loaded, setLoaded] = useState(false)

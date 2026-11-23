@@ -25,6 +25,12 @@ let currentUpdateStatus: UpdateStatus | null = null
 let availableVersion: string | null = null
 let inFlightCheck: Promise<void> | null = null
 
+/** 同 main.ts：保持 Notification 引用，防止 macOS 上被 GC 而不弹出 */
+const activeNotifications = new Set<Notification>()
+function releaseNotification(n: Notification) {
+  activeNotifications.delete(n)
+}
+
 function now() {
   return Date.now()
 }
@@ -68,6 +74,12 @@ function notifyUpdateReady(version: string) {
     title: 'devNotes 新版本已就绪',
     body: `v${version} 已在后台下载完成，点击返回应用即可一键安装`,
     silent: false,
+  })
+  activeNotifications.add(notification)
+  notification.on('close', () => releaseNotification(notification))
+  notification.on('failed', (_event, error) => {
+    releaseNotification(notification)
+    console.warn('[updater notification] 系统通知弹出失败：', error)
   })
   notification.on('click', () => {
     const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())

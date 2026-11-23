@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronRight, ClipboardList, Copy, File, Search, Trash2, X } from 'lucide-react'
 import Tooltip from '../ui/Tooltip'
@@ -101,7 +102,7 @@ export default function ClipboardPanel() {
   const [collapsedDays, setCollapsedDays] = useState<Set<string>>(() => new Set())
 
   const searchRef = useRef<HTMLInputElement>(null)
-  const api = window.electronAPI
+  const api = platform.native
 
   /* ---------------- 数据 ---------------- */
 

@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 /*
  * IP 地址检测工具
  *
@@ -240,7 +241,7 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
   const openMaps = () => {
     if (!result || result.latitude == null || result.longitude == null) return
     const url = `https://maps.apple.com/?ll=${result.latitude},${result.longitude}&q=${encodeURIComponent(result.ip)}`
-    void window.electronAPI?.openExternal?.(url)
+    void platform.shell.openExternal?.(url)
   }
 
   const copyAll = async () => {

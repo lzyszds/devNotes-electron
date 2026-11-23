@@ -11,6 +11,16 @@ const isCapacitorBuild = process.env.BUILD_TARGET === 'capacitor'
 // 原生模块（.node 二进制）不能进打包器，必须保持外部依赖
 const external = ['electron', /^@xitanggg\//, /^@arcships\//]
 
+/*
+ * 主进程 / preload 只在正式构建时压缩、关掉 sourcemap。
+ * 开发态保持可读：主进程崩了要能对上行号。正式包里 main.js 约 1.5MB 未压缩
+ * JS，oxc 能收到一半左右，map 也不会被打进安装包。
+ *
+ * 必须用 oxc 而不是 esbuild：Vite 8 把 transformWithEsbuild 拆出去了，
+ * 项目没装 esbuild，minify: 'esbuild' 会在 closeBundle 直接构建失败。
+ */
+const isDev = process.env.NODE_ENV === 'development'
+
 const electronPlugins = [
   electron([
     {
@@ -20,8 +30,8 @@ const electronPlugins = [
       },
       vite: {
         build: {
-          sourcemap: true,
-          minify: false,
+          sourcemap: isDev,
+          minify: isDev ? false : 'oxc',
           outDir: 'dist-electron',
           rollupOptions: {
             external
@@ -36,8 +46,8 @@ const electronPlugins = [
       },
       vite: {
         build: {
-          sourcemap: true,
-          minify: false,
+          sourcemap: isDev,
+          minify: isDev ? false : 'oxc',
           outDir: 'dist-electron',
           rollupOptions: {
             external: ['electron']

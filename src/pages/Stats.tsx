@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 import { useEffect, useMemo, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { ArrowLeft, ShieldCheck } from 'lucide-react'
@@ -188,7 +189,7 @@ export default function Stats({ usageStats, onBack, onOpenTool }: StatsProps) {
   // 落在交互控件上时不触发（返回按钮与红绿灯都带 no-drag）。
   const handleTopbarDoubleClick = (event: ReactMouseEvent) => {
     if ((event.target as HTMLElement).closest('.no-drag')) return
-    void window.electronAPI?.maximizeWindow()
+    void platform.window.maximize()
   }
 
   const top = model.used[0]

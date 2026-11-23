@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
@@ -77,7 +78,7 @@ export default function PortKillerTool() {
   const [pendingKill, setPendingKill] = useState<PortListenerInfo | null>(null)
   const [busyPid, setBusyPid] = useState<number | null>(null)
 
-  const api = window.electronAPI
+  const api = platform.native
   const supported = Boolean(api?.portsInspect)
 
   useEffect(() => {

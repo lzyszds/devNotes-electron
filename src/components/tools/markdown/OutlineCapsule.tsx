@@ -135,7 +135,6 @@ export default function OutlineCapsule({
     return set
   }, [bookmarks])
 
-  const hasOutline = items.length > 0
 
   /*
    * 胶囊高度按条目数撑开，并夹在上下限之间。
@@ -159,7 +158,6 @@ export default function OutlineCapsule({
 
   // 移动端：底部 sheet，由顶栏的「大纲」按钮驱动
   if (isMobile) {
-    if (!hasOutline) return null
     return (
       <>
         {expanded && (
@@ -303,9 +301,8 @@ export default function OutlineCapsule({
       ref={wrapperRef}
       className="absolute inset-y-0 right-4 z-20 flex flex-col items-end justify-center gap-2 py-3 select-none"
     >
-      {/* ---------------------------------------------------------------- 胶囊本体 (有大纲时才显示) */}
-      {hasOutline && (
-        <div
+      {/* ---------------------------------------------------------------- 胶囊本体 */}
+      <div
           role={expanded ? undefined : 'button'}
           title={expanded ? undefined : '点击展开大纲'}
           onClick={() => {
@@ -546,14 +543,11 @@ export default function OutlineCapsule({
             </div>
           )}
         </div>
-      )}
 
       {/* ---------------------------------------------------------------- 迷你悬浮功能操作胶囊 */}
       <div className="w-[32px] flex flex-col items-center gap-1 p-1 rounded-xl border border-black/[0.08] bg-white/95 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-md select-none">
-        {/* 大纲开关：当前笔记有目录时才显示 */}
-        {hasOutline && (
-          <>
-            <Tooltip content={expanded ? "收起目录大纲" : "目录大纲"} placement="right">
+        {/* 大纲开关始终显示，空目录也可展开 */}
+        <Tooltip content={expanded ? "收起目录大纲" : "目录大纲"} placement="right">
               <button
                 type="button"
                 aria-label="目录大纲"
@@ -568,9 +562,7 @@ export default function OutlineCapsule({
               </button>
             </Tooltip>
 
-            <span className="w-4 h-px bg-black/[0.06] my-0.5" />
-          </>
-        )}
+        <span className="w-4 h-px bg-black/[0.06] my-0.5" />
 
         {/* 搜索替换 */}
         {onToggleSearch && (

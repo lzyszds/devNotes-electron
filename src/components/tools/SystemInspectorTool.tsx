@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react'
 import {
   Cpu,
@@ -200,7 +201,7 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
   useEffect(() => { tabRef.current = tab }, [tab])
 
   const fetchAll = useCallback(async () => {
-    const api = window.electronAPI
+    const api = platform.native
     if (api?.systemInfo && api?.systemLive && api?.systemLiveProcesses) {
       try {
         const withProcs = tabRef.current === 'processes' || tickRef.current++ % 5 === 0
@@ -263,7 +264,7 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
   }, [])
 
   const fetchVolumes = useCallback(async () => {
-    const api = window.electronAPI
+    const api = platform.native
     if (api?.systemVolumes) {
       try {
         setVolumes(await api.systemVolumes())
@@ -274,7 +275,7 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
   }, [])
 
   const fetchStartup = useCallback(async () => {
-    const api = window.electronAPI
+    const api = platform.native
     if (api?.systemStartupList) {
       try {
         setStartup(await api.systemStartupList())
@@ -316,7 +317,7 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
 
   // 真实图标：只请求没取过的路径；主进程再按路径缓存
   useEffect(() => {
-    const api = window.electronAPI
+    const api = platform.native
     if (!api?.systemProcessIcons) return
     const missing = [...processes.map((p) => p.iconPath), ...startup.map((i) => i.iconPath)]
       .filter((p) => p && !requestedIcons.current.has(p))
@@ -358,7 +359,7 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
     if (!ok) return
     setReleasing(true)
     try {
-      const result = await window.electronAPI?.memoryRelease?.()
+      const result = await platform.native.memoryRelease()
       if (result) showToast(result.message, result.ok || result.cancelled ? 'default' : 'error')
       await fetchAll()
     } finally {
@@ -379,7 +380,7 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
       let failed = 0
       let lastErr = ''
       for (const pid of proc.pids) {
-        const res = await window.electronAPI?.systemKillProcess?.(pid)
+        const res = await platform.native.systemKillProcess(pid)
         if (!res?.ok) {
           failed++
           lastErr = res?.error ?? '权限不足'
@@ -397,7 +398,7 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
     async (proc: LiveProcess) => {
       if (proc.isCurrentApp) return
       const action = proc.suspended ? 'resume' : 'suspend'
-      const res = await window.electronAPI?.systemProcessSignal?.(proc.pids, action)
+      const res = await platform.native.systemProcessSignal(proc.pids, action)
       if (res?.ok) showToast(`已${action === 'suspend' ? '挂起' : '恢复'}「${proc.displayName}」`, 'default')
       else showToast('操作失败：权限不足或进程已退出', 'error')
       await fetchAll()
@@ -408,7 +409,7 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
   const confirmSpawn = useCallback(async () => {
     const cmd = spawnCmd.trim()
     if (!cmd) return
-    const res = await window.electronAPI?.systemSpawn?.(cmd)
+    const res = await platform.native.systemSpawn(cmd)
     if (res?.ok) {
       showToast(res.pid ? `已启动「${cmd}」(PID: ${res.pid})` : `已启动「${cmd}」`, 'default')
       setSpawnOpen(false)
@@ -421,7 +422,7 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
 
   const toggleStartup = useCallback(
     async (item: StartupItem) => {
-      const res = await window.electronAPI?.systemStartupToggle?.(item.id, !item.enabled)
+      const res = await platform.native.systemStartupToggle(item.id, !item.enabled)
       if (res?.ok) showToast(`已${item.enabled ? '禁用' : '启用'}启动项「${item.name}」`, 'default')
       else showToast(res?.error ?? '操作失败', 'error')
       await fetchStartup()

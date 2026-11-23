@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import {
   Languages,
@@ -253,18 +254,18 @@ export default function JsonI18nTool() {
   });
 
   useEffect(() => {
-    window.electronAPI?.getProxyConfig?.().then((config) => {
+    platform.proxy.get?.().then((config) => {
       if (config) {
         setProxyMode(config.mode);
         if (config.url) setProxyUrl(config.url);
       }
     });
-    window.electronAPI?.storeGet?.(PROTECTED_TERMS_STORAGE_KEY).then((saved) => {
+    platform.store.get?.(PROTECTED_TERMS_STORAGE_KEY).then((saved) => {
       if (Array.isArray(saved) && saved.length > 0) {
         setProtectedTerms(saved);
       }
     });
-    window.electronAPI?.storeGet?.(SETTINGS_STORAGE_KEY).then((saved) => {
+    platform.store.get?.(SETTINGS_STORAGE_KEY).then((saved) => {
       if (saved && typeof saved === "object") {
         setSettings(mergeSettings(saved as Partial<JsonI18nSettings>));
       }
@@ -277,7 +278,7 @@ export default function JsonI18nTool() {
   const updateSettings = useCallback(async (patch: Partial<JsonI18nSettings>) => {
     setSettings((prev) => {
       const next = mergeSettings({ ...prev, ...patch });
-      window.electronAPI?.storeSet?.(SETTINGS_STORAGE_KEY, next);
+      platform.store.set?.(SETTINGS_STORAGE_KEY, next);
       return next;
     });
   }, []);
@@ -296,7 +297,7 @@ export default function JsonI18nTool() {
 
   const saveProtectedTerms = async (terms: string[]) => {
     setProtectedTerms(terms);
-    await window.electronAPI?.storeSet?.(PROTECTED_TERMS_STORAGE_KEY, terms);
+    await platform.store.set?.(PROTECTED_TERMS_STORAGE_KEY, terms);
   };
 
   const addProtectedTerm = () => {
@@ -312,11 +313,11 @@ export default function JsonI18nTool() {
   };
 
   const saveProxyConfig = async () => {
-    if (!window.electronAPI?.setProxyConfig) {
+    if (!platform.proxy.set) {
       setProxyStatus("仅 Electron 环境支持代理配置");
       return;
     }
-    await window.electronAPI.setProxyConfig({
+    await platform.proxy.set({
       mode: proxyMode,
       url: proxyMode === "manual" ? proxyUrl : undefined,
     });
@@ -325,7 +326,7 @@ export default function JsonI18nTool() {
   };
 
   const testProxyConnection = async () => {
-    const api = window.electronAPI;
+    const api = platform.native;
     if (!api?.testProxy || !api?.setProxyConfig) {
       setProxyStatus("仅 Electron 环境支持代理测试");
       return;
@@ -525,7 +526,7 @@ export default function JsonI18nTool() {
           });
         }
         if (settings.notifyOnComplete) {
-          window.electronAPI?.showNotification?.(
+          platform.notifications.show?.(
             "翻译完成",
             `${successCount}/${targetLangs.length} 种语言，共 ${results.reduce((s, r) => s + r.translatedCount, 0)} 条`
           );

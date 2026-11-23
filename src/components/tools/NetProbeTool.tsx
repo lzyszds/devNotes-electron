@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, Eraser, FileWarning, Play, Square } from "lucide-react";
 import {
@@ -237,7 +238,7 @@ function Curve({ samples }: { samples: Sample[] }) {
 }
 
 export default function NetProbeTool() {
-  const api = window.electronAPI;
+  const api = platform.native;
   const available = !!api?.netPingStart;
 
   const [mode, setMode] = useState<Mode>("icmp");

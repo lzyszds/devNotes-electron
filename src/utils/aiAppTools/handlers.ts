@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 /*
  * 首批可被智聊调用的应用工具实现。
  *
@@ -171,8 +172,8 @@ const getWeather: AiAppToolDefinition = {
     }
     try {
       let weather: CalendarDetailedWeatherResult | null = null
-      if (window.electronAPI?.calendarFetchWeather) {
-        weather = await window.electronAPI.calendarFetchWeather({
+      if (platform.native.calendarFetchWeather) {
+        weather = await platform.native.calendarFetchWeather({
           city: cityName,
           lat,
           lon,
@@ -363,7 +364,7 @@ const marketQuotes: AiAppToolDefinition = {
     const contracts = watchlist.filter((x) => x.kind === 'contract').map((x) => x.symbol)
 
     let quotes = store.quotesCache
-    const api = window.electronAPI?.marketQuotes
+    const api = platform.native.marketQuotes
     if (api && (spot.length || contracts.length)) {
       try {
         const fresh = await api({ spot, contracts })
@@ -446,7 +447,7 @@ const marketNews: AiAppToolDefinition = {
     const store = useMarketBoardStore.getState()
     let items = store.newsCache?.items ?? []
 
-    const api = window.electronAPI?.marketNews
+    const api = platform.native.marketNews
     if (api) {
       try {
         const result = await api({ page: 1, pageSize: Math.max(limit, 20), force: false })
@@ -507,7 +508,7 @@ const marketPortfolio: AiAppToolDefinition = {
     additionalProperties: false,
   },
   async execute(args) {
-    const api = window.electronAPI
+    const api = platform.native
     if (!api?.marketAccount) return failResult('持仓数据仅桌面版可用')
 
     try {

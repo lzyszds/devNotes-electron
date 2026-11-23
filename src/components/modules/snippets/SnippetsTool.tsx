@@ -1,3 +1,4 @@
+import { platform } from '../../../platform'
 import { useEffect, useMemo, useState } from "react";
 import { handleTextareaKeyDown } from "../../../utils/textareaIndent";
 import {
@@ -59,7 +60,7 @@ const EVENT_NEW = "snippets:new";
 
 export default function SnippetsTool() {
   const { showToast } = useToast();
-  const api = window.electronAPI;
+  const api = platform.native;
   const { snippets, loaded, upsert, remove, toggleStar, importFrom } =
     useSnippets();
 

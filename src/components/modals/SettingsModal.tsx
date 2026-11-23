@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bot,
@@ -200,12 +201,12 @@ export default function SettingsModal({
   // 打开弹窗时刷新一次轻量元信息（版本号、更新态、辅助功能状态）
   useEffect(() => {
     if (!open) return;
-    window.electronAPI
+    platform.native
       ?.getAppVersion?.()
       .then((v) => setAppVersion(v || ""))
       .catch(() => undefined);
 
-    window.electronAPI
+    platform.native
       ?.getUpdateStatus?.()
       .then((status: any) => {
         if (!status) return;
@@ -216,7 +217,7 @@ export default function SettingsModal({
       })
       .catch(() => undefined);
 
-    window.electronAPI
+    platform.native
       ?.permissionsGet?.()
       .then((res) => {
         if (res?.accessibilitySupported) {

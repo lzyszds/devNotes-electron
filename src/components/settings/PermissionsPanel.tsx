@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import { useCallback, useEffect, useState } from "react";
 import {
   Accessibility,
@@ -34,7 +35,7 @@ export default function PermissionsPanel() {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      setState((await window.electronAPI?.permissionsGet?.()) ?? null);
+      setState((await platform.native.permissionsGet()) ?? null);
     } finally {
       setLoading(false);
     }
@@ -44,8 +45,15 @@ export default function PermissionsPanel() {
     void refresh();
   }, [refresh]);
 
+  /** 打开 macOS 系统设置的「通知」面板 */
+  const openNotificationSettings = () => {
+    void platform.shell
+      .openExternal('x-apple.systempreferences:com.apple.Notifications-Settings.extension')
+      .catch(() => {});
+  };
+
   const request = async () => {
-    await window.electronAPI?.permissionsRequestAccessibility?.();
+    await platform.native.permissionsRequestAccessibility();
     await refresh();
   };
 
@@ -76,7 +84,7 @@ export default function PermissionsPanel() {
       {!state ? (
         <SettingGroup title="权限状态">
           <div className="px-4 py-6 text-[12.5px] text-[#5F5E5B]">
-            {window.electronAPI
+            {platform.native
               ? "正在读取权限状态…"
               : "浏览器环境无法读取桌面系统权限，桌面端打包运行后这里会列出实际授权情况。"}
           </div>
@@ -96,7 +104,7 @@ export default function PermissionsPanel() {
                 </SettingButton>
                 <SettingButton
                   onClick={() =>
-                    void window.electronAPI?.clipboardOpenAccessibility?.()
+                    void platform.native.clipboardOpenAccessibility()
                   }
                 >
                   <ExternalLink size={13} />
@@ -146,6 +154,22 @@ export default function PermissionsPanel() {
           }
           description="只有「自动粘贴到其他应用」需要它；关掉后其余能力一切照常。"
         />
+      </SettingGroup>
+
+      <SettingGroup title="系统通知">
+        <SettingRow
+          settingId="perm-notification"
+          label="系统提醒通知"
+          description={
+            "定时任务、日历事项、行情巡检、更新就绪等提醒都走系统通知。macOS 要求应用必须 code-signed，未签名的开发版不会弹出通知授权框。若收不到系统横幅，请点下方按钮打开系统设置，确认 Electron（开发模式下显示为 Electron）已允许通知，且未开启专注/勿扰模式。"
+          }
+          badge={<SettingPill>需系统开启</SettingPill>}
+        >
+          <SettingButton variant="secondary" onClick={() => void openNotificationSettings()}>
+            <ExternalLink size={13} />
+            打开系统通知设置
+          </SettingButton>
+        </SettingRow>
       </SettingGroup>
     </div>
   );

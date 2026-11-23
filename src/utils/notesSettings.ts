@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 /*
  * 笔记的保存策略。
  *
@@ -58,15 +59,15 @@ export function mergeNotesSave(partial?: Partial<NotesSaveSettings> | null): Not
 export async function loadNotesSaveSettings(): Promise<NotesSaveSettings> {
   try {
     let raw: unknown = null
-    if (window.electronAPI?.storeGet) {
-      raw = await window.electronAPI.storeGet(NOTES_SAVE_STORAGE_KEY)
+    if (platform.store.get) {
+      raw = await platform.store.get(NOTES_SAVE_STORAGE_KEY)
     }
     if (raw == null) {
       const legacy = peekLegacyLocalJson<Partial<NotesSaveSettings>>(NOTES_SAVE_STORAGE_KEY)
       if (legacy != null) {
         raw = legacy
         try {
-          await window.electronAPI?.storeSet?.(NOTES_SAVE_STORAGE_KEY, legacy)
+          await platform.store.set?.(NOTES_SAVE_STORAGE_KEY, legacy)
         } catch {
           /* ignore */
         }
@@ -84,8 +85,8 @@ export async function loadNotesSaveSettings(): Promise<NotesSaveSettings> {
 export async function saveNotesSaveSettings(settings: NotesSaveSettings): Promise<void> {
   const payload = mergeNotesSave(settings)
   try {
-    if (window.electronAPI?.storeSet) {
-      await window.electronAPI.storeSet(NOTES_SAVE_STORAGE_KEY, payload)
+    if (platform.store.set) {
+      await platform.store.set(NOTES_SAVE_STORAGE_KEY, payload)
     }
   } catch {
     // 存不进去不影响本次会话使用

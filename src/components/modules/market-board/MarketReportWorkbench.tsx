@@ -1,3 +1,4 @@
+import { platform } from '../../../platform'
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
@@ -132,7 +133,7 @@ export default function MarketReportWorkbench({
     setLoading(true);
     setError("");
     try {
-      const api = window.electronAPI?.stockReportsList;
+      const api = platform.native.stockReportsList;
       if (!api) {
         setError("当前环境不可读取研判报告");
         setLoading(false);
@@ -183,7 +184,7 @@ export default function MarketReportWorkbench({
 
   const loadWatchlist = async () => {
     try {
-      const res = await window.electronAPI?.stockReportsWatchlist?.();
+      const res = await platform.native.stockReportsWatchlist();
       if (res) {
         setWatchlist(res.items ?? []);
         setCfg((p) => ({ ...p, stockList: res.stockList ?? p.stockList }));
@@ -196,7 +197,7 @@ export default function MarketReportWorkbench({
   const checkToken = async () => {
     try {
       setTokenStatus(
-        (await window.electronAPI?.stockReportsTokenStatus?.()) ?? null,
+        (await platform.native.stockReportsTokenStatus()) ?? null,
       );
     } catch {
       setTokenStatus(null);
@@ -206,7 +207,7 @@ export default function MarketReportWorkbench({
   /* 拉取 GitHub Actions 实时运行进度（含 Job Steps） */
   const pollProgress = useCallback(async () => {
     try {
-      const res = await window.electronAPI?.stockReportsProgress?.();
+      const res = await platform.native.stockReportsProgress();
       if (!res) return;
       setRunProgress(res);
       if (res.active) {
@@ -269,7 +270,7 @@ export default function MarketReportWorkbench({
     const stocks = watchlist.map((w) => w.code).join(",") || "AAPL";
     setRunning(true);
     try {
-      const api = window.electronAPI?.stockReportsRun;
+      const api = platform.native.stockReportsRun;
       if (!api) {
         showToast("当前环境不可运行研判", "error");
         return;
@@ -295,8 +296,8 @@ export default function MarketReportWorkbench({
 
   const saveConfig = async () => {
     try {
-      const saveToken = window.electronAPI?.stockReportsSaveToken;
-      const saveCfg = window.electronAPI?.stockReportsSaveConfig;
+      const saveToken = platform.native.stockReportsSaveToken;
+      const saveCfg = platform.native.stockReportsSaveConfig;
       if (!saveToken || !saveCfg) {
         showToast("当前环境不可保存配置", "error");
         return;
@@ -341,7 +342,7 @@ export default function MarketReportWorkbench({
     const url = `https://github.com/${config.repo}/blob/${
       config.branch
     }/${selectedReport.path.split("/").map(encodeURIComponent).join("/")}`;
-    void window.electronAPI?.openExternal?.(url);
+    void platform.shell.openExternal?.(url);
   };
 
   return (
@@ -708,7 +709,7 @@ function LiveRunProgressBar({
             <button
               type="button"
               onClick={() =>
-                void window.electronAPI?.openExternal?.(progress.htmlUrl!)
+                void platform.shell.openExternal?.(progress.htmlUrl!)
               }
               className="inline-flex items-center gap-0.5 text-[#787774] hover:text-[#191918] font-medium"
             >

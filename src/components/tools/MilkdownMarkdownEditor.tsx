@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import type { ReactNode } from 'react'
@@ -435,8 +436,8 @@ export default function MilkdownMarkdownEditor({
           confirmLabel: '打开链接',
         }).then((ok) => {
           if (!ok) return
-          if (window.electronAPI?.openExternal) {
-            void window.electronAPI.openExternal(href)
+          if (platform.shell.openExternal) {
+            void platform.shell.openExternal(href)
           } else {
             window.open(href, '_blank', 'noopener,noreferrer')
           }

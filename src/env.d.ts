@@ -139,6 +139,7 @@ interface Window {
       body: string,
       options?: { focusMainWindow?: boolean }
     ) => Promise<void>
+    codesignElectronApp: () => Promise<{ ok: boolean; reason?: string }>
     getAppVersion: () => Promise<string>
     /** 自动更新(可选,浏览器环境下不存在) */
     checkForUpdates?: () => Promise<unknown>

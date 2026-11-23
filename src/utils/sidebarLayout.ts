@@ -11,6 +11,7 @@
  */
 
 import { peekLegacyLocalJson, purgeLegacyLocalKeys } from '../store/migrateLocalKey'
+import { platform } from '../platform'
 import { allModules } from '../types'
 
 /** 存储键。与 main.ts / capacitorBridge 的 store 键空间共用 */
@@ -88,10 +89,7 @@ export function getCachedRailToolIds(): string[] {
 /** 从存储重读并广播。首次加载与云端同步写回后都走它 */
 export async function refreshRailToolIds(): Promise<string[]> {
   try {
-    let stored: unknown = undefined
-    if (window.electronAPI?.storeGet) {
-      stored = await window.electronAPI.storeGet(RAIL_TOOLS_STORAGE_KEY)
-    }
+    let stored: unknown = await platform.store.get(RAIL_TOOLS_STORAGE_KEY)
 
     // undefined/null 表示「这份设置没上过云 / store 空」—— 尝试一次性迁旧 localStorage
     if (stored === undefined || stored === null) {
@@ -99,7 +97,7 @@ export async function refreshRailToolIds(): Promise<string[]> {
       if (Array.isArray(legacy)) {
         stored = legacy
         try {
-          await window.electronAPI?.storeSet?.(RAIL_TOOLS_STORAGE_KEY, legacy)
+          await platform.store.set(RAIL_TOOLS_STORAGE_KEY, legacy)
         } catch {
           /* ignore */
         }
@@ -121,7 +119,7 @@ export async function refreshRailToolIds(): Promise<string[]> {
 export async function saveRailToolIds(ids: string[]): Promise<string[]> {
   const next = normalizeRailToolIds(ids)
   cached = next
-  await window.electronAPI?.storeSet(RAIL_TOOLS_STORAGE_KEY, next).catch(() => { })
+  await platform.store.set(RAIL_TOOLS_STORAGE_KEY, next).catch(() => { })
   listeners.forEach((listener) => listener(next))
   return next
 }

@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Gauge,
@@ -85,10 +86,10 @@ export default function SpeedTestTool() {
   const history = (Array.isArray(historyRaw) ? historyRaw : []) as SpeedRecord[]
 
   const runIdRef = useRef<number | null>(null)
-  const available = Boolean(window.electronAPI?.speedtestStart)
+  const available = Boolean(platform.native.speedtestStart)
 
   useEffect(() => {
-    const unsub = window.electronAPI?.onSpeedtestEvent?.((event) => {
+    const unsub = platform.native.onSpeedtestEvent((event) => {
       if (runIdRef.current !== null && event.id !== runIdRef.current) return
 
       if (event.kind === 'status') {
@@ -173,7 +174,7 @@ export default function SpeedTestTool() {
 
   const stopTest = useCallback(() => {
     const id = runIdRef.current
-    if (id != null) void window.electronAPI?.speedtestStop?.(id)
+    if (id != null) void platform.native.speedtestStop(id)
     runIdRef.current = null
     setPhase('idle')
     setCurrentSpeed(0)
@@ -182,7 +183,7 @@ export default function SpeedTestTool() {
   }, [])
 
   const startTest = useCallback(async () => {
-    if (!window.electronAPI?.speedtestStart) {
+    if (!platform.native.speedtestStart) {
       setPhase('error')
       setError('网络测速需要在桌面版（Electron）中使用')
       return
@@ -203,7 +204,7 @@ export default function SpeedTestTool() {
     setError(null)
 
     try {
-      const { id } = await window.electronAPI.speedtestStart()
+      const { id } = await platform.native.speedtestStart()
       runIdRef.current = id
     } catch (err) {
       setPhase('error')
@@ -321,7 +322,7 @@ export default function SpeedTestTool() {
               {resultUrl && (
                 <button
                   type="button"
-                  onClick={() => void window.electronAPI?.openExternal?.(resultUrl)}
+                  onClick={() => void platform.shell.openExternal?.(resultUrl)}
                   className="flex items-center gap-1.5 text-xs font-medium text-[#52514E] bg-[#F3F3F1] px-3 py-1.5 rounded-full hover:bg-[#EAEAE8] transition-colors cursor-pointer"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />

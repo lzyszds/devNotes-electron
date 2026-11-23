@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 /*
  * 笔记里的 AI 改写动作。
  *
@@ -187,7 +188,7 @@ export async function runNoteAiStream(
     messages.push({ role: 'user', content: text })
   }
 
-  const api = window.electronAPI
+  const api = platform.native
   if (!api?.startTranslateStream) {
     // 没有流式通道（如某些浏览器环境）就退回普通请求，功能不至于缺失
     const fallback = await runNoteAi(options)

@@ -1,6 +1,7 @@
 /** 用户自定义的在线翻译接口配置（单套配置，同时容纳两种接口形态） */
 
 import { peekLegacyLocalJson, purgeLegacyLocalKeys } from "../store/migrateLocalKey";
+import { platform } from "../platform";
 
 export type TranslateProvider = "openai" | "libretranslate";
 
@@ -232,9 +233,7 @@ export async function loadTranslateConfig(): Promise<TranslateApiConfig> {
   try {
     let stored: unknown = null;
 
-    if (window.electronAPI?.storeGet) {
-      stored = await window.electronAPI.storeGet(TRANSLATE_CONFIG_STORAGE_KEY);
-    }
+    stored = await platform.store.get(TRANSLATE_CONFIG_STORAGE_KEY);
 
     if (!stored || typeof stored !== "object") {
       const legacy = peekLegacyLocalJson<Partial<TranslateApiConfig>>(
@@ -243,10 +242,7 @@ export async function loadTranslateConfig(): Promise<TranslateApiConfig> {
       if (legacy && typeof legacy === "object") {
         stored = legacy;
         try {
-          await window.electronAPI?.storeSet?.(
-            TRANSLATE_CONFIG_STORAGE_KEY,
-            legacy
-          );
+          await platform.store.set(TRANSLATE_CONFIG_STORAGE_KEY, legacy);
         } catch {
           /* ignore */
         }
@@ -289,7 +285,7 @@ export async function saveTranslateConfig(
   publish(next);
 
   try {
-    await window.electronAPI?.storeSet?.(TRANSLATE_CONFIG_STORAGE_KEY, next);
+    await platform.store.set(TRANSLATE_CONFIG_STORAGE_KEY, next);
   } catch {
     // ignore
   }

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { platform } from '../platform'
 
 export interface HistoryItem<T = any> {
   id: string
@@ -28,7 +29,7 @@ export function useToolHistory<T>(toolId: string, maxItems = 50) {
 
   const loadHistory = useCallback(async () => {
     const key = `history-${toolId}`
-    const saved = await window.electronAPI?.storeGet(key)
+    const saved = await platform.store.get(key)
     if (saved && Array.isArray(saved)) {
       setHistory(saved)
     }
@@ -58,20 +59,20 @@ export function useToolHistory<T>(toolId: string, maxItems = 50) {
 
     const updatedHistory = [newItem, ...historyRef.current].slice(0, maxItems)
     setHistory(updatedHistory)
-    await window.electronAPI?.storeSet(key, updatedHistory)
+    await platform.store.set(key, updatedHistory)
   }, [toolId, maxItems])
 
   const clearHistory = useCallback(async () => {
     const key = `history-${toolId}`
     setHistory([])
-    await window.electronAPI?.storeDelete(key)
+    await platform.store.delete(key)
   }, [toolId])
 
   const removeHistoryItem = useCallback(async (id: string) => {
     const key = `history-${toolId}`
     const updatedHistory = historyRef.current.filter(item => item.id !== id)
     setHistory(updatedHistory)
-    await window.electronAPI?.storeSet(key, updatedHistory)
+    await platform.store.set(key, updatedHistory)
   }, [toolId])
 
   return {

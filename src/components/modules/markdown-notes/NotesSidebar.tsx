@@ -1,3 +1,4 @@
+import { platform } from '../../../platform'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent } from 'react'
 import {
@@ -302,7 +303,7 @@ export default function NotesSidebar({
 
   const copyNote = useCallback(async (text: string, okMessage: string) => {
     try {
-      if (window.electronAPI?.clipboardWrite) await window.electronAPI.clipboardWrite(text)
+      if (platform.clipboard.write) await platform.clipboard.write(text)
       else await navigator.clipboard.writeText(text)
       showToast(okMessage)
     } catch {

@@ -1,6 +1,7 @@
 import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, safeStorage, screen, systemPreferences, Tray, globalShortcut, Notification, nativeImage, shell } from 'electron'
 import path from 'path'
 import fs from 'fs'
+import { execFileSync } from 'child_process'
 import Store from 'electron-store'
 import {
   applyProxyConfig,
@@ -156,6 +157,19 @@ function loadNonactivating(): ((handle: Buffer) => void) | null {
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
+
+/**
+ * 活跃系统通知池。
+ *
+ * Electron 的 `Notification` 在 macOS 上必须持续持有引用，否则实例可能在
+ * `show()` 返回后被垃圾回收，导致通知根本不弹出（不会报错，静默失败）。
+ * 把每条弹出的通知都塞进池里，关闭/错误时再移除，确保显示周期内对象被引用。
+ */
+const activeNotifications = new Set<Notification>()
+
+function releaseNotification(n: Notification) {
+  activeNotifications.delete(n)
+}
 /**
  * 最近持有过焦点的 devNotes 自家窗口（主窗口 / 草稿纸 / 工具小窗）。
  *
@@ -2065,8 +2079,11 @@ function setupIpc() {
   ipcMain.handle(
     'show-notification',
     (_, title: string, body: string, options?: { focusMainWindow?: boolean }) => {
-      if (!Notification.isSupported()) return
+      if (!Notification.isSupported()) return { ok: false, reason: 'unsupported' as const }
       const notification = new Notification({ title, body })
+      /* 必须持有引用直到显示结束，否则 macOS 上可能被 GC 而不弹出 */
+      activeNotifications.add(notification)
+      notification.on('close', () => releaseNotification(notification))
       if (options?.focusMainWindow) {
         notification.on('click', () => {
           if (!mainWindow) {
@@ -2078,7 +2095,60 @@ function setupIpc() {
           mainWindow.focus()
         })
       }
-      notification.show()
+      /*
+       * `failed`（无权限等）是异步事件，若同步返回 ok:true 会误报成功。
+       * 这里等 `show` / `failed` 事件确定结果；个别平台不触发事件时用超时兜底。
+       */
+      return new Promise<{ ok: boolean; reason?: string }>((resolve) => {
+        let settled = false
+        let fallback: ReturnType<typeof setTimeout> | undefined
+        const settle = (value: { ok: boolean; reason?: string }) => {
+          if (settled) return
+          settled = true
+          if (fallback) clearTimeout(fallback)
+          resolve(value)
+        }
+        notification.on('show', () => settle({ ok: true }))
+        notification.on('failed', (_event, error) => {
+          releaseNotification(notification)
+          console.warn('[notification] 系统通知弹出失败：', error)
+          settle({ ok: false, reason: error })
+        })
+        /* 个别平台不触发 show 事件，500ms 内未失败即视为已发出 */
+        fallback = setTimeout(() => settle({ ok: true }), 500)
+        try {
+          notification.show()
+        } catch (err) {
+          releaseNotification(notification)
+          settle({ ok: false, reason: err instanceof Error ? err.message : 'show-failed' })
+        }
+      })
+    }
+  )
+
+  /**
+   * 对本地 Electron.app 做 ad-hoc 代码签名。
+   *
+   * macOS 的系统通知（UNNotification）要求应用必须 code-signed，未签名的开发版
+   * 会直接失败且不会弹授权框。本地开发时运行一次本 IPC，把 Electron.app 做临时
+   * 签名，随后重启应用，系统通知权限请求就会正常弹出（就像截图权限一样）。
+   * 仅在开发环境用，正式打包版由 electron-builder 走正规签名。
+   */
+  ipcMain.handle(
+    'codesign-electron-app',
+    async () => {
+      if (process.platform !== 'darwin') {
+        return { ok: false, reason: 'not-macos' as const }
+      }
+      const appPath = path.resolve(path.dirname(process.execPath), '../..')
+      try {
+        execFileSync('codesign', ['--force', '--deep', '--sign', '-', appPath], {
+          stdio: 'pipe',
+        })
+        return { ok: true }
+      } catch (err) {
+        return { ok: false, reason: err instanceof Error ? err.message : 'codesign-failed' }
+      }
     }
   )
 
@@ -3057,7 +3127,13 @@ function setupIpc() {
   ipcMain.handle('lan-set-auto-copy', (_, on: boolean) => setAutoCopy(!!on))
 
   ipcMain.handle('open-external', (_, url: string) => {
-    if (url && (url.startsWith('https:') || url.startsWith('http:') || url.startsWith('mailto:'))) {
+    if (!url) return
+    if (
+      url.startsWith('https:') ||
+      url.startsWith('http:') ||
+      url.startsWith('mailto:') ||
+      url.startsWith('x-apple.systempreferences:')
+    ) {
       return shell.openExternal(url)
     }
   })

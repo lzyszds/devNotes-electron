@@ -1,3 +1,4 @@
+import { platform } from './platform'
 import { useState, useEffect, useRef } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import DashboardLayout from './components/layout/DashboardLayout'
@@ -83,7 +84,7 @@ function App() {
 
   const openToolRef = useRef<(toolId: string) => void>(() => {})
   useEffect(() => {
-    const api = window.electronAPI
+    const api = platform.native
     if (!api?.onToolOpenRequest) return
     return api.onToolOpenRequest((toolId) => openToolRef.current(toolId))
   }, [])
@@ -100,7 +101,7 @@ function App() {
    * 残留的上一次截图重新识别一遍（详见 electron/main.ts 的 pendingCapture）。
    */
   useEffect(() => {
-    const api = window.electronAPI
+    const api = platform.native
     if (!api) return
 
     const accept = (dataUrl: string, via: string) => {

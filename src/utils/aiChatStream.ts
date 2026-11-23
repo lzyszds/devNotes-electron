@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 /*
  * AI 在线会话：流式 SSE 通信核心驱动。
  *
@@ -295,7 +296,7 @@ export async function chatStream(options: StreamChatOptions): Promise<StreamChat
   }
 
   // ================= 优先走 Electron 原生 Stream 代理 =================
-  const api = window.electronAPI
+  const api = platform.native
   if (api?.startTranslateStream && api?.onTranslateStreamChunk && api?.onTranslateStreamEnd) {
     const startTranslateStream = api.startTranslateStream
     const onTranslateStreamChunk = api.onTranslateStreamChunk

@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 export interface TranslateFetchResult {
   ok: boolean;
   status: number;
@@ -24,7 +25,7 @@ function resolveDevProxyUrl(url: string): string {
 }
 
 function useElectronProxy(): boolean {
-  return typeof window !== "undefined" && !!window.electronAPI?.translateFetch;
+  return typeof window !== "undefined" && !!platform.translate.fetch;
 }
 
 function isGoogleTranslateUrl(url: string): boolean {
@@ -65,7 +66,7 @@ export async function translateFetch(
         signal?.addEventListener("abort", onAbort, { once: true });
       });
       if (signal?.aborted) return cancelled();
-      const request = window.electronAPI!.translateFetch!({
+      const request = platform.native!.translateFetch!({
         url,
         method: init?.method,
         headers,

@@ -112,6 +112,14 @@
   "build": {
     "appId": "com.devnotes.app",
     "productName": "devNotes",
+    "compression": "maximum",
+    "electronLanguages": [
+      "zh-CN",
+      "zh-TW",
+      "en",
+      "en-US",
+      "en-GB"
+    ],
     "directories": {
       "output": "release"
     },
@@ -131,6 +139,20 @@
       "node_modules/@arcships/light-ocr-model-ppocrv6-small/**/*",
       "node_modules/@arcships/light-ocr-win32-*/**/*",
       "node_modules/@arcships/light-ocr-darwin-*/**/*",
+      "!node_modules/@arcships/**/src/**/*.d.ts",
+      "!node_modules/@arcships/**/*.md",
+      "!node_modules/@arcships/**/*.map",
+      "!node_modules/@assistant-ui/**/src/**",
+      "!node_modules/@assistant-ui/**/*.md",
+      "!node_modules/**/*.test.js",
+      "!node_modules/**/*.test.mjs",
+      "!node_modules/**/*.test.ts",
+      "!node_modules/**/*.spec.js",
+      "!node_modules/**/*.spec.ts",
+      "!node_modules/**/README.md",
+      "!node_modules/**/CHANGELOG.md",
+      "!node_modules/**/LICENSE",
+      "!node_modules/**/LICENSE.md",
       "!**/*.map",
       "!**/tesseract-core.wasm",
       "!**/tesseract-core.wasm.js",
@@ -138,7 +160,12 @@
       "!**/tesseract-core-simd.wasm.js",
       "!**/tesseract-core-relaxedsimd.wasm",
       "!**/tesseract-core-relaxedsimd.wasm.js",
-      "!**/cherry-markdown/node_modules/**"
+      "!**/cherry-markdown/node_modules/**",
+      "!**/light-ocr-*/pdfium/fonts/**",
+      "!**/light-ocr-*/licenses/**",
+      "!**/light-ocr-*/sbom.spdx.json",
+      "!**/light-ocr-*/artifact-hashes.json",
+      "!**/light-ocr-*/license-inventory.json"
     ],
     "fileAssociations": [
       {
@@ -192,10 +219,6 @@
         }
       ],
       "icon": "assets/icon.ico",
-      "electronLanguages": [
-        "zh-CN",
-        "en-US"
-      ],
       "artifactName": "${productName}-${version}.${ext}",
       "extraResources": [
         {
@@ -211,9 +234,12 @@
       "deleteAppDataOnUninstall": false,
       "differentialPackage": true
     },
+    "dmg": {
+      "format": "ULFO"
+    },
     "extraResources": [],
     "asarUnpack": [
-      "node_modules/@xitanggg/**/*",
+      "node_modules/@xitanggg/**/*.node",
       "node_modules/@arcships/light-ocr/**/*",
       "node_modules/@arcships/light-ocr-runtime/**/*",
       "node_modules/@arcships/light-ocr-model-ppocrv6-small/**/*",

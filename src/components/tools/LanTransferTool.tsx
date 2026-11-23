@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
 import {
@@ -220,7 +221,7 @@ function InboxRow({
 }
 
 export default function LanTransferTool() {
-  const api = window.electronAPI
+  const api = platform.native
   const available = !!api?.lanStart
   const { showToast } = useToast()
 

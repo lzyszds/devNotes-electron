@@ -1,3 +1,4 @@
+import { platform } from '../../../platform'
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   ArrowRight,
@@ -859,8 +860,8 @@ export default function TextTranslateTool() {
 
           <Tooltip content="框选屏幕区域，识别其中的文字">
             <button
-              onClick={() => void window.electronAPI?.startCapture?.()}
-              disabled={!window.electronAPI?.startCapture}
+              onClick={() => void platform.native.startCapture()}
+              disabled={!platform.native.startCapture}
               className={BTN.secondary}
             >
               <ScanText size={15} />

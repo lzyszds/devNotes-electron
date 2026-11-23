@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 import {
   peekLegacyLocalJson,
   purgeLegacyLocalKeys,
@@ -550,8 +551,8 @@ export function normalizeState(raw: unknown): NotesState {
 
 async function readFromElectron(): Promise<NotesState | null> {
   try {
-    if (!window.electronAPI?.storeGet) return null
-    const raw = await window.electronAPI.storeGet(STORE_KEY)
+    if (!platform.store.get) return null
+    const raw = await platform.store.get(STORE_KEY)
     return raw == null ? null : normalizeState(raw)
   } catch {
     return null
@@ -672,9 +673,9 @@ export async function saveNotesState(state: NotesState): Promise<NotesSaveResult
   const payload = normalizeState({ ...state, savedAt: Date.now() })
 
   let remoteFailed = false
-  if (window.electronAPI?.storeSet) {
+  if (platform.store.set) {
     try {
-      await window.electronAPI.storeSet(STORE_KEY, payload)
+      await platform.store.set(STORE_KEY, payload)
     } catch {
       remoteFailed = true
     }
@@ -683,7 +684,7 @@ export async function saveNotesState(state: NotesState): Promise<NotesSaveResult
   }
 
   // 不再有 localStorage 镜像；localFailed 仅表示「连 store API 都没有」
-  const localFailed = !window.electronAPI?.storeSet && remoteFailed
+  const localFailed = !platform.store.set && remoteFailed
   return { ok: !remoteFailed, localFailed, remoteFailed }
 }
 
@@ -699,7 +700,7 @@ export async function saveNotesState(state: NotesState): Promise<NotesSaveResult
 export function saveNotesStateSync(state: NotesState): boolean {
   try {
     const payload = normalizeState({ ...state, savedAt: Date.now() })
-    return window.electronAPI?.storeSetSync?.(STORE_KEY, payload) ?? false
+    return platform.store.flushSync(STORE_KEY, payload)
   } catch {
     return false
   }

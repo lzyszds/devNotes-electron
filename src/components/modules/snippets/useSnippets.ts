@@ -1,3 +1,4 @@
+import { platform } from '../../../platform'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 /** 一条代码片段 */
@@ -112,13 +113,13 @@ function broadcast(next: Snippet[]) {
 
 async function persist(next: Snippet[]) {
   broadcast(next)
-  await window.electronAPI?.storeSet(SNIPPETS_STORE_KEY, next).catch(() => {})
+  await platform.store.set(SNIPPETS_STORE_KEY, next).catch(() => {})
 }
 
 /** 首次读取。存储为空时播下内置片段 */
 async function loadOnce(): Promise<Snippet[]> {
   if (cached) return cached
-  const saved = await window.electronAPI?.storeGet(SNIPPETS_STORE_KEY).catch(() => null)
+  const saved = await platform.store.get(SNIPPETS_STORE_KEY).catch(() => null)
   if (Array.isArray(saved) && saved.length) {
     const clean = saved.map(normalizeSnippet).filter((item): item is Snippet => Boolean(item))
     broadcast(clean)
@@ -134,7 +135,7 @@ async function loadOnce(): Promise<Snippet[]> {
 
 /** 外部强制重新加载片段列表（如备份导入后调用） */
 export async function reloadSnippets(): Promise<Snippet[]> {
-  const saved = await window.electronAPI?.storeGet(SNIPPETS_STORE_KEY).catch(() => null)
+  const saved = await platform.store.get(SNIPPETS_STORE_KEY).catch(() => null)
   if (Array.isArray(saved)) {
     const clean = saved.map(normalizeSnippet).filter((item): item is Snippet => Boolean(item))
     broadcast(clean)
@@ -217,6 +218,33 @@ export function useSnippets() {
   }, [snippets])
 
   return { snippets, loaded, allTags, replaceAll, upsert, remove, toggleStar, importFrom }
+}
+
+/**
+ * 合并两端片段库（云端同步用）。
+ *
+ * 按 id 对齐：本地没有的直接吸收；同 id 以 updatedAt 新的那份为准
+ * （标题 / 正文 / 标签整条取新）。starred 取双方的「或」—— 收藏是轻量偏好，
+ * 在任一端点过就保留，代价是「取消收藏」不会跨机传播，换来的是收藏绝不丢失。
+ */
+export function mergeSnippets(local: Snippet[], remote: Snippet[]): Snippet[] {
+  const map = new Map<string, Snippet>()
+  local.forEach((item) => map.set(item.id, item))
+  for (const raw of remote) {
+    const item = normalizeSnippet(raw)
+    if (!item) continue
+    const existing = map.get(item.id)
+    if (!existing) {
+      map.set(item.id, item)
+      continue
+    }
+    const winner = item.updatedAt > existing.updatedAt ? item : existing
+    map.set(item.id, {
+      ...winner,
+      starred: Boolean(existing.starred) || Boolean(item.starred),
+    })
+  }
+  return Array.from(map.values())
 }
 
 /** 过滤与排序：收藏在前，其后按更新时间倒序 */

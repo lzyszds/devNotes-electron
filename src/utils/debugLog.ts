@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 /**
  * 渲染层的调试日志出口。
  *
@@ -31,7 +32,7 @@ export function dlog(...args: LogArgs): void {
   const line = `${new Date().toISOString()} [render] ${text}`
   console.log(line)
   try {
-    window.electronAPI?.debugLog?.(line)
+    platform.native.debugLog(line)
   } catch {
     // preload 还没就绪（极早期日志）时忽略即可
   }

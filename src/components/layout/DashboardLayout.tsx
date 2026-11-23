@@ -1,3 +1,4 @@
+import { platform } from '../../platform'
 import { useState, useRef, useEffect, useMemo, useCallback, forwardRef } from "react";
 import type { ComponentType } from "react";
 import {
@@ -298,7 +299,7 @@ export default function DashboardLayout({
   const isUpdateReady = Boolean(updateReadyVersion);
   useEffect(() => {
     let receivedStatus = false;
-    const unsub = window.electronAPI?.onUpdateStatus?.((s) => {
+    const unsub = platform.native.onUpdateStatus((s) => {
       receivedStatus = true;
       if (s.state === "downloaded") {
         setUpdateReadyVersion(s.version);
@@ -308,7 +309,7 @@ export default function DashboardLayout({
         );
       }
     });
-    window.electronAPI?.getUpdateStatus?.().then((s) => {
+    platform.native.getUpdateStatus().then((s) => {
       if (!receivedStatus && s?.state === "downloaded" && s.version) {
         setUpdateReadyVersion(s.version);
       }
@@ -531,10 +532,10 @@ export default function DashboardLayout({
   // 点击某个子标签（草稿纸在桌面端开独立小窗，不占工作台标签）
   const handleSelectToolTab = useCallback(
     (toolId: string) => {
-      if (toolId === "scratchpad" && window.electronAPI?.scratchOpen) {
+      if (toolId === "scratchpad" && platform.native.scratchOpen) {
         // 独立小窗绕过了 openTool，不补一笔的话统计页永远看不到草稿纸被用过
         onTallyTool?.("scratchpad");
-        void window.electronAPI.scratchOpen();
+        void platform.native.scratchOpen();
         return;
       }
       onOpenTool(toolId);
@@ -873,7 +874,7 @@ export default function DashboardLayout({
         // 的不会抢焦点，但 ⌘K 自己的搜索框占过焦点，不还原的话「填回输入框」
         // 就没有落点了
         cmdOpenedFromRef.current?.focus?.();
-        window.electronAPI?.clipboardOpen?.();
+        platform.native.clipboardOpen();
       },
     };
 
@@ -1752,7 +1753,7 @@ export default function DashboardLayout({
                   </div>
                   <button
                     type="button"
-                    onClick={() => window.electronAPI?.installUpdate?.()}
+                    onClick={() => platform.native.installUpdate()}
                     className="h-7 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-white text-xs font-semibold transition-all cursor-pointer shrink-0"
                   >
                     立即重启安装

@@ -1,3 +1,4 @@
+import { platform } from '../platform'
 import React, {
   createContext,
   useCallback,
@@ -631,7 +632,7 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
     window.addEventListener('pagehide', flushSync)
     window.addEventListener('beforeunload', flushSync)
     document.addEventListener('visibilitychange', onVisibility)
-    const off = window.electronAPI?.onNotesFlushRequest?.(flushSync)
+    const off = platform.notes.onFlushRequest?.(flushSync)
     return () => {
       window.removeEventListener('pagehide', flushSync)
       window.removeEventListener('beforeunload', flushSync)
@@ -1179,8 +1180,8 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
     if (!note) return
     const defaultName = `${note.title || '未命名笔记'}.md`
     try {
-      if (window.electronAPI?.notesSaveFile) {
-        const result = await window.electronAPI.notesSaveFile({
+      if (platform.notes.save) {
+        const result = await platform.notes.save({
           content: note.content,
           defaultPath: defaultName,
         })
@@ -1273,7 +1274,7 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
   // (必须 gate 在 ready 之后,否则 flush 时 stateRef 还是空列表,会覆盖用户真实笔记)
   useEffect(() => {
     if (!ready) return
-    const api = window.electronAPI
+    const api = platform.native
     if (!api?.onOpenFileRequest || !api?.notifyRendererReady) return
 
     const off = api.onOpenFileRequest((payload) => importExternalFileRef.current(payload))
@@ -1283,8 +1284,8 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
 
   const handleImport = useCallback(async () => {
     try {
-      if (window.electronAPI?.notesOpenFile) {
-        const file = await window.electronAPI.notesOpenFile()
+      if (platform.notes.open) {
+        const file = await platform.notes.open()
         if (!file) return
         importExternalFile({
           path: file.path,

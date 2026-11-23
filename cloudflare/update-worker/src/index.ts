@@ -106,17 +106,49 @@ async function resolveLatestTag(env: Env): Promise<string | null> {
   return data.tag_name
 }
 
+/*
+ * 取 tag 对应的资产列表（含资产 id），短缓存。
+ *
+ * 资产下载只能用 `/releases/assets/{id}` + `Accept: application/octet-stream`
+ * —— GitHub 会 302 到对象存储（预签名，无需带 Token）。而拼
+ * `/releases/download/{tag}/{name}` 的路径对私有库一律 404（api 与 web 主机皆然），
+ * 这正是之前清单/安装包全 404 的根因。
+ */
+type CachedAsset = { id: number; name: string }
+let assetsCache: { tag: string; assets: CachedAsset[]; at: number } | null = null
+
+async function resolveAssets(env: Env, tag: string): Promise<CachedAsset[]> {
+  if (assetsCache && assetsCache.tag === tag && Date.now() - assetsCache.at < LATEST_TAG_TTL_MS) {
+    return assetsCache.assets
+  }
+  const res = await githubFetch(env, `${GITHUB_API}/repos/${env.GITHUB_REPO}/releases/tags/${tag}`, 'application/vnd.github+json')
+  if (!res.ok) {
+    throw new Error(await describeGithubError(res))
+  }
+  const data = (await res.json()) as { assets?: CachedAsset[] }
+  const assets = (data.assets ?? []).filter(
+    (a) => typeof a?.id === 'number' && typeof a?.name === 'string',
+  )
+  assetsCache = { tag, assets, at: Date.now() }
+  return assets
+}
+
 async function handleAsset(request: Request, env: Env, fileName: string, tag: string | null) {
   const targetTag = tag ?? (await resolveLatestTag(env))
   if (!targetTag) return notFound('未找到可用的发布版本')
 
-  // 直连下载地址：/repos/{owner}/{repo}/releases/download/{tag}/{asset}，401/404 对匿名都表现为 404
-  const assetUrl = encodeURI(`${GITHUB_API}/repos/${env.GITHUB_REPO}/releases/download/${targetTag}/${fileName}`)
+  // 在 Release 资产里按文件名找到对应资产 id（清单与安装包都走这里）
+  const assets = await resolveAssets(env, targetTag)
+  const asset = assets.find((a) => a.name === fileName)
+  if (!asset) return notFound(`资源不存在：${fileName}@${targetTag}`)
 
   /*
-   * 差量更新会带 Range 头来拉分块。GitHub 的 Release 下载接口会 302 到对象存储，
-   * Worker 里 fetch 默认跟随重定向后 Range 会丢，所以手动跟一次并透传 Range/If-Range。
+   * 资产下载地址必须用 assets/{id}。差量更新会带 Range 头来拉分块，
+   * GitHub 的资产接口会 302 到对象存储，Worker 里 fetch 默认跟随重定向后
+   * Range 会丢，所以手动跟一次并透传 Range/If-Range。
    */
+  const assetUrl = `${GITHUB_API}/repos/${env.GITHUB_REPO}/releases/assets/${asset.id}`
+
   const headers: Record<string, string> = {
     Authorization: `Bearer ${env.GITHUB_TOKEN}`,
     Accept: 'application/octet-stream',
