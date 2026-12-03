@@ -1087,12 +1087,12 @@ export default function AiChatTool() {
          * 小图标块 + 标题 + 模型胶囊 + 右端标准 Button（导出 / 清空）。
          */}
         {!isEmptySession && (
-          <header className="h-10 border-b border-[#E6E6E3] bg-[#FFFFFF] px-3 md:px-4 flex items-center justify-between gap-3 shrink-0 min-w-0">
+          <header className="h-11 border-b border-[#E6E6E3] bg-[#FFFFFF] px-3 md:px-4 flex items-center justify-between gap-3 shrink-0 min-w-0">
             <div className="flex items-center gap-2 min-w-0 flex-1">
-              <span className="h-5 w-5 rounded-[5px] bg-[#1C1C1C] text-white flex items-center justify-center flex-shrink-0">
+              <span className="h-5 w-5 rounded-[5px] bg-[#1C1C1C] text-white flex items-center justify-center shrink-0">
                 <Bot size={11} />
               </span>
-              <h2 className="text-xs font-semibold text-[#191918] tracking-[-0.2px] truncate max-w-[280px]">
+              <h2 className="text-xs font-semibold text-[#191918] tracking-[-0.2px] truncate max-w-70">
                 {activeSession?.title || '未命名对话'}
               </h2>
 
@@ -1107,7 +1107,7 @@ export default function AiChatTool() {
                       isConfigured ? 'bg-[#22C55E]' : 'bg-[#F97316]'
                     }`}
                   />
-                  <span className="truncate max-w-[160px] font-mono">
+                  <span className="truncate max-w-40 font-mono">
                     {aiConfig.model || '未选择模型'}
                   </span>
                   <ChevronDown size={11} className="text-[#787774]" />

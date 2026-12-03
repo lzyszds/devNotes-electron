@@ -133,7 +133,8 @@ export function Segmented<T extends string>({
 /* ---------------- 语言/筛选用胶囊 ---------------- */
 
 export function pillClass(active: boolean, extra = '') {
-  return `inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-[11px] transition-colors shrink-0 cursor-pointer ${active
+  // 胶囊形：全站筛选类按钮统一走这一套，改圆角只改这里
+  return `inline-flex items-center gap-1 h-7 px-3 rounded-full text-[11px] transition-colors shrink-0 cursor-pointer ${active
     ? 'font-semibold bg-[#1C1C1C] text-white shadow-2xs'
     : 'font-medium text-[#787774] hover:bg-[#F3F3F1] hover:text-[#191918]'
     } ${extra}`

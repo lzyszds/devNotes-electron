@@ -573,11 +573,46 @@ textarea{
  }
 }
 
+/*
+ * 全局路由切换的入场：200ms 内从透明 + 下移 2px 落到位。
+ *
+ * 工作台里各工具是 keep-alive 常驻 DOM，切路由不会重新挂载，挂这个类
+ * 不会重播动画 —— 那条路走 DashboardLayout 里的 Web Animations 重放
+ * 同一套关键帧。这个类只负责真正会「卸载再挂载」的整页切换：
+ * 工作台 ↔ 使用统计，以及应用首次挂载。两边参数保持一致，切换观感统一。
+ */
+@keyframes route-view-in{
+ from{
+ opacity: 0;
+ transform: translateY(12px) scale(0.99);
+ }
+
+ to{
+ opacity: 1;
+ transform: translateY(0) scale(1);
+ }
+}
+
 @layer components{
 
  /*
- * 整页外壳。页面本身不做入场动画 —— 切工具是硬切，入场感由内容自己的
- * 级联落位（.tool-cascade）负责；整页再淡一次只会让内容发虚，
+ * 整页级路由切换入场（工作台 ↔ 使用统计、首次挂载）。
+ * 与 DashboardLayout 里工作台内部切工具用的 Web Animations 共用
+ * route-view-in 关键帧，参数一致，两处切换观感统一。
+ */
+ .route-view-enter{
+ animation: route-view-in 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+ }
+
+ @media (prefers-reduced-motion: reduce){
+ .route-view-enter{
+ animation: none;
+ }
+ }
+
+ /*
+ * 整页外壳。外壳自身不做整页动画 —— 切路由的淡入只作用在主画布上
+ * （route-view-in / .route-view-enter），外壳再淡一次只会让内容发虚，
  * 而且淡入的那一瞬工作区是空的，看着像闪了一下。
  */
  .app-scene{
@@ -4212,4 +4247,184 @@ select:focus-visible{
   background: #1c1c1c;
   border: 2px solid #ffffff;
   box-shadow: 0 1px 3px rgba(25, 25, 24, 0.25);
+}
+
+/* ==========================================================================
+ * 代理中心内部视觉（src/components/settings/ProxyPanel.tsx）
+ *
+ * 对照设计稿还原电源同心环、点阵链路条和节点追光卡。
+ * 外部 ToolShell / DashboardLayout 不在这里改。
+ *
+ * 1. 追光写在卡片自己的 hover 上，而不是整列一起亮 —— 鼠标只该点亮经过的那一张。
+ * 2. 第 10 张起才 content-visibility: auto，首屏卡片直接画，避免进页先估一遍高度。
+ * 3. 整卡是选节点热区；测速 / 复制 / 删除叠在延迟数字上，层级更高，不会误选。
+ * ========================================================================== */
+.proxy-route-grid {
+  background-image: radial-gradient(rgba(113, 113, 122, 0.18) 1px, transparent 1px);
+  background-size: 12px 12px;
+}
+
+.proxy-node-card:nth-child(n + 10) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 64px;
+}
+
+.proxy-node-card {
+  position: relative;
+  isolation: isolate;
+  --spot-x: -200px;
+  --spot-y: -200px;
+}
+
+.proxy-node-card .proxy-card-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  cursor: pointer;
+}
+
+.proxy-node-card .proxy-card-link:focus-visible {
+  outline: none;
+}
+
+.proxy-node-card:has(.proxy-card-link:focus-visible) {
+  outline: 2px solid #191918;
+  outline-offset: 2px;
+}
+
+.proxy-node-card .proxy-node-actions {
+  position: relative;
+  z-index: 3;
+}
+
+.proxy-node-card::before,
+.proxy-node-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.proxy-node-card::before {
+  z-index: 2;
+  padding: 1px;
+  background: radial-gradient(
+    180px circle at var(--spot-x) var(--spot-y),
+    rgba(37, 99, 235, 0.35),
+    transparent 75%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.proxy-node-card::after {
+  z-index: 0;
+  background: radial-gradient(
+    260px circle at var(--spot-x) var(--spot-y),
+    rgba(37, 99, 235, 0.055),
+    transparent 70%
+  );
+}
+
+@media (hover: hover) {
+  .proxy-node-card:hover::before,
+  .proxy-node-card:hover::after {
+    opacity: 1;
+  }
+}
+
+.proxy-node-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes proxy-core-pulse {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.55;
+  }
+  70%,
+  100% {
+    transform: scale(1.28);
+    opacity: 0;
+  }
+}
+
+.proxy-core-pulse {
+  animation: proxy-core-pulse 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes proxy-node-flash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.18);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+  }
+}
+
+.proxy-node-flash {
+  animation: proxy-node-flash 0.85s ease-out;
+}
+
+@keyframes proxy-beam-flow {
+  0% {
+    stroke-dashoffset: 36;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.proxy-beam-line {
+  stroke-dasharray: 6 12;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .proxy-beam-line {
+    animation: proxy-beam-flow 1.1s linear infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proxy-node-card::before,
+  .proxy-node-card::after,
+  .proxy-core-pulse,
+  .proxy-node-flash,
+  .proxy-beam-line {
+    animation: none;
+  }
+
+  .proxy-node-card::before,
+  .proxy-node-card::after {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+ * Toast 详情弹窗（src/components/ui/Toast.tsx，原生 <dialog>）
+ *
+ * 浏览器默认把 dialog 摆到 top: 计算后的位置、包裹内容宽度，
+ * 这里统一居中并清掉 margin；白底带 UA 默认边框，外层 Tailwind 的
+ * border-[#E6E6E3] 特意提高优先级覆盖掉。
+ * ========================================================================== */
+dialog.toast-detail-dialog {
+  margin: auto;
+  padding: 0;
+  position: fixed;
+  inset: 0;
+  border-color: #e6e6e3;
+  background-color: #ffffff;
+}
+
+dialog.toast-detail-dialog:not([open]) {
+  display: none;
 }

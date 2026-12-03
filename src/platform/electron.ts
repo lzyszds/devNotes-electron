@@ -53,6 +53,24 @@ export const electronPlatform: Platform = {
     test: () => getApi().testProxy!(),
   },
 
+  systemProxy: {
+    get: () => getApi().getSystemProxy!(),
+    set: (cfg) => getApi().setSystemProxy!(cfg),
+  },
+
+  proxyClient: {
+    getState: () => getApi().proxyClientState!(),
+    addNodes: (links) => getApi().proxyClientAddNodes!(links),
+    importSubscription: (url) => getApi().proxyClientImportSubscription!(url),
+    removeNode: (id) => getApi().proxyClientRemoveNode!(id),
+    selectNode: (id) => getApi().proxyClientSelectNode!(id),
+    start: () => getApi().proxyClientStart!(),
+    stop: () => getApi().proxyClientStop!(),
+    testLatency: (id) => getApi().proxyClientTestLatency!(id),
+    setLocalPort: (port) => getApi().proxyClientSetPort!(port),
+    setRouteMode: (mode) => getApi().proxyClientSetMode!(mode),
+  },
+
   notes: {
     open: () => getApi().notesOpenFile!(),
     save: (opts) => getApi().notesSaveFile!(opts),

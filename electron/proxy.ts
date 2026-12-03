@@ -17,7 +17,13 @@ const DEFAULT_PROXY_CONFIG: ProxyConfig = {
 
 export function getProxyConfig(store: Store): ProxyConfig {
   const saved = store.get(PROXY_STORE_KEY) as ProxyConfig | undefined
-  return saved?.mode ? saved : DEFAULT_PROXY_CONFIG
+  if (!saved) return DEFAULT_PROXY_CONFIG
+  try {
+    return normalizeProxyConfig(saved)
+  } catch {
+    // 配置文件可能来自旧版本或被手动修改；无效时宁可回到系统代理，也不阻断启动
+    return DEFAULT_PROXY_CONFIG
+  }
 }
 
 export function setProxyConfig(store: Store, config: ProxyConfig): ProxyConfig {
@@ -27,13 +33,35 @@ export function setProxyConfig(store: Store, config: ProxyConfig): ProxyConfig {
 }
 
 function normalizeProxyConfig(config: ProxyConfig): ProxyConfig {
+  if (!config || !['system', 'manual', 'direct'].includes(config.mode)) {
+    throw new Error('代理模式无效')
+  }
+
   if (config.mode !== 'manual') {
     return { mode: config.mode }
   }
 
   const url = config.url?.trim()
   if (!url) {
-    return { mode: 'system' }
+    throw new Error('请输入代理地址')
+  }
+
+  const candidate = /^[a-z][a-z\d+.-]*:\/\//i.test(url) ? url : `http://${url}`
+  let parsed: URL
+  try {
+    parsed = new URL(candidate)
+  } catch {
+    throw new Error('代理地址格式无效')
+  }
+
+  if (!['http:', 'https:', 'socks4:', 'socks5:'].includes(parsed.protocol)) {
+    throw new Error('仅支持 HTTP、HTTPS、SOCKS4 或 SOCKS5 代理')
+  }
+  if (!parsed.hostname || !parsed.port && !/^\[[0-9a-f:]+\]$/i.test(parsed.hostname)) {
+    throw new Error('代理地址必须包含有效主机')
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('暂不支持在代理地址中填写用户名或密码')
   }
 
   return { mode: 'manual', url }
@@ -41,12 +69,13 @@ function normalizeProxyConfig(config: ProxyConfig): ProxyConfig {
 
 function toProxyRules(url: string): string {
   const trimmed = url.trim()
+  const withScheme = /^[a-z][a-z\d+.-]*:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`
 
-  if (trimmed.startsWith('socks5://') || trimmed.startsWith('socks4://')) {
-    return trimmed
+  if (withScheme.startsWith('socks5://') || withScheme.startsWith('socks4://')) {
+    return withScheme
   }
 
-  const withoutScheme = trimmed.replace(/^https?:\/\//, '')
+  const withoutScheme = withScheme.replace(/^https?:\/\//i, '')
   return `http=${withoutScheme};https=${withoutScheme}`
 }
 

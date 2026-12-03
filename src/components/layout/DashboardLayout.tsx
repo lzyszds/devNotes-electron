@@ -35,6 +35,7 @@ import {
 import NotesSidebar from "../modules/markdown-notes/NotesSidebar";
 import SnippetsSidebar from "../modules/snippets/SnippetsSidebar";
 import AiChatSidebar from "../modules/ai-chat/AiChatSidebar";
+import ProxyPanel from "../settings/ProxyPanel";
 import ToolPage from "../../pages/ToolPage";
 import ComputerSuite from "../modules/computer-suite/ComputerSuite";
 import MarketBoard from "../modules/market-board/MarketBoard";
@@ -129,6 +130,7 @@ type RouteMenuId =
   | "calendar"
   | "ai-chat"
   | "market-board"
+  | "network-proxy"
   | "text-translate"
   | "snippets"
   | "tool-collection"
@@ -168,6 +170,13 @@ const RAIL_ITEMS: RailItem[] = [
     tooltip: "AI 在线会话",
     keepSidebar: true,
     hasRouteMenu: true,
+  },
+  {
+    kind: "route",
+    id: "network-proxy",
+    label: "代理",
+    tooltip: "网络代理",
+    keepSidebar: false,
   },
   {
     kind: "route",
@@ -254,6 +263,25 @@ export default function DashboardLayout({
 }: DashboardLayoutProps) {
   const isMobile = useIsMobile();
   const { showToast } = useToast();
+  const routeCanvasRef = useRef<HTMLDivElement>(null);
+  const previousRouteRef = useRef(activeTabId);
+
+  useEffect(() => {
+    if (previousRouteRef.current === activeTabId) return;
+    previousRouteRef.current = activeTabId;
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    routeCanvasRef.current?.animate(
+      [
+        { opacity: 0, transform: "translateY(2px) scale(0.99)" },
+        { opacity: 1, transform: "translateY(0) scale(1)" },
+      ],
+      {
+        duration: 200,
+        easing: "cubic-bezier(0.16, 1, 0.5, 1)",
+      },
+    );
+  }, [activeTabId]);
   /* 定时任务 / 日历到点提醒：挂在壳层，离开日历页也不哑火 */
   useAppReminderRunner(showToast);
 
@@ -360,6 +388,7 @@ export default function DashboardLayout({
   const isCalendarActive = activeTabId === "calendar";
   const isSnippetsActive = activeTabId === "snippets";
   const isTranslateActive = activeTabId === "text-translate";
+  const isProxyActive = activeTabId === "network-proxy";
   const isAiChatActive = activeTabId === "ai-chat";
   // 电脑配置：一级大模块（和笔记/代码并列），主画布渲染 ComputerSuite 而不是 ToolPage
   const isSysSuiteActive = activeTabId === computerSuiteId;
@@ -371,6 +400,7 @@ export default function DashboardLayout({
       calendar: isCalendarActive,
       "ai-chat": isAiChatActive,
       "text-translate": isTranslateActive,
+      "network-proxy": isProxyActive,
       snippets: isSnippetsActive,
       [computerSuiteId]: isSysSuiteActive,
       "market-board": isMarketBoardActive,
@@ -387,6 +417,7 @@ export default function DashboardLayout({
     isCalendarActive,
     isAiChatActive,
     isTranslateActive,
+    isProxyActive,
     isSnippetsActive,
     isSysSuiteActive,
     isMarketBoardActive,
@@ -421,7 +452,7 @@ export default function DashboardLayout({
       type="button"
       onClick={onClick}
       onContextMenu={onContextMenu}
-      className={`relative w-full py-2 flex flex-col items-center justify-center rounded-xl transition-all cursor-pointer ${
+      className={`relative w-full py-1.5 flex flex-col items-center justify-center gap-0.5 rounded-xl transition-all cursor-pointer ${
         active
           ? "text-[#1C1C1C] font-semibold bg-black/[0.05]"
           : "text-[#787774] hover:text-[#191918] hover:bg-black/[0.03]"
@@ -431,13 +462,16 @@ export default function DashboardLayout({
         <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[6px] h-6 bg-[#1C1C1C] rounded-[0_12px_12px_0]" />
       )}
       {children}
-      <span className="text-[10px] leading-none tracking-tight">{label}</span>
+      {/* 标签单独占一行：图标上的 mb-1 会和文字挤在一起，72px 栏宽里两字标签会被裁掉 */}
+      <span className="max-w-full truncate px-0.5 text-[10px] leading-none tracking-tight">
+        {label}
+      </span>
     </button>
   ));
 
   // 翻译、日历与行情看板页面不提供外层二级侧边栏，进入时默认收起外层侧边栏
   const hasOuterSidebar =
-    !isTranslateActive && !isCalendarActive && !isMarketBoardActive;
+    !isTranslateActive && !isCalendarActive && !isMarketBoardActive && !isProxyActive;
   const hasFolderTree =
     isMarkdownActive || isSnippetsActive || isToolCollectionActive;
 
@@ -477,6 +511,11 @@ export default function DashboardLayout({
   useEffect(() => {
     if (isMarketBoardActive) setMarketBoardVisited(true);
   }, [isMarketBoardActive]);
+
+  const [proxyVisited, setProxyVisited] = useState(false);
+  useEffect(() => {
+    if (isProxyActive) setProxyVisited(true);
+  }, [isProxyActive]);
 
   // 胶囊 Tab 内已打开的工具标签页列表（持久化到 uiPrefsStore）
   const openedToolTabsRaw = useUiPrefsStore((s) => s.openedToolTabs);
@@ -560,7 +599,7 @@ export default function DashboardLayout({
     const goto = (id: string) => {
       // 翻译、日历与行情页无外层侧栏，其余导航进来都展开
       setIsSidebarOpen(
-        id !== "text-translate" && id !== "calendar" && id !== "market-board",
+        id !== "text-translate" && id !== "calendar" && id !== "market-board" && id !== "network-proxy",
       );
       onOpenTool(id);
     };
@@ -1118,6 +1157,7 @@ export default function DashboardLayout({
     if (isSnippetsActive) return "代码片段";
     if (isCalendarActive) return "日历";
     if (isTranslateActive) return "文本翻译";
+    if (isProxyActive) return "代理中心";
     if (isAiChatActive) return "AI 在线会话";
     // 电脑配置大模块：二级名跟随子工具，让人知道此刻看着哪张页面
     if (isSysSuiteActive) {
@@ -1133,6 +1173,7 @@ export default function DashboardLayout({
     isCalendarActive,
     isSnippetsActive,
     isTranslateActive,
+    isProxyActive,
     isAiChatActive,
     isSysSuiteActive,
     isMarketBoardActive,
@@ -1170,7 +1211,7 @@ export default function DashboardLayout({
   }, [resetSidebarWidthStore]);
 
   return (
-    <div className="h-screen w-screen overflow-hidden bg-[#FFFFFF] text-[#191918] font-sans flex flex-col antialiased select-none">
+    <div className="route-view-enter h-screen w-screen overflow-hidden bg-[#FFFFFF] text-[#191918] font-sans flex flex-col antialiased select-none">
       {/* ================= 整合的原生 Titlebar (h-11 = 44px) ================= */}
       <header className="h-11 bg-[#F3F3F1] px-3 flex items-center justify-between flex-shrink-0 z-30 drag-region select-none">
         {/* 左侧：macOS 红绿灯 + 侧栏折叠 + 二级目录展开 + 面包屑 */}
@@ -1243,6 +1284,8 @@ export default function DashboardLayout({
                 ? "片段库"
                 : isTranslateActive
                 ? "翻译中心"
+                : isProxyActive
+                ? "网络代理"
                 : isAiChatActive
                 ? "智聊"
                 : isSysSuiteActive
@@ -1336,7 +1379,7 @@ export default function DashboardLayout({
                       onClick={handleOpenToolCollection}
                       onContextMenu={(e) => openRouteMenu("tool-collection", e)}
                     >
-                      <Boxes className="w-5 h-5 mb-1" />
+                      <Boxes className="w-5 h-5" />
                     </RailButton>
                   </Tooltip>
                 );
@@ -1354,7 +1397,7 @@ export default function DashboardLayout({
                         : undefined
                     }
                   >
-                    <ToolIcon toolId={item.id} className="w-5 h-5 mb-1" />
+                    <ToolIcon toolId={item.id} className="w-5 h-5" />
                   </RailButton>
                 </Tooltip>
               );
@@ -1697,7 +1740,10 @@ export default function DashboardLayout({
                 className="flex-1 flex flex-col bg-[#FFFFFF] overflow-hidden rounded-r-2xl min-w-0 relative h-full select-text"
               >
             {/* 中间内容画布：挂载工具主页面（标题栏已并入各工具 ToolShell 自己的底部状态栏） */}
-            <div className="flex-1 overflow-hidden relative bg-[#FFFFFF]">
+            <div
+              ref={routeCanvasRef}
+              className="flex-1 overflow-hidden relative bg-[#FFFFFF]"
+            >
               <div className="absolute inset-0">
                 {/* 工具集合的 Keep-Alive 宿主：电脑配置大模块激活时整体藏起来，
                     内部所有已开工具的状态不丢 */}
@@ -1705,13 +1751,25 @@ export default function DashboardLayout({
                   className="h-full w-full"
                   style={{
                     display:
-                      isSysSuiteActive || isMarketBoardActive
+                      isSysSuiteActive || isMarketBoardActive || isProxyActive
                         ? "none"
                         : "block",
                   }}
                 >
                   <ToolPage toolId={activeTabId} />
                 </div>
+
+                {/* 网络代理独立页面：首次进入才挂载，挂载后常驻保活 */}
+                {proxyVisited && (
+                  <div
+                    className="absolute inset-0 flex flex-col bg-[#FFFFFF]"
+                    style={{ display: isProxyActive ? "flex" : "none" }}
+                  >
+                    <div className="min-h-0 flex-1">
+                      <ProxyPanel />
+                    </div>
+                  </div>
+                )}
 
                 {/* 电脑配置大模块：首次进入才挂载（lazy），挂载后同样常驻保活 */}
                 {suiteVisited && (

@@ -39,6 +39,14 @@ export interface ProxyConfig {
   url?: string
 }
 
+export interface SystemProxyConfig {
+  enabled: boolean
+  host: string
+  port: number
+  protocol: 'http' | 'https' | 'socks5'
+  bypass: string
+}
+
 export interface TranslateRequest {
   url: string
   method?: string
@@ -75,6 +83,21 @@ export interface OpenFilePayload {
   error?: string
 }
 
+export type ProxyRouteMode = 'rule' | 'global' | 'direct'
+
+export interface ProxyClientState {
+  running: boolean
+  coreReady: boolean
+  activeNodeId?: string
+  localPort: number
+  systemProxy: boolean
+  /** 旧主进程没有这个字段时，界面按规则模式理解 */
+  routeMode?: ProxyRouteMode
+  error?: string
+  log?: string
+  nodes: Array<{ id: string; name: string; uri: string; type: string }>
+}
+
 export interface Platform {
   readonly kind: 'electron' | 'mobile' | 'web'
 
@@ -101,6 +124,26 @@ export interface Platform {
     get(): Promise<ProxyConfig>
     set(cfg: ProxyConfig): Promise<ProxyConfig>
     test(): Promise<{ ok: boolean; proxy: string; status: number; error?: string }>
+  }
+
+  systemProxy: {
+    get(): Promise<SystemProxyConfig>
+    set(cfg: SystemProxyConfig): Promise<SystemProxyConfig>
+  }
+
+  proxyClient: {
+    getState(): Promise<ProxyClientState>
+    addNodes(links: string): Promise<ProxyClientState>
+    importSubscription(url: string): Promise<ProxyClientState>
+    removeNode(id: string): Promise<ProxyClientState>
+    selectNode(id: string): Promise<ProxyClientState>
+    start(): Promise<ProxyClientState>
+    stop(): Promise<ProxyClientState>
+    testLatency(id: string): Promise<{ ok: boolean; ms: number; error?: string }>
+    /** 修改本地混合代理端口（1024~65535）；核心运行中会自动重启生效 */
+    setLocalPort(port: number): Promise<ProxyClientState>
+    /** 切换分流模式；规则 / 全局在核心运行中会重启生效，直连会停掉核心 */
+    setRouteMode(mode: ProxyRouteMode): Promise<ProxyClientState>
   }
 
   notes: {

@@ -941,7 +941,12 @@ export default function TextTranslateTool() {
         */}
         <div
           ref={splitContainerRef}
-          className={`tool-cascade flex-1 min-h-0 flex flex-col md:flex-row gap-3 md:gap-0 ${isDraggingSplit ? 'select-none cursor-col-resize' : ''
+          /*
+           * 这里不再挂 tool-cascade：整页入场已由工作台主画布的 route-view-in
+           * （与参考方案切换同一套参数）统一负责，卡片再各自落位一次就是双重动画，
+           * 淡入过程中内容会发虚两遍。
+           */
+          className={`flex-1 min-h-0 flex flex-col md:flex-row gap-3 md:gap-0 ${isDraggingSplit ? 'select-none cursor-col-resize' : ''
             }`}
         >
           {/* ---------------- 原文 ---------------- */}

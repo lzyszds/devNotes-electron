@@ -83,5 +83,7 @@ export type {
   ConfirmDialogProps,
   ConfirmActionOptions,
 } from './ConfirmDialog'
+export { FormDialog } from './FormDialog'
+export type { FormDialogProps } from './FormDialog'
 export { handleTextareaKeyDown } from '../../utils/textareaIndent'
 export type { TextareaIndentOptions } from '../../utils/textareaIndent'

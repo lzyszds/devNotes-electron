@@ -12,6 +12,8 @@ import {
   testGoogleTranslate,
   type ProxyConfig,
 } from './proxy'
+import { getSystemProxy, setSystemProxy, type SystemProxyConfig } from './systemProxy'
+import { addNodes, getProxyState, importSubscription, removeNode, selectNode, startProxy, stopProxy, testLatency, updateLocalPort, updateRouteMode, shutdownProxy, type ProxyRouteMode } from './proxyClient'
 import { migrateUserDataIfNeeded } from './migrateUserData'
 import {
   isBulkKey,
@@ -2906,6 +2908,19 @@ function setupIpc() {
     return saved
   })
 
+  ipcMain.handle('get-system-proxy', () => getSystemProxy(store))
+  ipcMain.handle('set-system-proxy', (_, config: Partial<SystemProxyConfig>) => setSystemProxy(store, config))
+  ipcMain.handle('proxy-client-state', () => getProxyState(store))
+  ipcMain.handle('proxy-client-add-nodes', async (_, links: string) => { await addNodes(store, String(links ?? '')); return getProxyState(store) })
+  ipcMain.handle('proxy-client-import-subscription', async (_, url: string) => { await importSubscription(store, String(url ?? '')); return getProxyState(store) })
+  ipcMain.handle('proxy-client-remove-node', async (_, id: string) => { await removeNode(store, id); return getProxyState(store) })
+  ipcMain.handle('proxy-client-select-node', async (_, id: string) => { await selectNode(store, id); return getProxyState(store) })
+  ipcMain.handle('proxy-client-start', () => startProxy(store))
+  ipcMain.handle('proxy-client-stop', () => stopProxy(store))
+  ipcMain.handle('proxy-client-test-latency', (_, id: string) => testLatency(store, id))
+  ipcMain.handle('proxy-client-set-port', (_, port: number) => updateLocalPort(store, Number(port)))
+  ipcMain.handle('proxy-client-set-mode', (_, mode: ProxyRouteMode) => updateRouteMode(store, mode))
+
   ipcMain.handle('test-proxy', async () => {
     return testGoogleTranslate(store)
   })
@@ -3246,6 +3261,7 @@ app.on('will-quit', () => {
   // OCR 引擎子进程是常驻的（模型占一百多 MB），退出时必须主动收掉，
   // 否则会留下一个没有父进程的孤儿 Node 进程
   shutdownLightOcr()
+  shutdownProxy()
 })
 
 /*
@@ -3260,13 +3276,22 @@ app.on('will-quit', () => {
  * 直接放行，于是 will-quit 里的清理（全局快捷键、剪贴板监听等）照常执行。
  */
 let notesFlushPending = false
+let proxyShutdownPending = false
 app.on('before-quit', (event) => {
   // 截图助手可能正开着全屏框选层：先杀掉 / 中止，再处理窗口
   quitting = true
   macCaptureController?.abort()
   windowsCaptureController?.abort()
   closeCaptureWindow()
-  if (notesFlushPending) return
+  if (notesFlushPending && proxyShutdownPending) return
+  if (!proxyShutdownPending) {
+    event.preventDefault()
+    proxyShutdownPending = true
+    stopProxy(store)
+      .catch((error) => console.error('[proxy] shutdown cleanup failed', error))
+      .finally(() => app.quit())
+    return
+  }
   const win = mainWindow
   if (!win || win.isDestroyed()) return
 

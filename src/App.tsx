@@ -173,11 +173,13 @@ function App() {
           <NotesProvider onFileOpenNavigate={navigateToNotes}>
           <TranslateProvider>
             {viewMode === 'stats' && (
-              <Stats
-                usageStats={usageStats}
-                onBack={navigateToDashboard}
-                onOpenTool={openTool}
-              />
+              <div className="route-view-enter h-full w-full">
+                <Stats
+                  usageStats={usageStats}
+                  onBack={navigateToDashboard}
+                  onOpenTool={openTool}
+                />
+              </div>
             )}
 
             {viewMode === 'dashboard' && (

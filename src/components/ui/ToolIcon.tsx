@@ -68,6 +68,7 @@ const ICON_MAP: Record<string, React.ComponentType<LucideProps>> = {
   'sys-inspector': Cpu,
   'sys-suite': Cpu,
   'market-board': ChartNoAxesCombined,
+  'network-proxy': Globe2,
   'color-palette': Palette,
   'ip-geo': Globe2,
   "tool": PenTool

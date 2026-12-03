@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
   Volume2,
   X,
+
 } from "lucide-react";
 import type { ComponentType } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
@@ -313,6 +314,7 @@ export default function SettingsModal({
       if (permState === "granted") return "green";
       return null;
     }
+
     return null;
   };
 

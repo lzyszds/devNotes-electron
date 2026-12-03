@@ -179,6 +179,24 @@ export const mobilePlatform: Platform = {
     test: async () => ({ ok: true, proxy: '', status: 200 }),
   },
 
+  systemProxy: {
+    get: async () => ({ enabled: false, host: '127.0.0.1', port: 7890, protocol: 'http', bypass: '<local>' }),
+    set: async () => { throw new Error('系统代理仅在桌面应用中可用') },
+  },
+
+  proxyClient: {
+    getState: async () => ({ running: false, coreReady: false, localPort: 2080, systemProxy: false, nodes: [] }),
+    addNodes: async () => { throw new Error('代理核心仅在桌面应用中可用') },
+    importSubscription: async () => { throw new Error('代理核心仅在桌面应用中可用') },
+    removeNode: async () => { throw new Error('代理核心仅在桌面应用中可用') },
+    selectNode: async () => { throw new Error('代理核心仅在桌面应用中可用') },
+    start: async () => { throw new Error('代理核心仅在桌面应用中可用') },
+    stop: async () => ({ running: false, coreReady: false, localPort: 2080, systemProxy: false, nodes: [] }),
+    testLatency: async () => ({ ok: false, ms: -1, error: '代理核心仅在桌面应用中可用' }),
+    setLocalPort: async () => { throw new Error('代理核心仅在桌面应用中可用') },
+    setRouteMode: async () => { throw new Error('代理核心仅在桌面应用中可用') },
+  },
+
   notes: {
     open: notesOpenFile,
     save: notesSaveFile,

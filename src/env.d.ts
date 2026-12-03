@@ -195,6 +195,36 @@ interface Window {
       body?: string
       timeout?: number
     }) => Promise<{ ok: boolean; status: number; text: string; error?: string }>
+    proxyClientState?: () => Promise<{ running: boolean; coreReady: boolean; activeNodeId?: string; localPort: number; systemProxy: boolean; routeMode?: 'rule' | 'global' | 'direct'; error?: string; log?: string; nodes: Array<{ id: string; name: string; uri: string; type: string }> }>
+    proxyClientAddNodes?: (links: string) => Promise<{ running: boolean; coreReady: boolean; activeNodeId?: string; localPort: number; systemProxy: boolean; routeMode?: 'rule' | 'global' | 'direct'; error?: string; log?: string; nodes: Array<{ id: string; name: string; uri: string; type: string }> }>
+    proxyClientImportSubscription?: (url: string) => Promise<{ running: boolean; coreReady: boolean; activeNodeId?: string; localPort: number; systemProxy: boolean; routeMode?: 'rule' | 'global' | 'direct'; error?: string; log?: string; nodes: Array<{ id: string; name: string; uri: string; type: string }> }>
+    proxyClientRemoveNode?: (id: string) => Promise<{ running: boolean; coreReady: boolean; activeNodeId?: string; localPort: number; systemProxy: boolean; routeMode?: 'rule' | 'global' | 'direct'; error?: string; log?: string; nodes: Array<{ id: string; name: string; uri: string; type: string }> }>
+    proxyClientSelectNode?: (id: string) => Promise<{ running: boolean; coreReady: boolean; activeNodeId?: string; localPort: number; systemProxy: boolean; routeMode?: 'rule' | 'global' | 'direct'; error?: string; log?: string; nodes: Array<{ id: string; name: string; uri: string; type: string }> }>
+    proxyClientStart?: () => Promise<{ running: boolean; coreReady: boolean; activeNodeId?: string; localPort: number; systemProxy: boolean; routeMode?: 'rule' | 'global' | 'direct'; error?: string; log?: string; nodes: Array<{ id: string; name: string; uri: string; type: string }> }>
+    proxyClientStop?: () => Promise<{ running: boolean; coreReady: boolean; activeNodeId?: string; localPort: number; systemProxy: boolean; routeMode?: 'rule' | 'global' | 'direct'; error?: string; log?: string; nodes: Array<{ id: string; name: string; uri: string; type: string }> }>
+    proxyClientTestLatency?: (id: string) => Promise<{ ok: boolean; ms: number; error?: string }>
+    proxyClientSetPort?: (port: number) => Promise<{ running: boolean; coreReady: boolean; activeNodeId?: string; localPort: number; systemProxy: boolean; routeMode?: 'rule' | 'global' | 'direct'; error?: string; log?: string; nodes: Array<{ id: string; name: string; uri: string; type: string }> }>
+    proxyClientSetMode?: (mode: 'rule' | 'global' | 'direct') => Promise<{ running: boolean; coreReady: boolean; activeNodeId?: string; localPort: number; systemProxy: boolean; routeMode?: 'rule' | 'global' | 'direct'; error?: string; log?: string; nodes: Array<{ id: string; name: string; uri: string; type: string }> }>
+    getSystemProxy?: () => Promise<{
+      enabled: boolean
+      host: string
+      port: number
+      protocol: 'http' | 'https' | 'socks5'
+      bypass: string
+    }>
+    setSystemProxy?: (config: {
+      enabled: boolean
+      host: string
+      port: number
+      protocol: 'http' | 'https' | 'socks5'
+      bypass: string
+    }) => Promise<{
+      enabled: boolean
+      host: string
+      port: number
+      protocol: 'http' | 'https' | 'socks5'
+      bypass: string
+    }>
     getProxyConfig?: () => Promise<{
       mode: 'system' | 'manual' | 'direct'
       url?: string

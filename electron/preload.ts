@@ -330,6 +330,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
     timeout?: number
   }) => ipcRenderer.invoke('translate-fetch', options),
 
+  proxyClientState: () => ipcRenderer.invoke('proxy-client-state'),
+  proxyClientAddNodes: (links: string) => ipcRenderer.invoke('proxy-client-add-nodes', links),
+  proxyClientImportSubscription: (url: string) => ipcRenderer.invoke('proxy-client-import-subscription', url),
+  proxyClientRemoveNode: (id: string) => ipcRenderer.invoke('proxy-client-remove-node', id),
+  proxyClientSelectNode: (id: string) => ipcRenderer.invoke('proxy-client-select-node', id),
+  proxyClientStart: () => ipcRenderer.invoke('proxy-client-start'),
+  proxyClientStop: () => ipcRenderer.invoke('proxy-client-stop'),
+  proxyClientTestLatency: (id: string) => ipcRenderer.invoke('proxy-client-test-latency', id),
+  proxyClientSetPort: (port: number) => ipcRenderer.invoke('proxy-client-set-port', port),
+  proxyClientSetMode: (mode: 'rule' | 'global' | 'direct') => ipcRenderer.invoke('proxy-client-set-mode', mode),
+  getSystemProxy: (): Promise<{ enabled: boolean; host: string; port: number; protocol: 'http' | 'https' | 'socks5'; bypass: string }> => ipcRenderer.invoke('get-system-proxy'),
+  setSystemProxy: (config: { enabled: boolean; host: string; port: number; protocol: 'http' | 'https' | 'socks5'; bypass: string }): Promise<{ enabled: boolean; host: string; port: number; protocol: 'http' | 'https' | 'socks5'; bypass: string }> => ipcRenderer.invoke('set-system-proxy', config),
   getProxyConfig: () => ipcRenderer.invoke('get-proxy-config'),
   setProxyConfig: (config: {
     mode: 'system' | 'manual' | 'direct'
