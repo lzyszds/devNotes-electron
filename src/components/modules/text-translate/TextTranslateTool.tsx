@@ -3,13 +3,16 @@ import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } 
 import {
   ArrowRight,
   ArrowRightLeft,
-  History,
+  Check,
+  ChevronDown,
+  Copy,
   Languages,
   Loader2,
   ScanText,
-  Trash2,
+  Settings2,
   TriangleAlert,
   Volume2,
+  X,
 } from 'lucide-react'
 import { useHistoryContextMenu } from '../../../hooks/useHistoryContextMenu'
 /* SplitPane 通用件的键空间；翻译页仍是自绘 splitter（双语卡片、气泡文案不同），只共用这份比例 */
@@ -18,22 +21,14 @@ import { useIsMobile } from '../../../hooks/useIsMobile'
 import { AUTO_TARGET, useTranslate, useTranslateOutput } from '../../../context/TranslateContext'
 import Tooltip from '../../ui/Tooltip'
 import {
-  BTN,
-  BTN_ACTIVE,
-  Checkbox,
-  Select,
-  ToolActionBar,
-  ToolBadge,
-  ToolCard,
-  ToolCardFooter,
-  ToolHistoryOverlay,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   ToolNotice,
   ToolShell,
-  CopyButton,
-  iconButtonClass,
-  pillClass,
   type SelectOption,
 } from '../../ui'
+import { copyText } from '../../../utils/clipboard'
 import { useToast } from '../../ui/Toast'
 import { useUiPrefsStore } from '../../../store/uiPrefsStore'
 import {
@@ -80,6 +75,8 @@ import {
   type OcrLanguage,
 } from '../../../utils/ocr'
 import OcrProgressBar from './OcrProgressBar'
+import TranslateHistoryPopover from './TranslateHistoryPopover'
+import LiveTranslateTimer from './LiveTranslateTimer'
 
 const API_OPTIONS: SelectOption<TranslationAPI>[] = [
   { value: 'gtx', label: 'GTX' },
@@ -90,11 +87,6 @@ const API_OPTIONS: SelectOption<TranslationAPI>[] = [
 
 /** 翻译页组件的挂载序号，仅用于调试日志 */
 let translateMountSeq = 0
-
-/** 毫秒转「123ms / 1.2s」：一秒以内给毫秒，上面给秒 */
-function formatDuration(ms: number): string {
-  return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(1)}s`
-}
 
 /** 源语言多一个「自动检测」 */
 const SOURCE_OPTIONS: SelectOption[] = [
@@ -107,9 +99,17 @@ const TARGET_OPTIONS: SelectOption[] = LANGUAGES.map((item) => ({
   label: item.name,
 }))
 
-/** 两张卡片顶部的高频语言快捷 pill；其余语言走「更多」下拉 */
-const SOURCE_PILLS = [AUTO_LANG, 'en', 'zh']
-const TARGET_PILLS = ['zh', 'en']
+/** 常用语言快捷列表：只保留中英（其余语言在下方全部语言中按需选取） */
+const SOURCE_QUICK = [AUTO_LANG, 'zh', 'en']
+const TARGET_QUICK = ['zh', 'en']
+
+const OCR_SHORT_LABEL: Record<string, string> = {
+  'chi_sim+eng': '中/英',
+  eng: '英文',
+  chi_sim: '中文',
+  jpn: '日文',
+  kor: '韩文',
+}
 
 /*
  * 「自动双向」哨兵值 AUTO_TARGET 与「我的语言」的持久化都归模块 context 管
@@ -126,15 +126,16 @@ const COUNTERPART: Record<string, string> = {
 /**
  * 粗略判断一段文本是不是中文。
  *
- * 只看「CJK 汉字 vs 拉丁字母」谁多 —— 足够决定「中 ⇄ 英」该往哪边翻，
- * 不追求语言识别的准确度（真要精确检测，交给翻译引擎自己的 auto 参数）。
+ * 按「汉字数 vs 英文单词数」比而不是按字母数比：技术文档里一段中文常夹着几个
+ * 驼峰标识（如 ToolHistoryOverlay / toLocaleString），按字母数一个词就抵 18 个字，
+ * 会把整段中文误判成英文。按单词计数后，中英混排的技术句子也能稳稳判对方向。
  * 只取前 400 字采样：开头就足以定调，没必要全文扫一遍。
  */
 function looksChinese(text: string): boolean {
   const sample = text.slice(0, 400)
-  const cjk = (sample.match(/[一-鿿]/g) || []).length
-  const latin = (sample.match(/[a-zA-Z]/g) || []).length
-  return cjk > 0 && cjk >= latin
+  const cjk = (sample.match(/[\u4e00-\u9fff]/g) || []).length
+  const latinWords = (sample.match(/[a-zA-Z]+/g) || []).length
+  return cjk > 0 && cjk >= latinWords
 }
 
 /** 按「我的语言」和输入内容，定出这次该译到哪种语言 */
@@ -157,38 +158,80 @@ const TranslationOutput = memo(function TranslationOutput({
 }) {
   const output = useTranslateOutput()
   return (
-    <div className="flex-1 select-text overflow-y-scroll whitespace-pre-wrap break-words text-[13px] leading-7 text-[#191918]">
-      {output ? output : isTranslating ? (
-        <span className="flex items-center gap-2 text-[#191918]">
-          <Loader2 size={14} className="animate-spin flex-shrink-0" />
+    <div className="flex-1 select-text overflow-y-auto whitespace-pre-wrap break-words text-[16px] leading-[1.85] tracking-[-0.01em] text-[#191918] dark:text-[#ECECEB]">
+      {output ? (
+        output
+      ) : isTranslating ? (
+        <span className="inline-flex items-center gap-2 text-[14px] text-[#787774]">
+          <Loader2 size={14} className="animate-spin flex-shrink-0 text-[#191918] dark:text-[#ECECEB]" />
           <span>翻译中{progress.total > 0 ? ` ${progress.current}/${progress.total}` : '…'}</span>
         </span>
       ) : (
-        <span className="text-[#9A9996]">译文将实时在此呈现…</span>
+        <span className="text-[#9A9996] dark:text-[#6B6A67] select-none">译文将实时在此呈现…</span>
       )}
     </div>
   )
 })
 
-const TranslationOutputActions = memo(function TranslationOutputActions({ lang }: { lang: string }) {
+/** 译文页眉标里的朗读按钮：单独订阅 output，避免流式输出拖累整页重渲染 */
+const TranslationSpeakButton = memo(function TranslationSpeakButton({ lang }: { lang: string }) {
   const output = useTranslateOutput()
   const { showToast } = useToast()
   return (
-    <div className="flex items-center gap-1.5 shrink-0">
-      <Tooltip content="朗读译文">
-        <button
-          type="button"
-          onClick={() => {
-            if (!speak(output, lang)) showToast('当前环境不支持朗读', 'error')
-          }}
-          disabled={!output}
-          className={iconButtonClass('brand')}
-        >
-          <Volume2 size={14} />
-        </button>
-      </Tooltip>
-      <CopyButton value={output} disabled={!output} label="复制译文" />
-    </div>
+    <Tooltip content="朗读译文" disabled={!output}>
+      <button
+        type="button"
+        onClick={() => {
+          if (!speak(output, lang)) showToast('当前环境不支持朗读', 'error')
+        }}
+        disabled={!output}
+        className="h-6 w-6 rounded-md inline-flex items-center justify-center text-[#787774] hover:text-[#191918] hover:bg-[#F3F3F1] dark:hover:text-[#ECECEB] dark:hover:bg-[#262625] transition-colors disabled:opacity-30 disabled:pointer-events-none"
+      >
+        <Volume2 size={14} />
+      </button>
+    </Tooltip>
+  )
+})
+
+/** 悬浮 Dock 右端主复制按钮：单独订阅 output，原地完成复制对勾反馈 */
+const DockCopyButton = memo(function DockCopyButton() {
+  const output = useTranslateOutput()
+  const { showToast } = useToast()
+  const [copied, setCopied] = useState(false)
+  const timerRef = useRef<number | null>(null)
+
+  useEffect(() => () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+  }, [])
+
+  const handleCopy = async () => {
+    if (!output) return
+    const ok = await copyText(output)
+    if (!ok) {
+      showToast('复制失败', 'error')
+      return
+    }
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+    setCopied(true)
+    timerRef.current = window.setTimeout(() => {
+      setCopied(false)
+      timerRef.current = null
+    }, 1400)
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => void handleCopy()}
+      disabled={!output}
+      className={`h-7 w-[92px] justify-center rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors shrink-0 disabled:opacity-35 disabled:pointer-events-none ${copied
+        ? 'bg-emerald-600 text-white'
+        : 'bg-[#1C1C1C] text-white hover:bg-[#2E2E2E] dark:bg-[#ECECEB] dark:text-[#191918] dark:hover:bg-white'
+        }`}
+    >
+      {copied ? <Check size={13} strokeWidth={2.5} /> : <Copy size={12.5} />}
+      <span>{copied ? '已复制' : '复制译文'}</span>
+    </button>
   )
 })
 
@@ -353,6 +396,10 @@ export default function TextTranslateTool() {
   const [progress, setProgress] = useState({ current: 0, total: 0 })
   const [error, setError] = useState('')
   const [showHistory, setShowHistory] = useState(false)
+  const [sourceMenuOpen, setSourceMenuOpen] = useState(false)
+  const [targetMenuOpen, setTargetMenuOpen] = useState(false)
+  const [engineMenuOpen, setEngineMenuOpen] = useState(false)
+  const [ocrLangMenuOpen, setOcrLangMenuOpen] = useState(false)
   /*
    * 识别进度与结果放在模块级 store 里（utils/ocrRunStore）：
    * Keep-Alive 环境下本组件可能被卸载重建，状态不能跟着实例一起丢。
@@ -828,448 +875,605 @@ export default function TextTranslateTool() {
     setOcrTiming(null)
   }
 
+  const currentApiLabel = API_OPTIONS.find((item) => item.value === api)?.label ?? api
+  const sourceLabel = sourceLang === AUTO_LANG ? '自动检测' : langName(sourceLang)
+  const sourceDetectedHint =
+    sourceLang === AUTO_LANG && input.trim()
+      ? looksChinese(input)
+        ? '中文'
+        : '英文'
+      : null
+  const targetLabel = targetLang === AUTO_TARGET ? '自动双向' : langName(targetLang)
+  const ocrShort =
+    OCR_SHORT_LABEL[ocrLang] ??
+    OCR_LANGUAGES.find((item) => item.value === ocrLang)?.label.slice(0, 3) ??
+    '识别'
+
   return (
     <ToolShell
       icon={Languages}
-      title="多语言智能翻译"
+      title="智能翻译"
       subtitle={engineSummary}
-      badge={
-        needsConfig ? (
-          <Tooltip content="打开设置里的翻译接口配置">
-            <ToolBadge tone="amber" onClick={() => openAppSettings('translate-api')}>
-              未配置，点此填写接口
-            </ToolBadge>
-          </Tooltip>
-        ) : (
-          <ToolBadge tone="emerald" pulse className="hidden sm:flex">
-            {API_OPTIONS.find((item) => item.value === api)?.label ?? api}
-            {elapsed !== null ? ` · ${elapsed}ms` : ' · 就绪'}
-          </ToolBadge>
-        )
-      }
-      actions={
-        <>
-          {/* 识别语言只影响 OCR，跟上面的翻译语言是两回事 */}
-          <Select<OcrLanguage>
-            value={ocrLang}
-            onChange={setOcrLang}
-            options={OCR_LANGUAGES}
-            className="w-28"
-            title="识别语言"
-          />
-
-          <Tooltip content="框选屏幕区域，识别其中的文字">
-            <button
-              onClick={() => void platform.native.startCapture()}
-              disabled={!platform.native.startCapture}
-              className={BTN.secondary}
-            >
-              <ScanText size={15} />
-              <span>截图取字</span>
-            </button>
-          </Tooltip>
-
-          <Select<TranslationAPI>
-            value={api}
-            onChange={setApi}
-            options={API_OPTIONS}
-            className="w-40"
-            title="翻译引擎"
-          />
-
-          {/* 直接复用全局语音面板，原文/译文朗读与试听始终共用同一份设置 */}
-          <Tooltip content="调整原文与译文朗读的音色、语速、音调和音量">
-            <button
-              type="button"
-              onClick={() => openAppSettings('speech')}
-              className={BTN.secondary}
-            >
-              <Volume2 size={15} />
-              <span>朗读设置</span>
-            </button>
-          </Tooltip>
-
-          <button
-            onClick={() => setShowHistory(!showHistory)}
-            className={`${BTN.secondary} ${showHistory ? BTN_ACTIVE : ''}`}
-          >
-            <History size={15} />
-            <span>历史记录</span>
-          </button>
-        </>
-      }
+      /* 外层 DashboardLayout 顶部已有「翻译中心 / 文本翻译」面包屑，隐藏 ToolShell 通用标题栏避免重复叠两层顶栏 */
+      showHeader={false}
       /*
-       * scroll={false}：这一页是「固定满页 + 卡片内滚动」布局 —— 页面本身
-       * 不滚动，原文/译文各自在卡片内部滚，东西多时页面骨架不动。
+       * scroll={false}：翻译页采用「无边界双页编辑台 + 悬浮灵动岛/Dock」满高布局，
+       * 页面骨架本身不滚，原文与译文各自独立滚动。
        */
       scroll={false}
-      overlay={
-        <ToolHistoryOverlay
-          open={showHistory}
-          onClose={() => setShowHistory(false)}
-          title="最近翻译"
-          items={history}
-          onClear={clearHistory}
-          onDelete={removeHistoryItem}
-          onPick={(item) => {
-            setInput(item.data)
-            setShowHistory(false)
-          }}
-          onItemContextMenu={openHistoryMenu}
-        />
-      }
     >
-      {/* 主工作区：占满剩余高度，不滚动 —— 滚动交给卡片内部 */}
-      <div className="flex-1 min-h-0 overflow-hidden p-2 lg:p-4 flex flex-col gap-4">
-        {/* MyMemory 不支持自动检测，提前说清楚，别让它把原文当译文返回 */}
-        {mymemoryAutoBlocked && (
-          <ToolNotice tone="warn" icon={TriangleAlert} className="flex-shrink-0">
-            <span>MyMemory 不支持自动检测源语言，请指定源语言或改用 GTX。</span>
-          </ToolNotice>
-        )}
-
-        {error && (
-          <ToolNotice tone="error" icon={TriangleAlert} className="flex-shrink-0">
-            <p className="whitespace-pre-line">{error}</p>
-          </ToolNotice>
-        )}
-
-        {/*
-          双子卡片：原文 / 译文。
-          桌面端（md 及以上）采用横向 Flex 容器并在中缝提供 Splitter 可拖拽调节左右卡片比例；
-          移动端单列上下等分两行（保持原有的 min-h-0 视口约束），自动隐藏 Splitter。
-        */}
-        <div
-          ref={splitContainerRef}
-          /*
-           * 这里不再挂 tool-cascade：整页入场已由工作台主画布的 route-view-in
-           * （与参考方案切换同一套参数）统一负责，卡片再各自落位一次就是双重动画，
-           * 淡入过程中内容会发虚两遍。
-           */
-          className={`flex-1 min-h-0 flex flex-col md:flex-row gap-3 md:gap-0 ${isDraggingSplit ? 'select-none cursor-col-resize' : ''
-            }`}
-        >
-          {/* ---------------- 原文 ---------------- */}
-          <div
-            className="flex-1 md:flex-initial min-h-0 min-w-0 flex flex-col overflow-hidden"
-            style={isDesktop ? { flex: `${splitRatio} 1 0px` } : undefined}
-          >
-            <ToolCard className="h-full min-h-0 overflow-hidden flex flex-col">
-              {/* 语言区自己换行，整条不做横向滚动 —— 滚动容器会把「更多」下拉截断在边上 */}
-              <div className="flex items-start justify-between gap-2 px-4 py-2 min-h-11 border-b border-[#E6E6E3] shrink-0">
-                <div className="flex flex-wrap items-center gap-1 min-w-0">
-                  <span className="text-[11px] font-medium text-[#787774] mr-1 shrink-0">
-                    源语言
-                  </span>
-                  {SOURCE_PILLS.map((code) => {
-                    const active = sourceLang === code
-                    return (
-                      <button
-                        key={code}
-                        type="button"
-                        onClick={() => handleSourceChange(code)}
-                        className={pillClass(active)}
-                      >
-                        {code === AUTO_LANG ? '自动检测' : langName(code)}
-                      </button>
-                    )
-                  })}
-                  {/* pill 放不下 20 种语言，其余走这个下拉 */}
-                  <Select
-                    value={SOURCE_PILLS.includes(sourceLang) ? '' : sourceLang}
-                    onChange={handleSourceChange}
-                    options={SOURCE_OPTIONS.filter((item) => !SOURCE_PILLS.includes(item.value))}
-                    className="w-[92px]"
-                    size="sm"
-                    placeholder="更多…"
-                    title="更多源语言"
-                  />
-                </div>
-
-                {/* 自动双向下方向由输入决定，互换按钮没有意义，收起来 */}
-                {targetLang !== AUTO_TARGET && (
-                  <Tooltip content="互换源语言与目标语言">
-                    <button
-                      type="button"
-                      onClick={handleSwap}
-                      className={iconButtonClass('neutral', 'shrink-0')}
-                    >
-                      <ArrowRightLeft size={15} />
-                    </button>
-                  </Tooltip>
-                )}
-              </div>
-
-              <div className="flex-1 min-h-0 p-4 flex flex-col">
-                <textarea
-                  ref={inputRef}
-                  value={input}
-                  onChange={(e) => {
-                    // 打字先同步作废旧请求，别等 effect —— 晚一帧旧译文还会闪一下
-                    cancelTranslation()
-                    setInput(e.target.value)
-                    if (error) setError('')
-                  }}
-                  onCompositionStart={() => {
-                    cancelTranslation()
-                    setIsComposing(true)
-                  }}
-                  onCompositionEnd={() => setIsComposing(false)}
-                  onKeyDown={(e) => {
-                    // 回车即翻译，Shift + 回车换行；翻不了的时候把回车让给默认的换行行为
-                    if (e.key !== 'Enter' || e.shiftKey || !canTranslate) return
-                    // 中文/日文输入法用回车确认候选词，这一下不能算「提交」
-                    if (e.nativeEvent.isComposing) return
-                    e.preventDefault()
-                    void handleTranslate()
-                  }}
-                  className="w-full flex-1 bg-transparent resize-none outline-none text-[13px] leading-7 text-[#191918] placeholder:text-[#9A9996]"
-                />
-              </div>
-
-              {/*
-              底栏做成「上下滚翻」的槽位：识别时翻上去显示进度，识别完翻回来
-              恢复原工具栏。两屏共用同一个固定高度，不改变布局尺寸，所以不会
-              顶动上面的正文（见 OcrProgressBar 的注释）。
-            */}
-              {/* ⚠️ 不要换回 ToolCardFooter：它自带 h-8，与槽位的高度规则会打架 */}
-              <div className="h-8 shrink-0 rounded-b-xl border-t border-[#E6E6E3] bg-[#FBFBFA]">
-                {/* 进度直接读 store：组件重挂也不丢，收摊计时也在 store 里 */}
-                <OcrProgressBar run={ocrSnapshot.run}>
-                  <div className="flex w-full items-center justify-between gap-3 px-3.5 text-[10px] font-medium text-[#787774] tabular-nums">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <Checkbox
-                        size="sm"
-                        checked={unwrapLines}
-                        onChange={setUnwrapLines}
-                        label={<span className="text-[11px] font-normal text-[#787774]">合并断行（PDF/代码）</span>}
-                      />
-                      {input && (
-                        <>
-                          <span className="text-[#E6E6E3]">|</span>
-                          <button
-                            onClick={clearAll}
-                            className="flex items-center gap-1 text-[11px] transition-colors hover:text-rose-600 "
-                          >
-                            <Trash2 size={12} />
-                            <span>清空</span>
-                          </button>
-                        </>
-                      )}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <span className="font-mono">{input.length} 字符</span>
-                      <Tooltip content="朗读原文">
-                        <button
-                          type="button"
-                          onClick={() => speakText(input, sourceSpeakLang)}
-                          disabled={!input.trim()}
-                          className={iconButtonClass('brand')}
-                        >
-                          <Volume2 size={14} />
-                        </button>
-                      </Tooltip>
-                    </div>
-                  </div>
-                </OcrProgressBar>
-              </div>
-            </ToolCard>
-          </div>
-
-          {/* ---------------- 分栏调节器 (Splitter) ---------------- */}
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-valuenow={Math.round(splitRatio * 100)}
-            aria-label="拖动调整左右分栏比例，双击复原"
-            title="拖动调整左右比例 · 双击复原 1:1"
-            onPointerDown={handleSplitPointerDown}
-            onPointerMove={handleSplitPointerMove}
-            onPointerUp={handleSplitPointerUp}
-            onPointerCancel={handleSplitPointerUp}
-            onDoubleClick={handleSplitDoubleClick}
-            className={`hidden md:flex items-center justify-center w-3.5 shrink-0 relative select-none cursor-col-resize z-10 group touch-none ${isDraggingSplit ? 'text-[#191918]' : ''
-              }`}
-          >
-            {/* 分割线背景轨道 */}
-            <div
-              className={`w-[2px] h-full transition-colors rounded-full ${isDraggingSplit
-                  ? 'bg-[#1C1C1C]'
-                  : 'bg-transparent group-hover:bg-[#E6E6E3]'
-                }`}
-            />
-            {/* 居中把手药丸 */}
-            <div
-              className={`absolute top-1/2 -translate-y-1/2 w-[4px] rounded-full transition-all duration-150 shadow-xs ${isDraggingSplit
-                  ? 'h-14 bg-[#1C1C1C] scale-110 shadow-sm'
-                  : 'h-8 bg-[#D4D4D0] group-hover:h-12 group-hover:bg-[#787774] group-hover:scale-105'
-                }`}
-            />
-            {/* 拖拽时的实时比例气泡 */}
-            {isDraggingSplit && (
-              <div className="absolute top-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#1C1C1C] text-white text-[10px] font-mono tracking-tight shadow-md pointer-events-none whitespace-nowrap z-20 border border-white/10">
-                {Math.round(splitRatio * 100)}% : {Math.round((1 - splitRatio) * 100)}%
-              </div>
-            )}
-          </div>
-
-          {/* ---------------- 译文 ---------------- */}
-          <div
-            className="flex-1 md:flex-initial min-h-0 min-w-0 flex flex-col overflow-hidden"
-            style={isDesktop ? { flex: `${1 - splitRatio} 1 0px` } : undefined}
-          >
-            <ToolCard className="h-full min-h-0 overflow-hidden flex flex-col">
-              <div className="flex items-start justify-between gap-2 px-4 py-2 min-h-11 border-b border-[#E6E6E3] shrink-0">
-                <div className="flex flex-wrap items-center gap-1 min-w-0">
-                  <span className="text-[11px] font-medium text-[#787774] mr-1 shrink-0">
-                    目标语言
-                  </span>
-
-                  {/* 自动双向：方向随输入走，不必每次手动切 */}
+      {/* 主画布：干净的纯白编辑面，彻底去掉多层嵌套边框 */}
+      <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-[#FFFFFF] dark:bg-[#191919]">
+        {/* ================= 1. 顶部区域：正中「灵动语言岛」 + 右上角极简辅助图标 ================= */}
+        <div className="relative px-5 pt-4 pb-2 flex items-center justify-center shrink-0">
+            <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F3F3F1] dark:bg-[#252524] border border-[#E6E6E3] dark:border-[#2E2E2C] shadow-[0_1px_2px_rgba(25,25,24,0.04)] sm:w-[448px] max-w-full">
+              {/* 源语言选择 Popover */}
+              <Popover open={sourceMenuOpen} onOpenChange={setSourceMenuOpen}>
+                <PopoverTrigger asChild>
                   <button
                     type="button"
-                    onClick={() => setTargetLang(AUTO_TARGET)}
-                    className={pillClass(targetLang === AUTO_TARGET)}
+                    className="h-7 px-3 sm:w-[120px] justify-center rounded-full text-[12.5px] font-medium text-[#191918] dark:text-[#ECECEB] hover:bg-white dark:hover:bg-[#1B1B1A] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    title="选择源语言"
                   >
-                    自动双向
+                    <span>{sourceLabel}</span>
+                    {sourceDetectedHint && (
+                      <span className="text-[11px] font-normal text-[#787774]">
+                        {sourceDetectedHint}
+                      </span>
+                    )}
+                    <ChevronDown size={12} className="text-[#9A9996]" />
                   </button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-[260px] p-2">
+                  <div className="px-2 py-1 text-[10.5px] font-medium text-[#787774]">常用源语言</div>
+                  <div className="flex flex-wrap gap-1 px-1 pb-2">
+                    {SOURCE_QUICK.map((code) => {
+                      const active = sourceLang === code
+                      return (
+                        <button
+                          key={code}
+                          type="button"
+                          onClick={() => {
+                            handleSourceChange(code)
+                            setSourceMenuOpen(false)
+                          }}
+                          className={`h-7 px-2.5 rounded-md text-[12px] transition-colors ${active
+                            ? 'bg-[#1C1C1C] text-white dark:bg-[#ECECEB] dark:text-[#191918] font-medium'
+                            : 'bg-[#F3F3F1] text-[#191918] hover:bg-[#EAEAE7] dark:bg-[#262625] dark:text-[#ECECEB] dark:hover:bg-[#30302E]'
+                            }`}
+                        >
+                          {code === AUTO_LANG ? '自动检测' : langName(code)}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <div className="h-px bg-[#EFEFED] dark:bg-[#2E2E2C] my-1" />
+                  <div className="px-2 py-1 text-[10.5px] font-medium text-[#787774]">全部语言</div>
+                  <div className="max-h-48 overflow-y-auto grid grid-cols-2 gap-0.5">
+                    {SOURCE_OPTIONS.filter((item) => !SOURCE_QUICK.includes(item.value)).map((item) => {
+                      const active = sourceLang === item.value
+                      return (
+                        <button
+                          key={item.value}
+                          type="button"
+                          onClick={() => {
+                            handleSourceChange(item.value)
+                            setSourceMenuOpen(false)
+                          }}
+                          className={`h-7 px-2 rounded-md text-left text-[12px] truncate flex items-center justify-between transition-colors ${active
+                            ? 'bg-[#F3F3F1] dark:bg-[#2E2E2C] font-semibold text-[#191918] dark:text-[#ECECEB]'
+                            : 'text-[#686764] dark:text-[#A1A09C] hover:bg-[#F3F3F1] dark:hover:bg-[#262625] hover:text-[#191918] dark:hover:text-[#ECECEB]'
+                            }`}
+                        >
+                          <span className="truncate">{item.label}</span>
+                          {active && <Check size={12} className="shrink-0" />}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </PopoverContent>
+              </Popover>
 
-                  {TARGET_PILLS.map((code) => {
-                    const active = targetLang === code
+              {/* 居中语言互换按钮：自动双向下方向随输入自动判定，转为轻虚线态 */}
+              <Tooltip
+                content={
+                  targetLang === AUTO_TARGET
+                    ? '自动双向模式下方向随输入自动切换'
+                    : '互换源语言与目标语言'
+                }
+              >
+                <button
+                  type="button"
+                  onClick={handleSwap}
+                  disabled={targetLang === AUTO_TARGET}
+                  className={`h-7 w-7 rounded-full border inline-flex items-center justify-center shrink-0 transition-all duration-200 ${targetLang === AUTO_TARGET
+                    ? 'border-dashed border-[#D4D4D0] dark:border-[#3A3A38] text-[#9A9996] cursor-default'
+                    : 'bg-white dark:bg-[#1B1B1A] border-[#E6E6E3] dark:border-[#2E2E2C] text-[#787774] hover:text-[#191918] dark:hover:text-[#ECECEB] hover:rotate-180'
+                    }`}
+                >
+                  <ArrowRightLeft size={12.5} />
+                </button>
+              </Tooltip>
+
+              {/* 目标语言选择 Popover（内含自动双向与「我的主语言」设置） */}
+              <Popover open={targetMenuOpen} onOpenChange={setTargetMenuOpen}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className="h-7 px-3 sm:w-[144px] justify-center rounded-full text-[12.5px] font-medium text-[#191918] dark:text-[#ECECEB] hover:bg-white dark:hover:bg-[#1B1B1A] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    title="选择目标语言"
+                  >
+                    <span>{targetLabel}</span>
+                    {targetLang === AUTO_TARGET && (
+                      <span className="text-[11px] font-normal text-[#787774]">
+                        → {langName(effectiveTarget)}
+                      </span>
+                    )}
+                    <ChevronDown size={12} className="text-[#9A9996]" />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="center" className="w-[272px] p-2">
+                  {/* 自动双向模式卡片 */}
+                  <div className="p-1.5 rounded-lg bg-[#FBFBFA] dark:bg-[#252524] border border-[#EFEFED] dark:border-[#2E2E2C] mb-2">
+                    <button
+                      type="button"
+                      onClick={() => setTargetLang(AUTO_TARGET)}
+                      className="w-full flex items-center justify-between text-left px-1.5 py-1 rounded-md hover:bg-[#F3F3F1] dark:hover:bg-[#2E2E2C] transition-colors"
+                    >
+                      <div>
+                        <div className="text-[12px] font-semibold text-[#191918] dark:text-[#ECECEB]">
+                          自动双向
+                        </div>
+                        <div className="text-[10.5px] text-[#787774]">
+                          识别原文语种后自动互译
+                        </div>
+                      </div>
+                      {targetLang === AUTO_TARGET && (
+                        <Check size={13} className="text-[#191918] dark:text-[#ECECEB] shrink-0" />
+                      )}
+                    </button>
+                    {targetLang === AUTO_TARGET && (
+                      <div className="mt-1.5 pt-1.5 border-t border-[#EFEFED] dark:border-[#2E2E2C] flex items-center justify-between gap-2 px-1.5">
+                        <span className="text-[11px] text-[#787774] shrink-0">我的母语</span>
+                        <div className="flex items-center gap-1">
+                          {(['zh', 'en', 'zh-TW'] as const).map((code) => (
+                            <button
+                              key={code}
+                              type="button"
+                              onClick={() => setPrimaryLang(code)}
+                              className={`h-6 px-2 rounded text-[11px] transition-colors ${primaryLang === code
+                                ? 'bg-[#1C1C1C] text-white dark:bg-[#ECECEB] dark:text-[#191918] font-medium'
+                                : 'text-[#787774] hover:bg-[#EAEAE7] dark:hover:bg-[#30302E]'
+                                }`}
+                            >
+                              {code === 'zh' ? '简中' : code === 'zh-TW' ? '繁中' : '英文'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="px-2 py-1 text-[10.5px] font-medium text-[#787774]">常用目标语言</div>
+                  <div className="flex flex-wrap gap-1 px-1 pb-2">
+                    {TARGET_QUICK.map((code) => {
+                      const active = targetLang === code
+                      return (
+                        <button
+                          key={code}
+                          type="button"
+                          onClick={() => {
+                            setTargetLang(code)
+                            setTargetMenuOpen(false)
+                          }}
+                          className={`h-7 px-2.5 rounded-md text-[12px] transition-colors ${active
+                            ? 'bg-[#1C1C1C] text-white dark:bg-[#ECECEB] dark:text-[#191918] font-medium'
+                            : 'bg-[#F3F3F1] text-[#191918] hover:bg-[#EAEAE7] dark:bg-[#262625] dark:text-[#ECECEB] dark:hover:bg-[#30302E]'
+                            }`}
+                        >
+                          {langName(code)}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <div className="h-px bg-[#EFEFED] dark:bg-[#2E2E2C] my-1" />
+                  <div className="px-2 py-1 text-[10.5px] font-medium text-[#787774]">全部语言</div>
+                  <div className="max-h-44 overflow-y-auto grid grid-cols-2 gap-0.5">
+                    {TARGET_OPTIONS.filter((item) => !TARGET_QUICK.includes(item.value)).map((item) => {
+                      const active = targetLang === item.value
+                      return (
+                        <button
+                          key={item.value}
+                          type="button"
+                          onClick={() => {
+                            setTargetLang(item.value)
+                            setTargetMenuOpen(false)
+                          }}
+                          className={`h-7 px-2 rounded-md text-left text-[12px] truncate flex items-center justify-between transition-colors ${active
+                            ? 'bg-[#F3F3F1] dark:bg-[#2E2E2C] font-semibold text-[#191918] dark:text-[#ECECEB]'
+                            : 'text-[#686764] dark:text-[#A1A09C] hover:bg-[#F3F3F1] dark:hover:bg-[#262625] hover:text-[#191918] dark:hover:text-[#ECECEB]'
+                            }`}
+                        >
+                          <span className="truncate">{item.label}</span>
+                          {active && <Check size={12} className="shrink-0" />}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </PopoverContent>
+              </Popover>
+
+              {/* 竖向微分隔线 + 引擎状态切换 */}
+              <span className="hidden sm:inline-block w-px h-4 bg-[#E6E6E3] dark:bg-[#353533] mx-1 shrink-0" />
+
+              <Popover open={engineMenuOpen} onOpenChange={setEngineMenuOpen}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className="hidden sm:inline-flex flex-1 min-w-0 justify-center h-7 px-2.5 rounded-full text-[11.5px] font-medium text-[#686764] dark:text-[#A1A09C] hover:text-[#191918] dark:hover:text-[#ECECEB] hover:bg-white dark:hover:bg-[#1B1B1A] items-center gap-1.5 transition-colors whitespace-nowrap"
+                    title={engineSummary}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${needsConfig
+                        ? 'bg-amber-500'
+                        : isTranslating
+                          ? 'bg-[#1C1C1C] dark:bg-[#ECECEB] animate-pulse'
+                          : 'bg-emerald-500'
+                        }`}
+                    />
+                    <span>{currentApiLabel}</span>
+                    {needsConfig && (
+                      <span className="text-[10.5px] text-amber-600 dark:text-amber-400">未配置</span>
+                    )}
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-[240px] p-1.5">
+                  <div className="px-2 py-1 text-[10.5px] font-medium text-[#787774]">翻译引擎</div>
+                  {API_OPTIONS.map((opt) => {
+                    const active = api === opt.value
+                    const sub =
+                      opt.value === 'gtx'
+                        ? '免费免配置 · 响应快'
+                        : opt.value === 'openai'
+                          ? '流式输出 · 长文语境更自然'
+                          : opt.value === 'mymemory'
+                            ? '免费接口 · 需指定源语言'
+                            : '自托管开源接口'
                     return (
                       <button
-                        key={code}
+                        key={opt.value}
                         type="button"
-                        onClick={() => setTargetLang(code)}
-                        className={pillClass(active)}
+                        onClick={() => {
+                          setApi(opt.value)
+                          setEngineMenuOpen(false)
+                        }}
+                        className="w-full px-2 py-1.5 rounded-md flex items-center justify-between gap-2 text-left hover:bg-[#F3F3F1] dark:hover:bg-[#262625] transition-colors"
                       >
-                        {langName(code)}
+                        <div className="min-w-0">
+                          <div className="text-[12px] font-medium text-[#191918] dark:text-[#ECECEB]">
+                            {opt.label}
+                          </div>
+                          <div className="text-[10.5px] text-[#787774] truncate">{sub}</div>
+                        </div>
+                        {active && <Check size={13} className="shrink-0 text-[#191918] dark:text-[#ECECEB]" />}
                       </button>
                     )
                   })}
-                  <Select
-                    value={TARGET_PILLS.includes(targetLang) ? '' : targetLang}
-                    onChange={setTargetLang}
-                    options={TARGET_OPTIONS.filter((item) => !TARGET_PILLS.includes(item.value))}
-                    className="w-[92px]"
-                    size="sm"
-                    placeholder="更多…"
-                    title="更多目标语言"
-                  />
-                </div>
-              </div>
-
-              <div className="flex-1 min-h-0 p-4 flex flex-col">
-                {/*
-                加载态与占位文案走同一个内联槽位，不做绝对定位浮在上层 ——
-                浮层会和下面的占位文字叠在一起，两者字号、基线都对不齐。
-              */}
-                <TranslationOutput isTranslating={isTranslating} progress={progress} />
-              </div>
-
-              <ToolCardFooter>
-                <div className="flex items-center gap-3 min-w-0">
-                  {/* 「我的语言」只服务于自动判方向；手动选定了语言时它没有作用，就不占位置。
-                    下拉朝上展开：底栏贴着卡片下沿，往下弹会被外层容器裁掉 */}
-                  {targetLang === AUTO_TARGET && (
-                    <span className="flex items-center gap-1.5 min-w-0">
-                      <Select
-                        value={primaryLang}
-                        onChange={setPrimaryLang}
-                        options={TARGET_OPTIONS}
-                        className="w-[88px]"
-                        size="sm"
-                        placement="up"
-                        title="自动双向时，译回哪一种语言"
-                      />
-                      {/* 有内容时把这次实际要译到的语言亮出来，省得猜方向 */}
-                      {input.trim() && (
-                        <span className="text-[#191918] font-medium truncate">
-                          → {langName(effectiveTarget)}
-                        </span>
-                      )}
+                  <div className="h-px bg-[#EFEFED] dark:bg-[#2E2E2C] my-1" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEngineMenuOpen(false)
+                      openAppSettings('translate-api')
+                    }}
+                    className="w-full px-2 py-1.5 rounded-md flex items-center justify-between text-[12px] text-[#787774] hover:text-[#191918] dark:hover:text-[#ECECEB] hover:bg-[#F3F3F1] dark:hover:bg-[#262625] transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Settings2 size={12.5} />
+                      <span>配置自定义翻译接口…</span>
                     </span>
+                  </button>
+                </PopoverContent>
+              </Popover>
+            </div>
+
+            {/* 右上角极简辅助操作（朗读设置 + 轻量历史弹层），不另起顶栏 */}
+            <div className="flex items-center gap-1 absolute right-4 md:right-5 top-1/2 -translate-y-1/2 pt-2">
+              <Tooltip content="朗读设置（音色、语速、音调）">
+                <button
+                  type="button"
+                  onClick={() => openAppSettings('speech')}
+                  className="h-8 w-8 rounded-full inline-flex items-center justify-center text-[#787774] hover:text-[#191918] hover:bg-[#F3F3F1] dark:hover:text-[#ECECEB] dark:hover:bg-[#262625] transition-colors"
+                >
+                  <Volume2 size={15} />
+                </button>
+              </Tooltip>
+              <TranslateHistoryPopover
+                open={showHistory}
+                onOpenChange={setShowHistory}
+                items={history}
+                onPick={(item) => {
+                  setInput(item.data)
+                  setShowHistory(false)
+                }}
+                onDelete={removeHistoryItem}
+                onClear={clearHistory}
+                onItemContextMenu={openHistoryMenu}
+              />
+            </div>
+          </div>
+
+          {/* 错误与引擎限制提示：居中限宽，不破坏编辑台通透感 */}
+          {(mymemoryAutoBlocked || error) && (
+            <div className="w-full max-w-[1160px] mx-auto px-5 md:px-10 pt-1 flex flex-col gap-2 shrink-0">
+              {mymemoryAutoBlocked && (
+                <ToolNotice tone="warn" icon={TriangleAlert}>
+                  <span>MyMemory 不支持自动检测源语言，请指定源语言或改用 GTX。</span>
+                </ToolNotice>
+              )}
+              {error && (
+                <ToolNotice tone="error" icon={TriangleAlert}>
+                  <p className="whitespace-pre-line">{error}</p>
+                </ToolNotice>
+              )}
+            </div>
+          )}
+
+          {/* ================= 2. 无边界双页摊开编辑台 ================= */}
+          <div
+            ref={splitContainerRef}
+            className={`flex-1 min-h-0 w-full max-w-[1280px] mx-auto px-4 md:px-6 pt-4 pb-20 flex flex-col md:flex-row gap-4 md:gap-0 overflow-hidden ${isDraggingSplit ? 'select-none cursor-col-resize' : ''
+              }`}
+          >
+            {/* 左页：原文输入 */}
+            <div
+              className="flex-1 md:flex-initial min-h-0 min-w-0 flex flex-col md:pr-3.5 group/source"
+              style={isDesktop ? { flex: `${splitRatio} 1 0px` } : undefined}
+            >
+              <div className="flex items-center justify-between mb-3 shrink-0">
+                <span className="text-[11px] font-semibold tracking-[0.06em] uppercase text-[#787774] select-none">
+                  SOURCE · {sourceLabel}
+                </span>
+                <div className="flex items-center gap-0.5">
+                  <Tooltip content="朗读原文" disabled={!input.trim()}>
+                    <button
+                      type="button"
+                      onClick={() => speakText(input, sourceSpeakLang)}
+                      disabled={!input.trim()}
+                      className="h-6 w-6 rounded-md inline-flex items-center justify-center text-[#787774] hover:text-[#191918] hover:bg-[#F3F3F1] dark:hover:text-[#ECECEB] dark:hover:bg-[#262625] transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                    >
+                      <Volume2 size={14} />
+                    </button>
+                  </Tooltip>
+                  {input && (
+                    <Tooltip content="清空原文与译文">
+                      <button
+                        type="button"
+                        onClick={clearAll}
+                        className="h-6 w-6 rounded-md inline-flex items-center justify-center text-[#787774] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                      >
+                        <X size={14} />
+                      </button>
+                    </Tooltip>
                   )}
-
-                  {/* 已有译文时重新翻译，正文不动（避免整段闪一下），进度落在这里 */}
-                  <span className="font-mono font-medium shrink-0">
-                    {isTranslating ? (
-                      <span className="flex items-center gap-1.5 text-[#191918]">
-                        <Loader2 size={12} className="animate-spin" />
-                        翻译中…
-                      </span>
-                    ) : ocrTiming?.translateMs !== undefined ? (
-                      /*
-                       * 截图识别 + 翻译的完整链路：两段分开列，再给一个合计。
-                       * 只显示翻译那段会让人以为「识别不算数」，只显示合计又看不出慢在哪一步。
-                       */
-                      <span className="flex items-center gap-2 text-emerald-600 ">
-                        <span title="识别耗时">识别 {formatDuration(ocrTiming.ocrMs)}</span>
-                        <span className="text-emerald-600/40 ">·</span>
-                        <span title="翻译耗时">翻译 {formatDuration(ocrTiming.translateMs)}</span>
-                        <span className="text-emerald-600/40 ">·</span>
-                        <span title="识别 + 翻译" className="font-semibold">
-                          合计 {formatDuration(ocrTiming.combinedMs ?? ocrTiming.ocrMs + ocrTiming.translateMs)}
-                        </span>
-                      </span>
-                    ) : elapsed !== null ? (
-                      <span className="text-emerald-600 ">● 耗时 {elapsed}ms</span>
-                    ) : null}
-                  </span>
                 </div>
+              </div>
 
-                <TranslationOutputActions lang={effectiveTarget} />
-              </ToolCardFooter>
-            </ToolCard>
+              <textarea
+                ref={inputRef}
+                value={input}
+                onChange={(e) => {
+                  // 打字先同步作废旧请求，别等 effect —— 晚一帧旧译文还会闪一下
+                  cancelTranslation()
+                  setInput(e.target.value)
+                  if (error) setError('')
+                }}
+                onCompositionStart={() => {
+                  cancelTranslation()
+                  setIsComposing(true)
+                }}
+                onCompositionEnd={() => setIsComposing(false)}
+                onKeyDown={(e) => {
+                  // 回车即翻译，Shift + 回车换行；翻不了的时候把回车让给默认的换行行为
+                  if (e.key !== 'Enter' || e.shiftKey || !canTranslate) return
+                  // 中文/日文输入法用回车确认候选词，这一下不能算「提交」
+                  if (e.nativeEvent.isComposing) return
+                  e.preventDefault()
+                  void handleTranslate()
+                }}
+                placeholder="输入或粘贴文本，回车立即翻译（Shift + Enter 换行）…"
+                className="w-full flex-1 bg-transparent resize-none outline-none break-words text-[16px] leading-[1.85] tracking-[-0.01em] text-[#191918] dark:text-[#ECECEB] placeholder:text-[#9A9996] dark:placeholder:text-[#6B6A67]"
+              />
+            </div>
+
+            {/* 渐隐极细中缝分栏条：桌面端可拖动调比例，双击复原 1:1 */}
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-valuenow={Math.round(splitRatio * 100)}
+              aria-label="拖动调整左右分栏比例，双击复原"
+              title="拖动调整左右比例 · 双击复原 1:1"
+              onPointerDown={handleSplitPointerDown}
+              onPointerMove={handleSplitPointerMove}
+              onPointerUp={handleSplitPointerUp}
+              onPointerCancel={handleSplitPointerUp}
+              onDoubleClick={handleSplitDoubleClick}
+              className="hidden md:flex items-center justify-center w-3 shrink-0 relative select-none cursor-col-resize z-10 group touch-none"
+            >
+              <div
+                className={`w-px h-full transition-colors ${isDraggingSplit
+                  ? 'bg-[#1C1C1C] dark:bg-[#ECECEB]'
+                  : 'bg-gradient-to-b from-transparent via-[#E6E6E3] dark:via-[#2E2E2C] to-transparent group-hover:via-[#9A9996]'
+                  }`}
+              />
+              <div
+                className={`absolute top-1/2 -translate-y-1/2 w-[3px] rounded-full transition-all duration-150 ${isDraggingSplit
+                  ? 'h-12 bg-[#1C1C1C] dark:bg-[#ECECEB]'
+                  : 'h-8 bg-transparent group-hover:bg-[#9A9996]'
+                  }`}
+              />
+              {isDraggingSplit && (
+                <div className="absolute top-0 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#1C1C1C] dark:bg-[#ECECEB] text-white dark:text-[#191918] text-[10px] font-mono tracking-tight shadow-md pointer-events-none whitespace-nowrap z-20">
+                  {Math.round(splitRatio * 100)}% : {Math.round((1 - splitRatio) * 100)}%
+                </div>
+              )}
+            </div>
+
+            {/* 移动端横向微分隔线 */}
+            <div className="md:hidden h-px w-full bg-[#EFEFED] dark:bg-[#2E2E2C] shrink-0" />
+
+            {/* 右页：译文呈现 */}
+            <div
+              className="flex-1 md:flex-initial min-h-0 min-w-0 flex flex-col md:pl-3.5 group/target"
+              style={isDesktop ? { flex: `${1 - splitRatio} 1 0px` } : undefined}
+            >
+              <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[11px] font-semibold tracking-[0.06em] uppercase text-[#787774] select-none truncate">
+                    TRANSLATION · {langName(effectiveTarget)}
+                  </span>
+                  {isTranslating && (
+                    <Loader2 size={12} className="animate-spin text-[#787774] shrink-0" />
+                  )}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <LiveTranslateTimer
+                    variant="full"
+                    isTranslating={isTranslating}
+                    elapsed={elapsed}
+                    ocrTiming={ocrTiming}
+                  />
+                  <TranslationSpeakButton lang={effectiveTarget} />
+                </div>
+              </div>
+
+              <TranslationOutput isTranslating={isTranslating} progress={progress} />
+            </div>
+          </div>
+
+          {/* ================= 3. 底部居中「悬浮操作 Dock」（内置 OCR 滚翻槽位） ================= */}
+          <div className="absolute inset-x-0 bottom-4 md:bottom-5 px-4 flex justify-center pointer-events-none z-20">
+            <div className="pointer-events-auto w-fit max-w-full rounded-full border border-[#E6E6E3] dark:border-[#2E2E2C] bg-white/95 dark:bg-[#20201F]/95 backdrop-blur-md shadow-[0_12px_36px_rgba(25,25,24,0.08),0_2px_6px_rgba(25,25,24,0.04)] px-2 py-1.5">
+              <OcrProgressBar run={ocrSnapshot.run}>
+                <div className="flex items-center gap-1">
+                  {/* 截图取字 + OCR 语言小触发器 */}
+                  <div className="inline-flex items-center rounded-full hover:bg-[#F3F3F1] dark:hover:bg-[#2A2A29] transition-colors">
+                    <Tooltip content="框选屏幕区域，识别其中的文字">
+                      <button
+                        type="button"
+                        onClick={() => void platform.native.startCapture()}
+                        disabled={!platform.native.startCapture}
+                        className="h-7 pl-2.5 pr-1.5 rounded-l-full text-[12px] font-medium text-[#686764] dark:text-[#A1A09C] hover:text-[#191918] dark:hover:text-[#ECECEB] inline-flex items-center gap-1.5 transition-colors disabled:opacity-40 whitespace-nowrap"
+                      >
+                        <ScanText size={13.5} />
+                        <span className="hidden sm:inline">截图取字</span>
+                      </button>
+                    </Tooltip>
+                    <Popover open={ocrLangMenuOpen} onOpenChange={setOcrLangMenuOpen}>
+                      <PopoverTrigger asChild>
+                        <button
+                          type="button"
+                          className="h-7 w-[46px] justify-center rounded-r-full text-[11px] text-[#787774] hover:text-[#191918] dark:hover:text-[#ECECEB] inline-flex items-center gap-0.5 transition-colors whitespace-nowrap"
+                          title="选择截图识别语言 (OCR)"
+                        >
+                          <span>{ocrShort}</span>
+                          <ChevronDown size={11} />
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent side="top" align="start" className="w-[172px] p-1.5">
+                        <div className="px-2 py-1 text-[10.5px] font-medium text-[#787774]">
+                          截图识别语言 (OCR)
+                        </div>
+                        {OCR_LANGUAGES.map((opt) => {
+                          const active = ocrLang === opt.value
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              onClick={() => {
+                                setOcrLang(opt.value)
+                                setOcrLangMenuOpen(false)
+                              }}
+                              className="w-full px-2 py-1.5 rounded-md text-[12px] flex items-center justify-between text-left hover:bg-[#F3F3F1] dark:hover:bg-[#262625] transition-colors"
+                            >
+                              <span className={active ? 'font-medium text-[#191918] dark:text-[#ECECEB]' : 'text-[#686764] dark:text-[#A1A09C]'}>
+                                {opt.label}
+                              </span>
+                              {active && <Check size={12.5} />}
+                            </button>
+                          )
+                        })}
+                      </PopoverContent>
+                    </Popover>
+                  </div>
+
+                  {/* 合并断行开关芯片 */}
+                  <Tooltip content="清理从 PDF 或代码复制来的多余硬换行">
+                    <button
+                      type="button"
+                      onClick={() => setUnwrapLines(!unwrapLines)}
+                    className={`h-7 w-[84px] justify-center rounded-full text-[12px] font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${unwrapLines
+                        ? 'bg-[#F3F3F1] dark:bg-[#2E2E2C] text-[#191918] dark:text-[#ECECEB]'
+                        : 'text-[#686764] dark:text-[#A1A09C] hover:bg-[#F3F3F1] dark:hover:bg-[#2A2A29] hover:text-[#191918]'
+                        }`}
+                    >
+                      {unwrapLines && <Check size={12} strokeWidth={2.5} />}
+                      <span>合并断行</span>
+                    </button>
+                  </Tooltip>
+
+                  {/* 实时自动翻译开关芯片 */}
+                  <Tooltip content={`输入停顿 ${AUTO_DEBOUNCE_MS}ms 后自动翻译`}>
+                    <button
+                      type="button"
+                      onClick={() => setAutoTranslate(!autoTranslate)}
+                    className={`h-7 w-[72px] justify-center rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${autoTranslate
+                        ? 'bg-[#F3F3F1] dark:bg-[#2E2E2C] text-[#191918] dark:text-[#ECECEB]'
+                        : 'text-[#686764] dark:text-[#A1A09C] hover:bg-[#F3F3F1] dark:hover:bg-[#2A2A29] hover:text-[#191918]'
+                        }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${autoTranslate ? 'bg-emerald-500' : 'bg-[#C8C8C4] dark:bg-[#555553]'
+                          }`}
+                      />
+                      <span>实时译</span>
+                    </button>
+                  </Tooltip>
+
+                  <span className="w-px h-4 bg-[#E6E6E3] dark:bg-[#353533] mx-1 shrink-0" />
+
+                    <span className="hidden sm:inline-block w-[58px] text-right font-mono text-[11px] text-[#787774] tabular-nums pr-1.5 whitespace-nowrap shrink-0">
+                      {input.length} 字
+                    </span>
+
+                    {/* 关闭实时译或正在翻译时，主动作按钮为「立即翻译」；开启实时译时主动作直接给「复制译文」 */}
+                    {!autoTranslate || isTranslating ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleTranslate()}
+                        disabled={!canTranslate}
+                        className="h-7 w-[92px] justify-center rounded-full bg-[#1C1C1C] text-white hover:bg-[#2E2E2E] dark:bg-[#ECECEB] dark:text-[#191918] dark:hover:bg-white text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors shrink-0 disabled:opacity-35 disabled:pointer-events-none"
+                      >
+                        {isTranslating ? (
+                          <>
+                            <Loader2 size={12.5} className="animate-spin" />
+                            <span>翻译中</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>立即翻译</span>
+                            <ArrowRight size={12.5} />
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <DockCopyButton />
+                    )}
+                </div>
+              </OcrProgressBar>
+            </div>
           </div>
         </div>
-
-        {/* 底部动作条 */}
-        <ToolActionBar
-          info={
-            <div className="flex items-center gap-4 md:gap-6 flex-wrap">
-              <Checkbox
-                checked={autoTranslate}
-                onChange={setAutoTranslate}
-                label={`实时自动翻译（防抖 ${AUTO_DEBOUNCE_MS}ms）`}
-              />
-              <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-[#787774]">
-                <span>快捷键:</span>
-                <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-[#F3F3F1] border border-[#E6E6E3] border-b-2 rounded text-[#787774]">
-                  Enter
-                </kbd>
-                <span>立即翻译</span>
-                <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-[#F3F3F1] border border-[#E6E6E3] border-b-2 rounded text-[#787774]">
-                  Shift
-                </kbd>
-                <span>+</span>
-                <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-[#F3F3F1] border border-[#E6E6E3] border-b-2 rounded text-[#787774]">
-                  Enter
-                </kbd>
-                <span>换行</span>
-              </div>
-            </div>
-          }
-        >
-          <button
-            onClick={() => void handleTranslate()}
-            disabled={!canTranslate}
-            className={BTN.primary}
-          >
-            {isTranslating ? (
-              <>
-                <Loader2 size={15} className="animate-spin" />
-                <span>翻译中…</span>
-              </>
-            ) : (
-              <>
-                <span>立即翻译</span>
-                <ArrowRight size={14} />
-              </>
-            )}
-          </button>
-        </ToolActionBar>
-      </div>
     </ToolShell>
   )
 }

@@ -138,12 +138,16 @@ const OcrProgressBar = memo(function OcrProgressBar({ run, children }: OcrFooter
      * 变量定义在 index.css 的 :root 上，值必须和 CARD_FOOT 的 h-8 一致。
      */
     <div
-      className="fe-ocr-slot relative w-full overflow-hidden"
+      className="fe-ocr-slot relative overflow-hidden"
       style={{ height: 'var(--ocr-pane, 32px)' }}
       aria-live="polite"
     >
+      {/*
+       * 用正常文档流而非 absolute：放进居中自适应宽度的悬浮 Dock 时，
+       * 子内容能够自然撑开外层胶囊宽度，不会被压扁裁切；滚翻位移仍由 transform 驱动。
+       */}
       <div
-        className="fe-ocr-track absolute inset-x-0 top-0 flex flex-col"
+        className="fe-ocr-track flex flex-col"
         style={{
           height: 'calc(var(--ocr-pane, 32px) * 2)',
           transform: flipped ? 'translateY(-50%)' : 'translateY(0)',
@@ -152,11 +156,11 @@ const OcrProgressBar = memo(function OcrProgressBar({ run, children }: OcrFooter
         {showProgressTop ? (
           <>
             <ProgressPane run={run} />
-            <div className="fe-ocr-pane flex w-full items-center">{children}</div>
+            <div className="fe-ocr-pane flex items-center">{children}</div>
           </>
         ) : (
           <>
-            <div className="fe-ocr-pane flex w-full items-center">{children}</div>
+            <div className="fe-ocr-pane flex items-center">{children}</div>
             <ProgressPane run={run} />
           </>
         )}
