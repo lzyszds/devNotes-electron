@@ -88,9 +88,8 @@ export const ToolBadge = forwardRef<HTMLElement, ToolBadgeProps>(
       <>
         {dot && (
           <span
-            className={`w-1.5 h-1.5 rounded-full ${dotClass} ${
-              pulse ? "animate-pulse" : ""
-            }`}
+            className={`w-1.5 h-1.5 rounded-full ${dotClass} ${pulse ? "animate-pulse" : ""
+              }`}
           />
         )}
         <span className="truncate">{children}</span>
@@ -180,15 +179,14 @@ export default function ToolShell({
          * 左侧：状态点 + 小图标块 + 标题 + 外层插槽 + 徽章；右侧：原顶栏的 actions。
          * h-10 保证 h-8/h-9 的操作按钮都放得下；窄屏时标题截断、操作区横向滚动。
          */}
-        {showHeader && <header className="h-10 px-3 md:px-4 bg-[#FFFFFF] border-b border-[#E6E6E3] flex items-center justify-between gap-3 flex-shrink-0 min-w-0">
+        {showHeader && <header className="h-11 px-3 md:px-4 bg-[#FFFFFF] border-b border-[#E6E6E3] flex items-center justify-between gap-3 flex-shrink-0 min-w-0">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             {headerSlot}
             <span
-              className={`h-5 w-5 rounded-[5px] flex items-center justify-center flex-shrink-0 transition-colors ${
-                iconTone === "brand"
+              className={`h-5 w-5 rounded-[5px] flex items-center justify-center flex-shrink-0 transition-colors ${iconTone === "brand"
                   ? "bg-[#1C1C1C] text-white"
                   : "bg-[#F3F3F1] text-[#787774] border border-[#E6E6E3]"
-              }`}
+                }`}
             >
               <Icon size={11} />
             </span>

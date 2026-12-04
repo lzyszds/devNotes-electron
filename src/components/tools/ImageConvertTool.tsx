@@ -1,47 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   Check,
   Copy,
   Download,
   FileImage,
   FileWarning,
-  Frame,
-  Globe,
   Image as ImageIcon,
-  Layers,
   Link2,
   Link2Off,
-  Move,
-  Palette,
+  Loader2,
+  MoveHorizontal,
   RefreshCw,
-  Scaling,
-  Smartphone,
   Trash2,
   Upload,
-  Zap,
 } from 'lucide-react'
 import {
-  BTN,
-  META,
-  SECTION_LABEL,
-  Segmented,
-  type SegmentOption,
-  ToolActionBar,
-  ToolBadge,
-  ToolCard,
-  ToolCardFooter,
-  ToolCardHeader,
-  ToolEmpty,
+  CountUp,
   ToolNotice,
   ToolShell,
-  ToolTag,
-  CopyImageButton,
-  CountUp,
-  iconButtonClass,
 } from '../ui'
 import Tooltip from '../ui/Tooltip'
 import { useToast } from '../ui/Toast'
-import DevToolboxLoader from '../ui/DevToolboxLoader'
 import { ICO_SIZES, canvasToIco } from '../../utils/icoEncoder'
 import { blobToDataUrl, bundleZip, downloadBlob, type BundleEntry } from '../../utils/zipBundle'
 import { copyText } from '../../utils/clipboard'
@@ -57,17 +37,74 @@ import {
 } from '../../utils/imageConvertCore'
 import ImageBatchPanel from './ImageBatchPanel'
 
-/** 顶部的单张 / 批量切换。批量模式下整个工作区换成批量面板 */
-const MODE_OPTIONS: SegmentOption<'single' | 'batch'>[] = [
+/** 顶部的单张 / 批量切换 */
+const MODE_OPTIONS: { value: 'single' | 'batch'; label: string }[] = [
   { value: 'single', label: '单张' },
   { value: 'batch', label: '批量' },
 ]
 
-/**
- * 文字版复制按钮：结果区底部的 Base64 / DataURL / CSS 用。
- * 文字直接露在按钮上，不用悬浮才知道是什么；点击后原地变成「已复制」。
- */
-function CopyChip({
+/** 带物理滑动指示块的分段切换 */
+function SlidingSeg<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (next: T) => void
+}) {
+  const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null)
+
+  const measure = useCallback(() => {
+    const el = btnRefs.current[value]
+    if (!el) return
+    setIndicator({ left: el.offsetLeft - 3, width: el.offsetWidth })
+  }, [value])
+
+  useLayoutEffect(() => {
+    measure()
+  }, [measure, options])
+
+  useEffect(() => {
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [measure])
+
+  return (
+    <div className="relative inline-flex p-[3px] rounded-[9px] bg-[#F2F2EE] dark:bg-[#252523] border border-[#EFEFEA] dark:border-[#242422] select-none">
+      {indicator && (
+        <span
+          className="pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] rounded-[6.5px] bg-white dark:bg-[#171716] shadow-[0_1px_3px_rgba(24,24,23,0.08)] transition-[transform,width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          style={{ width: indicator.width, transform: `translateX(${indicator.left}px)` }}
+        />
+      )}
+      {options.map((opt) => {
+        const active = opt.value === value
+        return (
+          <button
+            key={opt.value}
+            ref={(el) => {
+              btnRefs.current[opt.value] = el
+            }}
+            type="button"
+            onClick={() => onChange(opt.value)}
+            className={`relative z-[1] h-[26px] px-3 rounded-[6.5px] text-[12px] whitespace-nowrap transition-colors ${
+              active
+                ? 'font-semibold text-[#181817] dark:text-[#EFEFEC]'
+                : 'font-medium text-[#64635F] dark:text-[#A1A09A] hover:text-[#181817] dark:hover:text-[#EFEFEC]'
+            }`}
+          >
+            {opt.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** 轻量链接式开发快捷复制按钮（Base64 / DataURL / CSS） */
+function DevCopyLink({
   label,
   getText,
   disabled,
@@ -110,14 +147,13 @@ function CopyChip({
       type="button"
       onClick={() => void handleCopy()}
       disabled={disabled}
-      className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-40 ${
+      className={`text-[11.5px] transition-colors disabled:opacity-35 disabled:pointer-events-none ${
         copied
-          ? 'bg-emerald-50 text-emerald-600'
-          : 'bg-[#F3F3F1] border border-[#E6E6E3] text-[#787774] hover:bg-[#EAEAE7] hover:text-[#191918]'
+          ? 'text-[#15803D] dark:text-emerald-400 font-medium'
+          : 'text-[#64635F] dark:text-[#A1A09A] hover:text-[#181817] dark:hover:text-[#EFEFEC] hover:underline'
       }`}
     >
-      {copied ? <Check size={12} strokeWidth={2.6} /> : <Copy size={12} />}
-      <span>{copied ? '已复制' : label}</span>
+      {copied ? '已复制 ✓' : label}
     </button>
   )
 }
@@ -193,12 +229,13 @@ export default function ImageConvertTool() {
   /** 导出 ICO / 多倍图 / zip 期间为真，用来禁用按钮防重复点击 */
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  /** 预览看的是原图还是转换结果 */
-  const [view, setView] = useState<'before' | 'after'>('after')
   const [mode, setMode] = useState<'single' | 'batch'>('single')
   const [dragging, setDragging] = useState(false)
-  /** 松手那一瞬的「落入」反馈，只亮一帧，动画跑完就撤 */
-  const [landing, setLanding] = useState(false)
+  const [comparePct, setComparePct] = useState(50)
+  const draggingCompareRef = useRef(false)
+  const compareBoxRef = useRef<HTMLDivElement>(null)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
+  const [copiedImg, setCopiedImg] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const { showToast } = useToast()
 
@@ -246,27 +283,14 @@ export default function ImageConvertTool() {
     }
   }, [result?.url])
 
-  /*
-   * 「落入」震颤：放下文件后让拖放区快速内缩再弹回，像东西落进盒底。
-   * 连续两次导入时要先清掉上一次的定时器，否则第二次的收起会把第一次的
-   * 动画打断在半路（data-landing 在中途被摘掉，看起来像抽搐一下）。
-   */
-  const landingTimerRef = useRef<number | null>(null)
-  const playLanding = useCallback(() => {
-    if (landingTimerRef.current !== null) window.clearTimeout(landingTimerRef.current)
-    setLanding(true)
-    landingTimerRef.current = window.setTimeout(() => {
-      setLanding(false)
-      landingTimerRef.current = null
-    }, 360)
-  }, [])
-
-  useEffect(
-    () => () => {
-      if (landingTimerRef.current !== null) window.clearTimeout(landingTimerRef.current)
-    },
-    [],
-  )
+  useEffect(() => {
+    if (!lightboxOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [lightboxOpen])
 
   const applyFile = useCallback(
     async (file: File) => {
@@ -276,7 +300,6 @@ export default function ImageConvertTool() {
         showToast('只能处理图片文件', 'error')
         return
       }
-      playLanding()
       const url = URL.createObjectURL(file)
       try {
         const img = await loadImage(url)
@@ -295,7 +318,7 @@ export default function ImageConvertTool() {
         // 换图时尺寸回到「原图」，否则会拿上一张的尺寸去套新图
         setWidth(naturalWidth)
         setHeight(naturalHeight)
-        setView('after')
+        setComparePct(50)
         setError('')
       } catch {
         URL.revokeObjectURL(url)
@@ -332,8 +355,6 @@ export default function ImageConvertTool() {
    * 一份百分比，只用于显示与那条等比滑杆。 */
   const targetWidth = source ? Math.max(1, Math.round(width || source.width)) : 0
   const targetHeight = source ? Math.max(1, Math.round(height || source.height)) : 0
-  const scalePercent =
-    source && source.width > 0 ? Math.round((targetWidth / source.width) * 100) : 100
 
   const setSize = (nextW: number, nextH: number) => {
     setWidth(Math.max(1, Math.round(nextW)))
@@ -627,493 +648,454 @@ export default function ImageConvertTool() {
   // 正数是变小，负数是变大
   const savedRatio = source && result ? Math.round((1 - result.size / source.size) * 100) : null
 
-  return (
-    // 外层 flex 承托：ToolShell 占满剩余高度，动作条作为兄弟节点在它下面独占一条，
-    // 两者不可能互相覆盖（放进 ToolShell 的 children 会被滚动容器吞掉高度）。
-    <div className="flex flex-col h-full min-h-0">
-    <ToolShell
-      icon={FileImage}
-      title="图片转换"
-      subtitle="PNG / JPEG / WebP / AVIF 互转，画质与尺寸随手调"
-      scroll={false}
-      badge={<ToolBadge tone="brand">{activeFormat.label}</ToolBadge>}
-      actions={
-        <>
-          <input
-            ref={inputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              if (file) void applyFile(file)
-              // 清掉 value，否则连续选同一个文件不会再触发 change
-              event.target.value = ''
-            }}
-          />
-          <Segmented value={mode} options={MODE_OPTIONS} onChange={setMode} />
-          {mode === 'single' && (
-            <>
-              <button onClick={() => inputRef.current?.click()} className={BTN.secondary}>
-                <Upload size={15} />
-                <span>{source ? '更换图片' : '选择图片'}</span>
-              </button>
-              <button onClick={download} disabled={!result} className={BTN.primary}>
-                <Download size={15} />
-                <span>导出 {activeFormat.label}</span>
-              </button>
-            </>
-          )}
-        </>
-      }
-    >
-      {mode === 'batch' ? (
-        <div className="flex-1 min-h-0 flex flex-col gap-3.5 p-3 md:pr-0">
-          <ImageBatchPanel />
-        </div>
-      ) : (
-      /* scroll={false} 时 ToolShell 不会给内容加内边距，这里自己包一层 */
-      <div className="flex-1 min-h-0 flex flex-col gap-3.5 p-3 md:pr-0">
-      {error && (
-        <ToolNotice tone="error" icon={FileWarning}>
-          {error}
-        </ToolNotice>
-      )}
+  const updateCompareFromClientX = (clientX: number) => {
+    const box = compareBoxRef.current
+    if (!box) return
+    const rect = box.getBoundingClientRect()
+    if (rect.width <= 0) return
+    const pct = Math.min(96, Math.max(4, ((clientX - rect.left) / rect.width) * 100))
+    setComparePct(pct)
+  }
 
+  const handleCopyImg = async () => {
+    await copyImage()
+    setCopiedImg(true)
+    window.setTimeout(() => setCopiedImg(false), 1300)
+  }
+
+  return (
+    <ToolShell icon={FileImage} title="图片转换" scroll={false} showHeader={false}>
       <div
-        className="tool-cascade grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-4 pr-4 items-start lg:flex-1 lg:min-h-0 lg:overflow-y-auto"
+        className="flex flex-col flex-1 min-h-0 bg-[#FFFFFF] dark:bg-[#171716] overflow-hidden"
         onDragOver={(event) => {
+          if (mode !== "single") return
           event.preventDefault()
           setDragging(true)
         }}
         onDragLeave={(event) => {
-          // 拖过子元素时也会连着触发 dragleave，只有真正离开容器才收起高亮，
-          // 否则鼠标划过卡片边缘会看到高亮一闪一闪
           if (event.currentTarget.contains(event.relatedTarget as Node)) return
           setDragging(false)
         }}
         onDrop={(event) => {
+          if (mode !== "single") return
           event.preventDefault()
           setDragging(false)
           const file = event.dataTransfer.files?.[0]
           if (file) void applyFile(file)
         }}
       >
-        {/* ---------------- 源图与参数 ---------------- */}
-        <div className="space-y-4">
-          <ToolCard fill={false}>
-            <ToolCardHeader
-              title="源图片"
-              icon={ImageIcon}
-              meta={source ? `${source.width} × ${source.height}` : '未选择'}
-              actions={
-                source ? (
-                  <Tooltip content="移除图片">
-                    <button onClick={clearSource} className={iconButtonClass('danger')}>
-                      <Trash2 size={15} />
-                    </button>
-                  </Tooltip>
-                ) : null
-              }
-            />
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (file) void applyFile(file)
+            event.target.value = ""
+          }}
+        />
 
-            {source ? (
-              <div className="p-4 flex gap-4 items-center">
-                <div className="w-24 h-24 rounded-xl overflow-hidden shrink-0 flex items-center justify-center bg-[#FBFBFA] ring-1 ring-[#E6E6E3]">
-                  <img src={source.url} alt="源图" className="max-w-full max-h-full object-contain" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-semibold text-[#191918] truncate">
-                    {source.file.name}
-                  </p>
-                  <p className={`${META} mt-1.5`}>
-                    原图 {source.width} × {source.height} px · {formatBytes(source.size)}
-                  </p>
-                  <p className={`${META} mt-1`}>
-                    输出 {targetWidth} × {targetHeight} px · {activeFormat.label}
-                    {scalePercent !== 100 && ` · ${scalePercent}%`}
-                  </p>
-                  {source.isVector && (
-                    <p className="text-[11px] text-emerald-600  mt-1">
-                      矢量源：放大导出不会失真，可放心拉大尺寸
-                    </p>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => inputRef.current?.click()}
-                data-drag={dragging || undefined}
-                data-landing={landing || undefined}
-                className={`drop-zone m-4 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-2 py-10 px-6 cursor-pointer ${
-                  dragging
-                    ? 'border-[#1C1C1C] bg-[#F3F3F1]'
-                    : 'border-[#E6E6E3] hover:border-[#D4D4D0] hover:bg-[#FBFBFA]'
-                }`}
-              >
-                <span className="drop-zone-icon w-12 h-12 rounded-full bg-[#F3F3F1] text-[#191918] flex items-center justify-center">
-                  <Upload size={20} />
-                </span>
-                <span className="text-[13px] font-semibold text-[#191918]">
-                  把图片拖进来，或点击选择
-                </span>
-                <span className="text-[11px] text-[#787774]">
-                  也可以直接 Ctrl / ⌘ + V 粘贴剪贴板里的图片
-                </span>
-              </button>
-            )}
-          </ToolCard>
-
-          {/* ---------------- 转换结果 ---------------- */}
-          <ToolCard fill={false}>
-          <ToolCardHeader
-            title="转换结果"
-            icon={Move}
-            meta={
-              result
-                ? `${result.width} × ${result.height}${
-                    activeFormat.lossy && result.quality !== quality ? ` · 画质 ${result.quality}%` : ''
-                  }`
-                : undefined
-            }
-            actions={
-              source ? (
-                <>
-                  {/* 切换看原图 / 转换结果，方便肉眼对比画质损失 */}
-                  <Segmented
-                    value={view}
-                    options={[
-                      { value: 'before', label: '原图' },
-                      { value: 'after', label: '转换后' },
-                    ]}
-                    onChange={(next) => {
-                      if (next !== 'after') return
-                      setView('after')
-                    }}
-                    className="mr-1"
-                  />
-                  <CopyImageButton onClick={() => void copyImage()} disabled={!result} />
-                </>
-              ) : null
-            }
-          />
-
-          <div className="relative p-6 min-h-[240px] flex items-center justify-center bg-[#FBFBFA]">
-            {converting && (
-              <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/60 ">
-                <DevToolboxLoader size={72} title="" subtitle="" />
-              </div>
-            )}
-
-            {source ? (
-              view === 'before' ? (
-                <div className="relative inline-flex">
-                  {/* 「原图」是参照系，不放手柄，免得误以为拖它也能改尺寸 */}
-                  <img
-                    src={source.url}
-                    alt="原图"
-                    className="max-w-full max-h-[340px] object-contain rounded-lg shadow-xs ring-1 ring-[#E6E6E3]"
-                  />
-                  <span className="absolute left-1.5 bottom-1.5 px-1.5 py-0.5 rounded-md bg-[#1C1C1C]/80 text-white text-[10px] font-medium tabular-nums">
-                    {source.width} × {source.height} · 原图
-                  </span>
-                </div>
-              ) : result ? (
-                /* key 绑结果地址：换一张图/换一次参数就重挂载，fe-rise 重播 —— 
-                   结果「融化」出来而不是原地换像素 */
-                <div key={result.url} className="fe-rise relative inline-flex">
-                  <img
-                    src={result.url}
-                    alt="转换结果"
-                    draggable={false}
-                    className="max-w-full max-h-[340px] object-contain rounded-lg shadow-xs ring-1 ring-[#E6E6E3] select-none"
-                  />
-                  <span className="absolute left-1.5 bottom-1.5 px-1.5 py-0.5 rounded-md bg-[#1C1C1C]/80 text-white text-[10px] font-medium tabular-nums">
-                    {result.width} × {result.height}
-                  </span>
-                </div>
-              ) : (
-                <span className="text-xs text-[#787774]">正在转换…</span>
-              )
-            ) : (
-              <ToolEmpty
-                icon={Palette}
-                title="还没有选择图片"
-                hint="左侧拖入或选择一张图片，这里会显示转换后的效果"
-              />
+        {/* 1. 顶部极简行：滑动分段单张/批量 + 文件信息 + 换图/复制/清除 */}
+        <header className="h-[50px] px-5 md:px-6 border-b border-[#EFEFEA] dark:border-[#242422] flex items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <SlidingSeg value={mode} options={MODE_OPTIONS} onChange={setMode} />
+            {mode === "single" && source && (
+              <span className="hidden sm:inline font-mono text-[12px] text-[#64635F] dark:text-[#A1A09A] truncate">
+                {source.file.name} · {source.width} × {source.height}
+              </span>
             )}
           </div>
 
-          {source && (
-            <ToolCardFooter>
-              <span className="font-mono">
-                {formatBytes(source.size)} →{' '}
-                {result ? (
-                  /* 结果体积从上一张图的数值滚过来，让「省了多少」有体感 */
-                  <CountUp value={result.size} format={formatBytes} />
-                ) : (
-                  '…'
-                )}
-              </span>
-              <span className="flex items-center gap-1.5">
-                {Number(targetKb) > 0 && result && result.size > Number(targetKb) * 1024 ? (
-                  <ToolTag tone="amber">已压到极限，未达目标</ToolTag>
-                ) : savedRatio !== null ? (
-                  <ToolTag tone={savedRatio >= 0 ? 'emerald' : 'amber'} className="fe-pop">
-                    {savedRatio >= 0 ? `体积 -${savedRatio}%` : `体积 +${Math.abs(savedRatio)}%`}
-                  </ToolTag>
-                ) : null}
-                {/* 内联用的几种写法，直接复制粘贴，无需保存图片再去 Base64 工具 */}
-                <CopyChip label="复制 Base64" getText={() => dataUrlCache.current?.base64 ?? ''} disabled={!result} />
-                <CopyChip label="复制 DataURL" getText={() => dataUrlCache.current?.dataUrl ?? ''} disabled={!result} />
-                <CopyChip label="复制 CSS" getText={() => dataUrlCache.current?.css ?? ''} disabled={!result} />
-              </span>
-            </ToolCardFooter>
-          )}
-        </ToolCard>
-        </div>
+          {mode === "single" && (
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                className="h-8 px-3 rounded-lg bg-white dark:bg-[#252523] border border-[#E5E5DF] dark:border-[#2D2D2A] text-[12px] font-medium text-[#181817] dark:text-[#EFEFEC] hover:bg-[#F8F8F6] dark:hover:bg-[#2E2E2B] inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(24,24,23,0.04)] transition-all active:scale-95"
+              >
+                <Upload size={13} />
+                <span>{source ? "换一张图 / ⌘V" : "选择图片 / ⌘V"}</span>
+              </button>
 
-        {/* ---------------- 右列：输出设置 ---------------- */}
-        <div className="space-y-4 min-w-0">
-          <ToolCard fill={false}>
-            <ToolCardHeader
-              title="输出设置"
-              icon={Scaling}
-              meta={source ? `${targetWidth} × ${targetHeight}` : undefined}
-            />
+              {source && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyImg()}
+                    disabled={!result}
+                    className={`h-8 px-3 rounded-lg border text-[12px] font-medium inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(24,24,23,0.04)] transition-all active:scale-95 disabled:opacity-40 ${
+                      copiedImg
+                        ? "bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-emerald-950/50 dark:border-emerald-800/40 dark:text-emerald-400"
+                        : "bg-white dark:bg-[#252523] border-[#E5E5DF] dark:border-[#2D2D2A] text-[#181817] dark:text-[#EFEFEC] hover:bg-[#F8F8F6] dark:hover:bg-[#2E2E2B]"
+                    }`}
+                  >
+                    {copiedImg ? <Check size={13} strokeWidth={2.5} /> : <Copy size={13} />}
+                    <span>{copiedImg ? "已复制" : "复制图片"}</span>
+                  </button>
 
-            <div className="p-4 flex flex-col gap-5">
-              {/* 目标格式 */}
-              <div className="flex flex-col gap-2">
-                <span className={SECTION_LABEL}>目标格式</span>
-                <Segmented value={format} options={formatOptions} onChange={setFormat} />
-                <p className="text-[11px] text-[#787774]">{activeFormat.hint}</p>
-              </div>
-
-              {/* 目标体积：只对有损格式有意义，PNG 无损压不到指定大小 */}
-              {activeFormat.lossy && (
-                <div className="flex flex-col gap-2">
-                  <span className={SECTION_LABEL}>目标体积</span>
-                  <label className="flex items-center gap-3 rounded-xl border border-[#E6E6E3] bg-[#FBFBFA] pl-3 pr-2.5 py-2 cursor-text">
-                    <Zap
-                      size={15}
-                      className={`shrink-0 ${
-                        Number(targetKb) > 0
-                          ? 'text-[#191918]'
-                          : 'text-[#787774]'
-                      }`}
-                    />
-                    <input
-                      type="number"
-                      min="1"
-                      value={targetKb}
-                      disabled={!source}
-                      onChange={(event) => setTargetKb(event.target.value)}
-                      placeholder="留空表示不限制"
-                      className="flex-1 min-w-0 bg-transparent outline-none text-[13px] font-medium text-[#191918] placeholder:text-[#9A9996] tabular-nums disabled:cursor-not-allowed"
-                    />
-                    <span className="text-xs font-semibold text-[#787774] shrink-0">
-                      KB
-                    </span>
-                  </label>
-                  <p className="text-[11px] text-[#787774]">
-                    填了数值就自动帮你压到这个大小：先降画质，还不够再等比缩尺寸
-                  </p>
-                </div>
-              )}
-
-              {/* 输出尺寸：三个入口改的是同一份状态 */}
-              <div className="flex flex-col gap-2.5">
-                <div className="flex items-center justify-between">
-                  <span className={SECTION_LABEL}>输出尺寸</span>
-                  <Tooltip content={lockRatio ? '已锁定宽高比' : '宽高独立'}>
+                  <Tooltip content="重置参数">
                     <button
-                      onClick={() => setLockRatio(!lockRatio)}
-                      className={`inline-flex items-center gap-1 h-6 px-2 rounded-md text-[10px] font-semibold transition-colors cursor-pointer ${
-                        lockRatio
-                          ? 'bg-[#1C1C1C] text-white'
-                          : 'bg-[#F3F3F1] text-[#787774] border border-[#E6E6E3]'
-                      }`}
+                      type="button"
+                      onClick={resetParams}
+                      className="h-8 w-8 rounded-lg border border-[#E5E5DF] dark:border-[#2D2D2A] bg-white dark:bg-[#252523] text-[#64635F] dark:text-[#A1A09A] hover:text-[#181817] dark:hover:text-[#EFEFEC] hover:bg-[#F8F8F6] inline-flex items-center justify-center transition-colors active:scale-95"
                     >
-                      {lockRatio ? <Link2 size={11} /> : <Link2Off size={11} />}
-                      <span>{lockRatio ? '锁比例' : '自由'}</span>
+                      <RefreshCw size={13.5} />
                     </button>
                   </Tooltip>
-                </div>
 
-                <div className="flex items-center gap-2">
-                  <label className="flex-1 flex items-center gap-2 rounded-[7px] border border-[#E6E6E3] bg-[#FBFBFA] pl-2.5 pr-2 py-1.5 min-w-0">
-                    <span className="text-[11px] font-medium text-[#787774] shrink-0">
-                      宽
-                    </span>
-                    <input
-                      type="number"
-                      min="1"
-                      value={targetWidth || ''}
-                      disabled={!source}
-                      onChange={(event) => changeWidth(Number(event.target.value))}
-                      className="flex-1 min-w-0 bg-transparent outline-none text-[13px] font-medium text-[#191918] tabular-nums disabled:cursor-not-allowed"
-                    />
-                    <span className="text-[11px] text-[#787774] shrink-0">px</span>
-                  </label>
-                  <span className="text-[#9A9996] text-xs shrink-0">×</span>
-                  <label className="flex-1 flex items-center gap-2 rounded-[7px] border border-[#E6E6E3] bg-[#FBFBFA] pl-2.5 pr-2 py-1.5 min-w-0">
-                    <span className="text-[11px] font-medium text-[#787774] shrink-0">
-                      高
-                    </span>
-                    <input
-                      type="number"
-                      min="1"
-                      value={targetHeight || ''}
-                      disabled={!source}
-                      onChange={(event) => changeHeight(Number(event.target.value))}
-                      className="flex-1 min-w-0 bg-transparent outline-none text-[13px] font-medium text-[#191918] tabular-nums disabled:cursor-not-allowed"
-                    />
-                    <span className="text-[11px] text-[#787774] shrink-0">px</span>
-                  </label>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {SIZE_PRESETS.map((preset) => (
+                  <Tooltip content="移除当前图片">
                     <button
-                      key={preset.label}
-                      onClick={() => applyPreset(preset)}
-                      disabled={!source}
-                      className={`inline-flex items-center h-6 px-2 rounded-md text-[10px] font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none ${
-                        activePreset === preset.label
-                          ? 'bg-[#1C1C1C] text-white'
-                          : 'bg-[#F3F3F1] border border-[#E6E6E3] text-[#787774] hover:bg-[#EAEAE7] hover:text-[#191918]'
-                      }`}
+                      type="button"
+                      onClick={clearSource}
+                      className="h-8 w-8 rounded-lg border border-[#E5E5DF] dark:border-[#2D2D2A] bg-white dark:bg-[#252523] text-[#64635F] dark:text-[#A1A09A] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 inline-flex items-center justify-center transition-colors active:scale-95"
                     >
-                      {preset.label}
+                      <Trash2 size={13.5} />
                     </button>
-                  ))}
-                </div>
+                  </Tooltip>
+                </>
+              )}
+            </div>
+          )}
+        </header>
 
-                <div className="flex flex-col gap-2 pt-0.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-[#787774]">
-                      等比缩放
-                    </span>
-                    <span className="text-[11px] font-semibold text-[#191918] tabular-nums">
-                      {scalePercent}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min="10"
-                    max="100"
-                    step="1"
-                    value={Math.min(100, scalePercent)}
-                    disabled={!source}
-                    onChange={(event) => applyScale(Number(event.target.value))}
-                    className="tool-range"
-                  />
-                </div>
+        {mode === "batch" ? (
+          <div className="flex-1 min-h-0 flex flex-col gap-3.5 p-4">
+            <ImageBatchPanel />
+          </div>
+        ) : (
+          <>
+            {error && (
+              <div className="px-6 pt-3 shrink-0">
+                <ToolNotice tone="error" icon={FileWarning}>
+                  {error}
+                </ToolNotice>
               </div>
+            )}
 
-              {/* 画质：只有有损格式才有 */}
-              {activeFormat.lossy && (
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between">
-                    <span className={SECTION_LABEL}>画质</span>
-                    <span className="text-xs font-semibold text-[#191918] tabular-nums">
-                      {quality}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min="10"
-                    max="100"
-                    step="5"
-                    value={quality}
-                    onChange={(event) => setQuality(Number(event.target.value))}
-                    className="tool-range"
-                  />
-                  <p className="text-[11px] text-[#787774]">
-                    80 ~ 90 通常看不出差别，体积却能小一大截
-                    {Number(targetKb) > 0 && '；已指定目标体积，压缩时会自动下调'}
+            {/* 2. 中央纯净大展台：有图时支持左右滑动对比原图与压缩后，双击放大纯图 Lightbox */}
+            <div
+              className="relative flex-1 min-h-0 flex items-center justify-center p-5 md:p-8 overflow-hidden bg-[#F8F8F6] dark:bg-[#1E1E1C]"
+              style={{
+                backgroundImage: "radial-gradient(rgba(147,146,141,0.28) 1px, transparent 1px)",
+                backgroundSize: "20px 20px",
+              }}
+            >
+              {dragging && (
+                <div className="pointer-events-none absolute inset-4 z-30 rounded-2xl border-2 border-dashed border-[#181817]/40 dark:border-white/40 bg-white/80 dark:bg-[#171716]/80 backdrop-blur-xs flex flex-col items-center justify-center gap-2">
+                  <Upload size={26} className="text-[#181817] dark:text-[#EFEFEC]" />
+                  <p className="text-[14px] font-semibold text-[#181817] dark:text-[#EFEFEC]">
+                    松手导入图片
                   </p>
                 </div>
               )}
 
-              {/* 背景色：不支持透明的格式才有意义 */}
-              {!activeFormat.alpha && (
-                <label className="flex items-center justify-between gap-3 rounded-xl border border-[#E6E6E3] bg-[#FBFBFA] pl-2.5 pr-3 py-2 cursor-pointer">
-                  <span className="flex items-center gap-2.5">
-                    <input
-                      type="color"
-                      value={bgColor}
-                      onChange={(event) => setBgColor(event.target.value)}
-                      className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer p-0"
-                    />
-                    <span className="text-xs font-medium text-[#191918]">
-                      背景填充色
+              {source ? (
+                <div
+                  ref={compareBoxRef}
+                  onPointerDown={(e) => {
+                    draggingCompareRef.current = true
+                    e.currentTarget.setPointerCapture(e.pointerId)
+                    updateCompareFromClientX(e.clientX)
+                  }}
+                  onPointerMove={(e) => {
+                    if (draggingCompareRef.current) updateCompareFromClientX(e.clientX)
+                  }}
+                  onPointerUp={(e) => {
+                    draggingCompareRef.current = false
+                    try {
+                      e.currentTarget.releasePointerCapture(e.pointerId)
+                    } catch {}
+                  }}
+                  onDoubleClick={() => setLightboxOpen(true)}
+                  title="左右拖动对比原图与压缩后，双击放大预览"
+                  className="relative max-w-full max-h-full rounded-xl overflow-hidden bg-white dark:bg-[#171716] shadow-[0_14px_38px_rgba(24,24,23,0.1)] ring-1 ring-[#E5E5DF] dark:ring-[#2D2D2A] cursor-ew-resize select-none"
+                  style={{
+                    aspectRatio: `${source.width} / ${source.height}`,
+                    height: "min(100%, 440px)",
+                  }}
+                >
+                  {/* 底层（右侧）：转换后效果 */}
+                  <img
+                    src={result?.url ?? source.url}
+                    alt="转换后预览"
+                    draggable={false}
+                    className="block w-full h-full object-contain pointer-events-none select-none"
+                  />
+                  <span className="pointer-events-none absolute top-3 right-3 px-2.5 py-[3px] rounded-full bg-[#181817]/55 backdrop-blur-md text-white font-mono text-[11px] font-medium inline-flex items-center gap-1.5">
+                    {converting && <Loader2 size={11} className="animate-spin" />}
+                    <span>
+                      {activeFormat.label}
+                      {activeFormat.lossy ? ` ${result?.quality ?? quality}%` : ""}
                     </span>
                   </span>
-                  <span className="text-[11px] font-mono text-[#787774]">
-                    {bgColor}
+
+                  {/* 顶层（左侧）：原图裁切层 */}
+                  <div
+                    className="pointer-events-none absolute inset-0"
+                    style={{ clipPath: `inset(0 ${100 - comparePct}% 0 0)` }}
+                  >
+                    <img
+                      src={source.url}
+                      alt="原图预览"
+                      draggable={false}
+                      className="block w-full h-full object-contain select-none"
+                    />
+                    <span className="absolute top-3 left-3 px-2.5 py-[3px] rounded-full bg-[#181817]/55 backdrop-blur-md text-white font-mono text-[11px] font-medium">
+                      原图 · {formatBytes(source.size)}
+                    </span>
+                  </div>
+
+                  {/* 中央滑动标线与圆形手柄 */}
+                  <div
+                    className="pointer-events-none absolute top-0 bottom-0 w-[1.5px] bg-white/90 shadow-[0_0_8px_rgba(0,0,0,0.28)] -translate-x-1/2 z-10"
+                    style={{ left: `${comparePct}%` }}
+                  >
+                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[30px] h-[30px] rounded-full bg-white/95 text-[#181817] shadow-[0_3px_12px_rgba(0,0,0,0.22)] flex items-center justify-center">
+                      <MoveHorizontal size={14} />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => inputRef.current?.click()}
+                  className="w-full max-w-[460px] py-14 px-8 rounded-2xl border border-dashed border-[#D6D6CE] dark:border-[#353532] bg-white/80 dark:bg-[#171716]/70 hover:border-[#181817]/45 dark:hover:border-white/40 hover:bg-white dark:hover:bg-[#171716] flex flex-col items-center justify-center gap-3 text-center transition-all cursor-pointer"
+                >
+                  <span className="h-12 w-12 rounded-2xl bg-[#F2F2EE] dark:bg-[#252523] flex items-center justify-center text-[#64635F] dark:text-[#A1A09A]">
+                    <ImageIcon size={22} />
                   </span>
-                </label>
+                  <div>
+                    <p className="text-[14px] font-semibold text-[#181817] dark:text-[#EFEFEC]">
+                      拖入图片、点击选择或 ⌘V 直接粘贴
+                    </p>
+                    <p className="mt-1 text-[12px] text-[#93928D]">
+                      支持 PNG / JPEG / WebP / SVG · 纯本地 Canvas 实时转换
+                    </p>
+                  </div>
+                </button>
               )}
             </div>
-          </ToolCard>
 
-        </div>
-      </div>
-      </div>
-      )}
-      </ToolShell>
+            {/* 3. 底部扎实贴底的三栏水平参数台（兼顾侧栏展开时的较窄工作区宽度，绝不重叠折行） */}
+            <div className="border-t border-[#E5E5DF] dark:border-[#2D2D2A] bg-white dark:bg-[#171716] px-5 py-4 grid grid-cols-1 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.1fr)_minmax(0,1.15fr)] gap-5 items-start shrink-0">
+              {/* 左栏：输出格式与画质 */}
+              <div className="flex flex-col gap-2.5 min-w-0">
+                <div className="flex items-center justify-between text-[11.5px] font-semibold text-[#64635F] dark:text-[#A1A09A]">
+                  <span>输出格式与画质</span>
+                  <span className="font-mono text-[12.5px] text-[#181817] dark:text-[#EFEFEC] tabular-nums">
+                    {activeFormat.lossy ? `${quality}%` : "无损"}
+                  </span>
+                </div>
 
-      {/* 底部动作条：ToolShell 之外、外层 flex 的兄弟节点，独占一条高度 */}
-      {mode === 'single' && (
-      <div className="shrink-0 px-4 md:px-6 py-3">
-      <ToolActionBar
-        info={
-          <>
-            <span className="inline-flex items-center gap-1.5">
-              <Scaling size={13} className="text-[#191918]" />
-              改尺寸用右侧「输出尺寸」的输入框或滑杆
-            </span>
-            <span className="hidden sm:inline-flex items-center gap-1.5">
-              <Frame size={13} className="text-[#191918]" />
-              转换全在本机完成，不上传
-            </span>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <SlidingSeg value={format} options={formatOptions} onChange={setFormat} />
+                  {!activeFormat.alpha && (
+                    <label
+                      className="inline-flex items-center gap-1.5 h-8 px-2 rounded-lg border border-[#E5E5DF] dark:border-[#2D2D2A] bg-[#F8F8F6] dark:bg-[#1E1E1C] cursor-pointer text-[11px] text-[#64635F]"
+                      title="透明区域背景填充色"
+                    >
+                      <input
+                        type="color"
+                        value={bgColor}
+                        onChange={(e) => setBgColor(e.target.value)}
+                        className="w-4 h-4 rounded border-0 bg-transparent cursor-pointer p-0"
+                      />
+                      <span className="font-mono">{bgColor}</span>
+                    </label>
+                  )}
+                </div>
+
+                <input
+                  type="range"
+                  min={10}
+                  max={100}
+                  value={quality}
+                  disabled={!activeFormat.lossy}
+                  onChange={(e) => setQuality(Number(e.target.value))}
+                  className="w-full h-1.5 rounded-full accent-[#181817] dark:accent-[#EFEFEC] cursor-pointer disabled:opacity-35"
+                />
+              </div>
+
+              {/* 中栏：输出尺寸与体积上限 */}
+              <div className="flex flex-col gap-2.5 min-w-0 lg:border-l lg:border-[#EFEFEA] lg:dark:border-[#242422] lg:pl-5">
+                <div className="flex items-center justify-between text-[11.5px] font-semibold text-[#64635F] dark:text-[#A1A09A]">
+                  <span>输出尺寸</span>
+                  <button
+                    type="button"
+                    onClick={() => setLockRatio(!lockRatio)}
+                    className="inline-flex items-center gap-1 font-normal text-[11px] text-[#64635F] hover:text-[#181817] dark:hover:text-[#EFEFEC]"
+                  >
+                    {lockRatio ? <Link2 size={12} /> : <Link2Off size={12} />}
+                    <span>{lockRatio ? "等比锁定" : "自由比例"}</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {SIZE_PRESETS.slice(0, 6).map((preset) => {
+                    const active = activePreset === preset.label
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        disabled={!source}
+                        onClick={() => applyPreset(preset)}
+                        className={`h-[27px] px-2.5 rounded-[7px] text-[11.5px] font-medium transition-all active:scale-95 disabled:opacity-40 ${
+                          active
+                            ? "bg-[#181817] text-white dark:bg-[#EFEFEC] dark:text-[#171716]"
+                            : "bg-[#F2F2EE] dark:bg-[#252523] text-[#64635F] dark:text-[#A1A09A] hover:bg-[#EAEAE4] dark:hover:bg-[#2E2E2B] hover:text-[#181817]"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={1}
+                    disabled={!source}
+                    value={targetWidth || ""}
+                    onChange={(e) => changeWidth(Number(e.target.value))}
+                    placeholder="宽"
+                    className="w-[78px] h-[29px] px-2 rounded-[7px] border border-[#E5E5DF] dark:border-[#2D2D2A] bg-[#F8F8F6] dark:bg-[#1E1E1C] font-mono text-[12px] text-[#181817] dark:text-[#EFEFEC] outline-none focus:border-[#181817] dark:focus:border-[#EFEFEC] disabled:opacity-40"
+                  />
+                  <span className="text-[#93928D] text-[12px]">×</span>
+                  <input
+                    type="number"
+                    min={1}
+                    disabled={!source}
+                    value={targetHeight || ""}
+                    onChange={(e) => changeHeight(Number(e.target.value))}
+                    placeholder="高"
+                    className="w-[78px] h-[29px] px-2 rounded-[7px] border border-[#E5E5DF] dark:border-[#2D2D2A] bg-[#F8F8F6] dark:bg-[#1E1E1C] font-mono text-[12px] text-[#181817] dark:text-[#EFEFEC] outline-none focus:border-[#181817] dark:focus:border-[#EFEFEC] disabled:opacity-40"
+                  />
+                  {activeFormat.lossy && (
+                    <input
+                      type="number"
+                      min={1}
+                      disabled={!source}
+                      value={targetKb}
+                      onChange={(e) => setTargetKb(e.target.value)}
+                      placeholder="上限 KB"
+                      title="指定目标体积上限（KB），自动压缩至该体积以下"
+                      className="ml-auto w-[92px] h-[29px] px-2 rounded-[7px] border border-[#E5E5DF] dark:border-[#2D2D2A] bg-[#F8F8F6] dark:bg-[#1E1E1C] font-mono text-[12px] text-[#181817] dark:text-[#EFEFEC] outline-none focus:border-[#181817] dark:focus:border-[#EFEFEC] disabled:opacity-40"
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* 右栏：压缩结果与主下载 + 开发快捷导出 */}
+              <div className="flex flex-col gap-2.5 min-w-0 lg:border-l lg:border-[#EFEFEA] lg:dark:border-[#242422] lg:pl-5">
+                <div className="flex items-center justify-between text-[11.5px] font-semibold text-[#64635F] dark:text-[#A1A09A]">
+                  <span>压缩结果</span>
+                  {result && (
+                    <span className="font-mono text-[11px] font-normal text-[#93928D]">
+                      {result.width} × {result.height}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono text-[18px] font-bold tracking-tight leading-none whitespace-nowrap text-[#181817] dark:text-[#EFEFEC]">
+                        {result ? <CountUp value={result.size} format={formatBytes} /> : "—"}
+                      </span>
+                      {savedRatio !== null && (
+                        <span
+                          className={`font-mono text-[11px] font-semibold px-1.5 py-[1px] rounded-md border whitespace-nowrap ${
+                            savedRatio >= 0
+                              ? "bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-emerald-950/50 dark:border-emerald-800/40 dark:text-emerald-400"
+                              : "bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-950/40 dark:border-amber-800/40 dark:text-amber-300"
+                          }`}
+                        >
+                          {savedRatio >= 0 ? `-${savedRatio}%` : `+${Math.abs(savedRatio)}%`}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1 font-mono text-[11px] text-[#93928D] whitespace-nowrap">
+                      {source ? `原图 ${formatBytes(source.size)}` : "等待导入图片"}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={download}
+                    disabled={!result}
+                    className="h-8 px-3.5 rounded-[8px] bg-gradient-to-b from-[#272725] to-[#171716] dark:from-white dark:to-[#E7E7E3] text-white dark:text-[#171716] text-[12px] font-medium inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(24,24,23,0.16)] transition-transform active:scale-95 disabled:opacity-35 disabled:pointer-events-none shrink-0 whitespace-nowrap"
+                  >
+                    <Download size={13.5} />
+                    <span>下载 {activeFormat.label}</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <DevCopyLink
+                    label="Base64"
+                    getText={() => dataUrlCache.current?.base64 ?? ""}
+                    disabled={!result}
+                  />
+                  <DevCopyLink
+                    label="DataURL"
+                    getText={() => dataUrlCache.current?.dataUrl ?? ""}
+                    disabled={!result}
+                  />
+                  <DevCopyLink
+                    label="CSS"
+                    getText={() => dataUrlCache.current?.css ?? ""}
+                    disabled={!result}
+                  />
+                  <button
+                    type="button"
+                    onClick={exportMultiScale}
+                    disabled={!source || busy}
+                    className="text-[11.5px] text-[#64635F] dark:text-[#A1A09A] hover:text-[#181817] dark:hover:text-[#EFEFEC] hover:underline disabled:opacity-35 disabled:pointer-events-none"
+                  >
+                    多倍图 ZIP
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exportIco}
+                    disabled={!source || busy}
+                    className="text-[11.5px] text-[#64635F] dark:text-[#A1A09A] hover:text-[#181817] dark:hover:text-[#EFEFEC] hover:underline disabled:opacity-35 disabled:pointer-events-none"
+                  >
+                    Favicon (.ico)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exportTouchIcon}
+                    disabled={!source || busy}
+                    className="text-[11.5px] text-[#64635F] dark:text-[#A1A09A] hover:text-[#181817] dark:hover:text-[#EFEFEC] hover:underline disabled:opacity-35 disabled:pointer-events-none"
+                  >
+                    触屏图标
+                  </button>
+                </div>
+              </div>
+            </div>
           </>
-        }
-      >
-        <button onClick={resetParams} disabled={!source} className={BTN.secondary}>
-          <RefreshCw size={14} />
-          <span>重置参数</span>
-        </button>
+        )}
 
-        {/* 站点图标三件套：ICO 与触屏图标都从原图重绘，不受右侧尺寸设置影响 */}
-        <Tooltip content="导出 16/32/48/64/128/256 多尺寸 favicon.ico">
-          <button onClick={exportIco} disabled={!source || busy} className={BTN.secondary}>
-            <Globe size={14} />
-            <span>favicon.ico</span>
-          </button>
-        </Tooltip>
-        <Tooltip content="导出 180×180 的 apple-touch-icon.png（白底，iOS 不支持透明）">
-          <button onClick={exportTouchIcon} disabled={!source || busy} className={BTN.secondary}>
-            <Smartphone size={14} />
-            <span>触屏图标</span>
-          </button>
-        </Tooltip>
-        <Tooltip content="按 @1x/@2x/@3x 导出并打成 zip">
-          <button onClick={exportMultiScale} disabled={!source || busy} className={BTN.secondary}>
-            <Layers size={14} />
-            <span>多倍图</span>
-          </button>
-        </Tooltip>
-        <button onClick={download} disabled={!result} className={BTN.primary}>
-          <Download size={14} />
-          <span>导出图片</span>
-        </button>
-      </ToolActionBar>
+        {/* 极简纯图 Lightbox：走 Portal 挂到 body 全屏居中 */}
+        {lightboxOpen &&
+          (result?.url || source?.url) &&
+          createPortal(
+            <div
+              onClick={() => setLightboxOpen(false)}
+              className="fixed inset-0 z-[90] flex items-center justify-center bg-[#121211]/75 backdrop-blur-md p-8 cursor-zoom-out animate-in fade-in-0 duration-150"
+            >
+              <img
+                src={result?.url ?? source?.url}
+                alt="大图预览"
+                onClick={(e) => e.stopPropagation()}
+                className="max-w-[90vw] max-h-[84vh] rounded-xl shadow-[0_28px_72px_rgba(0,0,0,0.45)] cursor-default animate-in zoom-in-95 duration-200"
+              />
+            </div>,
+            document.body,
+          )}
       </div>
-      )}
-    </div>
+    </ToolShell>
   )
 }

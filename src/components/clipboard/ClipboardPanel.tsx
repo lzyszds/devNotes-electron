@@ -1,6 +1,7 @@
 import { platform } from '../../platform'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronRight, ClipboardList, Copy, File, Search, Trash2, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { Check, ChevronRight, ClipboardList, Copy, Eye, File, Search, Trash2, X } from 'lucide-react'
 import Tooltip from '../ui/Tooltip'
 import { confirmAction } from '../ui/ConfirmDialog'
 import { copyText } from '../../utils/clipboard'
@@ -100,6 +101,10 @@ export default function ClipboardPanel() {
   const [failedReason, setFailedReason] = useState<string | null>(null)
   /** 折叠的日期组。首次加载后默认折叠非今天，用户可手动折叠/展开任意组（含今天） */
   const [collapsedDays, setCollapsedDays] = useState<Set<string>>(() => new Set())
+  /** 右键菜单状态（独立窗口不挂 App ContextMenuProvider，自带轻量浮层） */
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; entry: ClipboardEntry } | null>(null)
+  /** 图片高清预览 URL（dnclip://image/<imageId> 或旧格式 imageDataUrl） */
+  const [previewImgSrc, setPreviewImgSrc] = useState<string | null>(null)
 
   const searchRef = useRef<HTMLInputElement>(null)
   const api = platform.native
@@ -288,8 +293,50 @@ export default function ClipboardPanel() {
     setJustSent(entry.id)
   }
 
-  const remove = async (id: string, event: React.MouseEvent) => {
-    event.stopPropagation()
+  const copyEntry = async (entry: ClipboardEntry) => {
+    if (entry.type === 'image') {
+      if (entry.imageId) {
+        await api?.clipboardCopyImageById?.(entry.id)
+      } else {
+        await api?.clipboardCopyImage?.(entry.imageDataUrl ?? '')
+      }
+    } else if (entry.type === 'file') {
+      await copyText(entry.filePath ?? '')
+    } else {
+      await copyText(entry.text ?? '')
+    }
+  }
+
+  const openImagePreview = (entry: ClipboardEntry) => {
+    if (entry.type !== 'image') return
+    const src = entry.imageId ? `dnclip://image/${entry.imageId}` : entry.imageDataUrl
+    if (src) setPreviewImgSrc(src)
+  }
+
+  const openEntryContextMenu = (e: React.MouseEvent, entry: ClipboardEntry) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const menuW = 160
+    const menuH = entry.type === 'image' ? 148 : 112
+    const x = Math.min(e.clientX, window.innerWidth - menuW - 8)
+    const y = Math.min(e.clientY, window.innerHeight - menuH - 8)
+    setCtxMenu({ x: Math.max(8, x), y: Math.max(8, y), entry })
+  }
+
+  // 点击外部或窗口失焦时收起右键菜单
+  useEffect(() => {
+    if (!ctxMenu) return
+    const close = () => setCtxMenu(null)
+    window.addEventListener('click', close)
+    window.addEventListener('blur', close)
+    return () => {
+      window.removeEventListener('click', close)
+      window.removeEventListener('blur', close)
+    }
+  }, [ctxMenu])
+
+  const remove = async (id: string, event?: React.MouseEvent) => {
+    event?.stopPropagation()
     const list = await api?.clipboardRemove?.(id)
     if (list) setEntries(list)
   }
@@ -356,7 +403,15 @@ export default function ClipboardPanel() {
         })
       }
     } else if (event.key === 'Escape') {
-      void api?.clipboardClose?.()
+      if (previewImgSrc) {
+        event.preventDefault()
+        setPreviewImgSrc(null)
+      } else if (ctxMenu) {
+        event.preventDefault()
+        setCtxMenu(null)
+      } else {
+        void api?.clipboardClose?.()
+      }
     }
   }
 
@@ -432,7 +487,10 @@ export default function ClipboardPanel() {
         {/* 列表：按日期分组，旧分组默认收起；虚拟滚动只渲染可视区 */}
         <div
           ref={scrollRef}
-          onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+          onScroll={(e) => {
+            setScrollTop(e.currentTarget.scrollTop)
+            if (ctxMenu) setCtxMenu(null)
+          }}
           className="flex-1 min-h-0 overflow-y-auto px-3 pb-3"
         >
           {grouped.length === 0 ? (
@@ -475,6 +533,7 @@ export default function ClipboardPanel() {
                     key={entry.id}
                     onMouseMove={() => setActiveIndex(index)}
                     onClick={() => void pick(entry)}
+                    onContextMenu={(e) => openEntryContextMenu(e, entry)}
                     style={{ height: ENTRY_H }}
                     className={`group flex items-center gap-3 px-2.5 rounded-[8px] cursor-pointer transition-colors ${
                       active ? 'bg-[#EAEAE7]' : 'hover:bg-[#F3F3F1]'
@@ -567,19 +626,7 @@ export default function ClipboardPanel() {
                             <button
                               onClick={async (e) => {
                                 e.stopPropagation()
-                                if (entry.type === 'image') {
-                                  if (entry.imageId) {
-                                    // 原图在磁盘上，按 id 让主进程读盘写回剪贴板
-                                    await api?.clipboardCopyImageById?.(entry.id)
-                                  } else {
-                                    // 尚未迁移的旧格式兜底：仍有 inline base64
-                                    await api?.clipboardCopyImage?.(entry.imageDataUrl ?? '')
-                                  }
-                                } else if (entry.type === 'file') {
-                                  await copyText(entry.filePath ?? '')
-                                } else {
-                                  await copyText(entry.text ?? '')
-                                }
+                                await copyEntry(entry)
                               }}
                               className="inline-flex items-center justify-center h-5 w-5 rounded text-[#787774] hover:text-[#191918] hover:bg-[#F3F3F1]"
                             >
@@ -648,6 +695,76 @@ export default function ClipboardPanel() {
           </span>
         </footer>
       </div>
+
+      {/* 右键菜单：图片条目提供「预览图片」入口 */}
+      {ctxMenu &&
+        createPortal(
+          <div
+            style={{ left: ctxMenu.x, top: ctxMenu.y }}
+            onClick={(e) => e.stopPropagation()}
+            className="fixed z-[85] w-[156px] rounded-xl border border-[#E6E6E3] bg-white/95 backdrop-blur-md p-1 shadow-[0_12px_32px_rgba(25,25,24,0.14)] animate-in fade-in-0 zoom-in-95 duration-100"
+          >
+            {ctxMenu.entry.type === 'image' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = ctxMenu.entry
+                    setCtxMenu(null)
+                    openImagePreview(target)
+                  }}
+                  className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12px] font-medium text-[#191918] hover:bg-[#F3F3F1] transition-colors"
+                >
+                  <Eye size={13} className="text-[#787774]" />
+                  <span>预览图片</span>
+                </button>
+                <div className="h-px bg-[#EFEFED] my-1 mx-1" />
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                const target = ctxMenu.entry
+                setCtxMenu(null)
+                void copyEntry(target)
+              }}
+              className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12px] text-[#191918] hover:bg-[#F3F3F1] transition-colors"
+            >
+              <Copy size={13} className="text-[#787774]" />
+              <span>复制到剪贴板</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const id = ctxMenu.entry.id
+                setCtxMenu(null)
+                void remove(id)
+              }}
+              className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12px] text-rose-600 hover:bg-rose-50 transition-colors"
+            >
+              <Trash2 size={13} />
+              <span>删除</span>
+            </button>
+          </div>,
+          document.body,
+        )}
+
+      {/* 极简纯图 Lightbox 预览：点击空白或按 Esc 收起（不关闭剪贴板面板） */}
+      {previewImgSrc &&
+        createPortal(
+          <div
+            onClick={() => setPreviewImgSrc(null)}
+            className="fixed inset-0 z-[95] flex items-center justify-center bg-[#121211]/75 backdrop-blur-md p-6 cursor-zoom-out animate-in fade-in-0 duration-150"
+          >
+            <img
+              src={previewImgSrc}
+              alt="图片预览"
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-[92vw] max-h-[86vh] rounded-xl shadow-[0_24px_64px_rgba(0,0,0,0.45)] cursor-default object-contain animate-in zoom-in-95 duration-200"
+            />
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }

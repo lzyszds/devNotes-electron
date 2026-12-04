@@ -1,67 +1,64 @@
 import { platform } from '../../platform'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { createPortal } from 'react-dom'
 import QRCode from 'qrcode'
 import {
-  AlignLeft,
   ArrowDownToLine,
   ArrowUpFromLine,
   Check,
   Copy,
-  File as FileIcon,
   FileWarning,
   FolderOpen,
   RefreshCw,
   Send,
-  Trash2,
   UploadCloud,
-  Wifi,
 } from 'lucide-react'
-import {
-  CopyButton,
-  META,
-  Segmented,
-  Switch,
-  ToolBadge,
-  ToolCard,
-  ToolCardFooter,
-  ToolCardHeader,
-  ToolEmpty,
-  ToolNotice,
-  ToolShell,
-  ToolTag,
-  buttonClass,
-  iconButtonClass,
-  type SegmentOption,
-} from '../ui'
+import { Switch, ToolNotice, ToolShell } from '../ui'
 import Tooltip from '../ui/Tooltip'
 import { useToast } from '../ui/Toast'
+import { copyText } from '../../utils/clipboard'
 
-type Side = 'inbox' | 'outbox'
+type FilterMode = 'all' | 'in' | 'out'
 
-/** 危险操作要点两次：第一次点击变成「确定」，几秒内不再点就撤回 */
-function ArmedButton({
+interface UnifiedEntry {
+  key: string
+  dir: 'in' | 'out'
+  timestamp: number
+  inbox?: LanInboxEntry
+  outbox?: LanOutboxEntry
+}
+
+/** 危险操作原地二次确认：首次点击变为「确认？」红胶囊，2.2s 未确认自动复原 */
+function ArmedTextButton({
   label,
-  confirmLabel,
+  confirmLabel = '确认？',
   onConfirm,
-  children,
-  className,
-  armedClassName = 'bg-rose-500 text-white hover:bg-rose-600',
 }: {
   label: string
-  confirmLabel: string
+  confirmLabel?: string
   onConfirm: () => void
-  children: ReactNode
-  className: string
-  armedClassName?: string
 }) {
   const [armed, setArmed] = useState(false)
   const timer = useRef<number | null>(null)
-  useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current) }, [])
+  useEffect(
+    () => () => {
+      if (timer.current !== null) window.clearTimeout(timer.current)
+    },
+    [],
+  )
 
-  const click = () => {
+  const handleClick = () => {
     if (!armed) {
       setArmed(true)
-      timer.current = window.setTimeout(() => setArmed(false), 2500)
+      timer.current = window.setTimeout(() => setArmed(false), 2200)
       return
     }
     if (timer.current !== null) window.clearTimeout(timer.current)
@@ -72,13 +69,82 @@ function ArmedButton({
   return (
     <button
       type="button"
-      onClick={click}
-      aria-label={armed ? confirmLabel : label}
-      className={`${className} ${armed ? armedClassName : ''}`}
+      onClick={handleClick}
+      className={`h-7 rounded-[7px] text-[11.5px] font-medium inline-flex items-center justify-center transition-all duration-150 active:scale-95 ${
+        armed
+          ? 'px-2.5 bg-rose-600 text-white hover:bg-rose-700'
+          : 'px-2.5 text-[#64635F] dark:text-[#A1A09A] hover:bg-[#EAEAE4] dark:hover:bg-[#2E2E2B] hover:text-[#181817] dark:hover:text-[#EFEFEC]'
+      }`}
     >
-      {armed ? <Check size={13} strokeWidth={2.5} /> : children}
-      {armed && <span>{confirmLabel}</span>}
+      {armed ? confirmLabel : label}
     </button>
+  )
+}
+
+/** 带物理滑动指示块的分段切换控件 */
+function SlidingSegmented<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T
+  options: { value: T; label: ReactNode }[]
+  onChange: (next: T) => void
+}) {
+  const trackRef = useRef<HTMLDivElement>(null)
+  const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null)
+
+  const measure = useCallback(() => {
+    const activeEl = btnRefs.current[value]
+    if (!activeEl) return
+    setIndicator({ left: activeEl.offsetLeft - 3, width: activeEl.offsetWidth })
+  }, [value])
+
+  useLayoutEffect(() => {
+    measure()
+  }, [measure, options])
+
+  useEffect(() => {
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [measure])
+
+  return (
+    <div
+      ref={trackRef}
+      className="relative inline-flex p-[3px] rounded-[9px] bg-[#F2F2EE] dark:bg-[#252523] border border-[#EFEFEA] dark:border-[#242422] select-none"
+    >
+      {indicator && (
+        <span
+          className="pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] rounded-[6.5px] bg-white dark:bg-[#171716] shadow-[0_1px_3px_rgba(24,24,23,0.08)] transition-[transform,width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          style={{
+            width: indicator.width,
+            transform: `translateX(${indicator.left}px)`,
+          }}
+        />
+      )}
+      {options.map((opt) => {
+        const active = opt.value === value
+        return (
+          <button
+            key={opt.value}
+            ref={(el) => {
+              btnRefs.current[opt.value] = el
+            }}
+            type="button"
+            onClick={() => onChange(opt.value)}
+            className={`relative z-[1] h-[26px] px-3 rounded-[6.5px] text-[12px] whitespace-nowrap transition-colors ${
+              active
+                ? 'font-semibold text-[#181817] dark:text-[#EFEFEC]'
+                : 'font-medium text-[#64635F] dark:text-[#A1A09A] hover:text-[#181817] dark:hover:text-[#EFEFEC]'
+            }`}
+          >
+            {opt.label}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
@@ -99,55 +165,94 @@ function getShortExt(name: string) {
   return ext.length <= 4 ? ext : ''
 }
 
+function getThumbToneClass(ext: string) {
+  if (ext === 'PDF') return 'bg-[#FEF2F2] text-[#DC2626] dark:bg-red-950/50 dark:text-red-300'
+  if (ext === 'ZIP' || ext === 'RAR' || ext === '7Z' || ext === 'TAR') {
+    return 'bg-[#FFFBEB] text-[#D97706] dark:bg-amber-950/50 dark:text-amber-300'
+  }
+  return 'bg-[#F3F3EF] text-[#575652] dark:bg-[#272725] dark:text-[#B8B7B2]'
+}
+
+/** 单条记录缩略图：图片支持点击放大预览，其他类型以语义色徽章呈现 */
 function EntryThumb({
   kind,
   name,
   mime,
   thumb,
+  onPreview,
 }: {
   kind: 'file' | 'text'
   name?: string
   mime?: string
   thumb?: string | null
+  onPreview?: () => void
 }) {
   const isImage = kind === 'file' && Boolean(mime?.startsWith('image/'))
   const ext = kind === 'file' && name ? getShortExt(name) : ''
 
+  if (isImage && thumb) {
+    return (
+      <button
+        type="button"
+        onClick={onPreview}
+        title="点击放大预览"
+        className="group/thumb relative h-12 w-12 shrink-0 overflow-hidden rounded-[11px] border border-[#E5E5DF] dark:border-[#2D2D2A] bg-[#F2F2EE] dark:bg-[#252523] cursor-zoom-in transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.06] hover:shadow-[0_6px_16px_rgba(24,24,23,0.14)]"
+      >
+        <img
+          src={thumb}
+          alt={name || '图片缩略图'}
+          className="block h-full w-full object-cover"
+          draggable={false}
+        />
+        <span className="absolute inset-0 flex items-center justify-center bg-[#181817]/45 text-[10.5px] font-semibold text-white opacity-0 transition-opacity duration-150 group-hover/thumb:opacity-100">
+          预览
+        </span>
+      </button>
+    )
+  }
+
   return (
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#E6E6E3] bg-[#F3F3F1]">
-      {isImage && thumb ? (
-        <img src={thumb} alt="" className="block h-full w-full object-cover" draggable={false} />
-      ) : kind === 'text' ? (
-        <AlignLeft size={15} className="text-[#787774]" />
-      ) : ext ? (
-        <span className="font-mono text-[10px] font-bold tracking-tight text-[#787774]">{ext}</span>
-      ) : (
-        <FileIcon size={15} className="text-[#787774]" />
-      )}
+    <div
+      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-[11px] font-mono text-[11px] font-bold tracking-tight ${
+        kind === 'text'
+          ? 'bg-[#F3F3EF] text-[#575652] dark:bg-[#272725] dark:text-[#B8B7B2]'
+          : getThumbToneClass(ext)
+      }`}
+    >
+      {kind === 'text' ? 'TXT' : ext || 'FILE'}
     </div>
   )
 }
 
-function InboxRow({
+/** 列表单行（带原地复制反馈） */
+function TransferRow({
   entry,
   thumb,
   fresh,
   onCopy,
   onReveal,
+  onPreview,
   onDelete,
 }: {
-  entry: LanInboxEntry
+  entry: UnifiedEntry
   thumb: string | null | undefined
   fresh: boolean
-  onCopy: () => Promise<boolean>
-  onReveal: () => void
+  onCopy?: () => Promise<boolean>
+  onReveal?: () => void
+  onPreview?: () => void
   onDelete: () => void
 }) {
   const [copied, setCopied] = useState(false)
   const timerRef = useRef<number | null>(null)
-  useEffect(() => () => { if (timerRef.current !== null) window.clearTimeout(timerRef.current) }, [])
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+    },
+    [],
+  )
 
   const handleCopy = async () => {
+    if (!onCopy) return
     const ok = await onCopy()
     if (!ok) return
     if (timerRef.current !== null) window.clearTimeout(timerRef.current)
@@ -155,68 +260,109 @@ function InboxRow({
     timerRef.current = window.setTimeout(() => setCopied(false), 1300)
   }
 
+  const item = entry.dir === 'in' ? entry.inbox! : entry.outbox!
+  const isImage =
+    entry.dir === 'in' && item.kind === 'file' && 'mime' in item && item.mime.startsWith('image/')
+
   return (
-    <li
-      className={`group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-[#FBFBFA] ${
-        fresh ? 'fe-rise bg-[#F3F3F1]/80' : 'bg-white'
+    <div
+      className={`flex items-center gap-3.5 px-2.5 py-3 mb-1 rounded-xl border transition-colors duration-150 ${
+        fresh
+          ? 'bg-[#ECFDF5] border-[#BBF7D0] dark:bg-emerald-950/30 dark:border-emerald-800/40'
+          : 'border-transparent hover:bg-[#F8F8F6] dark:hover:bg-[#1E1E1C] hover:border-[#EFEFEA] dark:hover:border-[#242422]'
       }`}
     >
       <EntryThumb
-        kind={entry.kind}
-        name={entry.kind === 'file' ? entry.name : undefined}
-        mime={entry.kind === 'file' ? entry.mime : undefined}
+        kind={item.kind}
+        name={item.kind === 'file' ? item.name : undefined}
+        mime={entry.dir === 'in' && item.kind === 'file' && 'mime' in item ? item.mime : undefined}
         thumb={thumb}
+        onPreview={isImage && thumb ? onPreview : undefined}
       />
 
       <div className="min-w-0 flex-1">
-        {entry.kind === 'file' ? (
-          <>
-            <p className="truncate text-[12.5px] font-semibold text-[#191918]">{entry.name}</p>
-            <p className={`${META} mt-0.5 font-mono tabular-nums`}>
-              {formatSize(entry.size)} · {formatTime(entry.receivedAt)}
-            </p>
-          </>
+        {item.kind === 'file' ? (
+          <p className="truncate text-[13.5px] font-medium text-[#181817] dark:text-[#EFEFEC] leading-snug">
+            {item.name}
+          </p>
         ) : (
-          <>
-            <p className="line-clamp-2 break-words text-[12.5px] leading-snug text-[#191918]">
-              {entry.text}
-            </p>
-            <p className={`${META} mt-0.5 font-mono tabular-nums`}>
-              {entry.text.length} 字 · {formatTime(entry.receivedAt)}
-            </p>
-          </>
+          <p className="line-clamp-2 break-words text-[13.5px] font-medium text-[#181817] dark:text-[#EFEFEC] leading-[1.5]">
+            {item.text}
+          </p>
         )}
+
+        <div className="mt-1 flex items-center gap-2 font-mono text-[11.5px] text-[#64635F] dark:text-[#A1A09A] tabular-nums">
+          <span
+            className={`px-1.5 py-[1px] rounded-[5px] font-sans text-[10.5px] font-semibold ${
+              entry.dir === 'in'
+                ? 'bg-[#EEF4FF] text-[#3B5BDB] dark:bg-blue-950/50 dark:text-blue-300'
+                : 'bg-[#F2F2EE] text-[#64635F] dark:bg-[#252523] dark:text-[#A1A09A]'
+            }`}
+          >
+            {entry.dir === 'in' ? '来自手机' : '发给手机'}
+          </span>
+          {item.kind === 'file' ? (
+            <span>{formatSize(item.size)}</span>
+          ) : (
+            <span>{item.text.length} 字</span>
+          )}
+          {entry.dir === 'in' && entry.inbox && (
+            <>
+              <span>·</span>
+              <span>{formatTime(entry.inbox.receivedAt)}</span>
+            </>
+          )}
+          {entry.dir === 'out' && (
+            <>
+              <span>·</span>
+              <span className="font-sans">待手机获取</span>
+            </>
+          )}
+        </div>
       </div>
 
-      {/* 固定把「复制 / 删除」放在最右两列，确保文件行与文字行的操作按钮纵向对齐 */}
       <div className="flex shrink-0 items-center gap-1">
-        {entry.kind === 'file' && (
+        {isImage && thumb && onPreview && (
+          <button
+            type="button"
+            onClick={onPreview}
+            className="h-7 px-2.5 rounded-[7px] text-[11.5px] font-medium text-[#64635F] dark:text-[#A1A09A] hover:bg-[#EAEAE4] dark:hover:bg-[#2E2E2B] hover:text-[#181817] dark:hover:text-[#EFEFEC] transition-colors active:scale-95"
+          >
+            预览
+          </button>
+        )}
+        {entry.dir === 'in' && item.kind === 'file' && onReveal && (
           <Tooltip content="在文件夹中显示">
-            <button type="button" onClick={onReveal} className={iconButtonClass('neutral')}>
-              <FolderOpen size={14} />
+            <button
+              type="button"
+              onClick={onReveal}
+              className="h-7 px-2 rounded-[7px] text-[11.5px] font-medium text-[#64635F] dark:text-[#A1A09A] hover:bg-[#EAEAE4] dark:hover:bg-[#2E2E2B] hover:text-[#181817] dark:hover:text-[#EFEFEC] inline-flex items-center gap-1 transition-colors active:scale-95"
+            >
+              <FolderOpen size={13} />
+              <span className="hidden sm:inline">目录</span>
             </button>
           </Tooltip>
         )}
-        <Tooltip content={copied ? '已复制' : entry.kind === 'text' ? '复制文字' : '复制到剪贴板'}>
+        {onCopy && (
           <button
             type="button"
             onClick={() => void handleCopy()}
-            className={iconButtonClass(copied ? 'emerald' : 'brand')}
+            className={`h-7 px-2.5 rounded-[7px] text-[11.5px] font-medium inline-flex items-center gap-1 transition-all active:scale-95 ${
+              copied
+                ? 'bg-[#ECFDF5] text-[#15803D] dark:bg-emerald-950/50 dark:text-emerald-400'
+                : 'text-[#64635F] dark:text-[#A1A09A] hover:bg-[#EAEAE4] dark:hover:bg-[#2E2E2B] hover:text-[#181817] dark:hover:text-[#EFEFEC]'
+            }`}
           >
-            {copied ? <Check size={14} /> : <Copy size={14} />}
+            {copied ? <Check size={12} strokeWidth={2.5} /> : null}
+            <span>{copied ? '已复制' : '复制'}</span>
           </button>
-        </Tooltip>
-        <ArmedButton
-          label="删除"
-          confirmLabel="确定"
+        )}
+        <ArmedTextButton
+          label={entry.dir === 'in' ? '删除' : '撤回'}
           onConfirm={onDelete}
-          className="inline-flex h-7 min-w-7 cursor-pointer items-center justify-center gap-1 rounded-lg text-[11px] font-semibold text-[#787774] transition-colors hover:bg-rose-50 hover:text-rose-600"
-          armedClassName="bg-rose-500 px-2 text-white hover:bg-rose-600"
-        >
-          <Trash2 size={14} />
-        </ArmedButton>
+        />
       </div>
-    </li>
+    </div>
   )
 }
 
@@ -225,7 +371,7 @@ export default function LanTransferTool() {
   const available = !!api?.lanStart
   const { showToast } = useToast()
 
-  const [side, setSide] = useState<Side>('inbox')
+  const [filter, setFilter] = useState<FilterMode>('all')
   const [status, setStatus] = useState<LanStatus>({ running: false, url: null })
   const [qr, setQr] = useState('')
   const [starting, setStarting] = useState(false)
@@ -236,13 +382,30 @@ export default function LanTransferTool() {
   const [outbox, setOutbox] = useState<LanOutboxEntry[]>([])
   const [draft, setDraft] = useState('')
   const [dragging, setDragging] = useState(false)
+  const [urlCopied, setUrlCopied] = useState(false)
+  const [lightboxSrc, setLightboxSrc] = useState<string | null>(null)
+  const [qrZoomOpen, setQrZoomOpen] = useState(false)
+
+  // FLIP 物理位移动画用的位置快照
+  const listRef = useRef<HTMLDivElement>(null)
+  const itemRefs = useRef<Map<string, HTMLDivElement>>(new Map())
+  const prevRectsRef = useRef<Map<string, DOMRect>>(new Map())
+
+  const captureRects = useCallback(() => {
+    const map = new Map<string, DOMRect>()
+    itemRefs.current.forEach((el, key) => {
+      map.set(key, el.getBoundingClientRect())
+    })
+    prevRectsRef.current = map
+  }, [])
 
   // 进入工具就开启服务，离开就停止；发出去的列表只属于这一次会话
   useEffect(() => {
     if (!available || !api) return
     let alive = true
     setStarting(true)
-    api.lanStart!()
+    api
+      .lanStart!()
       .then((next) => alive && setStatus(next))
       .catch(() => alive && showToast('无法开启局域网服务', 'error'))
       .finally(() => alive && setStarting(false))
@@ -250,8 +413,9 @@ export default function LanTransferTool() {
     api.lanOutboxList?.().then((list) => alive && setOutbox(list)).catch(() => {})
     const off = api.onLanInboxReceived?.((entry) => {
       if (!alive) return
+      captureRects()
       setInbox((prev) => [entry, ...prev.filter((item) => item.id !== entry.id)])
-      setFreshId(entry.id)
+      setFreshId(`in:${entry.id}`)
       showToast('收到一条新内容')
     })
     return () => {
@@ -264,7 +428,7 @@ export default function LanTransferTool() {
 
   useEffect(() => {
     if (!freshId) return
-    const timer = window.setTimeout(() => setFreshId(null), 1200)
+    const timer = window.setTimeout(() => setFreshId(null), 1300)
     return () => window.clearTimeout(timer)
   }, [freshId])
 
@@ -276,16 +440,17 @@ export default function LanTransferTool() {
   useEffect(() => {
     if (!status.url) return setQr('')
     let cancelled = false
-    // 2x 分辨率出图，保证 Retina 屏下码点锐利；用 #191918 暖炭黑呼应整站字色
     QRCode.toDataURL(status.url, {
       width: 392,
       margin: 1,
       errorCorrectionLevel: 'M',
-      color: { dark: '#191918', light: '#FFFFFF' },
+      color: { dark: '#181817', light: '#FFFFFF' },
     })
       .then((url) => !cancelled && setQr(url))
       .catch(() => !cancelled && setQr(''))
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+    }
   }, [status.url])
 
   // 图片缩略图按需取一次
@@ -294,12 +459,26 @@ export default function LanTransferTool() {
     inbox.forEach((entry) => {
       if (entry.kind !== 'file' || !entry.mime.startsWith('image/') || entry.id in thumbs) return
       setThumbs((prev) => ({ ...prev, [entry.id]: undefined }))
-      api.lanInboxThumb!(entry.id)
+      api
+        .lanInboxThumb!(entry.id)
         .then((url) => setThumbs((prev) => ({ ...prev, [entry.id]: url })))
         .catch(() => setThumbs((prev) => ({ ...prev, [entry.id]: null })))
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inbox])
+
+  // Esc 关闭纯图 Lightbox 或放大二维码
+  useEffect(() => {
+    if (!lightboxSrc && !qrZoomOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLightboxSrc(null)
+        setQrZoomOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [lightboxSrc, qrZoomOpen])
 
   const regenerate = async () => {
     if (!api?.lanStop || !api.lanStart) return
@@ -315,6 +494,14 @@ export default function LanTransferTool() {
     }
   }
 
+  const handleCopyUrl = async () => {
+    if (!status.url) return
+    const ok = await copyText(status.url)
+    if (!ok) return
+    setUrlCopied(true)
+    window.setTimeout(() => setUrlCopied(false), 1400)
+  }
+
   const copyInbox = async (entry: LanInboxEntry) => {
     const ok = await api?.lanInboxCopy?.(entry.id)
     if (!ok) {
@@ -326,6 +513,7 @@ export default function LanTransferTool() {
 
   const deleteInbox = async (id: string) => {
     if (await api?.lanInboxDelete?.(id)) {
+      captureRects()
       setInbox((prev) => prev.filter((item) => item.id !== id))
       setThumbs((prev) => {
         const next = { ...prev }
@@ -335,390 +523,392 @@ export default function LanTransferTool() {
     }
   }
 
+  const removeOutbox = async (id: string) => {
+    if (!api?.lanOutboxRemove) return
+    captureRects()
+    setOutbox(await api.lanOutboxRemove(id))
+  }
+
   const addFiles = async (paths: string[]) => {
     if (paths.length === 0 || !api?.lanOutboxAddFiles) return
+    captureRects()
     setOutbox(await api.lanOutboxAddFiles(paths))
   }
 
   const sendText = async () => {
     const value = draft.trim()
     if (!value || !api?.lanOutboxAddText) return
+    captureRects()
     setOutbox(await api.lanOutboxAddText(value))
     setDraft('')
   }
 
-  const fileOutbox = useMemo(
-    () => outbox.filter((item): item is Extract<LanOutboxEntry, { kind: 'file' }> => item.kind === 'file'),
-    [outbox],
-  )
+  const clearCurrent = () => {
+    captureRects()
+    if (filter === 'all' || filter === 'in') {
+      void api?.lanInboxClear?.()
+      setInbox([])
+      setThumbs({})
+    }
+    if (filter === 'all' || filter === 'out') {
+      void api?.lanOutboxClear?.()
+      setOutbox([])
+    }
+  }
 
-  const sideOptions: SegmentOption<Side>[] = useMemo(
+  // 合并收发为统一时间线，供「全部 / 收到 / 发出」丝滑筛选
+  const entries = useMemo<UnifiedEntry[]>(() => {
+    const inItems: UnifiedEntry[] = inbox.map((item) => ({
+      key: `in:${item.id}`,
+      dir: 'in',
+      timestamp: item.receivedAt,
+      inbox: item,
+    }))
+    const outItems: UnifiedEntry[] = outbox.map((item, index) => ({
+      key: `out:${item.id}`,
+      dir: 'out',
+      // outbox 服务端列表已按最新在前排序，用递减时间保持顺序
+      timestamp: Date.now() - index,
+      outbox: item,
+    }))
+    if (filter === 'in') return inItems
+    if (filter === 'out') return outItems
+    return [...inItems, ...outItems].sort((a, b) => b.timestamp - a.timestamp)
+  }, [inbox, outbox, filter])
+
+  // FLIP 物理位移播放：保留条目平滑滑向新位置，新出现条目轻盈淡入（无卷帘裁切感、零 X 轴滚动条）
+  useLayoutEffect(() => {
+    const prevRects = prevRectsRef.current
+    if (prevRects.size === 0) return
+
+    let enterOrder = 0
+    entries.forEach((entry) => {
+      const el = itemRefs.current.get(entry.key)
+      if (!el) return
+      const prev = prevRects.get(entry.key)
+      if (prev) {
+        const next = el.getBoundingClientRect()
+        const dy = prev.top - next.top
+        if (Math.abs(dy) > 0.5) {
+          el.style.transition = 'none'
+          el.style.transform = `translateY(${dy}px)`
+          void el.getBoundingClientRect()
+          el.style.transition = 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)'
+          el.style.transform = 'translateY(0)'
+          const cleanup = () => {
+            el.style.transition = ''
+            el.style.transform = ''
+          }
+          el.addEventListener('transitionend', cleanup, { once: true })
+        }
+      } else {
+        el.animate(
+          [
+            { opacity: 0, transform: 'translateY(8px) scale(0.98)' },
+            { opacity: 1, transform: 'translateY(0) scale(1)' },
+          ],
+          {
+            duration: 260,
+            delay: Math.min(enterOrder++ * 25, 100),
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            fill: 'backwards',
+          },
+        )
+      }
+    })
+    prevRectsRef.current = new Map()
+  }, [entries])
+
+  const filterOptions = useMemo(
     () => [
-      {
-        value: 'inbox',
-        icon: ArrowDownToLine,
-        label: (
-          <span className="inline-flex items-center gap-1.5">
-            <span>收到的</span>
-            {inbox.length > 0 && (
-              <span
-                className={`rounded px-1 font-mono text-[10px] tabular-nums leading-4 ${
-                  side === 'inbox' ? 'bg-white/20 text-white' : 'bg-[#E6E6E3] text-[#787774]'
-                }`}
-              >
-                {inbox.length}
-              </span>
-            )}
-          </span>
-        ),
-      },
-      {
-        value: 'outbox',
-        icon: ArrowUpFromLine,
-        label: (
-          <span className="inline-flex items-center gap-1.5">
-            <span>发给手机</span>
-            {outbox.length > 0 && (
-              <span
-                className={`rounded px-1 font-mono text-[10px] tabular-nums leading-4 ${
-                  side === 'outbox' ? 'bg-white/20 text-white' : 'bg-[#E6E6E3] text-[#787774]'
-                }`}
-              >
-                {outbox.length}
-              </span>
-            )}
-          </span>
-        ),
-      },
+      { value: 'all' as const, label: `全部 ${inbox.length + outbox.length}` },
+      { value: 'in' as const, label: `收到 ${inbox.length}` },
+      { value: 'out' as const, label: `发出 ${outbox.length}` },
     ],
-    [inbox.length, outbox.length, side],
+    [inbox.length, outbox.length],
   )
 
   if (!available) {
     return (
-      <ToolShell icon={ArrowUpFromLine} title="局域网互传" subtitle="仅桌面版可用">
-        <ToolNotice tone="info" icon={FileWarning}>
-          局域网互传需要运行在 devNotes 桌面版中。
-        </ToolNotice>
+      <ToolShell icon={ArrowUpFromLine} title="局域网互传" showHeader={false}>
+        <div className="p-6 max-w-xl mx-auto">
+          <ToolNotice tone="info" icon={FileWarning}>
+            局域网互传需要运行在 devNotes 桌面版中。
+          </ToolNotice>
+        </div>
       </ToolShell>
     )
   }
 
   return (
-    <ToolShell
-      icon={ArrowUpFromLine}
-      title="局域网互传"
-      subtitle="手机扫一次码，文件、图片、文字双向传"
-      scroll={false}
-      badge={
-        status.running ? (
-          <ToolBadge tone="emerald" pulse>
-            已连接
-          </ToolBadge>
-        ) : (
-          <ToolBadge tone="amber">未开启</ToolBadge>
-        )
-      }
-    >
-      {/*
-       * 桌面端采用等高双栏网格，左右两张卡片顶边、40px 标题分隔线与底边完全对齐；
-       * 列表内部独立滚动（overscroll-contain + scrollbar-gutter: stable），避免页面跳动。
-       */}
-      <div className="tool-cascade grid flex-1 min-h-0 grid-cols-1 gap-4 overflow-y-auto bg-[#FFFFFF] p-4 lg:grid-cols-[304px_minmax(0,1fr)] lg:overflow-hidden">
-        {/* 左：扫码连接 */}
-        <ToolCard fill={false} className="overflow-hidden lg:h-full lg:min-h-0">
-          <ToolCardHeader
-            title="扫码连接"
-            icon={Wifi}
-            meta={status.running ? '同 Wi‑Fi' : undefined}
-          />
-
-          <div className="flex flex-1 min-h-0 flex-col items-center justify-center gap-4 overflow-y-auto p-5">
-            <div className="flex aspect-square w-[196px] shrink-0 items-center justify-center rounded-xl border border-[#E6E6E3] bg-white p-2.5">
-              {qr ? (
-                <img
-                  src={qr}
-                  alt="局域网互传连接二维码"
-                  width={176}
-                  height={176}
-                  className="block h-full w-full"
-                  draggable={false}
-                />
-              ) : (
-                <span className="px-3 text-center text-[11.5px] text-[#787774]">
-                  {starting ? '正在开启服务…' : '暂无可用的局域网地址'}
-                </span>
-              )}
-            </div>
-
-            {status.url ? (
-              <div className="flex w-full items-center gap-1.5 rounded-lg border border-[#E6E6E3] bg-[#FBFBFA] py-1 pl-2.5 pr-1">
-                <Tooltip content={status.url}>
-                  <span
-                    tabIndex={0}
-                    className="min-w-0 flex-1 select-all truncate rounded font-mono text-[11px] text-[#787774] outline-none focus-visible:ring-1 focus-visible:ring-[#1C1C1C]/30"
-                  >
-                    {status.url}
-                  </span>
-                </Tooltip>
-                <CopyButton value={status.url} label="复制访问地址" size={13} />
-              </div>
-            ) : (
-              <ToolNotice tone="warn" icon={FileWarning} className="w-full">
-                未找到可用的局域网 IP，请确认电脑已连接 Wi‑Fi。
-              </ToolNotice>
-            )}
-
-            <p className={`${META} text-center leading-relaxed`}>
-              手机与电脑需连接同一 Wi‑Fi
-              <br />
-              扫码可上传文件或从电脑获取内容
+    <ToolShell icon={ArrowUpFromLine} title="局域网互传" scroll={false} showHeader={false}>
+      <div
+        className="relative flex-1 min-h-0 flex flex-col items-center bg-[#FFFFFF] dark:bg-[#171716] overflow-hidden"
+        onDragOver={(e) => {
+          e.preventDefault()
+          setDragging(true)
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget.contains(e.relatedTarget as Node)) return
+          setDragging(false)
+        }}
+        onDrop={(e) => {
+          e.preventDefault()
+          setDragging(false)
+          void addFiles(api?.filePathsFromFiles?.(Array.from(e.dataTransfer.files ?? [])) ?? [])
+        }}
+      >
+        {/* 全局拖拽文件吸附遮罩 */}
+        {dragging && (
+          <div className="pointer-events-none absolute inset-3 z-40 rounded-2xl border-2 border-dashed border-[#181817]/40 dark:border-white/40 bg-white/85 dark:bg-[#171716]/85 backdrop-blur-xs flex flex-col items-center justify-center gap-2">
+            <UploadCloud size={28} className="text-[#181817] dark:text-[#EFEFEC]" />
+            <p className="text-[14px] font-semibold text-[#181817] dark:text-[#EFEFEC]">
+              松手即可发送文件给手机
             </p>
-
-            <button
-              type="button"
-              onClick={() => void regenerate()}
-              disabled={starting}
-              className={buttonClass('secondary', 'w-full')}
-            >
-              <RefreshCw size={13} className={starting ? 'animate-spin' : ''} />
-              <span>重新生成二维码</span>
-            </button>
           </div>
+        )}
 
-          <div className="shrink-0 rounded-b-xl border-t border-[#E6E6E3] bg-[#FBFBFA] px-4 py-3">
-            <Switch
-              checked={autoCopy}
-              onChange={setAutoCopy}
-              label={<span className="text-xs font-semibold text-[#191918]">收到后自动复制</span>}
-              description={
-                <span className="text-[11px] text-[#787774]">图片和文字直接写入剪贴板</span>
-              }
-            />
-          </div>
-        </ToolCard>
-
-        {/* 右：收发工作区（与左卡对齐为同一高度） */}
-        <ToolCard fill={false} className="overflow-hidden lg:h-full lg:min-h-0">
-          {/* 40px 卡片顶栏：将方向切换与清空收口在卡片内部，消除顶边错位 */}
-          <div className="flex h-[40px] shrink-0 items-center justify-between gap-3 rounded-t-xl border-b border-[#E6E6E3] bg-[#FBFBFA] px-3.5">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <Segmented value={side} options={sideOptions} onChange={setSide} />
-              <span className={`hidden sm:inline ${META} truncate`}>
-                {side === 'inbox' ? '图片、文件与文字' : '推送文字或文件到手机'}
-              </span>
-            </div>
-
-            {side === 'inbox' && inbox.length > 0 && (
-              <ArmedButton
-                label="清空"
-                confirmLabel="确定清空"
-                onConfirm={() => {
-                  void api?.lanInboxClear?.()
-                  setInbox([])
-                  setThumbs({})
-                }}
-                className={buttonClass(
-                  'secondary',
-                  'h-7 px-2.5 text-[11px] text-rose-600 hover:border-rose-200 hover:bg-rose-50',
-                )}
-                armedClassName="border-rose-500 bg-rose-500 text-white hover:border-rose-600 hover:bg-rose-600"
+        <div className="w-full max-w-[840px] h-full flex flex-col px-5 md:px-7 pt-5 pb-5 min-h-0">
+          {/* 1. 顶部柔和暖灰扫码连接横幅 */}
+          <header className="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5 rounded-2xl bg-gradient-to-b from-[#F8F8F6] to-[#F2F2EE] dark:from-[#1E1E1C] dark:to-[#252523] border border-[#E5E5DF] dark:border-[#2D2D2A] shadow-[0_1px_3px_rgba(24,24,23,0.04)] shrink-0">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => qr && setQrZoomOpen(true)}
+                disabled={!qr}
+                title={qr ? '点击放大二维码' : '等待服务开启'}
+                className="h-[62px] w-[62px] p-1.5 rounded-[11px] bg-white border border-[#E2E2DC] shadow-[0_2px_6px_rgba(24,24,23,0.06)] shrink-0 flex items-center justify-center transition-transform duration-200 hover:scale-105 disabled:opacity-60 disabled:cursor-default"
               >
-                <Trash2 size={12} />
-                <span>清空</span>
-              </ArmedButton>
-            )}
-
-            {side === 'outbox' && outbox.length > 0 && (
-              <ArmedButton
-                label="清空"
-                confirmLabel="确定清空"
-                onConfirm={() => {
-                  void api?.lanOutboxClear?.()
-                  setOutbox([])
-                }}
-                className={buttonClass(
-                  'secondary',
-                  'h-7 px-2.5 text-[11px] text-rose-600 hover:border-rose-200 hover:bg-rose-50',
-                )}
-                armedClassName="border-rose-500 bg-rose-500 text-white hover:border-rose-600 hover:bg-rose-600"
-              >
-                <Trash2 size={12} />
-                <span>清空</span>
-              </ArmedButton>
-            )}
-          </div>
-
-          {side === 'inbox' ? (
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white [scrollbar-gutter:stable]">
-              {inbox.length === 0 ? (
-                <ToolEmpty
-                  icon={ArrowDownToLine}
-                  title="还没有收到内容"
-                  hint="用手机扫描左侧二维码，选择图片、文件或发送文字后会出现在这里"
-                  className="h-full min-h-[300px]"
-                />
-              ) : (
-                <ul className="divide-y divide-[#E6E6E3]/80">
-                  {inbox.map((entry) => (
-                    <InboxRow
-                      key={entry.id}
-                      entry={entry}
-                      thumb={thumbs[entry.id]}
-                      fresh={freshId === entry.id}
-                      onCopy={() => copyInbox(entry)}
-                      onReveal={() => void api?.lanInboxReveal?.(entry.id)}
-                      onDelete={() => void deleteInbox(entry.id)}
-                    />
-                  ))}
-                </ul>
-              )}
-            </div>
-          ) : (
-            <div className="flex flex-1 min-h-0 flex-col bg-white">
-              {/* 上部输入区：发送文字 + 拖拽文件并排等高 */}
-              <div className="shrink-0 border-b border-[#E6E6E3] bg-[#FBFBFA]/60 p-3.5">
-                <div className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-[minmax(0,1fr)_216px]">
-                  <div className="flex flex-col rounded-xl border border-[#E6E6E3] bg-white transition-colors focus-within:border-[#1C1C1C]/40">
-                    <textarea
-                      value={draft}
-                      onChange={(e) => setDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void sendText()
-                      }}
-                      placeholder="输入或粘贴验证码、链接、Token 或一段文字…"
-                      rows={3}
-                      className="w-full flex-1 resize-none bg-transparent px-3 pt-2.5 pb-1 text-[12.5px] leading-relaxed text-[#191918] outline-none placeholder:text-[#A8A8A2]"
-                    />
-                    <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-1">
-                      <span className={META}>
-                        {draft.length > 0 ? `${draft.length} 字 · ` : ''}⌘ / Ctrl + Enter 发送
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void sendText()}
-                        disabled={!draft.trim()}
-                        className={buttonClass('primary', 'h-7 px-3 text-[11.5px]')}
-                      >
-                        <Send size={12} />
-                        <span>发给手机</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onDragOver={(e) => {
-                      e.preventDefault()
-                      setDragging(true)
-                    }}
-                    onDragLeave={(e) => {
-                      if (e.currentTarget.contains(e.relatedTarget as Node)) return
-                      setDragging(false)
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault()
-                      setDragging(false)
-                      void addFiles(api?.filePathsFromFiles?.(Array.from(e.dataTransfer.files ?? [])) ?? [])
-                    }}
-                    onClick={async () => setOutbox(await api!.lanOutboxPick!())}
-                    className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed px-3 py-3 text-center transition-colors ${
-                      dragging
-                        ? 'border-[#1C1C1C] bg-[#F3F3F1]'
-                        : 'border-[#D4D4D0] bg-white hover:border-[#1C1C1C]/40 hover:bg-[#F3F3F1]/60'
-                    }`}
-                  >
-                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F3F3F1] text-[#787774]">
-                      <UploadCloud size={16} />
-                    </span>
-                    <span className="text-[12px] font-semibold text-[#191918]">
-                      拖入文件发给手机
-                    </span>
-                    <span className="text-[11px] text-[#787774]">或点击选择文件</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* 下部待获取列表 */}
-              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
-                {outbox.length === 0 ? (
-                  <ToolEmpty
-                    icon={ArrowUpFromLine}
-                    title="还没有发给手机的内容"
-                    hint="在上方输入文字或拖入文件后，可在手机页面「从电脑获取」中查看与下载"
-                    className="h-full min-h-[200px]"
+                {qr ? (
+                  <img
+                    src={qr}
+                    alt="局域网互传连接二维码"
+                    className="block h-full w-full"
+                    draggable={false}
                   />
                 ) : (
-                  <>
-                    <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#E6E6E3] bg-[#FBFBFA] px-4 py-1.5">
-                      <span className="text-[11px] font-semibold text-[#787774]">待手机获取</span>
-                      <span className="font-mono text-[11px] text-[#787774] tabular-nums">
-                        {outbox.length} 项
-                      </span>
-                    </div>
-                    <ul className="divide-y divide-[#E6E6E3]/80">
-                      {outbox.map((item) => (
-                        <li
-                          key={item.id}
-                          className="flex items-center gap-3 bg-white px-4 py-3 transition-colors hover:bg-[#FBFBFA]"
-                        >
-                          <EntryThumb
-                            kind={item.kind}
-                            name={item.kind === 'file' ? item.name : undefined}
-                          />
-                          <div className="min-w-0 flex-1">
-                            {item.kind === 'file' ? (
-                              <>
-                                <p className="truncate text-[12.5px] font-semibold text-[#191918]">
-                                  {item.name}
-                                </p>
-                                <p className={`${META} mt-0.5 font-mono tabular-nums`}>
-                                  {formatSize(item.size)}
-                                </p>
-                              </>
-                            ) : (
-                              <p className="line-clamp-2 break-words text-[12.5px] leading-snug text-[#191918]">
-                                {item.text}
-                              </p>
-                            )}
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1">
-                            <ToolTag tone="slate">待获取</ToolTag>
-                            {item.kind === 'text' && (
-                              <CopyButton value={item.text} label="复制文字" size={14} />
-                            )}
-                            <Tooltip content="移除">
-                              <button
-                                type="button"
-                                onClick={async () => setOutbox(await api!.lanOutboxRemove!(item.id))}
-                                className={iconButtonClass('danger')}
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </Tooltip>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
+                  <span className="text-[10px] text-[#93928D] text-center leading-tight">
+                    {starting ? '启动中' : '未连接'}
+                  </span>
+                )}
+              </button>
+
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-[14.5px] font-semibold text-[#181817] dark:text-[#EFEFEC]">
+                    手机扫码即传
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1.5 h-5 px-2 rounded-full text-[11px] font-semibold border ${
+                      status.running
+                        ? 'bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-emerald-950/50 dark:border-emerald-800/40 dark:text-emerald-400'
+                        : 'bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-950/40 dark:border-amber-800/40 dark:text-amber-300'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        status.running ? 'bg-[#16A34A]' : 'bg-amber-500'
+                      }`}
+                    />
+                    <span>{status.running ? '服务在线' : '未开启'}</span>
+                  </span>
+                </div>
+
+                {status.url ? (
+                  <div className="mt-1.5 flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyUrl()}
+                      className={`h-6 px-2 rounded-md border font-mono text-[11.5px] inline-flex items-center gap-1.5 transition-colors max-w-[260px] ${
+                        urlCopied
+                          ? 'bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-emerald-950/50 dark:border-emerald-800/40 dark:text-emerald-400'
+                          : 'bg-white dark:bg-[#171716] border-[#E5E5DF] dark:border-[#2D2D2A] text-[#64635F] dark:text-[#A1A09A] hover:text-[#181817] dark:hover:text-[#EFEFEC]'
+                      }`}
+                    >
+                      <span className="truncate">{status.url}</span>
+                      {urlCopied ? <Check size={11} /> : <Copy size={11} className="shrink-0 opacity-70" />}
+                    </button>
+                    <Tooltip content="重新生成二维码">
+                      <button
+                        type="button"
+                        onClick={() => void regenerate()}
+                        disabled={starting}
+                        className="h-6 w-6 rounded-md inline-flex items-center justify-center text-[#64635F] dark:text-[#A1A09A] hover:bg-[#EAEAE4] dark:hover:bg-[#2E2E2B] hover:text-[#181817] dark:hover:text-[#EFEFEC] transition-colors"
+                      >
+                        <RefreshCw size={12} className={starting ? 'animate-spin' : ''} />
+                      </button>
+                    </Tooltip>
+                  </div>
+                ) : (
+                  <p className="mt-1 text-[11.5px] text-[#93928D]">
+                    请确认电脑已连接 Wi‑Fi
+                  </p>
                 )}
               </div>
             </div>
+
+            <div className="shrink-0">
+              <Switch
+                checked={autoCopy}
+                onChange={setAutoCopy}
+                label={
+                  <span className="text-[12.5px] font-medium text-[#64635F] dark:text-[#A1A09A]">
+                    收到自动复制
+                  </span>
+                }
+              />
+            </div>
+          </header>
+
+          {/* 2. 中间滑动分段筛选条 */}
+          <div className="flex items-center justify-between gap-3 pt-4 pb-3 border-b border-[#EFEFEA] dark:border-[#242422] shrink-0">
+            <SlidingSegmented
+              value={filter}
+              options={filterOptions}
+              onChange={(next) => {
+                captureRects()
+                setFilter(next)
+              }}
+            />
+
+            {entries.length > 0 && (
+              <ArmedTextButton label="清空记录" confirmLabel="确定清空？" onConfirm={clearCurrent} />
+            )}
+          </div>
+
+          {/* 3. 无外框单列传输流（零 X 轴滚动条 + FLIP 物理位移） */}
+          <div
+            ref={listRef}
+            className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden py-2 [scrollbar-gutter:stable]"
+          >
+            {entries.length === 0 ? (
+              <div className="h-full min-h-[220px] flex flex-col items-center justify-center text-center px-6 text-[#93928D]">
+                <ArrowDownToLine size={20} className="mb-2.5 opacity-60" />
+                <p className="text-[13px] font-medium text-[#64635F] dark:text-[#A1A09A]">
+                  {filter === 'out' ? '还没有发给手机的内容' : '还没有收到内容'}
+                </p>
+                <p className="mt-1 text-[11.5px] text-[#93928D]">
+                  手机扫码即可上传图片、文件或文字；也可以在下方直接发给手机
+                </p>
+              </div>
+            ) : (
+              entries.map((entry) => (
+                <div
+                  key={entry.key}
+                  ref={(el) => {
+                    if (el) itemRefs.current.set(entry.key, el)
+                    else itemRefs.current.delete(entry.key)
+                  }}
+                >
+                  <TransferRow
+                    entry={entry}
+                    thumb={entry.inbox ? thumbs[entry.inbox.id] : undefined}
+                    fresh={freshId === entry.key}
+                    onCopy={
+                      entry.dir === 'in' && entry.inbox
+                        ? () => copyInbox(entry.inbox!)
+                        : entry.outbox && entry.outbox.kind === 'text'
+                          ? () => {
+                              const txt = entry.outbox!.kind === 'text' ? entry.outbox!.text : ''
+                              return copyText(txt)
+                            }
+                          : undefined
+                    }
+                    onReveal={
+                      entry.dir === 'in' && entry.inbox
+                        ? () => void api?.lanInboxReveal?.(entry.inbox!.id)
+                        : undefined
+                    }
+                    onPreview={
+                      entry.dir === 'in' && entry.inbox && thumbs[entry.inbox.id]
+                        ? () => setLightboxSrc(thumbs[entry.inbox!.id]!)
+                        : undefined
+                    }
+                    onDelete={() => {
+                      if (entry.dir === 'in' && entry.inbox) void deleteInbox(entry.inbox.id)
+                      else if (entry.outbox) void removeOutbox(entry.outbox.id)
+                    }}
+                  />
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* 4. 底部扎实贴底发送栏 */}
+          <div className="mt-2.5 flex items-center gap-2 p-2 rounded-[14px] border border-[#E5E5DF] dark:border-[#2D2D2A] bg-[#F8F8F6] dark:bg-[#1E1E1C] focus-within:border-[#181817] dark:focus-within:border-[#EFEFEC] focus-within:bg-white dark:focus-within:bg-[#171716] transition-colors shrink-0">
+            <button
+              type="button"
+              onClick={async () => {
+                if (!api?.lanOutboxPick) return
+                captureRects()
+                setOutbox(await api.lanOutboxPick())
+              }}
+              className="h-8 px-3 rounded-lg bg-white dark:bg-[#252523] border border-[#E5E5DF] dark:border-[#2D2D2A] text-[12px] font-medium text-[#181817] dark:text-[#EFEFEC] hover:bg-[#F2F2EE] dark:hover:bg-[#2E2E2B] transition-colors active:scale-95 shrink-0"
+            >
+              选文件
+            </button>
+            <input
+              type="text"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  void sendText()
+                }
+              }}
+              placeholder="输入文字按回车发给手机，或将任意文件拖入窗口…"
+              className="flex-1 min-w-0 h-8 px-1 bg-transparent border-none outline-none text-[13.5px] text-[#181817] dark:text-[#EFEFEC] placeholder:text-[#93928D]"
+            />
+            <button
+              type="button"
+              onClick={() => void sendText()}
+              disabled={!draft.trim()}
+              className="h-8 px-3.5 rounded-lg bg-gradient-to-b from-[#272725] to-[#171716] dark:from-white dark:to-[#E7E7E3] text-white dark:text-[#171716] text-[12.5px] font-medium inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(24,24,23,0.16)] transition-transform active:scale-95 disabled:opacity-35 disabled:pointer-events-none shrink-0"
+            >
+              <Send size={12.5} />
+              <span>发给手机</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 极简纯图 Lightbox：走 Portal 挂到 body，确保全屏居中遮罩不被侧栏/transform 裁切 */}
+        {lightboxSrc &&
+          createPortal(
+            <div
+              onClick={() => setLightboxSrc(null)}
+              className="fixed inset-0 z-[90] flex items-center justify-center bg-[#121211]/75 backdrop-blur-md p-8 cursor-zoom-out animate-in fade-in-0 duration-150"
+            >
+              <img
+                src={lightboxSrc}
+                alt="大图预览"
+                onClick={(e) => e.stopPropagation()}
+                className="max-w-[90vw] max-h-[84vh] rounded-xl shadow-[0_28px_72px_rgba(0,0,0,0.45)] cursor-default animate-in zoom-in-95 duration-200"
+              />
+            </div>,
+            document.body,
           )}
 
-          <ToolCardFooter>
-            <span>
-              {side === 'inbox' ? `共 ${inbox.length} 条记录` : `共 ${outbox.length} 项待获取`}
-            </span>
-            <span>
-              {side === 'inbox'
-                ? '单文件上限 200 MB'
-                : fileOutbox.length > 0
-                  ? '文件可在手机页面「从电脑获取」里下载'
-                  : '离开工具页后发送列表会自动清空'}
-            </span>
-          </ToolCardFooter>
-        </ToolCard>
+        {/* 放大扫码窗：同样走 Portal 挂到 body 全屏居中 */}
+        {qrZoomOpen &&
+          qr &&
+          createPortal(
+            <div
+              onClick={() => setQrZoomOpen(false)}
+              className="fixed inset-0 z-[90] flex items-center justify-center bg-[#121211]/60 backdrop-blur-sm p-8 cursor-pointer animate-in fade-in-0 duration-150"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="p-5 rounded-2xl bg-white shadow-[0_28px_72px_rgba(0,0,0,0.35)] flex flex-col items-center gap-3 cursor-default animate-in zoom-in-95 duration-200"
+              >
+                <img src={qr} alt="局域网扫码连接" className="w-[240px] h-[240px] block" />
+                {status.url && (
+                  <span className="font-mono text-[12px] text-[#64635F]">{status.url}</span>
+                )}
+              </div>
+            </div>,
+            document.body,
+          )}
       </div>
     </ToolShell>
   )
