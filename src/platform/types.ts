@@ -151,6 +151,8 @@ export interface Platform {
     save(opts: { content: string; defaultPath?: string }): Promise<SavedFile | null>
     /** 主进程请求把未保存内容立刻落盘（退出前 / 窗口隐藏时）；返回取消订阅 */
     onFlushRequest(cb: () => void): () => void
+    /** 主进程请求卸载后台闲置的非当前工具实例（长时隐藏后回收内存）；返回取消订阅 */
+    onKeepAliveReleaseRequest(cb: () => void): () => void
   }
 
   shell: {

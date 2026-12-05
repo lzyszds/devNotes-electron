@@ -258,7 +258,13 @@ async function getWorker(lang: string, onProgress?: (p: OcrProgress) => void): P
   const { createWorker } = await import('tesseract.js')
   workerPromise = createWorker(lang, undefined, {
     workerPath: `${ASSET_BASE}/worker.min.js`,
-    corePath: `${ASSET_BASE}`,
+    /*
+     * 显式钉死 simd-lstm core，而不是让 tesseract 按 CPU 能力自己挑。
+     * 默认逻辑优先 relaxed-simd，于是要把两份 ~3.7MB 的 core 都随包发出去；
+     * 这里只保留 simd 版，现代 x64/arm64 都支持 SIMD，识别结果完全一致，
+     * 只是少一个备选文件（public/tesseract 里删掉了 relaxedsimd 那份）。
+     */
+    corePath: `${ASSET_BASE}/tesseract-core-simd-lstm.wasm.js`,
     langPath: LANG_PATH,
     logger: (message) => {
       // tesseract 的 logger 回调形态不固定，字段缺失时给个兜底

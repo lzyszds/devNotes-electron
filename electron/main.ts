@@ -1321,6 +1321,34 @@ function requestNotesFlush() {
   mainWindow.webContents.send('notes:flush-request')
 }
 
+/*
+ * 主窗口收进托盘 / 被隐藏足够久后，回收后台闲置的工具实例。
+ *
+ * ToolPage 的 Keep-Alive 让每个打开过的工具都常驻，长时挂机时这块渲染堆
+ * 只增不减。窗口藏起来之后用户看不见后台页，正是腾内存的时机：30 分钟
+ * （期间没被重新唤起）发一次请求，由渲染层把「非当前 + 无未保存内容 +
+ * 没有在跑任务」的工具卸载。核心页（笔记/智聊）与脏/忙的工具不动，
+ * 唤醒主窗口依旧零白屏（当前页一直在）。只发请求不等待：渲染层自己判断。
+ */
+const HIDDEN_KEEPALIVE_RELEASE_MS = 30 * 60_000
+let hiddenKeepAliveTimer: ReturnType<typeof setTimeout> | null = null
+
+function cancelHiddenKeepAliveRelease() {
+  if (hiddenKeepAliveTimer !== null) {
+    clearTimeout(hiddenKeepAliveTimer)
+    hiddenKeepAliveTimer = null
+  }
+}
+
+function scheduleHiddenKeepAliveRelease() {
+  cancelHiddenKeepAliveRelease()
+  hiddenKeepAliveTimer = setTimeout(() => {
+    hiddenKeepAliveTimer = null
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isVisible()) return
+    mainWindow.webContents.send('keepalive:release-request')
+  }, HIDDEN_KEEPALIVE_RELEASE_MS)
+}
+
 function loadRendererWindow(window: BrowserWindow, toolName?: string) {
   const query = toolName ? `?tool=${encodeURIComponent(toolName)}` : ''
 
@@ -1424,9 +1452,17 @@ function createMainWindow() {
    * 用户常常敲完就直接 ⌘H 或切去别的应用，不会再按 ⌘S —— 这是「不自动保存」
    * 下最常走的一条兜底路径。挂在窗口上而不是 app 上：只有这个窗口里有编辑器。
    */
-  mainWindow.on('hide', () => requestNotesFlush())
+  mainWindow.on('hide', () => {
+    requestNotesFlush()
+    scheduleHiddenKeepAliveRelease()
+  })
+
+  // 重新露出就取消回收：用户回来了，后台窗口马上要显示，别把保活清掉再重建
+  mainWindow.on('show', cancelHiddenKeepAliveRelease)
+  mainWindow.on('focus', cancelHiddenKeepAliveRelease)
 
   mainWindow.on('closed', () => {
+    cancelHiddenKeepAliveRelease()
     mainWindow = null
     rendererReady = false
     captureListenerReady = false
@@ -1726,6 +1762,16 @@ let trayShowsDualImage = false
  * 的仪表位图，菜单栏上两种显示叠在一起。
  */
 let lastTrayRenderedMode: TrayTitleMode | null = null
+/*
+ * 位图模式连续绘制失败次数。位图模式（双行仪表 / 内存+CPU）一旦开启，
+ * renderTrayTitleAndMenu 每轮都会先 ensurePainter 把离屏窗口拉起来。但如果
+ * 读数为空（取不到内存/CPU 数据）或离屏合成一直失败，这块画布就白白常驻一个
+ * Chromium 渲染进程（40~80MB），数字又永远画不出来。所以连续失败到阈值就
+ * 销毁 painter 并进入冷却：冷却期内不再为位图拉起它（该轮退回普通图标），
+ * 冷却结束后重新给一次机会；画成功就清零。
+ */
+let trayBitmapFailStreak = 0
+let trayPainterCooldownUntil = 0
 /** 托盘上当前这张位图是否真的画成功过；失败时下次刷新要重试 */
 let trayImagePainted = false
 /**
@@ -1790,6 +1836,16 @@ function buildMemCpuCells(stat?: MemoryQuickStat | null): TrayCell[] | null {
   ]
 }
 
+/** 位图模式一次绘制失败：连续失败到阈值就销毁离屏画布并冷却，冷却后重新尝试 */
+function noteTrayBitmapFailure() {
+  trayBitmapFailStreak += 1
+  if (trayBitmapFailStreak < 6) return
+  trayBitmapFailStreak = 0
+  // 冷却 5 分钟：期间每轮都命中上面的分支、不再拉起 painter；之后重新给一次机会
+  trayPainterCooldownUntil = Date.now() + 5 * 60_000
+  disposeTrayPainter()
+}
+
 function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | null) {
   if (!tray) return
 
@@ -1814,6 +1870,9 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
       lastTrayTitle = ''
       lastTrayBitmapKey = ''
       trayImagePainted = false
+      // 模式切换是新的开始：失败计数与冷却一并清零，切回位图模式立刻重试
+      trayBitmapFailStreak = 0
+      trayPainterCooldownUntil = 0
       if (trayShowsDualImage && trayBaseIcon) {
         tray.setImage(trayBaseIcon)
         trayShowsDualImage = false
@@ -1831,12 +1890,19 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
      * 位图模式：数值任何变化都要重画；画失败（离屏合成偶发）也不能记下 key，
      * 否则同一组读数永远不再尝试，托盘就一直空着。
      */
+    // 没有可画内容也算一次失败（见 trayBitmapFailStreak 的说明）
+    if (cfg.enabled && (cfg.titleMode === 'dual' || cfg.titleMode === 'mem_cpu') && !dualColumns && !memCpuCells) {
+      noteTrayBitmapFailure()
+    }
     const bitmapKey = dualColumns
       ? `dual:${JSON.stringify(dualColumns)}`
       : memCpuCells
         ? `memcpu:${JSON.stringify(memCpuCells)}`
         : null
-    if (bitmapKey && (bitmapKey !== lastTrayBitmapKey || !trayImagePainted)) {
+    // 冷却期内不为位图拉起离屏画布：没有读数时叫醒它只会白占内存
+    if (bitmapKey && trayPainterCooldownUntil > Date.now()) {
+      lastTrayBitmapKey = ''
+    } else if (bitmapKey && (bitmapKey !== lastTrayBitmapKey || !trayImagePainted)) {
       const pendingKey = bitmapKey
       // 离屏栅格化是异步的；用 key 防抖，过期结果丢弃，避免数字跳变时旧图盖新图
       const pendingMode = lastTrayRenderedMode
@@ -1851,8 +1917,10 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
         if (!img) {
           // 画失败清 key：同一组读数下一轮还要重试，否则托盘一直空着
           if (lastTrayBitmapKey === pendingKey) lastTrayBitmapKey = ''
+          noteTrayBitmapFailure()
           return
         }
+        trayBitmapFailStreak = 0
         tray.setImage(img)
         tray.setTitle('')
         trayShowsDualImage = true

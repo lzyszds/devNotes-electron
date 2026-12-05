@@ -75,6 +75,7 @@ export const electronPlatform: Platform = {
     open: () => getApi().notesOpenFile!(),
     save: (opts) => getApi().notesSaveFile!(opts),
     onFlushRequest: (cb) => getApi().onNotesFlushRequest!(cb),
+    onKeepAliveReleaseRequest: (cb) => getApi().onKeepAliveReleaseRequest!(cb),
   },
 
   shell: {

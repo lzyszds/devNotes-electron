@@ -1639,7 +1639,7 @@ export default function MarketBoard({
         </div>
 
         {/* 主体布局：左侧滚动主内容 + 右侧折叠/独立盯盘侧栏 */}
-        <div className="flex-1 min-h-0 flex overflow-hidden p-4 py-2 bg-white/45 backdrop-blur-md">
+        <div className="flex-1 min-h-0 flex overflow-hidden p-4 py-2 bg-[#FBFBFA]/95">
           <div
             className={`flex-1 min-w-0 min-h-0 flex flex-col gap-4 ${market === "news" ||
               market === "research" ||

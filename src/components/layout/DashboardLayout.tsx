@@ -1816,7 +1816,7 @@ export default function DashboardLayout({
                     {/* 网络代理独立页面：首次进入才挂载，挂载后常驻保活 */}
                     {proxyVisited && (
                       <div
-                        className="absolute inset-0 flex flex-col bg-white/45 backdrop-blur-2xl "
+                        className="absolute inset-0 flex flex-col bg-[#FBFBFA]/95 "
                         style={{ display: isProxyActive ? "flex" : "none" }}
                       >
                         <div className="min-h-0 flex-1">

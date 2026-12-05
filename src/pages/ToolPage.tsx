@@ -4,6 +4,7 @@ import { dlog } from '../utils/debugLog'
 import DevToolboxLoader from '../components/ui/DevToolboxLoader'
 import { isToolDirty } from '../utils/toolDirtyBus'
 import { isToolBusy } from '../utils/toolTabs'
+import { platform } from '../platform'
 
 /*
  * 所有工具按需加载（lazy）：用户打开哪个工具才加载那个模块，
@@ -292,6 +293,24 @@ export default function ToolPage({ toolId }: { toolId: string }) {
   }, [toolId])
 
   /*
+   * 长时收进托盘后回收后台工具（见 main.ts scheduleHiddenKeepAliveRelease）。
+   * 只清「非当前 + 无脏内容 + 没在跑任务」的实例：当前页要保证唤醒零白屏，
+   * 有未保存内容的不能动。若此刻还有流式/WS/转换在跑，它会被 isKeepAliveProtected
+   * 挡住，也就自然保留。下一次 30 分钟会再问一次。
+   */
+  useEffect(() => {
+    return platform.notes.onKeepAliveReleaseRequest(() => {
+      const next = keepAliveRef.current.filter(
+        (id) => id === toolId || isKeepAliveProtected(id),
+      )
+      if (next.length === keepAliveRef.current.length) return
+      dlog('[toolpage] 后台回收，保活', next.join(','))
+      keepAliveRef.current = next
+      setVisited(next)
+    })
+  }, [toolId])
+
+  /*
    * 原先是「首屏后空闲时段把全部 21 个工具 chunk 顺序预取一遍」。实测这会把
    * cherry-markdown / @milkdown / mermaid / shiki / @assistant-ui / tesseract 等
    * 重依赖的顶层代码全部解析执行，首屏稳定后渲染堆涨几十上百 MB，React.lazy
@@ -300,9 +319,15 @@ export default function ToolPage({ toolId }: { toolId: string }) {
    * （见导出的 prefetchToolChunk），未预取的工具首次进入照旧由 Suspense 兜底。
    */
 
-  // rounded-[inherit]：内容层顶到边缘，不继承 cf-sheet 的 22px 圆角会把外壳四角切成直角白块
+  // rounded-[inherit]：内容层顶到边缘，不继承 cf-sheet 的 22px 圆角会把外壳四角切成直角白块。
+  /*
+   * 这里不再叠毛玻璃：每个工具页都是一整屏内容区，Retina 下 backdrop-blur-2xl
+   * 要为全分辨率离屏纹理单独分配显存，而且背后只有一层很淡的光斑、几乎看不出模糊。
+   * 改成高不透明度的暖白瓷片，观感几乎一致，GPU 负载和滚动掉帧明显减少。
+   * 顶栏/弹窗/浮层的毛玻璃保持不动。
+   */
   return (
-    <div className="h-full w-full rounded-[inherit] backdrop-blur-2xl bg-white/45 flex flex-col overflow-hidden relative">
+    <div className="h-full w-full rounded-[inherit] bg-[#FBFBFA]/95 flex flex-col overflow-hidden relative">
       {visited.map((id) => {
         const ToolComponent = toolComponents[id]
         if (!ToolComponent) return null

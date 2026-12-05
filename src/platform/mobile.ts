@@ -202,6 +202,7 @@ export const mobilePlatform: Platform = {
     save: notesSaveFile,
     // 退出前落盘是桌面端生命周期特性；移动端交给系统
     onFlushRequest: () => () => {},
+    onKeepAliveReleaseRequest: () => () => {},
   },
 
   shell: {

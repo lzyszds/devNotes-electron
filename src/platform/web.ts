@@ -256,6 +256,7 @@ export const webPlatform: Platform = {
     open: async () => null,
     save: async () => null,
     onFlushRequest: () => () => {},
+    onKeepAliveReleaseRequest: () => () => {},
   },
 
   shell: {

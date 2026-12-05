@@ -475,6 +475,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
     }
   },
 
+  /**
+   * 主进程在窗口隐藏足够久、且没有进行中的任务时，请求卸载非当前工具的
+   * Keep-Alive 实例（见 main.ts 的 scheduleHiddenKeepAliveRelease）。
+   * 返回取消订阅函数。
+   */
+  onKeepAliveReleaseRequest: (callback: () => void) => {
+    const listener = () => callback()
+    ipcRenderer.on('keepalive:release-request', listener)
+    return () => {
+      ipcRenderer.removeListener('keepalive:release-request', listener)
+    }
+  },
+
   // 全局快捷键：读配置、存配置（存完主进程会立刻重注册，返回注册失败的 id）
   getShortcuts: (): Promise<Record<string, string>> => ipcRenderer.invoke('get-shortcuts'),
   setShortcuts: (map: Record<string, string>): Promise<{ failed: string[] }> =>
@@ -689,6 +702,7 @@ declare global {
       ) => () => void
       notifyRendererReady: () => Promise<void>
       onNotesFlushRequest: (callback: () => void) => () => void
+      onKeepAliveReleaseRequest: (callback: () => void) => () => void
 
       /** 草稿纸置顶小窗 */
       scratchOpen: () => Promise<void>

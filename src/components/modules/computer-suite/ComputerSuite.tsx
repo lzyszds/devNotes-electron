@@ -61,8 +61,9 @@ export default function ComputerSuite({ subTool, onSelect, isActive = true }: Co
     setVisited((prev) => (prev.includes(subTool) ? prev : [...prev, subTool]))
   }, [subTool])
 
+  // 内容主画布同上（见 ToolPage）：去掉整屏毛玻璃，用实底暖白，省 GPU 离屏纹理
   return (
-    <div className="h-full w-full bg-white/45 backdrop-blur-2xl flex flex-col overflow-hidden relative">
+    <div className="h-full w-full bg-[#FBFBFA]/95 flex flex-col overflow-hidden relative">
       {/* 画布右上角的子工具胶囊，和子工具自己的标题条（h-11）同行；操作区落进它的 host */}
         {/*
          * 胶囊右缘对齐子工具标题条上 action 的内边距：标题条 md:px-4、内部 gap-1.5，
