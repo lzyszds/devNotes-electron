@@ -40,6 +40,22 @@ const MIN_SPLASH_MS = 3100
  */
 let engineReady = false
 let leaveTimer: number | undefined
+/*
+ * 本次会话已经跑过启动页。
+ *
+ * 主窗口是常驻复用的（托盘点一下是 hide/show，不是新进程），React 组件树也不会重新挂载，
+ * 所以正常情况下不需要这个标记。但主进程在窗口被销毁（Dock 图标唤起路径、崩溃恢复）
+ * 时会重建窗口、重新加载渲染层 —— 那是同一次运行，再去播一遍「自检六个模块」是假的。
+ * 用 sessionStorage 区分「同一次运行」与「重新启动应用」：后者 sessionStorage 自然清空。
+ * 读取侧在 main.tsx 入口同步执行（要赶在首帧之前摘掉遮罩），这里只负责写。
+ */
+function rememberSplashShown(): void {
+  try {
+    sessionStorage.setItem('dn-splash-shown', '1')
+  } catch {
+    /* 隐私模式或禁用存储时忽略：退化为每次加载都播 */
+  }
+}
 
 function startedAt(): number {
   return window.__DN_SPLASH_START__ ?? 0
@@ -111,6 +127,7 @@ export function setAppSplashProgress(
 }
 
 export function dismissAppSplash(immediate = false): void {
+  rememberSplashShown()
   if (dismissed) return
   dismissed = true
 

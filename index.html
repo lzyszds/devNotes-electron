@@ -8,13 +8,20 @@
   <title>devNotes</title>
   <!--
       首屏极简启动遮罩判定（必须在样式与 body 解析前同步执行）：
-      截图遮罩（?capture）、草稿纸（?scratch）、剪贴板面板（?clipboard）共用同一个 index.html，
-      这些轻量小窗必须跳过启动画面，避免透明遮罩变不透明或弹出无关动画。
+      截图遮罩（?capture）、草稿纸（?scratch）、剪贴板面板（?clipboard）、独立工具窗（?tool=xxx）
+      共用同一个 index.html。这些窗口跳过启动画面：
+      - 小窗：透明遮罩会变得不透明，还会弹出与它们无关的动画；
+      - 工具窗：它开的是同一份主界面，并没有重新加载任何东西，再播一遍「自检」是在骗人。
     -->
   <script>
     (function () {
       var s = location.search;
-      if (s.indexOf('capture') !== -1 || s.indexOf('scratch') !== -1 || s.indexOf('clipboard') !== -1) {
+      if (
+        s.indexOf('capture') !== -1 ||
+        s.indexOf('scratch') !== -1 ||
+        s.indexOf('clipboard') !== -1 ||
+        s.indexOf('tool=') !== -1
+      ) {
         document.documentElement.dataset.noSplash = '1';
         return;
       }
