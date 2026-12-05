@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useToolDirty } from "../../utils/toolDirtyBus";
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -285,6 +286,8 @@ function DiffRow({ entry }: { entry: DiffEntry }) {
 export default function JsonDiffTool() {
   const [leftInput, setLeftInput] = useState("");
   const [rightInput, setRightInput] = useState("");
+  // 两侧 JSON 都是本地 state，有内容就别被淘汰
+  useToolDirty("json-toolbox", !!(leftInput || rightInput));
   const [filter, setFilter] = useState<Filter>("all");
   const [showHistory, setShowHistory] = useState(false);
 

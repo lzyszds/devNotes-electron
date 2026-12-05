@@ -303,6 +303,8 @@ export { listVolumes }
 /* ==================== 真实图标 ==================== */
 
 const iconCache = new Map<string, string | null>()
+/** 图标缓存上限：进程会不断启停，无界缓存会一路吃掉内存，超出按插入顺序淘汰最老的 */
+const ICON_CACHE_MAX = 200
 
 /**
  * 直接读 .app 包里的 .icns 转 PNG（macOS）。
@@ -380,7 +382,12 @@ export async function getProcessIcons(paths: string[]): Promise<Record<string, s
   await Promise.all(
     paths.slice(0, 200).map(async (p) => {
       if (typeof p !== 'string' || p.length > 4096 || !p) return
-      if (!iconCache.has(p)) iconCache.set(p, await resolveIcon(p))
+      if (!iconCache.has(p)) {
+        iconCache.set(p, await resolveIcon(p))
+        if (iconCache.size > ICON_CACHE_MAX) {
+          iconCache.delete(iconCache.keys().next().value as string)
+        }
+      }
       out[p] = iconCache.get(p) ?? null
     }),
   )

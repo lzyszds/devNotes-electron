@@ -7,6 +7,7 @@ import {
   Sigma,
   Zap,
 } from 'lucide-react'
+import { useToolDirty } from '../../utils/toolDirtyBus'
 import {
   BTN,
   CopyButton,
@@ -102,6 +103,8 @@ export default function BitwiseTool() {
 
   const [size, setSize] = useState<IntSize>(32)
   const [bits, setBits] = useState<bigint>(() => toBits(255n, false, 32))
+  // 四个进制的输入草稿全是本地 state，切走即丢；动过（不是初始 255）就别让 LRU 淘汰
+  useToolDirty('bitwise', bits !== toBits(255n, false, 32))
   /*
    * 每个进制各存一份「用户正在敲的字符串」。
    *

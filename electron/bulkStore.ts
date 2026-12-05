@@ -51,6 +51,42 @@ const memoryCache = new Map<string, unknown>()
 /** 每 key 一个写入定时器，防抖合并高频写 */
 const writeTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
+/**
+ * 每 key 一个空闲淘汰定时器：内存缓存里的解析对象（剪贴板 74MB、快照 34MB）
+ * 用完不该永久钉在内存里。落盘成功后起 60s 计时，期间再被 get/set 就重置；
+ * 到点且没有待写数据就整个丢掉，下次访问再从分文件惰性读回。
+ */
+const idleEvictTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const IDLE_EVICT_MS = 60_000
+
+function scheduleIdleEvict(key: string): void {
+  const existing = idleEvictTimers.get(key)
+  if (existing) clearTimeout(existing)
+  idleEvictTimers.set(
+    key,
+    setTimeout(() => {
+      idleEvictTimers.delete(key)
+      // 有未落盘的写就留着，等 flush 完成后再排
+      if (pendingWrites.has(key)) return
+      memoryCache.delete(key)
+    }, IDLE_EVICT_MS),
+  )
+}
+
+function resetIdleEvict(key: string): void {
+  // 只有缓存里真有值、且没有定时的 key 才排；正在淘汰的 key 不需要重置（它马上要没了）
+  if (!memoryCache.has(key)) return
+  scheduleIdleEvict(key)
+}
+
+function clearIdleEvict(key: string): void {
+  const timer = idleEvictTimers.get(key)
+  if (timer) {
+    clearTimeout(timer)
+    idleEvictTimers.delete(key)
+  }
+}
+
 /** 待落盘的 key 集合，退出前同步 flush 的依据 */
 const pendingWrites = new Set<string>()
 
@@ -75,17 +111,20 @@ export function isBulkKey(key: string): boolean {
  *
  * 只晋升不降级：小回去了也继续走文件，行为稳定不值得回切。
  */
-export function promoteKeyToBulk(key: string, bytes: number): void {
-  if (isBulkKey(key)) return
+export function promoteKeyToBulk(key: string, bytes: number): boolean {
+  // 返回是否本次真的晋升了：调用方据此决定要不要把值转去 bulk 写
+  if (isBulkKey(key)) return false
   dynamicBulkKeys.add(key)
   console.warn(
     `[bulk-store] key "${key}" 已增长到 ${(bytes / 1024).toFixed(1)}KB（阈值 ` +
       `${BULK_THRESHOLD_BYTES / 1024}KB），自动晋升为独立文件存储，config.json 不再承载它`
   )
+  return true
 }
 
 export function bulkGet(key: string): unknown {
   if (memoryCache.has(key)) {
+    resetIdleEvict(key)
     return memoryCache.get(key)
   }
   // 惰性从磁盘加载（同步读只发生在首次访问该 key 时）
@@ -96,12 +135,16 @@ export function bulkGet(key: string): unknown {
     // 文件不存在或损坏按无值处理
     memoryCache.set(key, undefined)
   }
+  // 读进缓存就排一次淘汰；pendingWrites 里的 key 被 set 后自有逻辑推迟
+  scheduleIdleEvict(key)
   return memoryCache.get(key)
 }
 
 export function bulkSet(key: string, value: unknown): void {
   memoryCache.set(key, value)
   pendingWrites.add(key)
+  // 有未落盘的写时不能淘汰，先撤掉计时器，flush 成功后再排
+  clearIdleEvict(key)
 
   if (writeTimers.has(key)) clearTimeout(writeTimers.get(key))
   writeTimers.set(
@@ -120,6 +163,7 @@ export function bulkDelete(key: string): void {
     writeTimers.delete(key)
   }
   pendingWrites.delete(key)
+  clearIdleEvict(key)
   try {
     fs.unlinkSync(keyFile(key))
   } catch {
@@ -136,12 +180,17 @@ export function bulkDelete(key: string): void {
  */
 async function flushBulkKey(key: string): Promise<void> {
   const value = memoryCache.get(key)
+  // 写入期间被 bulkDelete 或缓存整体清空：这份已作废，别再把它写回磁盘
+  if (!memoryCache.has(key)) return
   try {
     fs.mkdirSync(bulkDir(), { recursive: true })
     const tmpPath = tmpPathFor(key)
     await fsPromises.writeFile(tmpPath, JSON.stringify(value ?? null))
     await fsPromises.rename(tmpPath, keyFile(key))
     pendingWrites.delete(key)
+    // 落盘完成后才开始计空闲时间：数据已经安全在磁盘上，内存这份可以随时丢。
+    // 写盘期间可能又来了新的 bulkSet（pendingWrites 又被加回来），那就别排
+    if (!pendingWrites.has(key)) scheduleIdleEvict(key)
   } catch {
     // 写失败保留待写标记：退出时 flushBulkStoreSync 会再试；运行期内下一次
     // bulkSet 也会重新触发落盘，不做额外重试避免雪崩
@@ -174,6 +223,8 @@ export function flushBulkStoreSync(): void {
 
 /** 迁移时清空 bulk 内存缓存（保证缓存与磁盘文件一致，首次 get/set 按需重新加载） */
 function memoryCacheClear(): void {
+  for (const timer of idleEvictTimers.values()) clearTimeout(timer)
+  idleEvictTimers.clear()
   memoryCache.clear()
 }
 

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { useToolHistory } from '../../hooks/useToolHistory'
 import { useHistoryContextMenu } from '../../hooks/useHistoryContextMenu'
+import { useToolDirty } from '../../utils/toolDirtyBus'
 import {
   BTN,
   BTN_ACTIVE,
@@ -60,6 +61,8 @@ export default function QrCodeTool() {
   /* ---------------- 解码状态 ---------------- */
   /** 待解码的图片，用 objectURL 预览；解码完 revoke 掉防止内存泄漏 */
   const [decodePreview, setDecodePreview] = useState('')
+  // 生成内容被改过、或已有解码预览，都算有未保存内容
+  useToolDirty('qr-code', text !== 'https://fehelper.com' || !!decodePreview)
   const [decoded, setDecoded] = useState<DecodedInfo | null>(null)
   const [decodeError, setDecodeError] = useState('')
   const [decoding, setDecoding] = useState(false)
@@ -103,15 +106,16 @@ export default function QrCodeTool() {
     setDecodeError('')
     replacePreview(URL.createObjectURL(file))
 
+    let bitmap: ImageBitmap | null = null
     try {
-      const bitmap = await createImageBitmap(file)
+      bitmap = await createImageBitmap(file)
       const canvas = document.createElement('canvas')
       canvas.width = bitmap.width
       canvas.height = bitmap.height
       const ctx = canvas.getContext('2d', { willReadFrequently: true })
       if (!ctx) throw new Error('无法创建画布上下文')
       ctx.drawImage(bitmap, 0, 0)
-      bitmap.close()
+      // 解码位图是一条独立的大块显存/内存，必须尽快释放；放 finally 才不会因上面抛错漏掉
 
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
       const result = jsQR(imageData.data, imageData.width, imageData.height, {
@@ -126,6 +130,7 @@ export default function QrCodeTool() {
     } catch (err) {
       setDecodeError('图片读取失败：' + (err instanceof Error ? err.message : String(err)))
     } finally {
+      bitmap?.close()
       setDecoding(false)
     }
   }

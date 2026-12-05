@@ -5,7 +5,7 @@
  * 所以统一走 STORE（仅存储）模式，打包是瞬时的。
  */
 
-import JSZip from 'jszip'
+/* jszip 只在「批量导出」时才需要；动态 import 避免进图片工具就把打包库解析一遍 */
 
 export interface BundleEntry {
   /** zip 内的文件名，含扩展名 */
@@ -22,6 +22,7 @@ export interface BundleEntry {
 export async function bundleZip(entries: BundleEntry[]): Promise<Blob> {
   if (!entries.length) throw new Error('没有可打包的文件')
 
+  const { default: JSZip } = await import('jszip')
   const zip = new JSZip()
   for (const entry of entries) {
     zip.file(entry.name, entry.blob)

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { usePageVisible } from '../../../hooks/usePageVisible'
 import {
   ArrowRight,
   Bookmark,
@@ -30,6 +31,8 @@ import type { NoteItem } from '../../../utils/notesStore'
 
 export interface WorkspaceOverviewProps {
   onOpenTool: (id: string) => void
+  /** 概览是否是当前一级页；false 时停掉分钟级 tick，切回立即对齐 */
+  isActive?: boolean
 }
 
 /* ---------------- 工具函数 ---------------- */
@@ -73,7 +76,8 @@ function excerptOf(content: string, max = 96) {
 
 /* ---------------- 页面 ---------------- */
 
-export default function WorkspaceOverview({ onOpenTool }: WorkspaceOverviewProps) {
+export default function WorkspaceOverview({ onOpenTool, isActive = true }: WorkspaceOverviewProps) {
+  const pageVisible = usePageVisible()
   const { notes, ready, handleCreate, handleSelect } = useNotes()
   const calendarEvents = useCalendarStore((s) => s.events)
   const timedTasks = useCalendarStore((s) => s.timedTasks)
@@ -85,9 +89,12 @@ export default function WorkspaceOverview({ onOpenTool }: WorkspaceOverviewProps
    */
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
+    // 切去别的模块或窗口隐藏时没必要每分钟重渲染；回来时立即对齐一次
+    if (!isActive || !pageVisible) return
+    setNow(Date.now())
     const timer = window.setInterval(() => setNow(Date.now()), 60_000)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [isActive, pageVisible])
 
   /*
    * 首屏是概览时，本地笔记读盘完成就等于「笔记模块就绪」——启动页那六枚自检里，

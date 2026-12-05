@@ -1,9 +1,8 @@
 import { platform } from './platform'
-import { useState, useEffect, useRef } from 'react'
+import { Suspense, lazy, useState, useEffect, useRef } from 'react'
 import { useUiPrefsStore } from './store/uiPrefsStore'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import DashboardLayout from './components/layout/DashboardLayout'
-import Stats from './pages/Stats'
 import { NotesProvider } from './context/NotesContext'
 import { TranslateProvider } from './context/TranslateContext'
 import { ContextMenuProvider } from './components/ui/ContextMenu'
@@ -16,8 +15,11 @@ import {
   computerSuiteLegacyIds,
   jsonToolboxAliases,
 } from './types'
-import { requestJsonToolboxMode } from './components/tools/JsonToolbox'
+import { requestJsonToolboxMode } from './utils/jsonToolboxBus'
 import { setAppSplashProgress } from './utils/splash'
+
+/* 统计页只有从侧栏切过去才用得到，首屏不预载它的图表依赖 */
+const Stats = lazy(() => import('./pages/Stats'))
 
 // 桌面端将 IPC 查询缓存限制在应用会话内，持久化偏好仍由 Zustand 管理。
 const queryClient = new QueryClient({
@@ -147,11 +149,13 @@ function App() {
           <TranslateProvider>
             {viewMode === 'stats' && (
               <div className="route-view-enter h-full w-full">
-                <Stats
-                  usageStats={usageStats}
-                  onBack={navigateToDashboard}
-                  onOpenTool={openTool}
-                />
+                <Suspense fallback={<div className="h-full w-full bg-white" />}>
+                  <Stats
+                    usageStats={usageStats}
+                    onBack={navigateToDashboard}
+                    onOpenTool={openTool}
+                  />
+                </Suspense>
               </div>
             )}
 

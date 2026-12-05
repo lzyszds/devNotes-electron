@@ -121,7 +121,21 @@ export function startPing(
   })
 
   return () => {
-    if (child && !child.killed) child.kill()
+    if (!child || child.killed || child.pid == null) return
+    /*
+     * Windows 下 child 是 cmd.exe，真正的 ping.exe 是它的子进程：只 kill cmd
+     * 会留下孤儿 ping 继续跑完整个轮询。taskkill /T /F 按进程树连根杀。
+     */
+    if (IS_WIN) {
+      try {
+        spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
+      } catch {
+        // taskkill 自己的管道异常不影响主流程，兜底直接 kill
+        child.kill()
+      }
+      return
+    }
+    child.kill()
   }
 }
 

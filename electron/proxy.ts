@@ -327,10 +327,11 @@ export function fetchViaNetStream(options: StreamFetchOptions): { abort: () => v
   request.on('response', (response) => {
     const status = response.statusCode || 0
     if (status < 200 || status >= 300) {
-      // 非 2xx 时把错误体收全再报，方便看清服务端说了什么
+      // 非 2xx 时把错误体收全再报，方便看清服务端说了什么。
+      // 错误体也限长：服务端可能回几 MB 的 HTML 错误页，全收进内存再拼进错误信息没有意义
       let body = ''
       response.on('data', (chunk) => {
-        body += chunk.toString()
+        if (body.length < 1024) body += chunk.toString().slice(0, 1024)
       })
       response.on('end', () => finish(`HTTP ${status}: ${body.slice(0, 300)}`))
       return
@@ -348,5 +349,11 @@ export function fetchViaNetStream(options: StreamFetchOptions): { abort: () => v
   if (options.body) request.write(options.body)
   request.end()
 
-  return { abort: () => request.abort() }
+  return {
+    abort: () => {
+      // 主动中止时也要清掉 120s 超时计时器，否则 Node 里留着它把事件循环多撑一分钟
+      clearTimeout(timer)
+      request.abort()
+    },
+  }
 }

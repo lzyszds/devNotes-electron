@@ -347,14 +347,22 @@ export async function chatStream(options: StreamChatOptions): Promise<StreamChat
           })()
         : undefined
 
-      void startTranslateStream({
-        requestId,
-        url,
-        method: 'POST',
-        headers,
-        body: requestBody,
-        timeout: 180000,
-      })
+      // 启动失败时 done 事件可能永远不来：不接 catch 监听器就永不摘除，Promise 也挂死
+      const failStart = (err: unknown) => {
+        if (settled) return
+        failure = err instanceof Error ? err.message : '连接失败'
+        finish()
+      }
+      Promise.resolve(
+        startTranslateStream({
+          requestId,
+          url,
+          method: 'POST',
+          headers,
+          body: requestBody,
+          timeout: 180000,
+        }) as unknown,
+      ).catch(failStart)
     })
   }
 

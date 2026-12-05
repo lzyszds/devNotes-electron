@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Eye, EyeOff, History, RefreshCw, Settings2, ShieldCheck, Zap } from 'lucide-react'
 import { useToolHistory } from '../../hooks/useToolHistory'
 import { useHistoryContextMenu } from '../../hooks/useHistoryContextMenu'
+import { useToolDirty } from '../../utils/toolDirtyBus'
 import {
   BTN,
   BTN_ACTIVE,
@@ -46,6 +47,8 @@ export default function PasswordTool() {
   const [showPassword, setShowPassword] = useState(false)
   const [strength, setStrength] = useState(0)
   const [showHistory, setShowHistory] = useState(false)
+  // 生成出来的密码切走不该丢；长度/字符集选项也顺手保住
+  useToolDirty('password', !!password || length !== 16)
   const { showToast } = useToast()
 
   const { history, saveHistory, clearHistory, removeHistoryItem } = useToolHistory<string>('password')

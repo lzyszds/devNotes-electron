@@ -44,6 +44,7 @@ import {
   loadBackupSnapshots,
   saveBackupSnapshots,
   createSnapshotFromState,
+  SNAPSHOTS_STORE_KEY,
   DEFAULT_CF_CONFIG,
   type CloudflareSyncConfig,
   type SyncResult,
@@ -261,6 +262,18 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
       trigger: 'auto' | 'manual' | 'startup' | 'rollback_guard'
     ): Promise<BackupSnapshot> => {
       const snap = createSnapshotFromState(state, trigger)
+      /*
+       * rollback_guard 是 restoreSnapshot 之前的兜底快照，用完就应该释放。
+       *
+       * 本地多版本快照库已经下线（以云端为准，见 loadBackupSnapshots），这个 guard
+       * 只是为了「恢复后想反悔」能找回一次当时的状态。以前它和普通快照一样进
+       * snapshots 数组常驻，于是恢复一次就永久背着一份整库深拷贝；而且没有任何 UI
+       * 消费它（BackupPanel 已不读 snapshots）。这里只把它写进存储兜底，不进内存列表。
+       */
+      if (trigger === 'rollback_guard') {
+        platform.store.set?.(SNAPSHOTS_STORE_KEY, [snap]).catch(() => {})
+        return snap
+      }
       setSnapshots((prev) => {
         // 如果是自动定时/编辑备份，且与最新快照笔记内容完全一致，避免冗余快照
         if (trigger === 'auto' && prev.length > 0) {

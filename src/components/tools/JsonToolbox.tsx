@@ -1,5 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import type { JsonToolboxMode } from '../../types'
+import {
+  subscribeJsonToolboxMode,
+  takePendingJsonToolboxMode,
+} from '../../utils/jsonToolboxBus'
 
 /*
  * JSON 工具箱：美化 / 比对 / 多语 三件合一。
@@ -13,15 +17,9 @@ const JsonFormatTool = lazy(() => import('./JsonFormatTool'))
 const JsonDiffTool = lazy(() => import('./JsonDiffTool'))
 const JsonI18nTool = lazy(() => import('./JsonI18nTool'))
 
-/** 深链接通道：App.openTool 把旧 id（json-diff 等）解析成模式后带进来。
- *  工具箱未挂载时先存着，挂载即消费；已挂载则直接广播切模式。 */
-let pendingMode: JsonToolboxMode | null = null
-const modeListeners = new Set<(m: JsonToolboxMode) => void>()
-
-export function requestJsonToolboxMode(mode: JsonToolboxMode): void {
-  pendingMode = mode
-  modeListeners.forEach((fn) => fn(mode))
-}
+/* 深链接通道已迁到 utils/jsonToolboxBus.ts（避免 App 静态导入本文件击穿 lazy）。
+ * 这里转发一次导出，旧的 `from './JsonToolbox'` 导入路径不受影响。 */
+export { requestJsonToolboxMode } from '../../utils/jsonToolboxBus'
 
 const MODES: { value: JsonToolboxMode; label: string }[] = [
   { value: 'format', label: '美化' },
@@ -35,20 +33,11 @@ export default function JsonToolbox() {
   const [mode, setMode] = useState<JsonToolboxMode>('format')
 
   useEffect(() => {
-    if (pendingMode) {
-      const pending = pendingMode
-      pendingMode = null
-      setMode(pending)
-    }
+    const pending = takePendingJsonToolboxMode()
+    if (pending) setMode(pending)
   }, [])
 
-  useEffect(() => {
-    const listener = (m: JsonToolboxMode) => setMode(m)
-    modeListeners.add(listener)
-    return () => {
-      modeListeners.delete(listener)
-    }
-  }, [])
+  useEffect(() => subscribeJsonToolboxMode((m) => setMode(m)), [])
 
   // 访问过的子模式才挂载：不用「多语」就永远不为它加载 1400 行
   const [visited, setVisited] = useState<Set<JsonToolboxMode>>(

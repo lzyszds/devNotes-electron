@@ -18,3 +18,8 @@ export function setToolBusy(id: string, isBusy: boolean) {
   else busyIds.delete(id)
   listeners.forEach((listener) => listener())
 }
+
+/** 正在跑任务（批量转换、OCR、流式翻译等）的工具不能被 Keep-Alive 淘汰 */
+export function isToolBusy(id: string): boolean {
+  return busyIds.has(id)
+}

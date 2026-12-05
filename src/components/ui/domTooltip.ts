@@ -26,8 +26,12 @@ interface Session {
   container: HTMLElement
   options: AttachDomTooltipsOptions
   observer: MutationObserver
-  /** 已处理过的元素 → 它原本的 title（'' 表示本来就没有），dispose 时按此还原 */
-  processed: Map<HTMLElement, string>
+  /**
+   * 已处理过的元素 → 它原本的 title（'' 表示本来就没有），dispose 时按此还原。
+   * 用 WeakMap：Cherry 工具栏会随光标移动不断重建按钮，用 Map 强引用会让每个
+   * 已从 DOM 移除的元素常驻内存直到整个编辑器 dispose。
+   */
+  processed: WeakMap<HTMLElement, string>
   rafId: number | null
 }
 
@@ -190,12 +194,19 @@ function prepare(session: Session, el: HTMLElement): void {
 
   if (el.dataset.qtip !== text) el.dataset.qtip = text
 
+  /*
+   * 已经摘过 title 的元素要记下原始值供 dispose 还原。WeakMap 的弱点：元素
+   * 未回收但处理过两次时 has() 依然为真，这里用 el 上的一次性标记判断，
+   * 避免把「已移除 title」误当原始值存起来。
+   */
+  if (!el.dataset.qtipOrig) {
+    if (title !== null) session.processed.set(el, title)
+    else session.processed.set(el, '')
+    el.dataset.qtipOrig = '1'
+  }
   if (title !== null) {
-    // 原始 title 先存下来，Cherry 的那个必须摘掉，否则会和我们自己的气泡叠在一起弹系统灰框
-    if (!session.processed.has(el)) session.processed.set(el, title)
+    // Cherry 的 title 必须摘掉，否则会和我们自己的气泡叠在一起弹系统灰框
     el.removeAttribute('title')
-  } else if (!session.processed.has(el)) {
-    session.processed.set(el, '')
   }
 }
 
@@ -218,7 +229,7 @@ export function attachDomTooltips(
   const session: Session = {
     container,
     options,
-    processed: new Map(),
+    processed: new WeakMap(),
     rafId: null,
     observer: new MutationObserver(() => {
       // 合并同一帧内的多次变更，避免 Cherry 批量建按钮时反复全量扫描
@@ -256,11 +267,14 @@ export function attachDomTooltips(
     // 正在显示的就是这个容器里的元素，先收起来再还原属性
     if (activeEl && container.contains(activeEl)) hide()
 
-    session.processed.forEach((originalTitle, el) => {
-      delete el.dataset.qtip
+    // WeakMap 不能迭代：改为从容器子树里按 qtip 标记还原
+    container.querySelectorAll('[data-qtip]').forEach((el) => {
+      const originalTitle = session.processed.get(el as HTMLElement)
+      delete (el as HTMLElement).dataset.qtip
+      delete (el as HTMLElement).dataset.qtipOrig
       if (originalTitle) el.setAttribute('title', originalTitle)
     })
-    session.processed.clear()
+    session.processed = new WeakMap()
 
     if (sessions.size === 0) {
       hide()

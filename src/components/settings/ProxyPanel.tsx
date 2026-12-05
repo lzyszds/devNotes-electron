@@ -6,7 +6,6 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { useReducedMotion } from "framer-motion";
 import {
   AlertCircle,
   ArrowUpDown,
@@ -285,9 +284,28 @@ function metaFromInfo(lines: string[]): { reset?: string; expire?: string } {
   return { reset, expire };
 }
 
+/**
+ * 系统「减少动态效果」偏好。原先借 framer-motion 的 useReducedMotion，
+ * 只为读一个布尔值却把整个 framer-motion 拖进代理面板 chunk；改成原生 matchMedia，
+ * 语义一致（true = 用户要求减少动画），并跟随系统设置在运行时变化。
+ */
+function usePrefersReducedMotion(): boolean {
+  const query = "(prefers-reduced-motion: reduce)";
+  const [reduced, setReduced] = useState(
+    () => typeof window !== "undefined" && window.matchMedia(query).matches,
+  );
+  useEffect(() => {
+    const mql = window.matchMedia(query);
+    const onChange = () => setReduced(mql.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+  return reduced;
+}
+
 export default function ProxyPanel() {
   const { showToast, showErrorToast } = useToast();
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = usePrefersReducedMotion();
   const [state, setState] = useState<State>(EMPTY);
   const [loading, setLoading] = useState(true);
   const [switching, setSwitching] = useState(false);
@@ -492,24 +510,27 @@ export default function ProxyPanel() {
       for (const node of proxyNodes) next[node.id] = { state: "testing" };
       return next;
     });
-    await Promise.all(
-      proxyNodes.map(async (node) => {
+    /*
+     * 并发池而不是一次性 Promise.all：节点多时（几百个）全量并发会瞬间开同样多的
+     * TCP 连接和 IPC，测速本身也被互相拖慢、还可能被目标限流。同时最多跑 8 个，
+     * 前面的测完立刻补位。
+     */
+    const queue = [...proxyNodes];
+    const CONCURRENCY = 8;
+    const worker = async () => {
+      for (let node = queue.shift(); node; node = queue.shift()) {
         try {
           const result = await platform.proxyClient.testLatency(node.id);
           setLatency((current) => ({
             ...current,
-            [node.id]: result.ok
-              ? { state: "ok", ms: result.ms }
-              : { state: "fail" },
+            [node.id]: result.ok ? { state: "ok", ms: result.ms } : { state: "fail" },
           }));
         } catch {
-          setLatency((current) => ({
-            ...current,
-            [node.id]: { state: "fail" },
-          }));
+          setLatency((current) => ({ ...current, [node.id]: { state: "fail" } }));
         }
-      }),
-    );
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
     setTestingAll(false);
     showToast("全部节点测速完成");
   };

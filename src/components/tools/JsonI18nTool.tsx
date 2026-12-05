@@ -1,5 +1,6 @@
 import { platform } from '../../platform'
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
+import { useToolDirty } from "../../utils/toolDirtyBus";
 import {
   Languages,
   Copy,
@@ -218,6 +219,11 @@ export default function JsonI18nTool() {
   const [newMappingOriginal, setNewMappingOriginal] = useState("");
   const [newMappingTranslated, setNewMappingTranslated] = useState("");
   const [showHistory, setShowHistory] = useState(false);
+  // 原文、路径、键映射、正在翻译都是本地 / 易丢状态
+  useToolDirty(
+    "json-toolbox",
+    !!input || !!jsonPath || keyMappings.length > 0 || isTranslating,
+  );
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   /** 页面视图机：编辑 → （翻译中覆盖层）→ 结果列表 → 单语言详情 */
   const [view, setView] = useState<"edit" | "results" | "detail">("edit");

@@ -21,7 +21,7 @@ import type { EditorState } from '@milkdown/kit/prose/state'
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { $prose } from '@milkdown/kit/utils'
-import mermaid from 'mermaid'
+import type { Mermaid } from 'mermaid'
 import { copyText } from './clipboard'
 import {
   CODE_BLOCK_THEMES,
@@ -171,9 +171,30 @@ function isMermaidBlock(node: ProseNode): boolean {
 
 /* ============================ Mermaid 全局配置 ============================ */
 
+/*
+ * mermaid 改为按需加载：它连带 elk / cytoscape / katex 等约 4.4MB 的分包，
+ * 以前在文件顶层静态 import，只要进笔记页就整包解析执行，哪怕一篇文档里
+ * 一个图表都没有。现在等真正要渲染图表时才 await import('mermaid')，
+ * 单例缓存，后续复用；加载失败返回 null，调用方回退成代码块。
+ */
+let mermaidInstance: Promise<Mermaid | null> | null = null
 let mermaidTheme: 'dark' | 'default' | null = null
 
-function initMermaid(isDark: boolean) {
+function loadMermaid(): Promise<Mermaid | null> {
+  if (!mermaidInstance) {
+    mermaidInstance = import('mermaid')
+      .then((mod) => mod.default)
+      .catch((error) => {
+        console.error('[Mermaid] 模块加载失败:', error)
+        // 允许下次重试，而不是把这个会话永久钉死成失败
+        mermaidInstance = null
+        return null
+      })
+  }
+  return mermaidInstance
+}
+
+async function initMermaid(mermaid: Mermaid, isDark: boolean) {
   const theme = isDark ? 'dark' : 'default'
   if (mermaidTheme === theme) return
   mermaidTheme = theme
@@ -273,7 +294,12 @@ function createMermaidCard(code: string, isDark: boolean): HTMLElement {
   void (async () => {
     body.textContent = '正在渲染图表…'
     try {
-      initMermaid(isDark)
+      const mermaid = await loadMermaid()
+      if (!mermaid) {
+        body.innerHTML = '<span class="fe-mermaid-error">图表引擎加载失败</span>'
+        return
+      }
+      await initMermaid(mermaid, isDark)
       const id = `fe_mermaid_${Math.random().toString(36).slice(2, 9)}`
       const { svg } = await mermaid.render(id, code)
       body.innerHTML = svg

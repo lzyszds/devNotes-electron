@@ -30,7 +30,7 @@ import { platform } from '../platform'
  * 所以这里只把「不是 PNG 的输入」统一转成 PNG，绝不用 JPEG/WebP 省体积。
  */
 
-import { createWorker, type Worker } from 'tesseract.js'
+import type { Worker } from 'tesseract.js'
 
 /** 资源根路径。dev 下由 Vite 从 public/ 提供，打包后是相对 dist 的路径 */
 const ASSET_BASE = 'tesseract'
@@ -137,20 +137,26 @@ async function upscaleForOcr(image: string): Promise<string> {
   canvas.height = needsResize ? Math.round(height * scale) : height
   const ctx = canvas.getContext('2d')
   if (!ctx) return image
-  ctx.imageSmoothingEnabled = true
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(el, 0, 0, canvas.width, canvas.height)
+  try {
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(el, 0, 0, canvas.width, canvas.height)
 
-  // 灰度：ImageData 按 RGBA 排列，亮度公式 (299/587/114)/1000 一遍扫完
-  const frame = ctx.getImageData(0, 0, canvas.width, canvas.height)
-  const pixels = frame.data
-  for (let i = 0; i < pixels.length; i += 4) {
-    const lum = (pixels[i] * 299 + pixels[i + 1] * 587 + pixels[i + 2] * 114) / 1000
-    pixels[i] = pixels[i + 1] = pixels[i + 2] = lum
+    // 灰度：ImageData 按 RGBA 排列，亮度公式 (299/587/114)/1000 一遍扫完
+    const frame = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    const pixels = frame.data
+    for (let i = 0; i < pixels.length; i += 4) {
+      const lum = (pixels[i] * 299 + pixels[i + 1] * 587 + pixels[i + 2] * 114) / 1000
+      pixels[i] = pixels[i + 1] = pixels[i + 2] = lum
+    }
+    ctx.putImageData(frame, 0, 0)
+
+    return canvas.toDataURL('image/png')
+  } finally {
+    // 2000px 级位图后端不小，用完立刻清零尺寸交还；放 finally 才能覆盖 getImageData 等异常路径
+    canvas.width = 0
+    canvas.height = 0
   }
-  ctx.putImageData(frame, 0, 0)
-
-  return canvas.toDataURL('image/png')
 }
 
 /*
@@ -247,6 +253,9 @@ async function getWorker(lang: string, onProgress?: (p: OcrProgress) => void): P
   if (workerPromise) await dropWorker()
 
   workerLang = lang
+  // tesseract.js 只是 light-ocr 失败时的兜底，绝大部分识别根本走不到这里；
+  // 动态 import 让它的代码只在真正兜底那一刻才被解析执行
+  const { createWorker } = await import('tesseract.js')
   workerPromise = createWorker(lang, undefined, {
     workerPath: `${ASSET_BASE}/worker.min.js`,
     corePath: `${ASSET_BASE}`,

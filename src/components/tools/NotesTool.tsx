@@ -1,8 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { useNotes } from "../../context/NotesContext";
-import CherryMarkdownEditor from "./CherryMarkdownEditor";
-import MilkdownMarkdownEditor from "./MilkdownMarkdownEditor";
+/*
+ * 两个编辑器内核各自 lazy：Cherry 与 Milkdown 是两套完全独立的重依赖，
+ * 以前都静态 import，用户常态只用一种内核，却要把两套都下载解析执行
+ * （NotesTool 单 chunk 一度 6MB）。拆开后首进笔记只加载当前内核那一半，
+ * 切内核时才异步取另一半。
+ */
+const CherryMarkdownEditor = lazy(() => import("./CherryMarkdownEditor"));
+const MilkdownMarkdownEditor = lazy(() => import("./MilkdownMarkdownEditor"));
 import {
   getEditorMode,
   setEditorMode,
@@ -511,6 +517,8 @@ export default function NotesTool() {
         className="relative min-h-0 min-w-0 flex-1"
         style={{ "--editor-zoom": zoomValue } as CSSProperties}
       >
+        {/* 内核 chunk 加载期间铺纯白，避免编辑器区域底色/边框闪一下 */}
+        <Suspense fallback={<div className="h-full w-full bg-white" />}>
         {mode === "cherry" ? (
           <CherryMarkdownEditor
             value={activeNote.content}
@@ -554,6 +562,7 @@ export default function NotesTool() {
             className="h-full"
           />
         )}
+        </Suspense>
       </div>
 
       {/* AI 结果窗口：右下角悬浮，可收起；只有生成了结果才出现 */}

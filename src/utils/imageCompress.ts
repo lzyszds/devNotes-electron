@@ -69,6 +69,7 @@ export async function compressImageToWebp(
     throw new Error('不支持的图片输入类型')
   }
 
+  let canvas: HTMLCanvasElement | null = null
   try {
     const img = await loadImage(objectUrl)
     let { naturalWidth: width, naturalHeight: height } = img
@@ -80,11 +81,12 @@ export async function compressImageToWebp(
       height = Math.max(1, Math.round(height * scale))
     }
 
-    const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
+    const canvasEl = document.createElement('canvas')
+    canvas = canvasEl
+    canvasEl.width = width
+    canvasEl.height = height
 
-    const ctx = canvas.getContext('2d')
+    const ctx = canvasEl.getContext('2d')
     if (!ctx) {
       throw new Error('无法创建 2D 画布上下文')
     }
@@ -95,7 +97,7 @@ export async function compressImageToWebp(
     ctx.drawImage(img, 0, 0, width, height)
 
     const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
+      canvasEl.toBlob(
         (b) => {
           if (b) resolve(b)
           else reject(new Error('Canvas 导出 WebP 失败'))
@@ -113,8 +115,50 @@ export async function compressImageToWebp(
       compressedSize: blob.size,
     }
   } finally {
+    // 离屏 canvas 的位图后端不随 JS 引用回收立即释放，清零尺寸让它马上交还（大图压缩时动辄几十 MB）
+    if (canvas) {
+      canvas.width = 0
+      canvas.height = 0
+    }
     if (fileOrBase64 instanceof Blob && objectUrl) {
       URL.revokeObjectURL(objectUrl)
     }
   }
+}
+
+/**
+ * 笔记里粘贴/拖入图片的统一入口：能压就压成 WebP data URL，不能压就原始 data URL。
+ *
+ * 为什么放在这里而不是各编辑器各写一份：两个内核（Cherry / Milkdown）都会把图片
+ * 内联进 Markdown 正文，而「图片直传云端」已经下线（见 uploadSyncImage），正文里
+ * 的内联图会跟着笔记与云同步一起搬运 —— 单张 Retina 截图 4~11MB，整篇笔记很快
+ * 就几 MB 到几十 MB。压成 ~1920 长边、0.82 质量的 WebP 通常只剩 100~200KB。
+ *
+ * 只处理静态位图：GIF 要保持动图不能被 canvas 取第一帧，SVG 是矢量也不需要压缩。
+ * 任何一步失败都回退到原始 data URL —— 粘贴图片绝不因为压缩失败而失败。
+ */
+export async function imageToCompressedDataUrl(
+  file: File,
+  rawToDataUrl: (file: File) => Promise<string>,
+): Promise<string> {
+  const isVectorOrAnimated =
+    file.type === 'image/svg+xml' ||
+    file.type === 'image/gif' ||
+    /\.(svg|gif)$/i.test(file.name)
+  if (!isVectorOrAnimated) {
+    try {
+      const { blob } = await compressImageToWebp(file)
+      if (blob && blob.size > 0) {
+        return await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(String(reader.result || ''))
+          reader.onerror = () => reject(reader.error || new Error('读取压缩结果失败'))
+          reader.readAsDataURL(blob)
+        })
+      }
+    } catch {
+      // 落回原始 data URL
+    }
+  }
+  return rawToDataUrl(file)
 }

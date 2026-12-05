@@ -40,9 +40,14 @@ export interface ComputerSuiteProps {
   /** 当前子工具（受控：状态提升到 DashboardLayout，右键菜单与旧 id 深链接都要改它） */
   subTool: ComputerSuiteToolId
   onSelect: (id: ComputerSuiteToolId) => void
+  /**
+   * 整个大模块是否处于当前一级页。之前没透传，切去别的模块后子工具一直以为
+   * 自己是激活的，系统检测照样每 2s 扫一遍全量进程。
+   */
+  isActive?: boolean
 }
 
-export default function ComputerSuite({ subTool, onSelect }: ComputerSuiteProps) {
+export default function ComputerSuite({ subTool, onSelect, isActive = true }: ComputerSuiteProps) {
   /*
    * visited 集合：进过的子工具保持挂载。列表迭代 computerSuiteTools 而不是
    * visited，保证挂载顺序稳定（key 不变才不会因切页而卸载重建）。
@@ -101,15 +106,16 @@ export default function ComputerSuite({ subTool, onSelect }: ComputerSuiteProps)
           const id = tool.id as ComputerSuiteToolId
           const Sub = subToolComponents[id]
           if (!Sub || !visited.includes(id)) return null
-          const isActive = id === subTool
+          // 子工具真正「在用户眼前」= 模块激活 且 它是当前子工具；隐藏即暂停轮询
+          const subActive = isActive && id === subTool
           return (
             <div
               key={id}
-              className={`absolute inset-0 flex flex-col overflow-hidden ${isActive ? 'visible z-10' : 'hidden'}`}
-              aria-hidden={!isActive}
+              className={`absolute inset-0 flex flex-col overflow-hidden ${subActive ? 'visible z-10' : 'hidden'}`}
+              aria-hidden={!subActive}
             >
               <Suspense fallback={<SubToolLoading />}>
-                <Sub isActive={isActive} />
+                <Sub isActive={subActive} />
               </Suspense>
             </div>
           )

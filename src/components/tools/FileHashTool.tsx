@@ -1,6 +1,8 @@
 import { platform } from '../../platform'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2, FileWarning, Fingerprint, Loader2, Upload, X, XCircle } from 'lucide-react'
+import { useToolDirty } from '../../utils/toolDirtyBus'
+import { setToolBusy } from '../../utils/toolTabs'
 import {
   BTN,
   CopyButton,
@@ -50,6 +52,12 @@ export default function FileHashTool() {
   const [results, setResults] = useState<HashFileResult[]>([])
   const [expected, setExpected] = useState('')
   const [busy, setBusy] = useState(false)
+  // 选过的文件、算出的结果都在本地，切走即丢；计算期间也算「忙」，别被 LRU 淘汰
+  useToolDirty('file-hash', files.length > 0 || results.length > 0 || !!expected)
+  useEffect(() => {
+    setToolBusy('file-hash', busy)
+    return () => setToolBusy('file-hash', false)
+  }, [busy])
   const [progress, setProgress] = useState<{ path: string; readBytes: number; totalBytes: number } | null>(null)
   const [error, setError] = useState('')
   const [dragging, setDragging] = useState(false)

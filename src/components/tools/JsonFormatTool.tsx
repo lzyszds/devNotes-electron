@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useToolDirty } from "../../utils/toolDirtyBus";
 import {
   Wand2,
   Minimize2,
@@ -177,6 +178,8 @@ export default function JsonFormatTool() {
   const [input, setInput] = useState("");
   const [output, setOutput] = useState("");
   const [error, setError] = useState("");
+  // 原始 JSON 与结果都是本地 state；有内容就不让 Keep-Alive 淘汰
+  useToolDirty("json-toolbox", !!(input || output));
   const [viewMode, setViewMode] = useState<"text" | "tree">("text");
   const [showHistory, setShowHistory] = useState(false);
 
@@ -246,6 +249,8 @@ export default function JsonFormatTool() {
     link.href = url;
     link.download = "formatted.json";
     link.click();
+    // 点击是同步触发下载的，下一拍释放即可；不 revoke 的话 Blob 会一直被 blob: URL 钉住
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   };
 
   return (

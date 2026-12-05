@@ -3,6 +3,7 @@ import { handleTextareaKeyDown } from '../../utils/textareaIndent'
 import { ArrowRight, Binary, Code2, Filter, History, ListTree, Search, Trash2, TriangleAlert } from 'lucide-react'
 import { useToolHistory } from '../../hooks/useToolHistory'
 import { useHistoryContextMenu } from '../../hooks/useHistoryContextMenu'
+import { useToolDirty } from '../../utils/toolDirtyBus'
 import {
   BODY_TEXTAREA,
   BTN,
@@ -109,6 +110,8 @@ export default function RegexpTool() {
   /** 点结果列表时高亮的那一条，用来在预览里区分「当前项」 */
   const [activeMatch, setActiveMatch] = useState<number | null>(null)
   const [error, setError] = useState('')
+  // 有模式或测试文本就可能包含用户输入，Keep-Alive 淘汰前要放行（见 toolDirtyBus）
+  useToolDirty('regexp', !!(pattern || testText || replacement))
 
   /**
    * 是否全是零宽匹配（`\b`、`(?=x)`、`^`）。

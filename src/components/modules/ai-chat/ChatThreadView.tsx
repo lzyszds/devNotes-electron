@@ -247,6 +247,22 @@ const HLJS_THEME = `
  * 但键盘用户依然可以 tab 到（focus-within 也会触发显示）。
  * 语言标签替代了原先厚重的深色头栏，只占一行小字。
  */
+/**
+ * hljs 主题只挂一次到 <head>。
+ * 以前每个 CodeBlock 都渲染 `<style>{HLJS_THEME}</style>`，一屏几十个代码块就
+ * 有几十份重复样式表反复参与样式计算。内容变化时替换节点，保证热更新不留旧主题。
+ */
+function InjectHljsTheme() {
+  useEffect(() => {
+    const el = document.createElement('style')
+    el.setAttribute('data-hljs-theme', 'chat-thread')
+    el.textContent = HLJS_THEME
+    document.head.appendChild(el)
+    return () => el.remove()
+  }, [])
+  return null
+}
+
 const CodeBlock: FC<{
   language?: string
   code: string
@@ -292,8 +308,8 @@ const CodeBlock: FC<{
        * 自己拼 <pre><code> 而不是转发 marked 的 <code>：中文注释里经常有被误判成
        * HTML 标签的片段（如 <Button>），交给 React 渲染正文比注入 innerHTML 踏实。
        * highlighted 里是 hljs 产出的 <span class="hljs-*">，只用来取词法高亮色。
+       * 主题样式全局挂一次（见 InjectHljsTheme），不再每个代码块各插一份 <style>。
        */}
-      <style>{HLJS_THEME}</style>
       <pre
         data-chat-code-body
         className="overflow-x-auto px-4 py-3 font-mono text-[12.5px] leading-6 text-ink"
@@ -950,6 +966,7 @@ export function ChatThreadView(props: ChatThreadViewProps) {
   return (
     <InsertCodeContext.Provider value={onInsertCode}>
       <MessageExtraActionsContext.Provider value={extraActions}>
+      <InjectHljsTheme />
       <AiChatRuntimeShell
         messages={messages}
         streamingMessage={streamingMessage ?? null}

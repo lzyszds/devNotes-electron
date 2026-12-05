@@ -447,17 +447,48 @@ export default function LanTransferTool() {
     }
   }, [status.url])
 
-  // 图片缩略图按需取一次
+  /*
+   * 图片缩略图按需取一次。
+   *
+   * 以前对整箱图片一次性并发 IPC：主进程每张都要 nativeImage 解码原图再缩放，
+   * 收件箱满（上限 200 条）时会瞬间解码上百张 → 主进程峰值几百 MB。
+   * 这里改成同一时刻最多 3 个在途（和笔记/图片工具的并发口径一致），
+   * 同时顺手把已经从收件箱淘汰的 id 从 thumbs 里剔掉 —— 否则列表裁了、
+   * 缩略图 dataUrl 还留在 state 里常驻。
+   */
   useEffect(() => {
     if (!api?.lanInboxThumb) return
-    inbox.forEach((entry) => {
-      if (entry.kind !== 'file' || !entry.mime.startsWith('image/') || entry.id in thumbs) return
-      setThumbs((prev) => ({ ...prev, [entry.id]: undefined }))
-      api
-        .lanInboxThumb!(entry.id)
-        .then((url) => setThumbs((prev) => ({ ...prev, [entry.id]: url })))
-        .catch(() => setThumbs((prev) => ({ ...prev, [entry.id]: null })))
+    const liveIds = new Set(inbox.map((entry) => entry.id))
+    let cancelled = false
+    setThumbs((prev) => {
+      const next: Record<string, string | null | undefined> = {}
+      for (const id of Object.keys(prev)) if (liveIds.has(id)) next[id] = prev[id]
+      return next
     })
+
+    const requested = new Set(Object.keys(thumbs))
+    const pending = inbox.filter(
+      (entry) => entry.kind === 'file' && entry.mime.startsWith('image/') && !requested.has(entry.id),
+    )
+    if (pending.length === 0) return
+    const CONCURRENCY = 3
+    let cursor = 0
+    const worker = async () => {
+      while (!cancelled && cursor < pending.length) {
+        const entry = pending[cursor++]
+        setThumbs((prev) => ({ ...prev, [entry.id]: undefined }))
+        try {
+          const url = await api!.lanInboxThumb!(entry.id)
+          if (!cancelled) setThumbs((prev) => ({ ...prev, [entry.id]: url }))
+        } catch {
+          if (!cancelled) setThumbs((prev) => ({ ...prev, [entry.id]: null }))
+        }
+      }
+    }
+    for (let i = 0; i < Math.min(CONCURRENCY, pending.length); i++) void worker()
+    return () => {
+      cancelled = true
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inbox])
 

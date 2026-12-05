@@ -278,21 +278,31 @@ export async function runNoteAiStream(
       failure = '已取消'
       done(false)
     }
-    signal?.addEventListener('abort', abort, { once: true })
+    const onAbort = () => abort()
+    signal?.addEventListener('abort', onAbort, { once: true })
+    // abort 监听此前没进 offs，done 后若 signal 还活着就一直在（长生命周期的 signal 会累积）
+    offs.push(() => signal?.removeEventListener('abort', onAbort))
 
-    void api.startTranslateStream!({
-      requestId,
-      url,
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        model: config.model.trim(),
-        messages,
-        stream: true,
-        temperature: 0.7,
-        max_tokens: 2048,
-      }),
-      timeout: 180000,
+    // 启动失败时 stream end 可能永远不来，监听器和 Promise 就悬着；失败直接走 done 收尾
+    Promise.resolve(
+      api.startTranslateStream!({
+        requestId,
+        url,
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: config.model.trim(),
+          messages,
+          stream: true,
+          temperature: 0.7,
+          max_tokens: 2048,
+        }),
+        timeout: 180000,
+      }) as unknown,
+    ).catch((err: unknown) => {
+      if (failure) return
+      failure = err instanceof Error ? err.message : '请求失败'
+      done(false)
     })
   })
 }

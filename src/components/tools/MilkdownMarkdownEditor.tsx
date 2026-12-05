@@ -99,6 +99,7 @@ import {
 } from './markdown/milkdownCommands'
 import { SNIPPETS } from '../../utils/markdownSnippets'
 import { uploadSyncImage } from '../../utils/cloudflareSync'
+import { imageToCompressedDataUrl } from '../../utils/imageCompress'
 import type { MarkdownCommand } from './markdown/toolbarSpec'
 import type { ToolbarItemState } from './markdown/MarkdownToolbar'
 
@@ -485,7 +486,7 @@ export default function MilkdownMarkdownEditor({
                 void (async () => {
                   try {
                     const res = await uploadSyncImage(imageFile, imageFile.name)
-                    const url = res.ok && res.url ? res.url : await fileToDataUrl(imageFile)
+                    const url = res.ok && res.url ? res.url : await imageToCompressedDataUrl(imageFile, fileToDataUrl)
                     insertMilkdownImage(editorRef.current, url, imageFile.name)
                   } catch (err) {
                     console.error('Milkdown 图片上传/插入失败:', err)
@@ -504,7 +505,7 @@ export default function MilkdownMarkdownEditor({
                 void (async () => {
                   try {
                     const res = await uploadSyncImage(imageFile, imageFile.name)
-                    const url = res.ok && res.url ? res.url : await fileToDataUrl(imageFile)
+                    const url = res.ok && res.url ? res.url : await imageToCompressedDataUrl(imageFile, fileToDataUrl)
                     insertMilkdownImage(editorRef.current, url, imageFile.name)
                   } catch (err) {
                     console.error('Milkdown 图片上传/插入失败:', err)

@@ -24,6 +24,7 @@ import {
   type SegmentOption,
 } from '../ui'
 import Tooltip from '../ui/Tooltip'
+import VirtualList from '../ui/VirtualList'
 import { useToast } from '../ui/Toast'
 import {
   canvasToBlob,
@@ -51,8 +52,16 @@ interface BatchResult {
 interface BatchItem {
   id: string
   file: File
-  /** 原图的 object URL，用于缩略图与解码 */
+  /** 原图的 object URL，用于转换时解码（缩略图不直接用它） */
   url: string
+  /**
+   * 40×40 缩略图的 object URL。
+   *
+   * 以前列表直接用原图 url 渲染 40px 缩略图：拖入 50 张 4K 图时，浏览器要为
+   * 每张原图分配一份完整解码位图（单张几十 MB）才能缩到 40px 显示，峰值很高。
+   * 这里入队时统一压成 80px 的小图给列表用，原图只在「转换」时才解码。
+   */
+  thumbUrl?: string
   width: number
   height: number
   status: BatchStatus
@@ -84,6 +93,44 @@ function newId() {
 
 function baseNameOf(file: File) {
   return file.name.replace(/\.[^.]+$/, '') || 'image'
+}
+
+/** 列表缩略图边长（@2x 覆盖 40px 显示尺寸即可，再大就是白烧内存） */
+const THUMB_EDGE = 80
+
+/** 一张图生成小缩略图 object URL；失败返回 undefined（渲染时回退原图） */
+async function makeThumbUrl(file: File): Promise<string | undefined> {
+  if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) return undefined
+  let src = ''
+  let thumbCanvas: HTMLCanvasElement | null = null
+  try {
+    src = URL.createObjectURL(file)
+    const img = await loadImage(src)
+    const natural = Math.max(img.naturalWidth, img.naturalHeight) || 1
+    const scale = Math.min(1, THUMB_EDGE / natural)
+    const w = Math.max(1, Math.round(natural * scale))
+    const h = Math.max(1, Math.round(img.naturalHeight * scale))
+    const canvas = document.createElement('canvas')
+    thumbCanvas = canvas
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return undefined
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(img, 0, 0, w, h)
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.8))
+    return blob ? URL.createObjectURL(blob) : undefined
+  } catch {
+    return undefined
+  } finally {
+    if (src) URL.revokeObjectURL(src)
+    // 离屏 canvas 位图不随引用回收，显式清零（见 imageCompress.ts 同类原因）
+    if (thumbCanvas) {
+      thumbCanvas.width = 0
+      thumbCanvas.height = 0
+    }
+  }
 }
 
 /** 单张转换：与单图工具同一套换算，只是参数来自批量面板自己的设置 */
@@ -157,7 +204,7 @@ function BatchRow({
   return (
     <li className="flex items-center gap-3 px-4 py-2.5">
       <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-notion-50 ring-1 ring-notion-300">
-        <img src={item.url} alt="" className="max-h-full max-w-full object-contain" />
+        <img src={item.thumbUrl || item.url} alt="" className="max-h-full max-w-full object-contain" />
       </div>
 
       <div className="min-w-0 flex-1">
@@ -237,7 +284,10 @@ export default function ImageBatchPanel() {
   }, [items])
   useEffect(
     () => () => {
-      itemsRef.current.forEach((item) => URL.revokeObjectURL(item.url))
+      itemsRef.current.forEach((item) => {
+        URL.revokeObjectURL(item.url)
+        if (item.thumbUrl) URL.revokeObjectURL(item.thumbUrl)
+      })
     },
     [],
   )
@@ -248,26 +298,38 @@ export default function ImageBatchPanel() {
       showToast('只能处理图片文件', 'error')
       return
     }
-    const loaded = await Promise.all(
-      accepted.map(async (file): Promise<BatchItem | null> => {
+    /*
+     * 并发受限地逐张建项：每张都要先完整解码一次取尺寸再缩缩略图，
+     * 一次 Promise.all 几十张 4K 图会同时解码几十个位图，页面直接卡死。
+     * 这里最多同时 4 张在途，其余排队。
+     */
+    const results: (BatchItem | null)[] = new Array(accepted.length).fill(null)
+    let cursor = 0
+    const DECODE_CONCURRENCY = 4
+    const worker = async () => {
+      while (cursor < accepted.length) {
+        const index = cursor++
+        const file = accepted[index]
         const url = URL.createObjectURL(file)
         try {
           const img = await loadImage(url)
-          return {
+          results[index] = {
             id: newId(),
             file,
             url,
+            thumbUrl: await makeThumbUrl(file),
             width: img.naturalWidth || 1024,
             height: img.naturalHeight || 1024,
             status: 'idle',
           }
         } catch {
           URL.revokeObjectURL(url)
-          return null
+          results[index] = null
         }
-      }),
-    )
-    const ok = loaded.filter((item): item is BatchItem => item !== null)
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(DECODE_CONCURRENCY, accepted.length) }, worker))
+    const ok = results.filter((item): item is BatchItem => item !== null)
     if (ok.length > 0) setItems((prev) => [...prev, ...ok])
     const failed = accepted.length - ok.length
     if (failed > 0) showToast(`${failed} 张图片解码失败，已跳过`, 'error')
@@ -275,12 +337,18 @@ export default function ImageBatchPanel() {
 
   const removeItem = (id: string) => {
     const target = items.find((item) => item.id === id)
-    if (target) URL.revokeObjectURL(target.url)
+    if (target) {
+      URL.revokeObjectURL(target.url)
+      if (target.thumbUrl) URL.revokeObjectURL(target.thumbUrl)
+    }
     setItems((prev) => prev.filter((item) => item.id !== id))
   }
 
   const clearAll = () => {
-    items.forEach((item) => URL.revokeObjectURL(item.url))
+    items.forEach((item) => {
+      URL.revokeObjectURL(item.url)
+      if (item.thumbUrl) URL.revokeObjectURL(item.thumbUrl)
+    })
     setItems([])
   }
 
@@ -422,17 +490,30 @@ export default function ImageBatchPanel() {
               </span>
             </button>
           ) : (
-            <ul className="divide-y divide-notion-200">
-              {items.map((item) => (
-                <BatchRow
-                  key={item.id}
-                  item={item}
-                  locked={running}
-                  onDownload={() => downloadOne(item)}
-                  onRemove={() => removeItem(item.id)}
-                />
-              ))}
-            </ul>
+            /*
+             * 虚拟列表：批量任务动辄几十上百张，全部渲染会长期挂着一整排 <img>。
+             * 行高固定 60（py-2.5×2 + h-10 缩略图 + 分隔线），所以可以直接复用
+             * 项目自带的等高行 VirtualList。ToolCard 是 flex 列布局，列表用 flex-1
+             * 吃掉中间剩余高度，由 VirtualList 自己是滚动容器。
+             */
+            <div className="flex min-h-0 flex-col">
+              <VirtualList
+                className="max-h-[60vh] overflow-y-auto divide-y divide-notion-200"
+                items={items}
+                rowHeight={60}
+                getRowKey={(item) => item.id}
+                renderRow={(item) => (
+                  <div className="h-full bg-glass">
+                    <BatchRow
+                      item={item}
+                      locked={running}
+                      onDownload={() => downloadOne(item)}
+                      onRemove={() => removeItem(item.id)}
+                    />
+                  </div>
+                )}
+              />
+            </div>
           )}
 
           <ToolCardFooter>

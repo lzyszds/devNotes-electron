@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useToolDirty } from '../../utils/toolDirtyBus'
 import {
   Copy,
   History,
@@ -264,6 +265,8 @@ export default function ColorPaletteTool() {
   const [color, setColor] = useState<RGBA>({ r: 79, g: 70, b: 229, a: 1 })
   const [hexInput, setHexInput] = useState('#4F46E5')
   const [showHistory, setShowHistory] = useState(false)
+  // 调过的颜色（非默认靛蓝）或手输过的 HEX 不该在切走后被淘汰
+  useToolDirty('color-palette', hexInput !== '#4F46E5')
   /* 自绘选色器用的 HSV 坐标（SV 面板 / 色相条直接驱动它） */
   const [hsv, setHsv] = useState<HSV>(() => rgbToHsv({ r: 79, g: 70, b: 229, a: 1 }))
 

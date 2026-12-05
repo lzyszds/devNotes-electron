@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { handleTextareaKeyDown } from "../../utils/textareaIndent";
+import { useToolDirty } from "../../utils/toolDirtyBus";
 import {
   AlertCircle,
   ArrowUpRight,
@@ -72,6 +73,11 @@ export default function WebsocketTool() {
   }, [logs]);
   const [status, setStatus] = useState<number>(WebSocket.CLOSED);
   const [showHistory, setShowHistory] = useState(false);
+  // 连接中、已连上、有消息日志、或地址/消息被改过：任何一种都不该被 LRU 淘汰
+  useToolDirty(
+    'websocket',
+    status === WebSocket.OPEN || status === WebSocket.CONNECTING || logs.length > 0 || !!message || url !== "wss://echo.websocket.events",
+  );
 
   const socketRef = useRef<WebSocket | null>(null);
   const logIdRef = useRef(0);

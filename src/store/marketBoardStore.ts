@@ -17,6 +17,19 @@ export type MarketTab =
 
 export type RefreshIntervalSec = 0 | 1 | 3 | 5 | 10 | 15 | 30 | 60;
 
+/** K 线缓存条目上限：每个 symbol+周期一串数，几百条足够覆盖常用自选，超出丢最早的 key */
+const MAX_CANDLE_KEYS = 200
+
+function trimCandlesCache(cache: Record<string, number[]>): Record<string, number[]> {
+  const keys = Object.keys(cache)
+  if (keys.length <= MAX_CANDLE_KEYS) return cache
+  // 对象插入顺序即为写入先后，保留最近写入的这批
+  const keep = keys.slice(keys.length - MAX_CANDLE_KEYS)
+  const next: Record<string, number[]> = {}
+  for (const k of keep) next[k] = cache[k]
+  return next
+}
+
 export type MarketWatchItem = {
   symbol: string;
   name: string;
@@ -176,7 +189,7 @@ function adoptLegacyInto(
     candles &&
     typeof candles === "object"
   ) {
-    next.candlesCache = candles;
+    next.candlesCache = trimCandlesCache(candles);
   }
 
   const lastUpdated = peekLegacyLocalJson<number>(
@@ -249,7 +262,9 @@ export const useMarketBoardStore = create<MarketBoardState>()(
       setWatchlist: (watchlist) => set({ watchlist }),
       setAlerts: (alerts) => set({ alerts }),
       setQuotesCache: (quotesCache) => set({ quotesCache }),
-      setCandlesCache: (candlesCache) => set({ candlesCache }),
+      // K 线缓存按 symbol+周期逐条累积且会持久化，只增不减；超出上限就丢最早的条目
+      setCandlesCache: (candlesCache) =>
+        set({ candlesCache: trimCandlesCache(candlesCache) }),
       setLastUpdated: (lastUpdated) => set({ lastUpdated }),
       setMarketTab: (marketTab) => set({ marketTab }),
       setSelectedSymbol: (selectedSymbol) => set({ selectedSymbol }),
@@ -265,7 +280,7 @@ export const useMarketBoardStore = create<MarketBoardState>()(
         watchlist: s.watchlist,
         alerts: s.alerts,
         quotesCache: s.quotesCache,
-        candlesCache: s.candlesCache,
+        candlesCache: trimCandlesCache(s.candlesCache),
         lastUpdated: s.lastUpdated,
         marketTab: s.marketTab,
         selectedSymbol: s.selectedSymbol,

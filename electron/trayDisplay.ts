@@ -282,11 +282,17 @@ async function paintTrayText(
   for (let attempt = 0; attempt < 2 && !shot; attempt++) {
     try {
       await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, 60)
-        win.webContents.once('paint', () => {
+        // 命名回调 + 两条路径都手动摘除：原先 once('paint') 在 60ms 超时先 resolve 时
+        // 监听器还挂着（once 只在触发时才自动摘），每画一次就多积一个，离屏窗长期常驻会累积
+        const onPaint = () => {
           clearTimeout(timer)
           setTimeout(resolve, 16)
-        })
+        }
+        const timer = setTimeout(() => {
+          win.webContents.removeListener('paint', onPaint)
+          resolve()
+        }, 60)
+        win.webContents.once('paint', onPaint)
         win.setContentSize(CANVAS_W, pixelH)
       })
       const cap = await win.webContents.capturePage({ x: 0, y: 0, width: pixelW, height: pixelH })

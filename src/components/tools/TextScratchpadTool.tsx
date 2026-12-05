@@ -1,6 +1,7 @@
 import { platform } from '../../platform'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { handleTextareaKeyDown } from '../../utils/textareaIndent'
+import { useToolDirty } from '../../utils/toolDirtyBus'
 import {
   Check,
   Copy,
@@ -56,6 +57,8 @@ export default function TextScratchpadTool() {
 
   const [text, setText] = useState('')
   const [loaded, setLoaded] = useState(false)
+  // 草稿纸有「未保存」状态时（savedAt 落后于编辑）不能淘汰，怕丢失未落盘内容
+  useToolDirty('scratchpad', loaded && !!text)
   const [savedAt, setSavedAt] = useState<number | null>(null)
   const [mode, setMode] = useState<'edit' | 'preview'>('edit')
 

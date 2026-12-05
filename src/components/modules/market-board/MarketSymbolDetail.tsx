@@ -25,6 +25,8 @@ type Props = {
   onBack: () => void;
   /** 切到 AI 研判 Tab 并锁定这只标的；由看板父组件决定怎么跳 */
   onOpenResearch?: () => void;
+  /** 看板是否在用户眼前（激活且窗口可见）；false 时停掉成交流/K线轮询 */
+  active?: boolean;
 };
 
 type SymbolNewsItem = {
@@ -198,6 +200,7 @@ export default function MarketSymbolDetail({
   quote,
   onBack,
   onOpenResearch,
+  active = true,
 }: Props) {
   const [candleInterval, setCandleInterval] = useState<CandleInterval>("1h");
   const [series, setSeries] = useState<number[]>([]);
@@ -303,8 +306,10 @@ export default function MarketSymbolDetail({
     void fetchNews({ force: false, silent: false });
   }, [item.symbol, item.name, item.asset]);
 
-  // 定时静默轮询：如果用户设置了自动刷新，按设定的频率定时静默刷新
+  // 定时静默轮询：如果用户设置了自动刷新，按设定的频率定时静默刷新。
+  // 切去其他模块或窗口隐藏时 active=false，先停轮询，免得后台一直拉成交流/K线
   useEffect(() => {
+    if (!active) return;
     if (refreshIntervalSec <= 0) return;
     // 资金流成交流可跟随设定的节奏（保底 3s 刷新）
     const tradeInterval = Math.max(3, refreshIntervalSec) * 1000;
@@ -323,7 +328,7 @@ export default function MarketSymbolDetail({
       clearInterval(tradeTimer);
       clearInterval(newsTimer);
     };
-  }, [refreshIntervalSec, fetchTrades, fetchNews, fetchChart]);
+  }, [active, refreshIntervalSec, fetchTrades, fetchNews, fetchChart]);
 
   const handleRefreshAll = async () => {
     if (refreshingAll) return;

@@ -1679,6 +1679,7 @@ export default function MarketBoard({
               <MarketSymbolDetail
                 item={active}
                 quote={activeQuote}
+                active={watching}
                 onBack={() => setDetailOpen(false)}
                 onOpenResearch={() => {
                   setDetailOpen(false);

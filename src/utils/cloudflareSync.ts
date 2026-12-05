@@ -752,12 +752,18 @@ export async function decryptData(payload: string, password: string): Promise<st
 }
 
 function bufferToBase64(buffer: ArrayBuffer): string {
+  /*
+   * 分块转：以前逐字节 binary += CharCode 会反复重建字符串（O(n²)），几十 MB 的
+   * 同步包能瞬间制造数百 MB 中间串和 GC 抖动。按 0x8000 一片调 fromCharCode
+   * （避开超长参数列表的调用栈上限）再 join 一次。
+   */
   const bytes = new Uint8Array(buffer)
-  let binary = ''
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i])
+  const CHUNK = 0x8000
+  const chunks: string[] = []
+  for (let i = 0; i < bytes.byteLength; i += CHUNK) {
+    chunks.push(String.fromCharCode(...bytes.subarray(i, i + CHUNK)))
   }
-  return window.btoa(binary)
+  return window.btoa(chunks.join(''))
 }
 
 function base64ToBuffer(base64: string): ArrayBuffer {

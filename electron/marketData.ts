@@ -227,6 +227,8 @@ function logGateOnce(url: string, authenticated: boolean, data: unknown) {
   const last = gateLogAt.get(url) ?? 0
   if (now - last < GATE_LOG_INTERVAL_MS) return
   gateLogAt.set(url, now)
+  // 行情/账户接口的带参 URL 每轮都不同，不设上限这个 Map 只增不减
+  if (gateLogAt.size > 100) gateLogAt.delete(gateLogAt.keys().next().value as string)
   console.log('[Gate]', authenticated ? 'AUTH' : 'PUB', url, data)
 }
 

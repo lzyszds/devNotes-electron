@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { handleTextareaKeyDown } from '../../utils/textareaIndent'
+import { useToolDirty } from '../../utils/toolDirtyBus'
 import type { ModeRequest } from '../../utils/toolModeRequest'
 import { ArrowDown, History, KeyRound, Search, Shuffle, TriangleAlert, X } from 'lucide-react'
 import { useToolHistory } from '../../hooks/useToolHistory'
@@ -104,6 +105,8 @@ export default function EncodeTool({
 }: { initialType?: string; modeRequest?: ModeRequest | null } = {}) {
   const [input, setInput] = useState('')
   const [output, setOutput] = useState('')
+  // 输入/输出都是本地 state（不落盘）。三个入口各挂一个实例，共用同一个 id 即可
+  useToolDirty('en-decode', !!(input || output))
   // 工具库里的 Base64 / URL 是同一个工具的不同入口，各自指定落点模式；
   // 以后新开入口只要传 initialType，不用再复制一份组件
   const [activeType, setActiveType] = useState(

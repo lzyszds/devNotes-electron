@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { handleTextareaKeyDown } from '../../utils/textareaIndent'
+import { useToolDirty } from '../../utils/toolDirtyBus'
 import { Check, File as FileIcon, KeyRound, ShieldCheck, ShieldX, TriangleAlert, X } from 'lucide-react'
 import {
   BODY_TEXTAREA,
@@ -200,6 +201,8 @@ export default function SignatureTool() {
   const [message, setMessage] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [expected, setExpected] = useState('')
+  // 密钥、待签名内容、上传的文件都不落盘，切走重挂就没了
+  useToolDirty('signature', !!(key || message || file || expected))
 
   const [result, setResult] = useState('')
   const [error, setError] = useState('')

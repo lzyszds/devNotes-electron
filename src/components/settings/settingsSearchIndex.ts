@@ -1,4 +1,4 @@
-import type { SettingsSection } from "../modals/SettingsModal";
+import type { SettingsSection } from "../modals/settingsSections";
 
 export interface SettingsSearchEntry {
   id: string;

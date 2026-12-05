@@ -1,5 +1,5 @@
 import { platform } from '../../platform'
-import { useState, useRef, useEffect, useMemo, useCallback, forwardRef } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback, forwardRef, lazy, Suspense } from "react";
 import type { ComponentType } from "react";
 import {
   PanelLeft,
@@ -35,11 +35,20 @@ import {
 import NotesSidebar from "../modules/markdown-notes/NotesSidebar";
 import SnippetsSidebar from "../modules/snippets/SnippetsSidebar";
 import AiChatSidebar from "../modules/ai-chat/AiChatSidebar";
-import ProxyPanel from "../settings/ProxyPanel";
-import ToolPage from "../../pages/ToolPage";
-import ComputerSuite from "../modules/computer-suite/ComputerSuite";
-import MarketBoard from "../modules/market-board/MarketBoard";
-import WorkspaceOverview from "../modules/workspace/WorkspaceOverview";
+import ToolPage, { prefetchToolChunk } from "../../pages/ToolPage";
+/*
+ * 一级大模块全部改 lazy：代理面板（framer-motion 等）、电脑配置、行情看板
+ * （@tanstack/react-table、marked）、工作区概览都是「点进去才用」的，静态 import
+ * 会把它们的依赖一起塞进首屏包并立刻解析执行。改成 lazy 后首屏只认路由，
+ * 真正切过去那一刻才去取各自 chunk。
+ *
+ * 注意：这些模块都有 visited 门槛（首次进入才挂载），lazy 首次渲染会短暂落到
+ * Suspense fallback —— fallback 用与内容区同色的纯白，不产生视觉跳变（同 ToolPage）。
+ */
+const ProxyPanel = lazy(() => import("../settings/ProxyPanel"));
+const ComputerSuite = lazy(() => import("../modules/computer-suite/ComputerSuite"));
+const MarketBoard = lazy(() => import("../modules/market-board/MarketBoard"));
+const WorkspaceOverview = lazy(() => import("../modules/workspace/WorkspaceOverview"));
 import {
   ResizableHandle,
   ResizablePanel,
@@ -53,10 +62,11 @@ import {
   WorkspaceSearchInput,
 } from "./WorkspaceSidebar";
 import { useNotes } from "../../context/NotesContext";
-import SettingsModal, {
+/* 分区元数据与类型从轻量文件取，不把整个设置弹窗（连带全部设置面板）拉回首屏 */
+import {
   SETTINGS_SECTIONS,
   type SettingsSection,
-} from "../modals/SettingsModal";
+} from "../modals/settingsSections";
 import { useSnippets } from "../modules/snippets/useSnippets";
 import { setSelectedSnippetId } from "../modules/snippets/SnippetsSidebar";
 import Tooltip from "../ui/Tooltip";
@@ -82,6 +92,31 @@ import { useAppReminderRunner } from "../../hooks/useAppReminderRunner";
 import { copyText } from "../../utils/clipboard";
 import { matchQuickCalculator } from "../../utils/cmdCalculator";
 import { useUiPrefsStore } from "../../store/uiPrefsStore";
+
+/* 设置弹窗本体（连带全部设置面板）改 lazy：只有真正打开设置那一刻才需要它 */
+const SettingsModal = lazy(() => import("../modals/SettingsModal"));
+
+/**
+ * 大模块 lazy chunk 的加载占位。
+ *
+ * 与 ToolPage 同思路：本地 chunk 通常几十毫秒就到，立刻放转圈动画只会闪一下。
+ * 先铺与内容区同色、同圆角的纯白（不产生视觉跳变），超过 400ms 还没到才显示加载态。
+ */
+function LazyModuleFallback() {
+  const [showLoader, setShowLoader] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShowLoader(true), 400);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!showLoader) {
+    return <div className="h-full w-full rounded-[inherit] bg-white" />;
+  }
+  return (
+    <div className="h-full w-full flex items-center justify-center bg-white">
+      <span className="text-xs text-notion-muted">正在加载…</span>
+    </div>
+  );
+}
 
 /** 2字短标签映射 */
 function getToolShortLabel(toolId: string): string {
@@ -447,14 +482,18 @@ export default function DashboardLayout({
       active: boolean;
       onClick: () => void;
       onContextMenu?: React.MouseEventHandler<HTMLButtonElement>;
+      /** 悬停/聚焦时预取目标工具 chunk（按需预取，见 ToolPage.prefetchToolChunk） */
+      onPrefetch?: () => void;
       children: React.ReactNode;
     }
-  >(({ label, active, onClick, onContextMenu, children }, ref) => (
+  >(({ label, active, onClick, onContextMenu, onPrefetch, children }, ref) => (
     <button
       ref={ref}
       type="button"
       onClick={onClick}
       onContextMenu={onContextMenu}
+      onMouseEnter={onPrefetch}
+      onFocus={onPrefetch}
       aria-label={label}
       className={`relative w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs transition-colors cursor-pointer ${active
         ? "bg-white text-ink font-semibold shadow-[0_1px_2px_rgba(17,21,28,0.08)]"
@@ -519,6 +558,24 @@ export default function DashboardLayout({
   useEffect(() => {
     if (isMarketBoardActive) setMarketBoardVisited(true);
   }, [isMarketBoardActive]);
+
+  /*
+   * 三套二级侧栏（笔记 / 智聊 / 代码）首次激活才挂载，挂载后保活。
+   * 原先它们首屏一并静态挂载（display:none 藏着），三套侧栏的组件树、列表与
+   * 各自的订阅首屏就全跑一遍；改用 visited 门槛后，没进去过的侧栏零成本。
+   */
+  const [notesSidebarVisited, setNotesSidebarVisited] = useState(() => isMarkdownActive);
+  useEffect(() => {
+    if (isMarkdownActive) setNotesSidebarVisited(true);
+  }, [isMarkdownActive]);
+  const [aiSidebarVisited, setAiSidebarVisited] = useState(() => isAiChatActive);
+  useEffect(() => {
+    if (isAiChatActive) setAiSidebarVisited(true);
+  }, [isAiChatActive]);
+  const [snippetsSidebarVisited, setSnippetsSidebarVisited] = useState(() => isSnippetsActive);
+  useEffect(() => {
+    if (isSnippetsActive) setSnippetsSidebarVisited(true);
+  }, [isSnippetsActive]);
 
   /* 概览从首屏就可能可见（默认路由），初值直接按当前激活算，避免首帧空一拍 */
   const [overviewVisited, setOverviewVisited] = useState(() => isOverviewActive);
@@ -1447,6 +1504,7 @@ export default function DashboardLayout({
                     label={item.label}
                     active={isActive}
                     onClick={() => handleSelectRoute(item)}
+                    onPrefetch={() => prefetchToolChunk(item.id)}
                     onContextMenu={
                       item.hasRouteMenu
                         ? (e) => openRouteMenu(item.id as RouteMenuId, e)
@@ -1504,6 +1562,8 @@ export default function DashboardLayout({
               <button
                 type="button"
                 onClick={() => openSettings("general")}
+                onMouseEnter={() => void import("../modals/SettingsModal")}
+                onFocus={() => void import("../modals/SettingsModal")}
                 aria-label="设置"
                 className="relative w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs text-ink-muted hover:text-ink hover:bg-white/60 transition-colors cursor-pointer"
               >
@@ -1555,11 +1615,13 @@ export default function DashboardLayout({
                   display: isMarkdownActive ? "flex" : "none",
                 }}
               >
-                <NotesSidebar
-                  onCollapse={() => setIsSidebarOpen(false)}
-                  isFolderTreeOpen={isFolderTreeOpen}
-                  onToggleFolderTree={toggleFolderTree}
-                />
+                {notesSidebarVisited && (
+                  <NotesSidebar
+                    onCollapse={() => setIsSidebarOpen(false)}
+                    isFolderTreeOpen={isFolderTreeOpen}
+                    onToggleFolderTree={toggleFolderTree}
+                  />
+                )}
               </div>
 
               {/* 智聊会话侧栏保活：接入全局 Resizable 与 ⌘B 折叠 */}
@@ -1569,7 +1631,7 @@ export default function DashboardLayout({
                   display: isAiChatActive ? "flex" : "none",
                 }}
               >
-                <AiChatSidebar />
+                {aiSidebarVisited && <AiChatSidebar />}
               </div>
 
               {/* 代码片段侧栏保活 */}
@@ -1579,11 +1641,13 @@ export default function DashboardLayout({
                   display: isSnippetsActive ? "flex" : "none",
                 }}
               >
-                <SnippetsSidebar
-                  onCollapse={() => setIsSidebarOpen(false)}
-                  isFolderTreeOpen={isFolderTreeOpen}
-                  onToggleFolderTree={toggleFolderTree}
-                />
+                {snippetsSidebarVisited && (
+                  <SnippetsSidebar
+                    onCollapse={() => setIsSidebarOpen(false)}
+                    isFolderTreeOpen={isFolderTreeOpen}
+                    onToggleFolderTree={toggleFolderTree}
+                  />
+                )}
               </div>
 
               {/* 常规工具箱视图：只在工具集合激活时渲染与展示 */}
@@ -1661,6 +1725,8 @@ export default function DashboardLayout({
                             <div
                               key={tool.id}
                               onClick={() => onOpenTool(tool.id)}
+                              onMouseEnter={() => prefetchToolChunk(tool.id)}
+                              onFocus={() => prefetchToolChunk(tool.id)}
                               className={`group relative px-2.5 py-2 rounded-lg transition-all cursor-pointer flex items-center gap-2.5 ${isSelected
                                 ? "bg-white shadow-[0_1px_3px_rgba(0,0,0,0.05),0_1px_1px_rgba(0,0,0,0.02)] ring-1 ring-black/[0.08]"
                                 : "bg-transparent hover:bg-black/[0.035] text-notion-ink"
@@ -1754,7 +1820,9 @@ export default function DashboardLayout({
                         style={{ display: isProxyActive ? "flex" : "none" }}
                       >
                         <div className="min-h-0 flex-1">
-                          <ProxyPanel />
+                          <Suspense fallback={<LazyModuleFallback />}>
+                            <ProxyPanel />
+                          </Suspense>
                         </div>
                       </div>
                     )}
@@ -1766,7 +1834,9 @@ export default function DashboardLayout({
                         className="absolute inset-0 overflow-hidden bg-white/0"
                         style={{ display: isOverviewActive ? "block" : "none" }}
                       >
-                        <WorkspaceOverview onOpenTool={onOpenTool} />
+                        <Suspense fallback={<LazyModuleFallback />}>
+                          <WorkspaceOverview onOpenTool={onOpenTool} isActive={isOverviewActive} />
+                        </Suspense>
                       </div>
                     )}
 
@@ -1776,7 +1846,13 @@ export default function DashboardLayout({
                         className="absolute inset-0"
                         style={{ display: isSysSuiteActive ? "block" : "none" }}
                       >
-                        <ComputerSuite subTool={suiteSubTool} onSelect={handleSelectSuiteTool} />
+                        <Suspense fallback={<LazyModuleFallback />}>
+                          <ComputerSuite
+                            subTool={suiteSubTool}
+                            onSelect={handleSelectSuiteTool}
+                            isActive={isSysSuiteActive}
+                          />
+                        </Suspense>
                       </div>
                     )}
                     {marketBoardVisited && (
@@ -1784,7 +1860,9 @@ export default function DashboardLayout({
                         className="absolute inset-0"
                         style={{ display: isMarketBoardActive ? "block" : "none" }}
                       >
-                        <MarketBoard isActive={isMarketBoardActive} />
+                        <Suspense fallback={<LazyModuleFallback />}>
+                          <MarketBoard isActive={isMarketBoardActive} />
+                        </Suspense>
                       </div>
                     )}
                   </div>
@@ -1936,13 +2014,15 @@ export default function DashboardLayout({
       )}
 
       {/* ================= 全局设置弹窗 ================= */}
-      <SettingsModal
-        open={isSettingsOpen}
-        section={settingsSection}
-        onSectionChange={setSettingsSection}
-        onClose={() => setIsSettingsOpen(false)}
-        onResetSidebarWidth={handleResetSidebarWidth}
-      />
+      <Suspense fallback={null}>
+        <SettingsModal
+          open={isSettingsOpen}
+          section={settingsSection}
+          onSectionChange={setSettingsSection}
+          onClose={() => setIsSettingsOpen(false)}
+          onResetSidebarWidth={handleResetSidebarWidth}
+        />
+      </Suspense>
     </div>
   );
 }

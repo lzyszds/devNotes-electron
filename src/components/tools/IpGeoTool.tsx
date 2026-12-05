@@ -7,6 +7,7 @@ import { platform } from '../../platform'
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useToolDirty } from '../../utils/toolDirtyBus'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -25,6 +26,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useToolHistory } from '../../hooks/useToolHistory'
+import { usePageVisible } from '../../hooks/usePageVisible'
 import {
   addressScope,
   addressVersion,
@@ -122,6 +124,8 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
   const [result, setResult] = useState<IpGeoLookupResult | null>(null)
   const [probe, setProbe] = useState<IpGeoProbeBundle | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // 输入框有 IP 或已经有检测结果时，别让 Keep-Alive 把它淘汰掉
+  useToolDirty('ip-geo', !!(input || result))
   const [backupTestMsg, setBackupTestMsg] = useState<string | null>(null)
   const [now, setNow] = useState(() => new Date())
   const { history, saveHistory, clearHistory, removeHistoryItem } = useToolHistory<HistoryPayload>(
@@ -129,11 +133,14 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
     8,
   )
 
+  // 停表条件：切到别的工具，或窗口收进托盘 / 最小化。回来时立刻对一次时（下面首行 setNow）
+  const pageVisible = usePageVisible()
   useEffect(() => {
-    if (!isActive) return
+    if (!isActive || !pageVisible) return
+    setNow(new Date())
     const t = setInterval(() => setNow(new Date()), 1000)
     return () => clearInterval(t)
-  }, [isActive])
+  }, [isActive, pageVisible])
 
   const runLookup = useCallback(
     async (raw: string) => {

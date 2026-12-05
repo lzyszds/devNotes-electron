@@ -22,6 +22,9 @@ import {
   bulkDelete,
   migrateBulkKeysFromConfigSync,
   flushBulkStoreSync,
+  promoteKeyToBulk,
+  serializedSizeOf,
+  BULK_THRESHOLD_BYTES,
 } from './bulkStore'
 import {
   deleteImageFiles,
@@ -1174,7 +1177,12 @@ function openClipboardWindow(): void {
    * 点面板内部的按钮（删除、复制）不会 blur，所以不会误收。
    */
   window.on('blur', () => {
-    if (!window.isDestroyed()) window.hide()
+    /*
+     * 必须走 hideClipboardWindow 而不是裸 hide()：它顺带调 scheduleClipboardIdleDestroy，
+     * 10 分钟闲置后销毁整个渲染进程。失焦收起是最常见的收起路径，裸 hide 绕过了它，
+     * 剪贴板面板（60~120MB）就永久常驻了。
+     */
+    hideClipboardWindow()
   })
 
   /*
@@ -1720,6 +1728,15 @@ let trayShowsDualImage = false
 let lastTrayRenderedMode: TrayTitleMode | null = null
 /** 托盘上当前这张位图是否真的画成功过；失败时下次刷新要重试 */
 let trayImagePainted = false
+/**
+ * 上一次成功画到托盘上的位图 key。
+ *
+ * 之前用 lastTrayTitle 兼任位图 key，但位图模式下末尾那段又会把 lastTrayTitle
+ * 清空（见下方「位图模式下标题必须为空」），于是下一次刷新 key 永远「变了」，
+ * 每 5s 白画一张离屏位图；异步结果回来时 lastTrayTitle 也已不是 pendingKey，
+ * 画好的图直接被丢弃。两件事拆开：lastTrayTitle 只记 setTitle 的文本。
+ */
+let lastTrayBitmapKey = ''
 
 /**
  * 两行仪表的列数据：
@@ -1792,14 +1809,23 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
      * 上一层的仪表位图会一直挂着。
      */
     if (cfg.titleMode !== lastTrayRenderedMode) {
+      const prevMode = lastTrayRenderedMode
       lastTrayRenderedMode = cfg.titleMode
       lastTrayTitle = ''
+      lastTrayBitmapKey = ''
       trayImagePainted = false
       if (trayShowsDualImage && trayBaseIcon) {
         tray.setImage(trayBaseIcon)
         trayShowsDualImage = false
       }
       tray.setTitle('')
+      /*
+       * 切离位图模式时把离屏画布窗口销毁：它常驻着一个 Chromium 渲染进程
+       * （40~80MB），只在模式变化这一时刻释放一次，不会每轮刷新销毁重建。
+       */
+      const wasBitmap = prevMode === 'dual' || prevMode === 'mem_cpu'
+      const isBitmap = cfg.titleMode === 'dual' || cfg.titleMode === 'mem_cpu'
+      if (wasBitmap && !isBitmap && cfg.enabled) disposeTrayPainter()
     }
     /*
      * 位图模式：数值任何变化都要重画；画失败（离屏合成偶发）也不能记下 key，
@@ -1810,17 +1836,21 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
       : memCpuCells
         ? `memcpu:${JSON.stringify(memCpuCells)}`
         : null
-    if (bitmapKey && (bitmapKey !== lastTrayTitle || !trayImagePainted)) {
+    if (bitmapKey && (bitmapKey !== lastTrayBitmapKey || !trayImagePainted)) {
       const pendingKey = bitmapKey
-      lastTrayTitle = pendingKey
       // 离屏栅格化是异步的；用 key 防抖，过期结果丢弃，避免数字跳变时旧图盖新图
+      const pendingMode = lastTrayRenderedMode
+      lastTrayBitmapKey = pendingKey
       const render = dualColumns
         ? renderTrayDual(dualColumns, traySourceIcon ?? trayBaseIcon)
         : renderTrayStack(memCpuCells!, traySourceIcon ?? trayBaseIcon)
       void render.then((img) => {
-        if (!tray || lastTrayTitle !== pendingKey) return
+        // 模式已切走（可能连画布都销毁了）：这张图作废，且不要把旧模式的 key 留在原位
+        if (pendingMode !== lastTrayRenderedMode) return
+        if (!tray) return
         if (!img) {
-          lastTrayTitle = ''
+          // 画失败清 key：同一组读数下一轮还要重试，否则托盘一直空着
+          if (lastTrayBitmapKey === pendingKey) lastTrayBitmapKey = ''
           return
         }
         tray.setImage(img)
@@ -1861,9 +1891,13 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
         lastTrayTitle = ''
         tray.setTitle('')
       }
-    } else if (title !== lastTrayTitle) {
-      lastTrayTitle = title
-      tray.setTitle(title)
+    } else {
+      // 非位图模式：清掉位图 key，切回位图模式时要重新画，不能沿用切走前那张
+      lastTrayBitmapKey = ''
+      if (title !== lastTrayTitle) {
+        lastTrayTitle = title
+        tray.setTitle(title)
+      }
     }
   }
 
@@ -1898,10 +1932,13 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
 /** 关闭状态显示时把托盘彻底还原成基础形态 */
 function resetTrayStatus() {
   lastTrayTitle = ''
+  lastTrayBitmapKey = ''
   lastTrayTip = ''
   lastTrayMenuSignature = ''
   lastTrayRenderedMode = null
   trayImagePainted = false
+  // 状态显示整体关闭时不再需要离屏画布，释放那 40~80MB 渲染进程
+  disposeTrayPainter()
   if (!tray) return
   if (trayShowsDualImage && trayBaseIcon) {
     tray.setImage(trayBaseIcon)
@@ -1973,6 +2010,7 @@ function invalidateTrayMarket() {
   trayAccountState = hasGateCredentials() ? 'loading' : 'unconfigured'
   trayAccountError = ''
   lastTrayTitle = ''
+  lastTrayBitmapKey = ''
   lastTrayTip = ''
   lastTrayMenuSignature = ''
   /* 模式可能在托盘创建前就存好；这里清空，首次渲染按配置走一遍还原+重画 */
@@ -2806,8 +2844,9 @@ function setupIpc() {
    */
   ipcMain.on('store-get-sync', (event, key: string) => {
     try {
-      if (isBulkKey(key)) bulkGet(key)
-      event.returnValue = store.get(key)
+      // bulk key 的值只在分文件里，store.get 读到的是 undefined —— 以前这里把
+      // bulkGet 的返回值丢掉，首屏同步读 bulk key 永远拿空
+      event.returnValue = isBulkKey(key) ? bulkGet(key) : store.get(key)
     } catch {
       event.returnValue = undefined
     }
@@ -2819,10 +2858,21 @@ function setupIpc() {
     return store.get(key)
   })
 
-  ipcMain.handle('store-set', (_, key: string, value: any) => {
+  /*
+   * 统一的写入口：已知/已晋升的大 key 走分文件，其余留在 config.json。
+   * 普通 key 写完后按体积判一次，悄悄长大的立刻晋升（见 promoteKeyToBulk），
+   * 否则一个从前台长到几十 MB 的 key 会继续把整份 config.json 拖进全量序列化。
+   */
+  const writeStoreKey = (key: string, value: unknown): void => {
     if (isBulkKey(key)) {
       bulkSet(key, value)
       // 若 config.json 仍残留大 key 则剔除，保持 config.json 轻量
+      if (store.has(key)) store.delete(key)
+      return
+    }
+    const bytes = serializedSizeOf(value)
+    if (bytes >= BULK_THRESHOLD_BYTES && promoteKeyToBulk(key, bytes)) {
+      bulkSet(key, value)
       if (store.has(key)) store.delete(key)
       return
     }
@@ -2830,6 +2880,10 @@ function setupIpc() {
     if (key === CLIPBOARD_HISTORY_KEY && Array.isArray(value)) {
       commitClipboardEntries(value, false)
     }
+  }
+
+  ipcMain.handle('store-set', (_, key: string, value: any) => {
+    writeStoreKey(key, value)
   })
 
   /*
@@ -2838,15 +2892,7 @@ function setupIpc() {
    */
   ipcMain.on('store-set-sync', (event, key: string, value: unknown) => {
     try {
-      if (isBulkKey(key)) {
-        bulkSet(key, value)
-        if (store.has(key)) store.delete(key)
-      } else {
-        store.set(key, value)
-        if (key === CLIPBOARD_HISTORY_KEY && Array.isArray(value)) {
-          commitClipboardEntries(value, false)
-        }
-      }
+      writeStoreKey(key, value)
       event.returnValue = true
     } catch {
       event.returnValue = false

@@ -1,6 +1,7 @@
 import { platform } from '../../../platform'
 import { useEffect, useMemo, useState } from "react";
 import { handleTextareaKeyDown } from "../../../utils/textareaIndent";
+import { useToolDirty } from "../../../utils/toolDirtyBus";
 import {
   Copy,
   Download,
@@ -72,6 +73,8 @@ export default function SnippetsTool() {
     getSelectedSnippetId(),
   );
   const [draft, setDraft] = useState<Snippet | null>(null);
+  // 正在编辑（新建/修改）的片段还没落盘，不能被 Keep-Alive 淘汰
+  useToolDirty("snippets", draft !== null);
 
   const selected = useMemo(
     () => snippets.find((item) => item.id === selectedId) ?? null,

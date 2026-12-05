@@ -352,6 +352,12 @@ export function startLanTransfer(): Promise<LanStatus> {
 /** 停止服务，并清空电脑发出去的列表（它只属于这一次会话） */
 export function stopLanTransfer() {
   outbox = []
+  // 收件箱在服务停掉后不会再有新条目进来：放掉内存里的列表与 id→文件名索引，
+  // 下次打开工具再按需 loadInbox 从 inbox.json 读回（数据仍在盘上，零损失）。
+  // 不释放的话，大文件条目的元数据 + 索引会跟着主进程常驻到退出。
+  inbox = []
+  inboxLoaded = false
+  storedFileIndex.clear()
   if (!server) return
   server.close()
   server.closeAllConnections()
@@ -438,6 +444,9 @@ export function listOutbox(): OutboxEntry[] {
   return outbox
 }
 
+/** 发件箱上限：没有它连续拖入文件/粘贴文本会让列表无限增长 */
+const OUTBOX_MAX = 200
+
 export function addOutboxFiles(paths: string[]): OutboxEntry[] {
   const now = Date.now()
   for (const filePath of paths) {
@@ -450,6 +459,7 @@ export function addOutboxFiles(paths: string[]): OutboxEntry[] {
       // 文件已经不在了，跳过
     }
   }
+  if (outbox.length > OUTBOX_MAX) outbox = outbox.slice(0, OUTBOX_MAX)
   return outbox
 }
 
@@ -457,6 +467,7 @@ export function addOutboxText(text: string): OutboxEntry[] {
   const value = String(text ?? '')
   if (!value.trim()) return outbox
   outbox = [{ kind: 'text', id: newId(), text: value.slice(0, MAX_TEXT_CHARS), addedAt: Date.now() }, ...outbox]
+  if (outbox.length > OUTBOX_MAX) outbox = outbox.slice(0, OUTBOX_MAX)
   return outbox
 }
 

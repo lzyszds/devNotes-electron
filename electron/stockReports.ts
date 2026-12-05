@@ -256,6 +256,8 @@ const CACHE_TTL_MS = 5 * 60_000
 const MAX_REPORTS = 20
 
 let cache: { key: string; at: number; data: StockReportsPayload } | null = null
+/** 到期清空缓存的定时器；不持有它引用的数据，只让事件循环能按时跑一次 */
+let expireTimer: ReturnType<typeof setTimeout> | null = null
 
 function normalizeConfig(raw: unknown): StockReportsConfig {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Partial<StockReportsConfig>
@@ -465,6 +467,14 @@ export async function fetchStockReports(
     run: await fetchLatestRun(config.repo),
   }
   cache = { key, at: Date.now(), data: payload }
+  // 到期主动清空：payload 是全量研判报告，不读它也别让它一直占着主进程内存
+  if (!expireTimer) {
+    expireTimer = setTimeout(() => {
+      expireTimer = null
+      if (cache && Date.now() - cache.at >= CACHE_TTL_MS) cache = null
+    }, CACHE_TTL_MS)
+    expireTimer.unref?.()
+  }
   return { ...payload, cachedAt: cache.at }
 }
 

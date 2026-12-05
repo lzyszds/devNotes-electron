@@ -110,7 +110,8 @@ function DevCopyLink({
   disabled,
 }: {
   label: string
-  getText: () => string
+  /** 可以是同步取值，也可以是按需异步生成（大字符串改成点了才算） */
+  getText: () => string | Promise<string>
   disabled: boolean
 }) {
   const { showToast } = useToast()
@@ -125,7 +126,7 @@ function DevCopyLink({
   )
 
   const handleCopy = async () => {
-    const text = getText()
+    const text = await getText()
     if (!text) {
       showToast('编码还在生成，稍等一下再试', 'error')
       return
@@ -618,32 +619,37 @@ export default function ImageConvertTool() {
   /* ---------------- 内联用：DataURL ---------------- */
 
   /*
-   * 编码结果是同步取值（点下去就要拿到字符串），而 base64 生成是异步的。
-   * 所以这里改成「结果一变就先算好、存进 ref」，点击时只做一次性读取 ——
-   * 既是同步的，也避免了每次点击都把几十 KB 的字符串重算一遍。
+   * Base64 / DataURL / CSS 三份字符串都是几十 KB 级的大串，而绝大多数用户只会
+   * 点其中一两个。结果一变就预先算好并常驻，等于每转一张图就白背三份。改为
+   * 第一次真正点复制时才生成并缓存，result 一变（或换了格式）缓存作废。
    */
-  const dataUrlCache = useRef<{ dataUrl: string; base64: string; css: string } | null>(null)
+  const dataUrlCache = useRef<{ key: string; dataUrl: string } | null>(null)
+  const resultKey = useMemo(
+    () => (result ? `${result.blob.size}:${result.blob.type}` : ''),
+    [result],
+  )
   useEffect(() => {
     dataUrlCache.current = null
-    if (!result) return
-    let cancelled = false
-    void (async () => {
+  }, [resultKey])
+  const getEncoded = useCallback(
+    async (kind: 'base64' | 'dataUrl' | 'css'): Promise<string> => {
+      if (!result) return ''
       try {
-        const dataUrl = await blobToDataUrl(result.blob)
-        if (cancelled) return
-        dataUrlCache.current = {
-          dataUrl,
-          base64: dataUrl.slice(dataUrl.indexOf(',') + 1),
-          css: `background-image: url("${dataUrl}");`,
+        if (!dataUrlCache.current || dataUrlCache.current.key !== resultKey) {
+          const dataUrl = await blobToDataUrl(result.blob)
+          dataUrlCache.current = { key: resultKey, dataUrl }
         }
+        const { dataUrl } = dataUrlCache.current
+        if (kind === 'dataUrl') return dataUrl
+        if (kind === 'base64') return dataUrl.slice(dataUrl.indexOf(',') + 1)
+        return `background-image: url("${dataUrl}");`
       } catch (e) {
-        if (!cancelled) setError('生成 DataURL 失败：' + (e as Error).message)
+        setError('生成 DataURL 失败：' + (e as Error).message)
+        return ''
       }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [result])
+    },
+    [result, resultKey],
+  )
 
   // 正数是变小，负数是变大
   const savedRatio = source && result ? Math.round((1 - result.size / source.size) * 100) : null
@@ -1033,21 +1039,9 @@ export default function ImageConvertTool() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <DevCopyLink
-                    label="Base64"
-                    getText={() => dataUrlCache.current?.base64 ?? ""}
-                    disabled={!result}
-                  />
-                  <DevCopyLink
-                    label="DataURL"
-                    getText={() => dataUrlCache.current?.dataUrl ?? ""}
-                    disabled={!result}
-                  />
-                  <DevCopyLink
-                    label="CSS"
-                    getText={() => dataUrlCache.current?.css ?? ""}
-                    disabled={!result}
-                  />
+                  <DevCopyLink label="Base64" getText={() => getEncoded('base64')} disabled={!result} />
+                  <DevCopyLink label="DataURL" getText={() => getEncoded('dataUrl')} disabled={!result} />
+                  <DevCopyLink label="CSS" getText={() => getEncoded('css')} disabled={!result} />
                   <button
                     type="button"
                     onClick={exportMultiScale}

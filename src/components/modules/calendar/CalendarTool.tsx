@@ -51,6 +51,7 @@ import {
   type TimedTaskNotifyMode,
 } from '../../../store/calendarStore'
 import { runTimedTaskNow } from '../../../hooks/useAppReminderRunner'
+import { usePageVisible } from '../../../hooks/usePageVisible'
 import {
   formatDateKey,
   parseDateKey,
@@ -531,7 +532,8 @@ const INPUT_CLS =
 
 /* ---------------- 主组件 ---------------- */
 
-export default function CalendarTool() {
+export default function CalendarTool({ isActive = true }: { isActive?: boolean }) {
+  const pageVisible = usePageVisible()
   const { showToast } = useToast()
   const { openContextMenu } = useContextMenu()
 
@@ -715,10 +717,16 @@ export default function CalendarTool() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  /*
+   * 秒表驱动倒计时/时钟。Keep-Alive 下组件切走仍挂着，这个 3k 行大组件每秒整树
+   * 重渲染代价很大 —— 非当前页或窗口不可见时停表，回来的那一刻立刻对一次时。
+   */
   useEffect(() => {
+    if (!isActive || !pageVisible) return
+    setNowTick(Date.now())
     const timer = window.setInterval(() => setNowTick(Date.now()), 1000)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [isActive, pageVisible])
 
   /* ---------------- 派生数据 ---------------- */
 

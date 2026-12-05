@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react'
 import { ArrowRight, Calendar, Clock, Hash, History } from 'lucide-react'
 import { useToolHistory } from '../../hooks/useToolHistory'
+import { usePageVisible } from '../../hooks/usePageVisible'
 import { useHistoryContextMenu } from '../../hooks/useHistoryContextMenu'
+import { useToolDirty } from '../../utils/toolDirtyBus'
 import {
   BTN,
   BTN_ACTIVE,
@@ -23,6 +25,8 @@ export default function TimestampTool({ isActive = true }: { isActive?: boolean 
   const [timestampResult, setTimestampResult] = useState('')
   const [dateResult, setDateResult] = useState('')
   const [showHistory, setShowHistory] = useState(false)
+  // 时间戳/日期两条输入都是本地 state，有内容就别被 LRU 淘汰掉
+  useToolDirty('timestamp', !!(inputTimestamp || inputDate))
 
   const { history, saveHistory, clearHistory, removeHistoryItem } = useToolHistory<string>('timestamp')
   const openHistoryMenu = useHistoryContextMenu<string>({
@@ -35,11 +39,14 @@ export default function TimestampTool({ isActive = true }: { isActive?: boolean 
     onRemove: removeHistoryItem,
   })
 
+  // 同 IpGeoTool：切走或窗口隐藏就停表，避免后台每秒整页重渲染；回来立即对时
+  const pageVisible = usePageVisible()
   useEffect(() => {
-    if (!isActive) return
+    if (!isActive || !pageVisible) return
+    setCurrentTime(new Date())
     const timer = setInterval(() => setCurrentTime(new Date()), 1000)
     return () => clearInterval(timer)
-  }, [isActive])
+  }, [isActive, pageVisible])
 
   const timestampToDate = () => {
     if (!inputTimestamp) return

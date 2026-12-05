@@ -2,6 +2,8 @@ import React, { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { takeToolMode, subscribeToolMode, type ModeRequest } from '../utils/toolModeRequest'
 import { dlog } from '../utils/debugLog'
 import DevToolboxLoader from '../components/ui/DevToolboxLoader'
+import { isToolDirty } from '../utils/toolDirtyBus'
+import { isToolBusy } from '../utils/toolTabs'
 
 /*
  * 所有工具按需加载（lazy）：用户打开哪个工具才加载那个模块，
@@ -36,7 +38,6 @@ const loaders = {
   AiChatTool: () => import('../components/modules/ai-chat/AiChatTool'),
   CalendarTool: () => import('../components/modules/calendar/CalendarTool'),
 } satisfies Record<string, () => Promise<unknown>>
-type ToolChunkName = keyof typeof loaders
 
 /*
  * 所有工具按需加载（lazy）：用户打开哪个工具才渲染那个模块，
@@ -84,6 +85,52 @@ function EncodeToolEntry({ toolId, initialType }: { toolId: string; initialType?
 const EnDecodeTool = (props: any) => <EncodeToolEntry toolId="en-decode" {...props} />
 const Base64Tool = (props: any) => <EncodeToolEntry toolId="base64" initialType="base64" {...props} />
 const UrlTool = (props: any) => <EncodeToolEntry toolId="url" initialType="url" {...props} />
+
+/**
+ * toolId → chunk loader 映射，供「悬停/聚焦导航项时预取单个工具」用。
+ *
+ * 编码三件套共用 EncodeTool 一个 chunk，所以它们映射到同一个 loader；
+ * 只预取用户即将点开的那个，而不是首屏后把全部 21 个 chunk 一次性拉回来
+ * （那件事会直接解析执行 cherry-markdown / milkdown / shiki 等大依赖的顶层代码，
+ * 基本抵消 React.lazy 的收益，见文档 P1）。
+ */
+const toolLoaders: Record<string, () => Promise<unknown>> = {
+  'markdown-notes': loaders.NotesTool,
+  'json-toolbox': loaders.JsonToolbox,
+  'lan-transfer': loaders.LanTransferTool,
+  'file-hash': loaders.FileHashTool,
+  'data-convert': loaders.DataConvertTool,
+  'text-translate': loaders.TextTranslateTool,
+  'qr-code': loaders.QrCodeTool,
+  'image-convert': loaders.ImageConvertTool,
+  'en-decode': loaders.EncodeTool,
+  'timestamp': loaders.TimestampTool,
+  'regexp': loaders.RegexpTool,
+  'password': loaders.PasswordTool,
+  'base64': loaders.EncodeTool,
+  'url': loaders.EncodeTool,
+  'websocket': loaders.WebsocketTool,
+  'bitwise': loaders.BitwiseTool,
+  'snippets': loaders.SnippetsTool,
+  'scratchpad': loaders.TextScratchpadTool,
+  'signature': loaders.SignatureTool,
+  'color-palette': loaders.ColorPaletteTool,
+  'ip-geo': loaders.IpGeoTool,
+  'ai-chat': loaders.AiChatTool,
+  'calendar': loaders.CalendarTool,
+}
+
+/**
+ * 预取某个工具的 chunk（不挂载组件，只是让浏览器把文件取回模块缓存）。
+ *
+ * 在侧栏/导航项 hover 或 focus 时调用：用户「瞄准」某个工具的那几十毫秒里
+ * 把它的 chunk 提前拉回来，真正点进去时通常已能同步渲染，看不到 Suspense 占位。
+ * 未知 id（电脑配置、代理等非 ToolPage 工具）静默忽略；失败也吞掉，
+ * 真到点进去时 Suspense 会按需再加载一次并自行报错。
+ */
+export function prefetchToolChunk(toolId: string): void {
+  void toolLoaders[toolId]?.().catch(() => { })
+}
 
 const toolComponents: Record<string, React.ComponentType<any>> = {
   'markdown-notes': NotesTool,
@@ -199,80 +246,59 @@ const KeepAliveItem = React.memo(
  *
  * 性能保护：通过 KeepAliveItem 的 memo 屏障，非当前工具在后台零重绘零开销。
  */
-export default function ToolPage({ toolId }: { toolId: string }) {
-  const visitedRef = useRef<Set<string>>(new Set())
-  const [visited, setVisited] = useState<string[]>(() => {
-    // 初始只挂载第一个活跃工具，避免启动时批量渲染
-    visitedRef.current.add(toolId)
-    return [toolId]
-  })
-  /*
-   * 保证「同一个 id 只出现一次」。列表里出现重复 key 时 React 会卸载重建，
-   * 工具组件里的所有状态（编辑器实例、识别进度）都会跟着丢 —— 这就是
-   * 「识别到一半组件被重挂」的直接原因之一。
-   */
+/*
+ * Keep-Alive 的保活上限。
+ *
+ * 打开过的工具全量常驻的时候，长时使用后内存只增不减（文档实测 100~250MB）。
+ * 现在按最近使用顺序保活：访问一个工具就把它移到队尾（最新），超过上限时
+ * 从队头（最久没用）开始淘汰。下面这几类是「绝不能被淘汰」的：
+ *  - 核心编辑页：笔记 / AI 智聊（编辑器实例重建代价高，且对话上下文不能丢）；
+ *  - 有未保存内容（toolDirtyBus）或在跑任务（toolTabs 的 busy）的工具；
+ *  - 正在显示的那个（永远在队尾，天然不会被挑中，这里只是双保险）。
+ * 淘汰 = 卸载组件，它内部的 useState 随之释放。恢复时重新挂载、重新加载 chunk。
+ */
+const KEEP_ALIVE_LIMIT = 5
+const KEEP_ALIVE_ALWAYS = new Set(['markdown-notes', 'ai-chat'])
 
+function isKeepAliveProtected(id: string): boolean {
+  return KEEP_ALIVE_ALWAYS.has(id) || isToolDirty(id) || isToolBusy(id)
+}
+
+export default function ToolPage({ toolId }: { toolId: string }) {
+  /*
+   * 保活顺序表：队尾 = 最近使用。visitedRef 是它的同步镜像，供 effect 内
+   * 判断「是否已挂载」时不依赖渲染期的 state。
+   */
+  const keepAliveRef = useRef<string[]>([toolId])
+  const [visited, setVisited] = useState<string[]>([toolId])
+
+  /*
+   * 当前工具变化：把它顶到队尾，再从队头淘汰超限且不受保护的工具。
+   * 保证「同一个 id 只出现一次」—— 列表出现重复 key 时 React 会卸载重建，
+   * 编辑器实例 / 识别进度都会跟着丢。
+   */
   useEffect(() => {
-    dlog('[toolpage] 当前工具 →', toolId, '已挂载', [...visitedRef.current].join(','))
-    if (visitedRef.current.has(toolId)) return
-    visitedRef.current.add(toolId)
-    setVisited((prev) => (prev.includes(toolId) ? prev : [...prev, toolId]))
+    const next = keepAliveRef.current.filter((id) => id !== toolId)
+    next.push(toolId)
+    while (next.length > KEEP_ALIVE_LIMIT) {
+      const idx = next.findIndex((id) => id !== toolId && !isKeepAliveProtected(id))
+      if (idx === -1) break
+      const [evicted] = next.splice(idx, 1)
+      dlog('[toolpage] LRU 淘汰', evicted)
+    }
+    keepAliveRef.current = next
+    setVisited(next)
+    dlog('[toolpage] 当前工具 →', toolId, '保活', next.join(','))
   }, [toolId])
 
   /*
-   * 空闲时把还没打开过的工具 chunk 预取一遍。
-   *
-   * 效果渲染本来就是按需懒加载的，代价是「第一次进某个工具」要先等 chunk 下载 +
-   * 解析，期间只有一个空白的 Suspense 占位。这里在首屏稳定后的空闲时段把剩下的
-   * chunk 提前拉进 HTTP/模块缓存（不挂载组件，不执行 UI，只是让浏览器把文件取回来），
-   * 之后第一次点进去基本能同步渲染，连占位都看不到。
-   *
-   * 三个约束：
-   * 1. 一个一个排：并发 20 多个 chunk 会和其他首屏请求抢带宽，反而拖慢当前页；
-   * 2. requestIdleCallback 兜底成 setTimeout：老版本 Chromium / WebView 没有这个 API；
-   * 3. 文档不可见时挂起 —— 最小化 / 托盘时抢 IO 没有意义，等窗口重新可见再继续。
+   * 原先是「首屏后空闲时段把全部 21 个工具 chunk 顺序预取一遍」。实测这会把
+   * cherry-markdown / @milkdown / mermaid / shiki / @assistant-ui / tesseract 等
+   * 重依赖的顶层代码全部解析执行，首屏稳定后渲染堆涨几十上百 MB，React.lazy
+   * 的收益被吃掉大半。
+   * 现在改为按需预取：只在侧栏/导航项 hover 或 focus 时拉取「那一个」chunk
+   * （见导出的 prefetchToolChunk），未预取的工具首次进入照旧由 Suspense 兜底。
    */
-  useEffect(() => {
-    const pending = Object.keys(loaders) as ToolChunkName[]
-    if (pending.length === 0) return
-
-    let cancelled = false
-    let cursor = 0
-    let idleHandle: number | null = null
-    let timerHandle: ReturnType<typeof setTimeout> | null = null
-
-    const schedule = (fn: () => void) => {
-      if (typeof window.requestIdleCallback === 'function') {
-        idleHandle = window.requestIdleCallback(fn, { timeout: 2000 })
-      } else {
-        timerHandle = setTimeout(fn, 250)
-      }
-    }
-
-    const step = () => {
-      if (cancelled) return
-      // 应用在后台（托盘 / 最小化）就不烧 IO：等用户回来，下一帧会被重新调起
-      if (typeof document !== 'undefined' && document.hidden) {
-        document.addEventListener('visibilitychange', step, { once: true })
-        return
-      }
-      const name = pending[cursor]
-      cursor += 1
-      // 失败（离线 / 文件被删）就跳过，真到点进去时 Suspense 会自己报错
-      if (name) void loaders[name]().catch(() => { })
-      if (cursor < pending.length) schedule(step)
-    }
-
-    schedule(step)
-    return () => {
-      cancelled = true
-      if (idleHandle !== null) window.cancelIdleCallback?.(idleHandle)
-      if (timerHandle !== null) clearTimeout(timerHandle)
-      document.removeEventListener('visibilitychange', step)
-    }
-    // 只在首次挂载排一次：visitedRef 会随切换变化，但预取本就是「把没开过的都拉一遍」
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   // rounded-[inherit]：内容层顶到边缘，不继承 cf-sheet 的 22px 圆角会把外壳四角切成直角白块
   return (

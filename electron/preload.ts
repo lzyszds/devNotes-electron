@@ -33,12 +33,26 @@ interface TrayStatusConfig {
  */
 const PRELOADED_STORE_KEYS = ['devnotes-ai-chat-sessions', 'devnotes-ai-chat-active-id'] as const
 
+/*
+ * 只有主窗口才同步预读。
+ *
+ * 全量 AI 会话含聊天图片 base64，单份可达几十 MB；剪贴板（?clipboard=1）、
+ * 草稿纸（?scratch=1）、截图（?capture=1）这些辅助窗口根本不用智聊，却每个都
+ * 同步读一份，等于内存里多堆了好几份。主窗口是唯一没有 query 参数的窗口，据此区分。
+ * 非主窗口里 getCachedChatSessions 会退到异步 load 的兜底路径（本来就有）。
+ */
+const isMainWindow = !new URLSearchParams(location.search).has('clipboard')
+  && !new URLSearchParams(location.search).has('scratch')
+  && !new URLSearchParams(location.search).has('capture')
+
 const preloadedStore: Record<string, unknown> = {}
-for (const key of PRELOADED_STORE_KEYS) {
-  try {
-    preloadedStore[key] = ipcRenderer.sendSync('store-get-sync', key)
-  } catch {
-    /* 读失败就当没有，渲染层照常走异步回退 */
+if (isMainWindow) {
+  for (const key of PRELOADED_STORE_KEYS) {
+    try {
+      preloadedStore[key] = ipcRenderer.sendSync('store-get-sync', key)
+    } catch {
+      /* 读失败就当没有，渲染层照常走异步回退 */
+    }
   }
 }
 

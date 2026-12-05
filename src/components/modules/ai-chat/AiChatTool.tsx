@@ -180,12 +180,15 @@ export default function AiChatTool() {
    */
   useEffect(() => {
     const flush = () => flushChatSessions()
-    window.addEventListener('pagehide', flush)
-    document.addEventListener('visibilitychange', () => {
+    // 匿名回调摘不掉：每次重挂都会多挂一个永久监听，提取成命名回调才能对称移除
+    const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') flush()
-    })
+    }
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
       window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
       flush()
     }
   }, [])

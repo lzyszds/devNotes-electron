@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useToolDirty } from "../../utils/toolDirtyBus";
 import {
   ArrowLeftRight,
   Replace,
@@ -45,6 +46,8 @@ export default function DataConvertTool() {
   const [from, setFrom] = useState<DataFormat>("json");
   const [to, setTo] = useState<DataFormat>("yaml");
   const [input, setInput] = useState("");
+  // 待转换原文是本地 state，不落盘
+  useToolDirty("data-convert", !!input);
 
   const result = useMemo(() => {
     if (!input.trim()) return { output: "", error: "" };

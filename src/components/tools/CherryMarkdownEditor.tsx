@@ -30,6 +30,7 @@ import {
   revealCherryOutlineItem,
 } from '../../utils/cherryOutline'
 import { uploadSyncImage } from '../../utils/cloudflareSync'
+import { imageToCompressedDataUrl } from '../../utils/imageCompress'
 import { useUiPrefsStore } from '../../store/uiPrefsStore'
 import { markAppSplashReady } from '../../utils/splash'
 
@@ -318,11 +319,11 @@ export default function CherryMarkdownEditor({
             return
           }
           // 未开启云同步或上传未成功时，降级为 Data URL 保证本地即时可用
-          const url = await fileToDataUrl(file)
+          const url = await imageToCompressedDataUrl(file, fileToDataUrl)
           callback(url, { name: file.name })
         } catch (error) {
           console.error('笔记附件云端上传失败，降级本地存储:', error)
-          const url = await fileToDataUrl(file)
+          const url = await imageToCompressedDataUrl(file, fileToDataUrl)
           callback(url, { name: file.name })
         }
       },
