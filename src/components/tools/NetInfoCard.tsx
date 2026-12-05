@@ -95,11 +95,11 @@ export default function NetInfoCard() {
 
   const PublicRow = ({ label, icon, state, onQuery }: { label: string; icon: ReactNode; state: PublicState; onQuery: () => void }) => (
     <div className="flex items-center gap-3 rounded-lg bg-[#FBFBFA]/70 px-3 py-2 ">
-      <span className="flex w-[88px] shrink-0 items-center gap-1.5 text-[11.5px] font-semibold text-[#787774] ">
+      <span className="flex w-[88px] shrink-0 items-center gap-1.5 text-[11.5px] font-semibold text-notion-muted ">
         {icon}
         {label}
       </span>
-      <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] tabular-nums text-[#191918] ">
+      <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] tabular-nums text-notion-ink ">
         {state.loading ? '查询中…' : state.ip ?? (state.error ? <span className="text-rose-500">{state.error}</span> : '未查询')}
       </span>
       {state.ip && <CopyButton value={state.ip} label="复制 IP" size={13} />}
@@ -132,19 +132,19 @@ export default function NetInfoCard() {
       <div className="grid grid-cols-1 gap-4 p-3.5 lg:grid-cols-2">
         {/* 本机网卡 */}
         <div className="flex flex-col gap-2">
-          <p className="text-[11px] font-semibold text-[#787774] ">局域网地址</p>
+          <p className="text-[11px] font-semibold text-notion-muted ">局域网地址</p>
           {interfaces.length === 0 ? (
             <p className={META}>{loadingLocal ? '读取中…' : '没有读到可用的 IPv4 网卡'}</p>
           ) : (
             interfaces.map((item) => (
               <div key={`${item.name}-${item.address}`} className="flex items-center gap-2.5 rounded-lg border border-[#E6E6E3]/70 px-3 py-2 ">
-                <Wifi size={13} className="shrink-0 text-[#9A9996]" />
+                <Wifi size={13} className="shrink-0 text-notion-faint" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
                     <span className="truncate text-[12px] font-semibold text-[#2F2F2E] ">{item.name}</span>
                     <ToolTag tone={KIND_LABEL[item.kind].tone}>{KIND_LABEL[item.kind].text}</ToolTag>
                   </div>
-                  <p className="mt-0.5 font-mono text-[11.5px] tabular-nums text-[#787774] ">
+                  <p className="mt-0.5 font-mono text-[11.5px] tabular-nums text-notion-muted ">
                     {item.address} · {item.cidr}
                   </p>
                 </div>
@@ -156,12 +156,12 @@ export default function NetInfoCard() {
 
         {/* 公网出口 + 连通性 */}
         <div className="flex flex-col gap-2">
-          <p className="text-[11px] font-semibold text-[#787774] ">公网出口 IP</p>
+          <p className="text-[11px] font-semibold text-notion-muted ">公网出口 IP</p>
           <PublicRow label="直连" icon={<Globe size={12} />} state={direct} onQuery={() => void queryPublic('direct')} />
           <PublicRow label="经应用代理" icon={<Globe size={12} />} state={proxied} onQuery={() => void queryPublic('proxy')} />
           <p className={META}>查询会请求外部服务（api.ipify.org），只在点击时发起。</p>
 
-          <p className="mt-2 text-[11px] font-semibold text-[#787774] ">连通性测试（TCP）</p>
+          <p className="mt-2 text-[11px] font-semibold text-notion-muted ">连通性测试（TCP）</p>
           <div className="flex items-center gap-2">
             <input
               value={target}
@@ -171,7 +171,7 @@ export default function NetInfoCard() {
               }}
               placeholder="192.168.1.10:8080"
               spellCheck={false}
-              className="min-w-0 flex-1 rounded-lg border border-[#E6E6E3] bg-white px-2.5 py-1.5 font-mono text-[12px] text-[#191918] outline-none focus:border-brand-400   "
+              className="min-w-0 flex-1 rounded-lg border border-notion-300 bg-white px-2.5 py-1.5 font-mono text-[12px] text-notion-ink outline-none focus:border-brand-400   "
             />
             <button
               type="button"

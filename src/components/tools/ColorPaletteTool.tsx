@@ -425,7 +425,7 @@ export default function ColorPaletteTool() {
           renderItemTitle={(item) => (
             <div className="flex items-center gap-2">
               <span
-                className="w-4 h-4 rounded-md border border-[#E6E6E3] shrink-0"
+                className="w-4 h-4 rounded-md border border-notion-300 shrink-0"
                 style={{ backgroundColor: item.data }}
               />
               <span className="font-mono font-medium">{item.data}</span>
@@ -465,7 +465,7 @@ ${shadowCss}`,
                     <button
                       type="button"
                       onClick={handleEyeDropper}
-                      className="inline-flex items-center gap-1 text-xs text-[#191918] bg-[#F3F3F1] hover:bg-[#EAEAE7] border border-[#E6E6E3] px-2.5 py-1 rounded-md transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 text-xs text-notion-ink bg-notion-150 hover:bg-notion-200 border border-notion-300 px-2.5 py-1 rounded-md transition-colors cursor-pointer"
                     >
                       <Pipette size={13} />
                       <span>屏幕吸管</span>
@@ -486,7 +486,7 @@ ${shadowCss}`,
                 <div
                   ref={svArea.areaRef}
                   {...svArea.handlers}
-                  className="relative h-36 rounded-xl border border-[#E6E6E3] touch-none cursor-crosshair"
+                  className="relative h-36 rounded-xl border border-notion-300 touch-none cursor-crosshair"
                   style={{
                     background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${hsv.h}, 100%, 50%))`,
                   }}
@@ -506,7 +506,7 @@ ${shadowCss}`,
                 <div
                   ref={hueArea.areaRef}
                   {...hueArea.handlers}
-                  className="relative h-3.5 rounded-full touch-none cursor-pointer border border-[#E6E6E3]"
+                  className="relative h-3.5 rounded-full touch-none cursor-pointer border border-notion-300"
                   style={{
                     background:
                       'linear-gradient(to right, #ff0000 0%, #ffff00 16.6%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.6%, #ff00ff 83.3%, #ff0000 100%)',
@@ -526,7 +526,7 @@ ${shadowCss}`,
                   <div
                     ref={alphaArea.areaRef}
                     {...alphaArea.handlers}
-                    className="relative flex-1 h-3.5 rounded-full touch-none cursor-pointer border border-[#E6E6E3] overflow-hidden"
+                    className="relative flex-1 h-3.5 rounded-full touch-none cursor-pointer border border-notion-300 overflow-hidden"
                   >
                     <div className="absolute inset-0 bg-[linear-gradient(45deg,#EFEFEF_25%,transparent_25%),linear-gradient(-45deg,#EFEFEF_25%,transparent_25%),linear-gradient(45deg,transparent_75%,#EFEFEF_75%),linear-gradient(-45deg,transparent_75%,#EFEFEF_75%)] bg-[size:8px_8px] bg-[position:0_0,0_4px,4px_-4px,-4px_0]" />
                     <div
@@ -541,7 +541,7 @@ ${shadowCss}`,
                       }}
                     />
                   </div>
-                  <span className="text-xs font-mono text-[#787774] w-10 text-right shrink-0">
+                  <span className="text-xs font-mono text-notion-muted w-10 text-right shrink-0">
                     {Math.round(color.a * 100)}%
                   </span>
                 </div>
@@ -549,7 +549,7 @@ ${shadowCss}`,
 
               {/* 大色块预览（含 Alpha 棋盘） + HEX 输入 */}
               <div className="flex gap-3 items-center mt-3.5">
-                <div className="relative w-12 h-12 rounded-xl border border-[#E6E6E3] overflow-hidden shrink-0">
+                <div className="relative w-12 h-12 rounded-xl border border-notion-300 overflow-hidden shrink-0">
                   <div className="absolute inset-0 bg-[linear-gradient(45deg,#EFEFEF_25%,transparent_25%),linear-gradient(-45deg,#EFEFEF_25%,transparent_25%),linear-gradient(45deg,transparent_75%,#EFEFEF_75%),linear-gradient(-45deg,transparent_75%,#EFEFEF_75%)] bg-[size:12px_12px] bg-[position:0_0,0_6px,6px_-6px,-6px_0]" />
                   <div
                     className="absolute inset-0 transition-colors"
@@ -559,7 +559,7 @@ ${shadowCss}`,
 
                 <div className="flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-[#787774] w-12 shrink-0">HEX</span>
+                    <span className="text-xs font-semibold text-notion-muted w-12 shrink-0">HEX</span>
                     <input
                       type="text"
                       value={hexInput}
@@ -568,14 +568,14 @@ ${shadowCss}`,
                         const parsed = hexToRgba(e.target.value)
                         if (parsed) updateColor(parsed)
                       }}
-                      className="flex-1 h-8 px-2.5 rounded-lg border border-[#E6E6E3] text-xs font-mono text-[#191918] bg-white outline-none focus:border-[#1C1C1C]"
+                      className="flex-1 h-8 px-2.5 rounded-lg border border-notion-300 text-xs font-mono text-notion-ink bg-white outline-none focus:border-notion-char"
                     />
                   </div>
                 </div>
               </div>
 
               {/* 格式转换列表 */}
-              <div className="space-y-2 border-t border-[#E6E6E3] pt-3">
+              <div className="space-y-2 border-t border-notion-300 pt-3">
                 {[
                   { label: 'HEX', val: hexValue },
                   { label: 'RGB', val: rgbValue },
@@ -585,16 +585,16 @@ ${shadowCss}`,
                 ].map((item) => (
                   <div
                     key={item.label}
-                    className="flex items-center justify-between p-2 rounded-lg bg-[#FBFBFA] border border-[#E6E6E3] text-xs"
+                    className="flex items-center justify-between p-2 rounded-lg bg-notion-50 border border-notion-300 text-xs"
                   >
-                    <span className="font-semibold text-[#787774] w-16">{item.label}</span>
-                    <code className="flex-1 font-mono text-[#191918] truncate px-2 select-all">
+                    <span className="font-semibold text-notion-muted w-16">{item.label}</span>
+                    <code className="flex-1 font-mono text-notion-ink truncate px-2 select-all">
                       {item.val}
                     </code>
                     <button
                       type="button"
                       onClick={() => handleCopy(item.val, item.label)}
-                      className="h-6 w-6 rounded flex items-center justify-center text-[#787774] hover:text-[#191918] hover:bg-white transition-colors cursor-pointer"
+                      className="h-6 w-6 rounded flex items-center justify-center text-notion-muted hover:text-notion-ink hover:bg-white transition-colors cursor-pointer"
                       title="复制"
                     >
                       <Copy size={12} />
@@ -604,8 +604,8 @@ ${shadowCss}`,
               </div>
 
               {/* 推荐预设色彩 */}
-              <div className="mt-4 pt-3 border-t border-[#E6E6E3]">
-                <div className="text-[11px] font-semibold text-[#787774] mb-2">常用设计预设</div>
+              <div className="mt-4 pt-3 border-t border-notion-300">
+                <div className="text-[11px] font-semibold text-notion-muted mb-2">常用设计预设</div>
                 <div className="flex flex-wrap gap-2">
                   {PALETTE_PRESETS.map((p) => (
                     <button
@@ -615,13 +615,13 @@ ${shadowCss}`,
                         const parsed = hexToRgba(p.hex)
                         if (parsed) updateColor(parsed)
                       }}
-                      className="flex items-center gap-1.5 px-2 py-1 rounded-md border border-[#E6E6E3] bg-white hover:bg-[#F3F3F1] transition-all cursor-pointer text-xs"
+                      className="flex items-center gap-1.5 px-2 py-1 rounded-md border border-notion-300 bg-white hover:bg-notion-150 transition-all cursor-pointer text-xs"
                     >
                       <span
                         className="w-3 h-3 rounded-full border border-black/10 shrink-0"
                         style={{ backgroundColor: p.hex }}
                       />
-                      <span className="text-[11px] text-[#191918]">{p.name}</span>
+                      <span className="text-[11px] text-notion-ink">{p.name}</span>
                     </button>
                   ))}
                 </div>
@@ -636,7 +636,7 @@ ${shadowCss}`,
               <div className="grid grid-cols-2 gap-3">
                 {/* 与纯白对比 */}
                 <div
-                  className="p-3.5 rounded-xl border border-[#E6E6E3] flex flex-col justify-between h-28 transition-colors"
+                  className="p-3.5 rounded-xl border border-notion-300 flex flex-col justify-between h-28 transition-colors"
                   style={{ backgroundColor: rgbValue, color: '#FFFFFF' }}
                 >
                   <div className="flex items-center justify-between">
@@ -666,7 +666,7 @@ ${shadowCss}`,
 
                 {/* 与暖黑对比 */}
                 <div
-                  className="p-3.5 rounded-xl border border-[#E6E6E3] flex flex-col justify-between h-28 transition-colors"
+                  className="p-3.5 rounded-xl border border-notion-300 flex flex-col justify-between h-28 transition-colors"
                   style={{ backgroundColor: rgbValue, color: '#191918' }}
                 >
                   <div className="flex items-center justify-between">
@@ -686,7 +686,7 @@ ${shadowCss}`,
                     </span>
                     <span
                       className={`px-1 rounded ${
-                        darkRatio >= 7 ? 'bg-emerald-600 text-white' : 'bg-black/20 text-[#191918]'
+                        darkRatio >= 7 ? 'bg-emerald-600 text-white' : 'bg-black/20 text-notion-ink'
                       }`}
                     >
                       AAA {darkRatio >= 7 ? '通过' : '未达标'}
@@ -708,7 +708,7 @@ ${shadowCss}`,
                 <button
                   type="button"
                   onClick={() => handleCopy(shadowCss, '阴影 CSS 代码')}
-                  className="inline-flex items-center gap-1 text-xs text-[#191918] bg-[#F3F3F1] hover:bg-[#EAEAE7] border border-[#E6E6E3] px-2.5 py-1 rounded-md transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs text-notion-ink bg-notion-150 hover:bg-notion-200 border border-notion-300 px-2.5 py-1 rounded-md transition-colors cursor-pointer"
                 >
                   <Copy size={13} />
                   <span>复制 CSS</span>
@@ -717,9 +717,9 @@ ${shadowCss}`,
             />
             <div className={CARD_BODY}>
               {/* 实时阴影预览区 */}
-              <div className="h-44 rounded-xl border border-[#E6E6E3] bg-[#FBFBFA] flex items-center justify-center p-6 mb-4">
+              <div className="h-44 rounded-xl border border-notion-300 bg-notion-50 flex items-center justify-center p-6 mb-4">
                 <div
-                  className="w-32 h-20 rounded-xl bg-white border border-[#E6E6E3] flex items-center justify-center text-xs font-semibold text-[#191918] transition-all"
+                  className="w-32 h-20 rounded-xl bg-white border border-notion-300 flex items-center justify-center text-xs font-semibold text-notion-ink transition-all"
                   style={{
                     boxShadow: `${shadowInset ? 'inset ' : ''}${shadowX}px ${shadowY}px ${shadowBlur}px ${shadowSpread}px rgba(0, 0, 0, ${shadowAlpha})`,
                   }}
@@ -731,7 +731,7 @@ ${shadowCss}`,
               {/* 滑块调节面板 */}
               <div className="space-y-3">
                 <div className="flex items-center gap-3">
-                  <span className="text-xs font-medium text-[#787774] w-20">X 轴偏移</span>
+                  <span className="text-xs font-medium text-notion-muted w-20">X 轴偏移</span>
                   <input
                     type="range"
                     min={-40}
@@ -740,11 +740,11 @@ ${shadowCss}`,
                     onChange={(e) => setShadowX(Number(e.target.value))}
                     className="flex-1 h-1.5 accent-[#1C1C1C] cursor-pointer"
                   />
-                  <span className="text-xs font-mono text-[#787774] w-12 text-right">{shadowX}px</span>
+                  <span className="text-xs font-mono text-notion-muted w-12 text-right">{shadowX}px</span>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className="text-xs font-medium text-[#787774] w-20">Y 轴偏移</span>
+                  <span className="text-xs font-medium text-notion-muted w-20">Y 轴偏移</span>
                   <input
                     type="range"
                     min={-40}
@@ -753,11 +753,11 @@ ${shadowCss}`,
                     onChange={(e) => setShadowY(Number(e.target.value))}
                     className="flex-1 h-1.5 accent-[#1C1C1C] cursor-pointer"
                   />
-                  <span className="text-xs font-mono text-[#787774] w-12 text-right">{shadowY}px</span>
+                  <span className="text-xs font-mono text-notion-muted w-12 text-right">{shadowY}px</span>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className="text-xs font-medium text-[#787774] w-20">模糊半径 (Blur)</span>
+                  <span className="text-xs font-medium text-notion-muted w-20">模糊半径 (Blur)</span>
                   <input
                     type="range"
                     min={0}
@@ -766,11 +766,11 @@ ${shadowCss}`,
                     onChange={(e) => setShadowBlur(Number(e.target.value))}
                     className="flex-1 h-1.5 accent-[#1C1C1C] cursor-pointer"
                   />
-                  <span className="text-xs font-mono text-[#787774] w-12 text-right">{shadowBlur}px</span>
+                  <span className="text-xs font-mono text-notion-muted w-12 text-right">{shadowBlur}px</span>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className="text-xs font-medium text-[#787774] w-20">扩散半径 (Spread)</span>
+                  <span className="text-xs font-medium text-notion-muted w-20">扩散半径 (Spread)</span>
                   <input
                     type="range"
                     min={-20}
@@ -779,11 +779,11 @@ ${shadowCss}`,
                     onChange={(e) => setShadowSpread(Number(e.target.value))}
                     className="flex-1 h-1.5 accent-[#1C1C1C] cursor-pointer"
                   />
-                  <span className="text-xs font-mono text-[#787774] w-12 text-right">{shadowSpread}px</span>
+                  <span className="text-xs font-mono text-notion-muted w-12 text-right">{shadowSpread}px</span>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className="text-xs font-medium text-[#787774] w-20">不透明度</span>
+                  <span className="text-xs font-medium text-notion-muted w-20">不透明度</span>
                   <input
                     type="range"
                     min={0.01}
@@ -793,13 +793,13 @@ ${shadowCss}`,
                     onChange={(e) => setShadowAlpha(parseFloat(e.target.value))}
                     className="flex-1 h-1.5 accent-[#1C1C1C] cursor-pointer"
                   />
-                  <span className="text-xs font-mono text-[#787774] w-12 text-right">
+                  <span className="text-xs font-mono text-notion-muted w-12 text-right">
                     {Math.round(shadowAlpha * 100)}%
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between pt-2 border-t border-[#E6E6E3]">
-                  <label className="flex items-center gap-2 text-xs font-medium text-[#191918] cursor-pointer">
+                <div className="flex items-center justify-between pt-2 border-t border-notion-300">
+                  <label className="flex items-center gap-2 text-xs font-medium text-notion-ink cursor-pointer">
                     <input
                       type="checkbox"
                       checked={shadowInset}
@@ -822,7 +822,7 @@ ${shadowCss}`,
                           setShadowAlpha(preset.alpha)
                           setShadowInset(false)
                         }}
-                        className="px-2 py-0.5 rounded text-[11px] bg-[#F3F3F1] hover:bg-[#EAEAE7] text-[#191918] border border-[#E6E6E3] transition-colors cursor-pointer"
+                        className="px-2 py-0.5 rounded text-[11px] bg-notion-150 hover:bg-notion-200 text-notion-ink border border-notion-300 transition-colors cursor-pointer"
                       >
                         {preset.name}
                       </button>
@@ -832,7 +832,7 @@ ${shadowCss}`,
               </div>
 
               {/* 生成的代码预览 */}
-              <div className="mt-4 p-2.5 rounded-lg bg-[#191918] text-white font-mono text-xs select-all">
+              <div className="mt-4 p-2.5 rounded-lg bg-notion-ink text-white font-mono text-xs select-all">
                 <code>{shadowCss}</code>
               </div>
             </div>

@@ -48,9 +48,9 @@ const MAX_LOGS = 300;
 /** 每条日志的配色：接收绿、发送蓝、错误红、系统灰 */
 const LOG_TONES: Record<MessageLog["type"], string> = {
   received: "bg-emerald-50/70 text-emerald-900",
-  sent: "bg-[#F3F3F1] text-[#191918]",
+  sent: "bg-notion-150 text-notion-ink",
   error: "bg-rose-50/70 text-rose-900",
-  system: "bg-[#FBFBFA] text-[#787774] border border-[#E6E6E3]",
+  system: "bg-notion-50 text-notion-muted border border-notion-300",
 };
 
 export default function WebsocketTool() {
@@ -234,7 +234,7 @@ export default function WebsocketTool() {
             <div className="p-4">
               <div className="relative group">
                 <Terminal
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[#9A9996] group-focus-within:text-[#191918] transition-colors pointer-events-none"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-notion-faint group-focus-within:text-notion-ink transition-colors pointer-events-none"
                   size={15}
                 />
                 <Input
@@ -293,7 +293,7 @@ export default function WebsocketTool() {
               <span className="flex items-center gap-2">
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
-                    connected ? "bg-emerald-500 animate-pulse" : "bg-[#9A9996]"
+                    connected ? "bg-emerald-500 animate-pulse" : "bg-notion-faint"
                   }`}
                 />
                 通信控制台

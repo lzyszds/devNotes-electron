@@ -8,8 +8,19 @@ export type TooltipProps = {
   delay?: number
   disabled?: boolean
   placement?: TooltipPlacement
+  /** 受控展开。传了就完全由外部决定，内部不在悬停时自动打开 */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
-export default function Tooltip({ content, children, delay = 400, disabled = false, placement = 'top' }: TooltipProps) {
+export default function Tooltip({
+  content,
+  children,
+  delay = 400,
+  disabled = false,
+  placement = 'top',
+  open,
+  onOpenChange,
+}: TooltipProps) {
   if (disabled || !content) return children
   const trigger = cloneElement(children as ReactElement<Record<string, unknown>>, {
     'aria-label':
@@ -18,7 +29,7 @@ export default function Tooltip({ content, children, delay = 400, disabled = fal
   })
   return (
     <TooltipProvider delayDuration={delay}>
-      <Root>
+      <Root open={open} onOpenChange={onOpenChange}>
         <TooltipTrigger asChild>{trigger}</TooltipTrigger>
         <TooltipContent side={placement}>{content}</TooltipContent>
       </Root>

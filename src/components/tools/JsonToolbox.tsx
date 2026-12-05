@@ -64,7 +64,7 @@ export default function JsonToolbox() {
   }, [mode])
 
   return (
-    <div className="h-full min-h-0 relative bg-transparent text-[var(--cf-ink)]">
+    <div className="h-full min-h-0 relative bg-transparent text-ink">
         {MODES.map((m) =>
           visited.has(m.value) ? (
             <div

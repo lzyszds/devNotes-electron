@@ -70,13 +70,13 @@ function SliderRow({
       description={hint}
       // 当前值紧贴滑杆右端、与最大值刻度共线，用户拖动时眼睛不用在标题行与刻度行之间来回跳
       badge={
-        <span className="font-mono text-[11px] font-normal text-[var(--cf-faint)] tabular-nums w-7 shrink-0">
+        <span className="font-mono text-[11px] font-normal text-faint tabular-nums w-7 shrink-0">
           {max.toFixed(decimals)}
         </span>
       }
     >
       <div className="flex items-center gap-3">
-        <span className="w-7 shrink-0 text-[12px] font-mono font-medium text-[var(--cf-ink-2)] tabular-nums">
+        <span className="w-7 shrink-0 text-[12px] font-mono font-medium text-ink-2 tabular-nums">
           {value.toFixed(decimals)}
           {unit}
         </span>
@@ -150,7 +150,7 @@ export default function SpeechPanel() {
         <SettingRow
           label={
             <span className="inline-flex items-center gap-2">
-              <VolumeX size={14} className="text-[var(--cf-muted)]" />
+              <VolumeX size={14} className="text-ink-muted" />
               当前环境不支持语音合成
             </span>
           }
@@ -268,7 +268,7 @@ export default function SpeechPanel() {
         </div>
       </SettingGroup>
 
-      <p className="px-0.5 text-[11.5px] leading-relaxed text-[var(--cf-muted)] flex items-start gap-1.5">
+      <p className="px-0.5 text-[11.5px] leading-relaxed text-ink-muted flex items-start gap-1.5">
         <Volume2 size={13} className="mt-0.5 shrink-0" />
         朗读只影响译文与笔记的「朗读」按钮，不改变系统音效音量；调整后建议先点一次「试听」再离开。
       </p>

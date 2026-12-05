@@ -430,7 +430,7 @@ export default function NotesTool() {
 
   if (!activeNote) {
     return (
-      <div className="flex h-full items-center justify-center text-[var(--cf-faint)] text-xs font-medium">
+      <div className="flex h-full items-center justify-center text-faint text-xs font-medium">
         暂无选中的笔记，请在左侧新建或选择笔记
       </div>
     );
@@ -585,7 +585,7 @@ export default function NotesTool() {
       )}
 
       {/* 预览态把工具条全收掉了，退出入口只留这一颗（以及 Esc）。
-          配色刻意与文档条同源（实色 bg-[var(--cf-glass-fill)] / 
+          配色刻意与文档条同源（实色 bg-glass-fill / 
           带透明度后缀的 bg-white/70 命中不了 html[data-theme='…'] .bg-white 那批主题覆盖 */}
       {previewing && (
         <div className="absolute right-5 top-4 z-30">
@@ -594,7 +594,7 @@ export default function NotesTool() {
               type="button"
               onClick={togglePreview}
               aria-label="退出预览"
-              className="flex items-center gap-1.5 rounded-full border border-[var(--cf-line)]/80 bg-[var(--cf-glass-fill)] px-3 py-1.5 text-[11px] font-medium text-[var(--cf-muted)] shadow-xs transition-colors hover:bg-[var(--cf-wash)] hover:text-[var(--cf-accent)]"
+              className="flex items-center gap-1.5 rounded-full border border-line/80 bg-glass-fill px-3 py-1.5 text-[11px] font-medium text-ink-muted shadow-xs transition-colors hover:bg-wash hover:text-cobalt"
             >
               <Minimize2 className="w-3.5 h-3.5" />
               退出预览

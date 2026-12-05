@@ -170,13 +170,13 @@ function ToastDetailHost() {
         // 点到 dialog 自身 = 点在遮罩空白处
         if (event.target === event.currentTarget) close()
       }}
-      className="toast-detail-dialog w-[min(640px,calc(100vw-2rem))] max-h-[min(560px,calc(100vh-4rem))] rounded-[14px] border border-[#E6E6E3] bg-white p-0 text-[#191918] shadow-[0_24px_60px_-16px_rgba(25,25,24,0.35)] backdrop:bg-[#191918]/30 backdrop:backdrop-blur-[2px]"
+      className="toast-detail-dialog w-[min(640px,calc(100vw-2rem))] max-h-[min(560px,calc(100vh-4rem))] rounded-[14px] border border-notion-300 bg-white p-0 text-notion-ink shadow-[0_24px_60px_-16px_rgba(25,25,24,0.35)] backdrop:bg-[#191918]/30 backdrop:backdrop-blur-[2px]"
     >
       {payload && (
         <div className="flex max-h-[inherit] flex-col">
-          <div className="flex items-start justify-between gap-3 border-b border-[#EDEDEA] bg-[#FBFBFA] px-4 py-3">
+          <div className="flex items-start justify-between gap-3 border-b border-[#EDEDEA] bg-notion-50 px-4 py-3">
             <div className="min-w-0">
-              <h3 id="toast-detail-title" className="text-[13px] font-semibold text-[#191918]">
+              <h3 id="toast-detail-title" className="text-[13px] font-semibold text-notion-ink">
                 错误详情
               </h3>
               <p className="mt-0.5 break-words text-[11.5px] leading-snug text-[#5F5E5B]">
@@ -187,14 +187,14 @@ function ToastDetailHost() {
               <button
                 type="button"
                 onClick={() => void copyText(payload.detail)}
-                className="h-7 rounded-md px-2 text-[11px] font-medium text-[#5F5E5B] transition-colors hover:bg-[#EAEAE7] hover:text-[#191918]"
+                className="h-7 rounded-md px-2 text-[11px] font-medium text-[#5F5E5B] transition-colors hover:bg-notion-200 hover:text-notion-ink"
               >
                 复制
               </button>
               <button
                 type="button"
                 onClick={close}
-                className="h-7 rounded-md px-2 text-[11px] font-medium text-[#5F5E5B] transition-colors hover:bg-[#EAEAE7] hover:text-[#191918]"
+                className="h-7 rounded-md px-2 text-[11px] font-medium text-[#5F5E5B] transition-colors hover:bg-notion-200 hover:text-notion-ink"
               >
                 关闭
               </button>

@@ -46,23 +46,23 @@ export default function BookmarkNoteDialog({
 
   return (
     <div
-      className="absolute inset-0 z-[60] flex items-center justify-center bg-[var(--cf-accent)]/40 p-4"
+      className="absolute inset-0 z-[60] flex items-center justify-center bg-cobalt/40 p-4"
       onMouseDown={onCancel}
     >
       <div
         data-state={state}
         onMouseDown={(event) => event.stopPropagation()}
-        className="fe-pop w-full max-w-sm rounded-2xl border border-[var(--cf-line)]/80 bg-white p-4 shadow-2xl  "
+        className="fe-pop w-full max-w-sm rounded-2xl border border-line/80 bg-white p-4 shadow-2xl  "
       >
         <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-[var(--cf-accent)]/10 text-[var(--cf-accent)] ">
+          <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-cobalt/10 text-cobalt ">
             <Bookmark className="h-3.5 w-3.5" />
           </span>
           <div className="min-w-0">
-            <div className="text-[13px] font-semibold text-[var(--cf-ink)] ">
+            <div className="text-[13px] font-semibold text-ink ">
               记下当前位置
             </div>
-            <div className="truncate text-[11px] text-[var(--cf-faint)] ">
+            <div className="truncate text-[11px] text-faint ">
               {shown.heading} · 读到 {shown.percent}%
             </div>
           </div>
@@ -78,21 +78,21 @@ export default function BookmarkNoteDialog({
           }}
           maxLength={200}
           placeholder="写一句备注，方便以后认出来（可留空）"
-          className="mt-3 h-9 w-full rounded-[10px] border border-[var(--cf-line)]/80 bg-white/70 px-3 text-[13px] text-[var(--cf-ink)] outline-none transition-all placeholder:text-[var(--cf-faint)] focus:border-[var(--cf-accent)] focus:ring-2 focus:ring-[var(--cf-accent)]/10   "
+          className="mt-3 h-9 w-full rounded-[10px] border border-line/80 bg-white/70 px-3 text-[13px] text-ink outline-none transition-all placeholder:text-faint focus:border-cobalt focus:ring-2 focus:ring-cobalt/10   "
         />
 
         <div className="mt-3 flex justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
-            className="h-8 rounded-lg px-3 text-xs font-medium text-[var(--cf-muted)] transition-colors hover:bg-[var(--cf-wash)]  "
+            className="h-8 rounded-lg px-3 text-xs font-medium text-ink-muted transition-colors hover:bg-wash  "
           >
             取消
           </button>
           <button
             type="button"
             onClick={submit}
-            className="h-8 rounded-lg bg-[var(--cf-accent)] px-3 text-xs font-medium text-white transition-colors hover:bg-[var(--cf-accent-deep)]"
+            className="h-8 rounded-lg bg-cobalt px-3 text-xs font-medium text-white transition-colors hover:bg-cobalt-deep"
           >
             记下
           </button>

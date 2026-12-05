@@ -132,7 +132,7 @@ const NoteCardItem = memo(function NoteCardItem({
       } ${isDragging ? 'opacity-30' : ''} ${
         isActive
           ? 'bg-white shadow-[0_1px_2px_rgba(17,21,28,0.08),inset_0_0_0_1px_rgba(255,255,255,0.7)]'
-          : 'bg-transparent hover:bg-white/60 text-[var(--cf-ink)]'
+          : 'bg-transparent hover:bg-white/60 text-ink'
       }`}
     >
       {/* 第一行：标题 + 右侧时间/星标 */}
@@ -156,7 +156,7 @@ const NoteCardItem = memo(function NoteCardItem({
                 }
               }}
               onBlur={onRenameCommit}
-              className="w-full h-5 px-1.5 text-xs bg-white text-[var(--cf-ink)] rounded-full outline-none shadow-[0_0_0_1px_var(--cf-accent)]"
+              className="w-full h-5 px-1.5 text-xs bg-white text-ink rounded-full outline-none shadow-[0_0_0_1px_var(--cf-accent)]"
             />
           ) : (
             <h4
@@ -165,7 +165,7 @@ const NoteCardItem = memo(function NoteCardItem({
                 if (!inTrash) onStartRename(note.id, note.title)
               }}
               className={`truncate text-xs ${
-                isActive ? 'font-semibold text-[var(--cf-ink)]' : 'font-normal text-[var(--cf-ink-2)]'
+                isActive ? 'font-semibold text-ink' : 'font-normal text-ink-2'
               }`}
             >
               {note.title || '未命名笔记'}
@@ -174,7 +174,7 @@ const NoteCardItem = memo(function NoteCardItem({
         </div>
 
         {/* 右侧微型时间与标星 */}
-        <div className="flex items-center gap-1 shrink-0 text-[10px] font-mono text-[var(--cf-faint)]">
+        <div className="flex items-center gap-1 shrink-0 text-[10px] font-mono text-faint">
           <span>{timeStr}</span>
           {note.bookmarked && !inTrash && (
             <Star className="w-2.5 h-2.5 text-amber-500 fill-amber-500 shrink-0" />
@@ -183,7 +183,7 @@ const NoteCardItem = memo(function NoteCardItem({
       </div>
 
       {/* 第二行：正文摘要单行平滑展示 */}
-      <p className="text-[11px] line-clamp-1 leading-relaxed mt-0.5 text-[var(--cf-muted)]">
+      <p className="text-[11px] line-clamp-1 leading-relaxed mt-0.5 text-ink-muted">
         {snippet}
       </p>
     </div>
@@ -547,20 +547,20 @@ export default function NotesSidebar({
                   settleDrag(null)
                 }}
                 className={`w-full flex items-center justify-between px-2.5 py-1.5 transition-all text-xs font-medium cursor-pointer ${isSelected
-                  ? 'bg-white text-[var(--cf-ink)] font-semibold rounded-full shadow-[0_1px_2px_rgba(17,21,28,0.08),inset_0_0_0_1px_rgba(255,255,255,0.7)]'
-                  : 'text-[var(--cf-ink-2)] hover:text-[var(--cf-ink)] hover:bg-white/55 rounded-full'
+                  ? 'bg-white text-ink font-semibold rounded-full shadow-[0_1px_2px_rgba(17,21,28,0.08),inset_0_0_0_1px_rgba(255,255,255,0.7)]'
+                  : 'text-ink-2 hover:text-ink hover:bg-white/55 rounded-full'
                   }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span
-                    className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center flex-shrink-0 ${isSelected ? 'bg-[var(--cf-accent-wash)] text-[var(--cf-accent)]' : 'bg-[rgba(17,21,28,0.05)] text-[var(--cf-muted)]'}
+                    className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center flex-shrink-0 ${isSelected ? 'bg-cobalt-wash text-cobalt' : 'bg-[rgba(17,21,28,0.05)] text-ink-muted'}
                       }`}
                   >
                     全
                   </span>
                   <span className="truncate">全部文档</span>
                 </div>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full text-[var(--cf-faint)]">
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full text-faint">
                   {notes.length}
                 </span>
               </button>
@@ -575,20 +575,20 @@ export default function NotesSidebar({
                 type="button"
                 onClick={() => setScope({ type: 'bookmarks' })}
                 className={`w-full flex items-center justify-between px-2.5 py-1.5 transition-all text-xs font-medium cursor-pointer ${isSelected
-                  ? 'bg-white text-[var(--cf-ink)] font-semibold rounded-full shadow-[0_1px_2px_rgba(17,21,28,0.08),inset_0_0_0_1px_rgba(255,255,255,0.7)]'
-                  : 'text-[var(--cf-ink-2)] hover:text-[var(--cf-ink)] hover:bg-white/55 rounded-full'
+                  ? 'bg-white text-ink font-semibold rounded-full shadow-[0_1px_2px_rgba(17,21,28,0.08),inset_0_0_0_1px_rgba(255,255,255,0.7)]'
+                  : 'text-ink-2 hover:text-ink hover:bg-white/55 rounded-full'
                   }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span
-                    className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center flex-shrink-0 ${isSelected ? 'bg-[var(--cf-accent-wash)] text-[var(--cf-accent)]' : 'bg-[rgba(17,21,28,0.05)] text-[var(--cf-muted)]'}
+                    className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center flex-shrink-0 ${isSelected ? 'bg-cobalt-wash text-cobalt' : 'bg-[rgba(17,21,28,0.05)] text-ink-muted'}
                       }`}
                   >
                     星
                   </span>
                   <span className="truncate">收藏标星</span>
                 </div>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full text-[var(--cf-faint)]">
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full text-faint">
                   {bookmarkedCount}
                 </span>
               </button>
@@ -597,7 +597,7 @@ export default function NotesSidebar({
 
           {/* 4. 自定义文件夹列表 */}
           <div className="pt-2 pb-1 px-1">
-            <span className="text-[11px] font-semibold text-[var(--cf-muted)] tracking-[0.04em]">
+            <span className="text-[11px] font-semibold text-ink-muted tracking-[0.04em]">
               分类目录
             </span>
           </div>
@@ -624,7 +624,7 @@ export default function NotesSidebar({
                   }
                 }}
                 onBlur={commitRenameFolder}
-                className="w-full h-7 px-2.5 text-xs bg-white rounded-full outline-none text-[var(--cf-ink)] shadow-[0_0_0_1px_var(--cf-accent)]"
+                className="w-full h-7 px-2.5 text-xs bg-white rounded-full outline-none text-ink shadow-[0_0_0_1px_var(--cf-accent)]"
               />
             ) : (
               <button
@@ -677,22 +677,22 @@ export default function NotesSidebar({
                   ])
                 }
                 className={`w-full flex items-center justify-between px-2.5 py-1.5 transition-all text-xs font-medium cursor-pointer ${dropFolderId === folder.id
-                  ? 'ring-1 ring-[var(--cf-accent)] bg-white text-[var(--cf-ink)] rounded-full'
+                  ? 'ring-1 ring-cobalt bg-white text-ink rounded-full'
                   : isSelected
-                    ? 'bg-white text-[var(--cf-ink)] font-semibold rounded-full shadow-[0_1px_2px_rgba(17,21,28,0.08),inset_0_0_0_1px_rgba(255,255,255,0.7)]'
-                    : 'text-[var(--cf-ink-2)] hover:text-[var(--cf-ink)] hover:bg-white/55 rounded-full'
+                    ? 'bg-white text-ink font-semibold rounded-full shadow-[0_1px_2px_rgba(17,21,28,0.08),inset_0_0_0_1px_rgba(255,255,255,0.7)]'
+                    : 'text-ink-2 hover:text-ink hover:bg-white/55 rounded-full'
                   }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span
-                    className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center flex-shrink-0 ${isSelected ? 'bg-[var(--cf-accent-wash)] text-[var(--cf-accent)]' : 'bg-[rgba(17,21,28,0.05)] text-[var(--cf-muted)]'}
+                    className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center flex-shrink-0 ${isSelected ? 'bg-cobalt-wash text-cobalt' : 'bg-[rgba(17,21,28,0.05)] text-ink-muted'}
                       }`}
                   >
                     {initialBadge}
                   </span>
                   <span className="truncate">{folder.name}</span>
                 </div>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full text-[var(--cf-faint)]">
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full text-faint">
                   {folderCount}
                 </span>
               </button>
@@ -710,20 +710,20 @@ export default function NotesSidebar({
                     setScope(scope.type === 'trash' ? { type: 'all' } : { type: 'trash' })
                   }
                   className={`w-full flex items-center justify-between px-2.5 py-1.5 transition-all text-xs font-medium cursor-pointer ${isSelected
-                    ? 'bg-white text-[var(--cf-ink)] font-semibold rounded-full shadow-[0_1px_2px_rgba(17,21,28,0.08),inset_0_0_0_1px_rgba(255,255,255,0.7)]'
-                    : 'text-[var(--cf-ink-2)] hover:text-[var(--cf-ink)] hover:bg-white/55 rounded-full'
+                    ? 'bg-white text-ink font-semibold rounded-full shadow-[0_1px_2px_rgba(17,21,28,0.08),inset_0_0_0_1px_rgba(255,255,255,0.7)]'
+                    : 'text-ink-2 hover:text-ink hover:bg-white/55 rounded-full'
                     }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span
-                      className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center flex-shrink-0 ${isSelected ? 'bg-[var(--cf-accent-wash)] text-[var(--cf-accent)]' : 'bg-[rgba(17,21,28,0.05)] text-[var(--cf-muted)]'}
+                      className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center flex-shrink-0 ${isSelected ? 'bg-cobalt-wash text-cobalt' : 'bg-[rgba(17,21,28,0.05)] text-ink-muted'}
                         }`}
                     >
                       垃
                     </span>
                     <span className="truncate">回收站</span>
                   </div>
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full text-[var(--cf-faint)]">
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full text-faint">
                     {trashed.length}
                   </span>
                 </button>
@@ -766,7 +766,7 @@ export default function NotesSidebar({
               type="button"
               onClick={() => void emptyTrash()}
               disabled={trashed.length === 0}
-              className="w-full h-7 px-3 rounded-md text-xs font-medium text-[var(--cf-danger)] bg-[var(--cf-danger-wash)] hover:brightness-[0.97] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="w-full h-7 px-3 rounded-md text-xs font-medium text-danger bg-danger-wash hover:brightness-[0.97] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               清空回收站 ({trashed.length})
             </button>
@@ -800,16 +800,16 @@ export default function NotesSidebar({
           })}
 
           {filteredNotes.length === 0 && (
-            <div className="h-48 flex flex-col items-center justify-center text-center px-4 text-xs text-[var(--cf-muted)]">
+            <div className="h-48 flex flex-col items-center justify-center text-center px-4 text-xs text-ink-muted">
               {scope.type === 'trash' ? (
-                <Archive className="w-8 h-8 text-[var(--cf-faint)] mb-2 stroke-[1.5]" />
+                <Archive className="w-8 h-8 text-faint mb-2 stroke-[1.5]" />
               ) : scope.type === 'bookmarks' ? (
-                <Star className="w-8 h-8 text-[var(--cf-faint)] mb-2 stroke-[1.5]" />
+                <Star className="w-8 h-8 text-faint mb-2 stroke-[1.5]" />
               ) : (
-                <FileText className="w-8 h-8 text-[var(--cf-faint)] mb-2 stroke-[1.5]" />
+                <FileText className="w-8 h-8 text-faint mb-2 stroke-[1.5]" />
               )}
-              <p className="font-medium text-[var(--cf-ink)]">暂无相关文档</p>
-              <p className="text-[11px] text-[var(--cf-muted)] mt-0.5">
+              <p className="font-medium text-ink">暂无相关文档</p>
+              <p className="text-[11px] text-ink-muted mt-0.5">
                 {keyword ? '尝试不同关键词' : '点击右上角「新增」开始编写'}
               </p>
             </div>

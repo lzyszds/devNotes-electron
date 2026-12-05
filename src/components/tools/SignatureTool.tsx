@@ -58,7 +58,7 @@ function MetaRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline gap-2 min-w-0">
       <span className={SECTION_LABEL}>{label}</span>
-      <span className="font-mono text-[11px] text-[#787774]  truncate">{value}</span>
+      <span className="font-mono text-[11px] text-notion-muted  truncate">{value}</span>
     </div>
   )
 }
@@ -97,7 +97,7 @@ function DiffHighlight({ expected, actual }: { expected: string; actual: string 
   return (
     <span className="break-all">
       {render(right)}
-      <span className="block mt-1 text-[11px] text-[#787774]  font-sans">
+      <span className="block mt-1 text-[11px] text-notion-muted  font-sans">
         与期望值第 <span className="font-mono font-semibold">{span.first + 1}</span> 位起不同
         {span.last > span.first && (
           <>
@@ -141,7 +141,7 @@ function FileDrop({
           type="button"
           onClick={onClear}
           title="移除文件"
-          className="shrink-0 text-[#9A9996] hover:text-rose-500 "
+          className="shrink-0 text-notion-faint hover:text-rose-500 "
         >
           <X size={14} />
         </button>
@@ -166,7 +166,7 @@ function FileDrop({
       className={`flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-4 py-6 cursor-pointer transition-colors ${
         dragging
           ? 'border-brand-400 bg-brand-50/60  '
-          : 'border-[#E6E6E3]  hover:border-[#D4D4D0] '
+          : 'border-notion-300  hover:border-[#D4D4D0] '
       }`}
     >
       <input
@@ -180,11 +180,11 @@ function FileDrop({
           e.target.value = ''
         }}
       />
-      <FileIcon size={20} className="text-[#9A9996] " />
-      <p className="text-[12px] font-medium text-[#787774] ">
+      <FileIcon size={20} className="text-notion-faint " />
+      <p className="text-[12px] font-medium text-notion-muted ">
         拖入文件，或点击选择
       </p>
-      <p className="text-[11px] text-[#9A9996] ">
+      <p className="text-[11px] text-notion-faint ">
         按原始字节签名，不做任何编码转换
       </p>
     </div>
@@ -346,7 +346,7 @@ export default function SignatureTool() {
                     onChange={(e) => setKey(e.target.value)}
                     placeholder="HMAC 的密钥（Secret Key），任意长度"
                     rows={2}
-                    className="w-full bg-[#FBFBFA]/70  border border-[#E6E6E3]/70  rounded-lg px-3 py-2 resize-none outline-none font-mono text-[12px] leading-5 text-[#191918]  placeholder:text-[#9A9996]  focus:border-brand-400"
+                    className="w-full bg-[#FBFBFA]/70  border border-[#E6E6E3]/70  rounded-lg px-3 py-2 resize-none outline-none font-mono text-[12px] leading-5 text-notion-ink  placeholder:text-notion-faint  focus:border-brand-400"
                   />
                   {keyMissing && (
                     <p className="mt-2 text-[11px] text-amber-600 ">
@@ -404,7 +404,7 @@ export default function SignatureTool() {
                     onChange={(e) => onExpectedChange(e.target.value)}
                     placeholder="从服务端文档 / 日志里复制的签名值，大小写与空白都会自动忽略"
                     rows={3}
-                    className="w-full bg-[#FBFBFA]/70  border border-[#E6E6E3]/70  rounded-lg px-3 py-2 resize-none outline-none font-mono text-[12px] leading-5 text-[#191918]  placeholder:text-[#9A9996]  focus:border-brand-400"
+                    className="w-full bg-[#FBFBFA]/70  border border-[#E6E6E3]/70  rounded-lg px-3 py-2 resize-none outline-none font-mono text-[12px] leading-5 text-notion-ink  placeholder:text-notion-faint  focus:border-brand-400"
                   />
                 </div>
               </ToolCard>
@@ -457,9 +457,9 @@ export default function SignatureTool() {
               )}
 
               <div className="flex-1 min-h-0 flex flex-col">
-                <div className="flex-1 min-h-0 overflow-y-auto select-text whitespace-pre-wrap break-all font-mono text-[13px] leading-6 text-[#191918] ">
+                <div className="flex-1 min-h-0 overflow-y-auto select-text whitespace-pre-wrap break-all font-mono text-[13px] leading-6 text-notion-ink ">
                   {result || (
-                    <span className="text-[#9A9996] ">
+                    <span className="text-notion-faint ">
                       签名结果将在此呈现…
                     </span>
                   )}
@@ -489,13 +489,13 @@ export default function SignatureTool() {
           info={
             <>
               {isHmac ? '将按' : '将计算'}
-              <span className="font-semibold text-[#787774] ">
+              <span className="font-semibold text-notion-muted ">
                 {isHmac ? `HMAC-${algorithm}` : `${algorithm} 摘要`}
               </span>
               {isFile && (
                 <>
                   处理
-                  <span className="font-semibold text-[#787774] ">
+                  <span className="font-semibold text-notion-muted ">
                     {file ? file.name : '文件'}
                   </span>
                 </>

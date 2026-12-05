@@ -367,14 +367,14 @@ export default function MarketNewsPanel({ active }: { active: boolean }) {
 
   return (
     <div className="h-full min-h-0 flex flex-col gap-3">
-      <section className="shrink-0 rounded-2xl border border-[var(--cf-line)]/80 bg-white p-4 shadow-xs space-y-3">
+      <section className="shrink-0 rounded-2xl border border-line/80 bg-white p-4 shadow-xs space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-[var(--cf-ink)] flex items-center gap-1.5">
+            <h2 className="text-sm font-semibold text-ink flex items-center gap-1.5">
               <Newspaper className="w-4 h-4" />
               Gate 快讯
             </h2>
-            <p className="text-[11px] text-[var(--cf-faint)] mt-0.5">
+            <p className="text-[11px] text-faint mt-0.5">
               Moments 官方接口 · 本地 {news.length}
               {totalCount ? ` / ${totalCount}` : ""} 条
               {lastUpdated
@@ -385,7 +385,7 @@ export default function MarketNewsPanel({ active }: { active: boolean }) {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1 bg-[var(--cf-wash)] p-0.5 rounded-xl text-[11px]">
+            <div className="flex items-center gap-1 bg-wash p-0.5 rounded-xl text-[11px]">
               {CATEGORY_TABS.map((tab) => (
                 <button
                   key={tab.key}
@@ -393,12 +393,12 @@ export default function MarketNewsPanel({ active }: { active: boolean }) {
                   onClick={() => setCategory(tab.key)}
                   className={`px-2.5 py-1 rounded-lg ${
                     category === tab.key
-                      ? "bg-white text-[var(--cf-ink)] shadow-xs"
-                      : "text-[var(--cf-muted)] hover:text-[var(--cf-ink)]"
+                      ? "bg-white text-ink shadow-xs"
+                      : "text-ink-muted hover:text-ink"
                   }`}
                 >
                   {tab.label}
-                  <span className="ml-1 font-mono text-[10px] text-[var(--cf-faint)]">
+                  <span className="ml-1 font-mono text-[10px] text-faint">
                     {counts[tab.key]}
                   </span>
                 </button>
@@ -415,7 +415,7 @@ export default function MarketNewsPanel({ active }: { active: boolean }) {
                 })
               }
               disabled={loading}
-              className="h-8 px-2.5 rounded-xl border border-[var(--cf-line)] hover:bg-[var(--cf-glass-fill)] inline-flex items-center gap-1.5 text-[11px] text-[var(--cf-muted)] disabled:opacity-50"
+              className="h-8 px-2.5 rounded-xl border border-line hover:bg-glass-fill inline-flex items-center gap-1.5 text-[11px] text-ink-muted disabled:opacity-50"
               title="强制刷新首页"
             >
               <RefreshCw
@@ -434,15 +434,15 @@ export default function MarketNewsPanel({ active }: { active: boolean }) {
             const tone =
               tab.key === "bull"
                 ? on
-                  ? "bg-[var(--cf-jade)] text-white"
-                  : "text-[var(--cf-jade)] bg-[var(--cf-jade-wash)] hover:bg-[var(--cf-jade-wash)]"
+                  ? "bg-jade text-white"
+                  : "text-jade bg-jade-wash hover:bg-jade-wash"
                 : tab.key === "bear"
                 ? on
-                  ? "bg-[var(--cf-danger)] text-white"
-                  : "text-[var(--cf-danger)] bg-[var(--cf-danger-wash)] hover:bg-[var(--cf-danger)]/15"
+                  ? "bg-danger text-white"
+                  : "text-danger bg-danger-wash hover:bg-danger/15"
                 : on
-                ? "bg-[var(--cf-accent)] text-white"
-                : "text-[var(--cf-muted)] bg-[var(--cf-wash)] hover:bg-[var(--cf-line)]/80";
+                ? "bg-cobalt text-white"
+                : "text-ink-muted bg-wash hover:bg-line/80";
             return (
               <button
                 key={tab.key}
@@ -457,7 +457,7 @@ export default function MarketNewsPanel({ active }: { active: boolean }) {
         </div>
 
         {error && (
-          <div className="px-3 py-2 rounded-xl border border-[var(--cf-ochre)]/15 bg-[var(--cf-ochre-wash)] text-[11px] text-[var(--cf-ochre)] flex items-center justify-between gap-2">
+          <div className="px-3 py-2 rounded-xl border border-ochre/15 bg-ochre-wash text-[11px] text-ochre flex items-center justify-between gap-2">
             <span className="truncate">{error}</span>
             <button
               type="button"
@@ -479,7 +479,7 @@ export default function MarketNewsPanel({ active }: { active: boolean }) {
 
       <div className="flex-1 min-h-0">
         {!filtered.length ? (
-          <div className="h-full min-h-[240px] rounded-2xl border border-dashed border-[var(--cf-line)] bg-white flex flex-col items-center justify-center text-[var(--cf-faint)] text-xs gap-2 px-4">
+          <div className="h-full min-h-[240px] rounded-2xl border border-dashed border-line bg-white flex flex-col items-center justify-center text-faint text-xs gap-2 px-4">
             {loading || loadingMore ? (
               <DevToolboxLoader
                 size={72}
@@ -494,7 +494,7 @@ export default function MarketNewsPanel({ active }: { active: boolean }) {
             )}
           </div>
         ) : (
-          <div className="h-full rounded-2xl border border-[var(--cf-line)]/80 bg-white overflow-hidden shadow-xs flex flex-col">
+          <div className="h-full rounded-2xl border border-line/80 bg-white overflow-hidden shadow-xs flex flex-col">
             <VirtualList
               items={filtered}
               rowHeight={88}
@@ -504,7 +504,7 @@ export default function MarketNewsPanel({ active }: { active: boolean }) {
               renderRow={(item) => <NewsRow item={item} />}
               onNearEnd={loadMore}
             />
-            <div className="shrink-0 h-8 border-t border-[var(--cf-line)] flex items-center justify-center text-[10px] text-[var(--cf-faint)] bg-[var(--cf-glass-fill)]/60">
+            <div className="shrink-0 h-8 border-t border-line flex items-center justify-center text-[10px] text-faint bg-glass-fill/60">
               {loadingMore
                 ? "加载更多…"
                 : hasMore
@@ -544,15 +544,15 @@ function NewsRow({ item }: { item: NewsItem }) {
     <button
       type="button"
       onClick={() => openNewsUrl(item.url)}
-      className="w-full text-left h-full px-4 flex items-stretch gap-3 border-b border-[var(--cf-line)] hover:bg-[var(--cf-glass-fill)]/80 transition-colors group"
+      className="w-full text-left h-full px-4 flex items-stretch gap-3 border-b border-line hover:bg-glass-fill/80 transition-colors group"
     >
       <div
         className={`mt-3.5 w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
           bull
-            ? "bg-[var(--cf-jade-wash)] text-[var(--cf-jade)]"
+            ? "bg-jade-wash text-jade"
             : bear
-            ? "bg-[var(--cf-danger-wash)] text-[var(--cf-danger)]"
-            : "bg-[var(--cf-wash)] text-[var(--cf-muted)]"
+            ? "bg-danger-wash text-danger"
+            : "bg-wash text-ink-muted"
         }`}
       >
         {bull ? (
@@ -569,30 +569,30 @@ function NewsRow({ item }: { item: NewsItem }) {
           <span
             className={`inline-flex px-1.5 py-0.5 rounded border text-[10px] font-medium ${
               bull
-                ? "bg-[var(--cf-jade-wash)] text-[var(--cf-jade)] border-[var(--cf-jade)]/15"
+                ? "bg-jade-wash text-jade border-jade/15"
                 : bear
-                ? "bg-[var(--cf-danger-wash)] text-[var(--cf-danger)] border-rose-100"
-                : "bg-[var(--cf-glass-fill)] text-[var(--cf-muted)] border-[var(--cf-line)]"
+                ? "bg-danger-wash text-danger border-rose-100"
+                : "bg-glass-fill text-ink-muted border-line"
             }`}
           >
             {sentimentLabel}
           </span>
-          <span className="inline-flex px-1.5 py-0.5 rounded border border-[var(--cf-line)] bg-[var(--cf-glass-fill)] text-[10px] text-[var(--cf-muted)]">
+          <span className="inline-flex px-1.5 py-0.5 rounded border border-line bg-glass-fill text-[10px] text-ink-muted">
             {categoryLabel}
           </span>
-          <span className="text-[10px] text-[var(--cf-faint)] truncate">
+          <span className="text-[10px] text-faint truncate">
             {item.source}
           </span>
-          <span className="text-[10px] text-[var(--cf-faint)] ml-auto shrink-0">
+          <span className="text-[10px] text-faint ml-auto shrink-0">
             {formatTime(item.publishedAt)}
           </span>
         </div>
-        <div className="text-[13px] leading-5 text-[var(--cf-ink)] group-hover:text-[var(--cf-ink)] line-clamp-2 font-medium">
+        <div className="text-[13px] leading-5 text-ink group-hover:text-ink line-clamp-2 font-medium">
           {decodeHtmlEntities(item.title)}
         </div>
       </div>
 
-      <ExternalLink className="w-3.5 h-3.5 text-[var(--cf-faint)] group-hover:text-[var(--cf-muted)] shrink-0 mt-4" />
+      <ExternalLink className="w-3.5 h-3.5 text-faint group-hover:text-ink-muted shrink-0 mt-4" />
     </button>
   );
 }

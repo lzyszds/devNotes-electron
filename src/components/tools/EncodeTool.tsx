@@ -77,18 +77,18 @@ function MethodTile({
       onClick={onClick}
       title={hint}
       className={`flex items-center gap-2 rounded-lg border px-2.5 h-9 text-left transition-colors cursor-pointer ${active
-          ? 'border-[#1C1C1C] bg-[#F3F3F1]'
-          : 'border-[#E6E6E3] hover:border-[#D4D4D0] hover:bg-[#FBFBFA]'
+          ? 'border-notion-char bg-notion-150'
+          : 'border-notion-300 hover:border-[#D4D4D0] hover:bg-notion-50'
         }`}
     >
       <span
-        className={`text-[12px] font-semibold shrink-0 ${active ? 'text-[#191918]' : 'text-[#191918]'
+        className={`text-[12px] font-semibold shrink-0 ${active ? 'text-notion-ink' : 'text-notion-ink'
           }`}
       >
         {name}
       </span>
       <span
-        className={`ml-auto text-[10px] truncate ${active ? 'text-[#191918] font-medium' : 'text-[#787774]'
+        className={`ml-auto text-[10px] truncate ${active ? 'text-notion-ink font-medium' : 'text-notion-muted'
           }`}
       >
         {decode ? '← ' : '→ '}
@@ -297,19 +297,19 @@ export default function EncodeTool({
               <div className="relative">
                 <Search
                   size={13}
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#9A9996] pointer-events-none"
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-notion-faint pointer-events-none"
                 />
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="搜索算法，如 sha / morse / 进制"
-                  className="w-full h-8 pl-7 pr-7 rounded-[7px] border border-[#E6E6E3] bg-white text-[12px] text-[#191918] outline-none placeholder:text-[#9A9996] focus:border-[#1C1C1C]"
+                  className="w-full h-8 pl-7 pr-7 rounded-[7px] border border-notion-300 bg-white text-[12px] text-notion-ink outline-none placeholder:text-notion-faint focus:border-notion-char"
                 />
                 {query && (
                   <button
                     type="button"
                     onClick={() => setQuery('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#9A9996] hover:text-[#191918]"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-notion-faint hover:text-notion-ink"
                     title="清空搜索"
                   >
                     <X size={13} />
@@ -323,7 +323,7 @@ export default function EncodeTool({
               {searching ? (
                 searchGroups.length === 0 ? (
                   <div className="px-1 py-6 text-center">
-                    <p className="text-[12px] text-[#787774]">
+                    <p className="text-[12px] text-notion-muted">
                       没有匹配「{query.trim()}」的算法
                     </p>
                   </div>
@@ -421,7 +421,7 @@ export default function EncodeTool({
             </div>
 
             {/* 底部按钮跟上面的滚动列表隔一道，免得像压在最后一格上 */}
-            <div className="p-3 border-t border-[#E6E6E3] flex gap-2 shrink-0">
+            <div className="p-3 border-t border-notion-300 flex gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => run('encode')}
@@ -512,7 +512,7 @@ export default function EncodeTool({
                       {aes.keySource === 'hex' && (
                         <button
                           onClick={() => setAes({ ...aes, key: randomHexKey(aes.keySize) })}
-                          className="text-[11px] font-semibold text-[#191918] hover:underline"
+                          className="text-[11px] font-semibold text-notion-ink hover:underline"
                         >
                           随机生成一个
                         </button>
@@ -527,7 +527,7 @@ export default function EncodeTool({
                           : '任意口令，会用 PBKDF2 派生密钥'
                       }
                       rows={2}
-                      className="w-full bg-[#FBFBFA] border border-[#E6E6E3] rounded-[7px] px-3 py-2 resize-none outline-none font-mono text-[12px] leading-5 text-[#191918] placeholder:text-[#9A9996] focus:border-[#1C1C1C]"
+                      className="w-full bg-notion-50 border border-notion-300 rounded-[7px] px-3 py-2 resize-none outline-none font-mono text-[12px] leading-5 text-notion-ink placeholder:text-notion-faint focus:border-notion-char"
                     />
                     {aesKeyMissing && (
                       <p className="text-[11px] text-amber-600 ">
@@ -555,7 +555,7 @@ export default function EncodeTool({
               <div className="flex-1 min-h-0 p-4 flex flex-col">
                 <div className={BODY_OUTPUT}>
                   {output || (
-                    <span className="text-[#9A9996] not-italic">
+                    <span className="text-notion-faint not-italic">
                       转换结果将在此呈现…
                     </span>
                   )}
@@ -575,9 +575,9 @@ export default function EncodeTool({
         <ToolActionBar
           info={
             <>
-              <ArrowDown size={13} className="text-[#191918]" />
+              <ArrowDown size={13} className="text-notion-ink" />
               将按
-              <span className="font-semibold text-[#191918]">
+              <span className="font-semibold text-notion-ink">
                 {isAes ? `AES-${aes.mode}` : currentType?.name}
               </span>
               {isAes

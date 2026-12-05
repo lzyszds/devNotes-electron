@@ -139,14 +139,14 @@ function Stat({
   tone?: "neutral" | "emerald" | "rose" | "amber";
 }) {
   const color = {
-    neutral: "text-[#191918]",
+    neutral: "text-notion-ink",
     emerald: "text-emerald-600 ",
     rose: "text-rose-600 ",
     amber: "text-amber-600 ",
   }[tone];
   return (
-    <div className="rounded-xl border border-[#E6E6E3] bg-white px-3.5 py-2.5">
-      <p className="text-[11px] font-medium text-[#787774]">
+    <div className="rounded-xl border border-notion-300 bg-white px-3.5 py-2.5">
+      <p className="text-[11px] font-medium text-notion-muted">
         {label}
       </p>
       <p
@@ -155,7 +155,7 @@ function Stat({
         {value}
       </p>
       {sub && (
-        <p className="mt-0.5 text-[10.5px] text-[#787774]">
+        <p className="mt-0.5 text-[10.5px] text-notion-muted">
           {sub}
         </p>
       )}
@@ -179,13 +179,13 @@ function Curve({ samples }: { samples: Sample[] }) {
     .join(" ");
 
   return (
-    <div className="rounded-xl border border-[#E6E6E3] bg-[#FBFBFA] p-3">
-      <div className="mb-1 flex items-center justify-between text-[10.5px] text-[#787774]">
+    <div className="rounded-xl border border-notion-300 bg-notion-50 p-3">
+      <div className="mb-1 flex items-center justify-between text-[10.5px] text-notion-muted">
         <span>延迟曲线（最近 {CURVE_POINTS} 次）</span>
         <span className="font-mono tabular-nums">峰值 {fmtMs(max)}</span>
       </div>
       {points.length === 0 ? (
-        <div className="flex h-[90px] items-center justify-center text-[11px] text-[#9A9996]">
+        <div className="flex h-[90px] items-center justify-center text-[11px] text-notion-faint">
           开始探测后这里会画出延迟变化
         </div>
       ) : (
@@ -199,7 +199,7 @@ function Curve({ samples }: { samples: Sample[] }) {
             x2={W}
             y1={H - 6}
             y2={H - 6}
-            className="stroke-[#E6E6E3]"
+            className="stroke-notion-300"
             strokeWidth="1"
           />
           {okPoints && (
@@ -208,7 +208,7 @@ function Curve({ samples }: { samples: Sample[] }) {
               fill="none"
               strokeWidth="2"
               strokeLinejoin="round"
-              className="stroke-[#1C1C1C]"
+              className="stroke-notion-char"
               vectorEffect="non-scaling-stroke"
             />
           )}
@@ -219,7 +219,7 @@ function Curve({ samples }: { samples: Sample[] }) {
                 cx={xOf(i)}
                 cy={yOf(s.ms)}
                 r="2.5"
-                className="fill-[#1C1C1C]"
+                className="fill-notion-char"
               />
             ) : (
               <circle
@@ -486,7 +486,7 @@ export default function NetProbeTool() {
             />
 
             <div className="flex flex-col gap-1.5">
-              <span className="text-[11px] font-semibold text-[#787774]">
+              <span className="text-[11px] font-semibold text-notion-muted">
                 {isHttp ? "网址" : "域名或 IP"}
               </span>
               <div className="flex items-center gap-2">
@@ -533,7 +533,7 @@ export default function NetProbeTool() {
 
             <div className="grid grid-cols-3 gap-2.5">
               <label className="flex flex-col gap-1">
-                <span className="text-[10.5px] font-semibold text-[#787774]">
+                <span className="text-[10.5px] font-semibold text-notion-muted">
                   次数
                 </span>
                 <Input
@@ -546,7 +546,7 @@ export default function NetProbeTool() {
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-[10.5px] font-semibold text-[#787774]">
+                <span className="text-[10.5px] font-semibold text-notion-muted">
                   间隔 s
                 </span>
                 <Input
@@ -561,7 +561,7 @@ export default function NetProbeTool() {
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-[10.5px] font-semibold text-[#787774]">
+                <span className="text-[10.5px] font-semibold text-notion-muted">
                   超时 s
                 </span>
                 <Input
@@ -699,7 +699,7 @@ export default function NetProbeTool() {
                   type="button"
                   onClick={() => setSamples([])}
                   disabled={running}
-                  className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold text-[#787774] hover:bg-[#F3F3F1] hover:text-[#191918] disabled:opacity-40 cursor-pointer"
+                  className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold text-notion-muted hover:bg-notion-150 hover:text-notion-ink disabled:opacity-40 cursor-pointer"
                 >
                   <Eraser size={12} />
                   清空
@@ -709,7 +709,7 @@ export default function NetProbeTool() {
           />
           <div className="h-full overflow-y-auto">
             <table className="w-full text-left font-mono text-[11.5px] tabular-nums">
-              <thead className="sticky top-0 bg-[#FBFBFA] border-b border-[#E6E6E3] text-[10.5px] text-[#787774]">
+              <thead className="sticky top-0 bg-notion-50 border-b border-notion-300 text-[10.5px] text-notion-muted">
                 <tr>
                   <th className="px-3 py-1.5 font-semibold">#</th>
                   <th className="px-3 py-1.5 font-semibold">时间</th>
@@ -723,13 +723,13 @@ export default function NetProbeTool() {
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#EAEAE7]">
+              <tbody className="divide-y divide-notion-200">
                 {recent.map((s, i) => (
-                  <tr key={s.id} className="text-[#191918]">
-                    <td className="px-3 py-1.5 text-[#787774]">
+                  <tr key={s.id} className="text-notion-ink">
+                    <td className="px-3 py-1.5 text-notion-muted">
                       {samples.length - i}
                     </td>
-                    <td className="px-3 py-1.5 text-[#787774]">
+                    <td className="px-3 py-1.5 text-notion-muted">
                       {fmtTime(s.at)}
                     </td>
                     <td className="px-3 py-1.5">

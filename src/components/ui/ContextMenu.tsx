@@ -555,7 +555,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
             <span className="context-menu-icon">{item.icon}</span>
             <span className="context-menu-label">{item.label}</span>
             {hasChildren ? (
-              <ChevronRight className="w-3.5 h-3.5" />
+              <ChevronRight className="w-3.5 h-3.5 flex-shrink-0 text-faint" />
             ) : (
               item.shortcut && <kbd className="context-menu-shortcut">{item.shortcut}</kbd>
             )}

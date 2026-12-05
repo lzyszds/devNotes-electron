@@ -273,7 +273,7 @@ export default function BlockHandle({
             type="button"
             onMouseDown={startDrag}
             title="按住拖动以移动该块"
-            className="cursor-grab rounded p-0.5 text-[var(--cf-faint)] transition-colors hover:bg-[var(--cf-wash)] hover:text-[var(--cf-muted)] active:cursor-grabbing  "
+            className="cursor-grab rounded p-0.5 text-faint transition-colors hover:bg-wash hover:text-ink-muted active:cursor-grabbing  "
           >
             <GripVertical className="h-3.5 w-3.5" />
           </button>
@@ -281,7 +281,7 @@ export default function BlockHandle({
             type="button"
             onClick={insertBelow}
             title="在下方插入段落"
-            className="rounded p-0.5 text-[var(--cf-faint)] transition-colors hover:bg-[var(--cf-wash)] hover:text-[var(--cf-muted)]  "
+            className="rounded p-0.5 text-faint transition-colors hover:bg-wash hover:text-ink-muted  "
           >
             <Plus className="h-3.5 w-3.5" />
           </button>
@@ -291,7 +291,7 @@ export default function BlockHandle({
               type="button"
               onClick={bookmarkBlock}
               title="在这一段记书签"
-              className="rounded p-0.5 text-[var(--cf-faint)] transition-colors hover:bg-[var(--cf-accent)]/10 hover:text-[var(--cf-accent)]  "
+              className="rounded p-0.5 text-faint transition-colors hover:bg-cobalt/10 hover:text-cobalt  "
             >
               <Bookmark className="h-3.5 w-3.5" />
             </button>
@@ -300,7 +300,7 @@ export default function BlockHandle({
             type="button"
             onClick={deleteBlock}
             title="删除该块"
-            className="rounded p-0.5 text-[var(--cf-faint)] transition-colors hover:bg-red-50 hover:text-red-500  "
+            className="rounded p-0.5 text-faint transition-colors hover:bg-red-50 hover:text-red-500  "
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
@@ -315,7 +315,7 @@ export default function BlockHandle({
       {dropLine && (
         <div
           aria-hidden
-          className="pointer-events-none fixed z-[85] h-0.5 rounded-full bg-[var(--cf-accent)]"
+          className="pointer-events-none fixed z-[85] h-0.5 rounded-full bg-cobalt"
           style={{ top: dropLine.lineTop, left: dropLine.lineLeft, width: dropLine.lineWidth }}
         />
       )}

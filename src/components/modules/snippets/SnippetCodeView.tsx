@@ -154,7 +154,7 @@ export default function SnippetCodeView({
 /** 语言徽标：显示成人们习惯的名字（bash / Nginx …），换算不出来就原样显示 */
 export function SnippetLanguageBadge({ language }: { language: string }) {
   return (
-    <span className="inline-flex items-center h-5 px-1.5 rounded-md bg-[#F3F3F1] border border-[#E6E6E3] text-[10px] font-semibold text-[#787774] shrink-0">
+    <span className="inline-flex items-center h-5 px-1.5 rounded-md bg-notion-150 border border-notion-300 text-[10px] font-semibold text-notion-muted shrink-0">
       {snippetLanguageLabel(language)}
     </span>
   )

@@ -34,20 +34,20 @@ export type ToolBadgeTone = "brand" | "emerald" | "amber" | "rose";
  */
 const BADGE_TONES: Record<ToolBadgeTone, { box: string; dot: string }> = {
   brand: {
-    box: "bg-[var(--cf-accent-wash)] text-[var(--cf-accent)]",
-    dot: "bg-[var(--cf-accent)]",
+    box: "bg-cobalt-wash text-cobalt",
+    dot: "bg-cobalt",
   },
   emerald: {
-    box: "bg-[var(--cf-jade-wash)] text-[var(--cf-jade)]",
-    dot: "bg-[var(--cf-jade)]",
+    box: "bg-jade-wash text-jade",
+    dot: "bg-jade",
   },
   amber: {
-    box: "bg-[var(--cf-ochre-wash)] text-[var(--cf-ochre)]",
-    dot: "bg-[var(--cf-ochre)]",
+    box: "bg-ochre-wash text-ochre",
+    dot: "bg-ochre",
   },
   rose: {
-    box: "bg-[var(--cf-danger-wash)] text-[var(--cf-danger)]",
-    dot: "bg-[var(--cf-danger)]",
+    box: "bg-danger-wash text-danger",
+    dot: "bg-danger",
   },
 };
 
@@ -176,25 +176,24 @@ export default function ToolShell({
      * 底色透明：工具页住在 DashboardLayout 的 .cf-sheet 玻璃瓷片里，
      * 自己再铺一层白底会把背后的光斑整块盖掉。文字色统一取 --cf-ink。
      */
-    <div className="relative flex h-full min-h-0 bg-transparent overflow-hidden text-[var(--cf-ink)]">
+    <div className="relative flex h-full min-h-0 overflow-hidden text-ink">
       <div className="flex-1 flex flex-col min-w-0 min-h-0 rounded-2xl">
         {/*
-         * 顶部紧凑标题栏（h-10 = 40px）：原 68px 大顶栏的紧凑版。
-         * 左侧：状态点 + 小图标块 + 标题 + 外层插槽 + 徽章；右侧：原顶栏的 actions。
-         * h-10 保证 h-8/h-9 的操作按钮都放得下；窄屏时标题截断、操作区横向滚动。
+         * 顶部紧凑标题栏（h-11）：状态点 + 小图标块 + 标题 + 外层插槽 + 徽章，右侧是 actions。
+         * 窄屏时标题截断、操作区横向滚动。
          */}
         {showHeader && <header className="h-11 px-3 md:px-4 backdrop-blur-md flex items-center justify-between gap-3 flex-shrink-0 min-w-0">
           {headerSlot}
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <span
               className={`h-5 w-5 rounded-[6px] flex items-center justify-center flex-shrink-0 transition-colors ${iconTone === "brand"
-                ? "bg-[var(--cf-accent-wash)] text-[var(--cf-accent)]"
-                : "bg-[rgba(17,21,28,0.04)] text-[var(--cf-faint)]"
+                ? "bg-cobalt-wash text-cobalt"
+                : "bg-[rgba(17,21,28,0.04)] text-faint"
                 }`}
             >
               <Icon size={11} />
             </span>
-            <span className="text-xs font-semibold text-[var(--cf-ink)] tracking-[-0.2px] truncate">
+            <span className="text-xs font-semibold text-ink tracking-[-0.2px] truncate">
               {title}
             </span>
             {badge}
@@ -218,7 +217,7 @@ export default function ToolShell({
             className={`flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-4 [scrollbar-gutter:stable] ${contentClassName}`}
           >
             {rail && (
-              <div className="bg-white/55 border border-[var(--cf-line)] rounded-2xl px-3 py-1.5 flex items-center justify-between gap-3 flex-wrap shadow-[var(--cf-shadow-tile)]">
+              <div className="bg-white/55 border border-line rounded-2xl px-3 py-1.5 flex items-center justify-between gap-3 flex-wrap shadow-tile">
                 {rail}
               </div>
             )}

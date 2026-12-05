@@ -1087,7 +1087,7 @@ export default function MilkdownMarkdownEditor({
   )
 
   return (
-    <div className={`milkdown-notes-editor flex h-full min-h-0 flex-col ${className}`}>
+    <div className={`milkdown-notes-editor relative box-border bg-transparent flex h-full min-h-0 flex-col ${className}`}>
       <ImageLightbox
         images={lightbox.images}
         index={lightbox.index}
@@ -1197,7 +1197,7 @@ export default function MilkdownMarkdownEditor({
             <div className="absolute left-1/2 top-3 z-30 w-[21rem] max-w-[calc(100%-2rem)] -translate-x-1/2">
               <div
                 data-state={popupState}
-                className="fe-pop rounded-xl border border-[var(--cf-line)]/80 bg-white p-2 shadow-lg  "
+                className="fe-pop rounded-xl border border-line/80 bg-white p-2 shadow-lg  "
               >
                 {shownPopup === 'heading' ? (
                   <div className="grid grid-cols-2 gap-0.5">
@@ -1208,8 +1208,8 @@ export default function MilkdownMarkdownEditor({
                         onClick={() => pickHeading(option.level)}
                         className={`rounded-md px-2 py-1.5 text-left text-xs transition-colors ${
                           option.level === headingLevel
-                            ? 'bg-[var(--cf-accent-wash)] font-semibold text-[var(--cf-accent)]  '
-                            : 'text-[var(--cf-muted)] hover:bg-[var(--cf-wash)]  '
+                            ? 'bg-cobalt-wash font-semibold text-cobalt  '
+                            : 'text-ink-muted hover:bg-wash  '
                         }`}
                       >
                         {option.label}
@@ -1229,13 +1229,13 @@ export default function MilkdownMarkdownEditor({
                       placeholder={
                         shownPopup === 'link' ? '链接地址 https://…' : '图片地址 https://…'
                       }
-                      className="h-7 min-w-0 flex-1 rounded-md border border-[var(--cf-line)]/80 bg-white/70 px-2 text-xs text-[var(--cf-ink)] outline-none placeholder:text-[var(--cf-faint)] focus:border-[var(--cf-accent)]   "
+                      className="h-7 min-w-0 flex-1 rounded-md border border-line/80 bg-white/70 px-2 text-xs text-ink outline-none placeholder:text-faint focus:border-cobalt   "
                     />
                     <button
                       type="button"
                       onClick={confirmPopup}
                       disabled={!popupText.trim()}
-                      className="h-7 flex-shrink-0 rounded-md bg-[var(--cf-accent)] px-2.5 text-xs font-medium text-white transition-colors hover:bg-[var(--cf-accent-deep)] disabled:opacity-40"
+                      className="h-7 flex-shrink-0 rounded-md bg-cobalt px-2.5 text-xs font-medium text-white transition-colors hover:bg-cobalt-deep disabled:opacity-40"
                     >
                       确定
                     </button>

@@ -39,9 +39,9 @@ const VARIANT_CONFIGS: Record<
   neutral: {
     container:
       'bg-[#FBFBFA]/70  border-[#E6E6E3]/70 ',
-    iconBox: 'bg-[#E6E6E3]/70  text-[#787774] ',
-    titleText: 'text-[#191918]  font-semibold',
-    bodyText: 'text-[#787774] ',
+    iconBox: 'bg-[#E6E6E3]/70  text-notion-muted ',
+    titleText: 'text-notion-ink  font-semibold',
+    bodyText: 'text-notion-muted ',
     defaultIcon: Info,
   },
   warning: {

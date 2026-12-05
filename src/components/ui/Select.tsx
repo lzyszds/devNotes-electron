@@ -168,10 +168,10 @@ export default function Select<T extends string | number = string>({
       disabled={disabled}
       className={cn(
         triggerSizes[size],
-        "w-full rounded-[7px] border border-[#E6E6E3] bg-white text-[#191918] placeholder:text-[#9B9A97] outline-none transition-all",
+        "w-full rounded-[7px] border border-notion-300 bg-white text-notion-ink placeholder:text-[#9B9A97] outline-none transition-all",
         /* 聚焦环跟 Input / Button 统一：靛蓝 20% 的细环 + 靛蓝描边。
            原来是 #1C1C1C 纯黑 1px 环，在暖灰底上像给控件套了根黑铁丝。 */
-        "shadow-none focus:border-[var(--cf-accent)] focus:ring-2 focus:ring-[var(--cf-accent)]/20",
+        "shadow-none focus:border-cobalt focus:ring-2 focus:ring-cobalt/20",
         disabled && "opacity-50 cursor-not-allowed",
         className
       )}
@@ -194,7 +194,7 @@ export default function Select<T extends string | number = string>({
         style={contentStyle}
         className={cn(
           // 强制覆盖 shadcn 默认：bg-popover / text-popover-foreground / shadow-md / rounded-md / border
-          "bg-white text-[#191918] shadow-none border border-[#E6E6E3] rounded-[10px]",
+          "bg-white text-notion-ink shadow-none border border-notion-300 rounded-[10px]",
           // 下拉面板柔和阴影（项目统一的模态框阴影色板）
           "shadow-[0_20px_50px_-12px_rgba(25,25,24,0.16)]",
           // 限制最大高度（最多360px，不超出屏幕可用高度），超出则滚动；
@@ -212,7 +212,7 @@ export default function Select<T extends string | number = string>({
           <SelectGroup>
             <SelectItem
               value={toRadixValue(orphan.value)}
-              className="text-[#191918]"
+              className="text-notion-ink"
             >
               {orphan.label}
             </SelectItem>
@@ -228,10 +228,10 @@ export default function Select<T extends string | number = string>({
                     value={toRadixValue(item.value)}
                     disabled={item.disabled}
                     className={cn(
-                      "text-[#191918] transition-colors",
+                      "text-notion-ink transition-colors",
                       disabled && "opacity-40 cursor-not-allowed",
                       // 悬停态：暖灰底 + 炭黑字，覆盖 shadcn 默认 focus:bg-accent
-                      "data-[highlighted]:bg-[#F7F7F5] data-[highlighted]:text-[#1C1C1C]"
+                      "data-[highlighted]:bg-[#F7F7F5] data-[highlighted]:text-notion-char"
                     )}
                   >
                     {item.label}
@@ -254,9 +254,9 @@ export default function Select<T extends string | number = string>({
                   value={toRadixValue(item.value)}
                   disabled={item.disabled}
                   className={cn(
-                    "text-[#191918] transition-colors",
+                    "text-notion-ink transition-colors",
                     disabled && "opacity-40 cursor-not-allowed",
-                    "data-[highlighted]:bg-[#F7F7F5] data-[highlighted]:text-[#1C1C1C]"
+                    "data-[highlighted]:bg-[#F7F7F5] data-[highlighted]:text-notion-char"
                   )}
                 >
                   {item.label}

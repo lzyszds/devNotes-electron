@@ -77,12 +77,12 @@ export function FormDialog({
         <AlertDialogHeader className="space-y-1.5">
           <div className="flex items-center gap-2">
             {view.icon}
-            <AlertDialogTitle className="text-[13px] font-bold text-[#191918]">
+            <AlertDialogTitle className="text-[13px] font-bold text-notion-ink">
               {view.title}
             </AlertDialogTitle>
           </div>
           {view.description && (
-            <AlertDialogDescription className="text-[11.5px] leading-relaxed text-[#787774]">
+            <AlertDialogDescription className="text-[11.5px] leading-relaxed text-notion-muted">
               {view.description}
             </AlertDialogDescription>
           )}

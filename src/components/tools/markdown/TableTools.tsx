@@ -121,13 +121,13 @@ export default function TableTools({ editor, providerRef }: TableToolsProps) {
   if (!inCell) return null
 
   return renderPortal(
-    <div className="flex items-center gap-1 rounded-lg border border-[var(--cf-line)]/80 bg-white/95 p-1 shadow-lg backdrop-blur-xl  ">
+    <div className="flex items-center gap-1 rounded-lg border border-line/80 bg-white/95 p-1 shadow-lg backdrop-blur-xl  ">
       <Tooltip content="在当前行下方插入一行" placement="top">
         <button
           type="button"
           onClick={() => run(addRowAfterCommand)}
           aria-label="插入行"
-          className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--cf-faint)] transition-all duration-150 hover:scale-105 hover:bg-[var(--cf-accent)]/10 hover:text-[var(--cf-accent)] "
+          className="flex h-6 w-6 items-center justify-center rounded-md text-faint transition-all duration-150 hover:scale-105 hover:bg-cobalt/10 hover:text-cobalt "
         >
           <Rows3 className="h-3.5 w-3.5" />
         </button>
@@ -137,7 +137,7 @@ export default function TableTools({ editor, providerRef }: TableToolsProps) {
           type="button"
           onClick={() => run(addColAfterCommand)}
           aria-label="插入列"
-          className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--cf-faint)] transition-all duration-150 hover:scale-105 hover:bg-[var(--cf-accent)]/10 hover:text-[var(--cf-accent)] "
+          className="flex h-6 w-6 items-center justify-center rounded-md text-faint transition-all duration-150 hover:scale-105 hover:bg-cobalt/10 hover:text-cobalt "
         >
           <Columns3 className="h-3.5 w-3.5" />
         </button>

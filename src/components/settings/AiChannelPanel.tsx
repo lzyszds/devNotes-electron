@@ -431,8 +431,8 @@ export default function AiChannelPanel() {
   const chipClass = (active: boolean) =>
     `h-7 px-2.5 rounded-[7px] border text-[12px] font-medium inline-flex items-center gap-1.5 max-w-[180px] transition-colors cursor-pointer ${
       active
-        ? "bg-[var(--cf-accent)] border-[var(--cf-accent)] text-white"
-        : "bg-white border-[var(--cf-line)] text-[var(--cf-ink-2)] hover:border-[var(--cf-accent)] hover:text-[var(--cf-ink)]"
+        ? "bg-cobalt border-cobalt text-white"
+        : "bg-white border-line text-ink-2 hover:border-cobalt hover:text-ink"
     }`;
 
   return (
@@ -468,7 +468,7 @@ export default function AiChannelPanel() {
                     className={`text-[10px] font-semibold ${
                       activeChannelId === preset.id
                         ? "text-white/70"
-                        : "text-[var(--cf-jade)]"
+                        : "text-jade"
                     }`}
                   >
                     推荐
@@ -511,7 +511,7 @@ export default function AiChannelPanel() {
           </div>
 
           {activePreset?.note && (
-            <p className="text-[11.5px] leading-relaxed text-[var(--cf-ochre)]">
+            <p className="text-[11.5px] leading-relaxed text-ochre">
               {activePreset.note}
             </p>
           )}
@@ -580,7 +580,7 @@ export default function AiChannelPanel() {
           description="对话页默认用它的下拉值；打开对话时可以直接换"
           badge={
             modelOptions.length > 0 ? (
-              <span className="text-[11.5px] font-normal text-[var(--cf-muted)]">
+              <span className="text-[11.5px] font-normal text-ink-muted">
                 候选 {modelOptions.length} 个
               </span>
             ) : undefined
@@ -620,10 +620,10 @@ export default function AiChannelPanel() {
           </div>
 
           {fetchModelsError ? (
-            <p className="text-[11.5px] text-[var(--cf-danger)]">{fetchModelsError}</p>
+            <p className="text-[11.5px] text-danger">{fetchModelsError}</p>
           ) : (activePreset?.models.length ?? 0) > 0 &&
             modelOptions.length === 0 ? (
-            <p className="text-[11.5px] text-[var(--cf-muted)] select-text">
+            <p className="text-[11.5px] text-ink-muted select-text">
               推荐：{activePreset!.models.join("、")}
             </p>
           ) : null}
@@ -644,7 +644,7 @@ export default function AiChannelPanel() {
           description="对话页模型选择器只列出这里勾选的模型。填好 Base URL 与 Key 后会自动拉取候选列表，下次进来直接用本地缓存。"
         >
           {checklist.length > 0 ? (
-            <div className="max-h-52 overflow-y-auto overscroll-contain rounded-[8px] border border-[var(--cf-line-soft)] p-1">
+            <div className="max-h-52 overflow-y-auto overscroll-contain rounded-[8px] border border-line-soft p-1">
               {checklist.map((model) => (
                 <Checkbox
                   key={model}
@@ -656,19 +656,19 @@ export default function AiChannelPanel() {
                       {model}
                     </span>
                   }
-                  wrapperClassName="w-full px-2 py-1 rounded-[5px] hover:bg-[var(--cf-wash)] cursor-pointer"
+                  wrapperClassName="w-full px-2 py-1 rounded-[5px] hover:bg-wash cursor-pointer"
                 />
               ))}
             </div>
           ) : (
-            <p className="text-[12px] text-[var(--cf-muted)]">
+            <p className="text-[12px] text-ink-muted">
               填好 Base URL 与 API Key
               后会自动拉取候选列表，也可以在下面手动添加模型名。
             </p>
           )}
 
           <div className="flex items-center justify-between gap-3 flex-wrap">
-            <span className="text-[11.5px] text-[var(--cf-muted)] truncate">
+            <span className="text-[11.5px] text-ink-muted truncate">
               {activeItem?.modelsFetchedAt
                 ? `缓存更新于 ${new Date(
                     activeItem.modelsFetchedAt
@@ -718,7 +718,7 @@ export default function AiChannelPanel() {
         <SettingRow
           label={
             <span className="inline-flex items-center gap-2">
-              <KeyRound size={13} className="text-[var(--cf-ochre)]" />
+              <KeyRound size={13} className="text-ochre" />
               密钥以明文保存在本机配置文件
             </span>
           }

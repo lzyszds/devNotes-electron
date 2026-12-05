@@ -1078,7 +1078,7 @@ export default function AiChatTool() {
   const isEmptySession = !activeSession || (activeSession.messages.length === 0 && !isStreaming)
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-transparent text-[var(--cf-ink)] select-none">
+    <div className="flex h-full w-full overflow-hidden bg-transparent text-ink select-none">
       {/* ================= 核心主区：AI 会话交互区（左侧会话栏已接入全局 WorkspaceSidebar） ================= */}
       <main className="flex-1 flex flex-col bg-transparent overflow-hidden relative min-w-0">
 
@@ -1087,12 +1087,12 @@ export default function AiChatTool() {
          * 小图标块 + 标题 + 模型胶囊 + 右端标准 Button（导出 / 清空）。
          */}
         {!isEmptySession && (
-          <header className="h-11 border-b border-[var(--cf-line-soft)] bg-white/45 backdrop-blur-md px-3 md:px-4 flex items-center justify-between gap-3 shrink-0 min-w-0">
+          <header className="h-11 border-b border-line-soft bg-white/45 backdrop-blur-md px-3 md:px-4 flex items-center justify-between gap-3 shrink-0 min-w-0">
             <div className="flex items-center gap-2 min-w-0 flex-1">
-              <span className="h-5 w-5 rounded-[5px] bg-[var(--cf-accent)] text-white flex items-center justify-center shrink-0">
+              <span className="h-5 w-5 rounded-[5px] bg-cobalt text-white flex items-center justify-center shrink-0">
                 <Bot size={11} />
               </span>
-              <h2 className="text-xs font-semibold text-[var(--cf-ink)] tracking-[-0.2px] truncate max-w-70">
+              <h2 className="text-xs font-semibold text-ink tracking-[-0.2px] truncate max-w-70">
                 {activeSession?.title || '未命名对话'}
               </h2>
 
@@ -1100,17 +1100,17 @@ export default function AiChatTool() {
                 <button
                   type="button"
                   onClick={() => openAppSettings('general')}
-                  className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[11px] font-medium border border-[var(--cf-line)] bg-[var(--cf-wash)] text-[var(--cf-ink-2)] cursor-pointer transition-colors hover:bg-[var(--cf-wash-strong)] shrink-0"
+                  className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[11px] font-medium border border-line bg-wash text-ink-2 cursor-pointer transition-colors hover:bg-wash-strong shrink-0"
                 >
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
-                      isConfigured ? 'bg-[var(--cf-jade)]' : 'bg-[var(--cf-ochre)]'
+                      isConfigured ? 'bg-jade' : 'bg-ochre'
                     }`}
                   />
                   <span className="truncate max-w-40 font-mono">
                     {aiConfig.model || '未选择模型'}
                   </span>
-                  <ChevronDown size={11} className="text-[var(--cf-muted)]" />
+                  <ChevronDown size={11} className="text-ink-muted" />
                 </button>
               </Tooltip>
             </div>
@@ -1171,13 +1171,13 @@ export default function AiChatTool() {
             emptyState={
               isEmptySession ? (
                 <div className="flex h-full flex-col items-center justify-center px-6 pb-8 text-center">
-                  <div className="flex size-10 items-center justify-center rounded-2xl border border-[var(--cf-line)] bg-[var(--cf-accent-wash)] text-[var(--cf-accent)] shadow-[var(--cf-shadow-tile)]">
+                  <div className="flex size-10 items-center justify-center rounded-2xl border border-line bg-cobalt-wash text-cobalt shadow-tile">
                     <Sparkles size={16} />
                   </div>
-                  <h3 className="mt-4 text-[14px] font-semibold text-[var(--cf-ink)]">
+                  <h3 className="mt-4 text-[14px] font-semibold text-ink">
                     {activePreset.name}
                   </h3>
-                  <p className="mt-1 max-w-md text-xs leading-6 text-[var(--cf-muted)]">
+                  <p className="mt-1 max-w-md text-xs leading-6 text-ink-muted">
                     {activePreset.description}
                   </p>
                   {activePreset.starterPrompts.length > 0 ? (
@@ -1190,7 +1190,7 @@ export default function AiChatTool() {
                             composerApiRef.current?.setText(prompt)
                             composerApiRef.current?.focus()
                           }}
-                          className="cursor-pointer rounded-full border border-[var(--cf-line)] bg-white/70 px-3.5 py-1.5 text-xs text-[var(--cf-ink-2)] transition-colors hover:border-[var(--cf-accent)]/30 hover:bg-[var(--cf-accent-wash)] hover:text-[var(--cf-accent)]"
+                          className="cursor-pointer rounded-full border border-line bg-white/70 px-3.5 py-1.5 text-xs text-ink-2 transition-colors hover:border-cobalt/30 hover:bg-cobalt-wash hover:text-cobalt"
                         >
                           {prompt}
                         </button>
@@ -1212,7 +1212,7 @@ export default function AiChatTool() {
                   <button
                     type="button"
                     onClick={() => openAppSettings('general')}
-                    className="cursor-pointer font-medium text-[var(--cf-ochre)] underline underline-offset-2 hover:text-[var(--cf-accent-deep)]"
+                    className="cursor-pointer font-medium text-ochre underline underline-offset-2 hover:text-cobalt-deep"
                   >
                     设置
                   </button>

@@ -86,7 +86,7 @@ export default function PermissionsPanel() {
     <div className="flex flex-col gap-4">
       {!state ? (
         <SettingGroup title="权限状态">
-          <div className="px-4 py-6 text-[12.5px] text-[var(--cf-muted)]">
+          <div className="px-4 py-6 text-[12.5px] text-ink-muted">
             {platform.native
               ? "正在读取权限状态…"
               : "浏览器环境无法读取桌面系统权限，桌面端打包运行后这里会列出实际授权情况。"}
@@ -116,7 +116,7 @@ export default function PermissionsPanel() {
               </div>
             )}
             {granted && (
-              <span className="inline-flex items-center gap-1.5 text-[12.5px] text-[var(--cf-jade)]">
+              <span className="inline-flex items-center gap-1.5 text-[12.5px] text-jade">
                 <Check size={14} />
                 已可用
               </span>
@@ -140,8 +140,8 @@ export default function PermissionsPanel() {
           settingId="perm-privacy"
           className={noteRowClass}
           label={
-            <span className="inline-flex items-center gap-2 text-[13px] text-[var(--cf-ink-2)]">
-              <Shield size={13} className="text-[var(--cf-muted)]" />
+            <span className="inline-flex items-center gap-2 text-[13px] text-ink-2">
+              <Shield size={13} className="text-ink-muted" />
               只读、不扫描、不改系统设置
             </span>
           }
@@ -150,8 +150,8 @@ export default function PermissionsPanel() {
         <SettingRow
           className={noteRowClass}
           label={
-            <span className="inline-flex items-center gap-2 text-[13px] text-[var(--cf-ink-2)]">
-              <Accessibility size={13} className="text-[var(--cf-muted)]" />
+            <span className="inline-flex items-center gap-2 text-[13px] text-ink-2">
+              <Accessibility size={13} className="text-ink-muted" />
               辅助功能是唯一敏感项
             </span>
           }

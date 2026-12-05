@@ -194,13 +194,13 @@ export default function TextScratchpadTool() {
               spellCheck={false}
               disabled={!loaded}
               placeholder={EMPTY_HINT}
-              className="w-full h-full min-h-[320px] resize-none outline-none bg-transparent px-4 py-3 font-mono text-[13px] leading-6 text-[#191918] placeholder:text-[#9A9996] disabled:opacity-50"
+              className="w-full h-full min-h-[320px] resize-none outline-none bg-transparent px-4 py-3 font-mono text-[13px] leading-6 text-notion-ink placeholder:text-notion-faint disabled:opacity-50"
             />
           ) : (
             <div
               className="scratch-preview h-full overflow-y-auto px-4 py-3 text-[13px] leading-6"
               dangerouslySetInnerHTML={{
-                __html: html || '<p class="text-[#787774]">（草稿纸是空的）</p>',
+                __html: html || '<p class="text-notion-muted">（草稿纸是空的）</p>',
               }}
             />
           )}

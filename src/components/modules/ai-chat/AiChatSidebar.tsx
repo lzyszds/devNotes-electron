@@ -109,7 +109,7 @@ const SessionItem = React.memo(function SessionItem({
       className={`group relative px-2.5 py-2 rounded-[10px] cursor-pointer transition-all ${
         isSelected
           ? 'bg-white shadow-[0_1px_3px_rgba(0,0,0,0.05),0_1px_1px_rgba(0,0,0,0.02)] ring-1 ring-black/[0.08]'
-          : 'bg-transparent hover:bg-black/[0.035] text-[var(--cf-ink)]'
+          : 'bg-transparent hover:bg-black/[0.035] text-ink'
       }`}
     >
       <div className="flex items-center justify-between gap-1.5 min-w-0">
@@ -125,12 +125,12 @@ const SessionItem = React.memo(function SessionItem({
             }}
             autoFocus
             onClick={(e) => e.stopPropagation()}
-            className="w-full h-5 px-1 text-xs bg-white text-[var(--cf-ink)] border border-[var(--cf-accent)] rounded outline-none mr-1"
+            className="w-full h-5 px-1 text-xs bg-white text-ink border border-cobalt rounded outline-none mr-1"
           />
         ) : (
           <h4
             className={`text-xs truncate min-w-0 flex-1 ${
-              isSelected ? 'font-semibold text-[var(--cf-ink)]' : 'font-normal text-[var(--cf-ink)]'
+              isSelected ? 'font-semibold text-ink' : 'font-normal text-ink'
             }`}
           >
             {session.title}
@@ -142,23 +142,23 @@ const SessionItem = React.memo(function SessionItem({
           <button
             type="button"
             onClick={(e) => onTogglePin(session.id, e)}
-            className="p-0.5 text-[var(--cf-muted)] hover:text-[var(--cf-ink)] cursor-pointer"
+            className="p-0.5 text-ink-muted hover:text-ink cursor-pointer"
             title={session.pinned ? '取消置顶' : '置顶'}
           >
-            <Pin size={11} className={session.pinned ? 'fill-[var(--cf-ink)] text-[var(--cf-ink)]' : ''} />
+            <Pin size={11} className={session.pinned ? 'fill-ink text-ink' : ''} />
           </button>
           <button
             type="button"
             onClick={(e) => onToggleStar(session.id, e)}
-            className="p-0.5 text-[var(--cf-muted)] hover:text-[var(--cf-ochre)] cursor-pointer"
+            className="p-0.5 text-ink-muted hover:text-ochre cursor-pointer"
             title={session.starred ? '取消收藏' : '收藏'}
           >
-            <Star size={11} className={session.starred ? 'fill-[var(--cf-ochre)]/40 text-[var(--cf-ochre)]' : ''} />
+            <Star size={11} className={session.starred ? 'fill-ochre/40 text-ochre' : ''} />
           </button>
           <button
             type="button"
             onClick={(e) => onStartRename(session, e)}
-            className="p-0.5 text-[var(--cf-muted)] hover:text-[var(--cf-ink)] cursor-pointer"
+            className="p-0.5 text-ink-muted hover:text-ink cursor-pointer"
             title="重命名"
           >
             <Pencil size={11} />
@@ -166,7 +166,7 @@ const SessionItem = React.memo(function SessionItem({
           <button
             type="button"
             onClick={(e) => onDelete(session.id, e)}
-            className="p-0.5 text-[var(--cf-muted)] hover:text-rose-600 cursor-pointer"
+            className="p-0.5 text-ink-muted hover:text-rose-600 cursor-pointer"
             title="删除"
           >
             <Trash2 size={11} />
@@ -174,7 +174,7 @@ const SessionItem = React.memo(function SessionItem({
         </div>
       </div>
 
-      <p className="text-[11px] text-[var(--cf-muted)] line-clamp-1 leading-relaxed mt-0.5">
+      <p className="text-[11px] text-ink-muted line-clamp-1 leading-relaxed mt-0.5">
         {previewText}
       </p>
     </div>
@@ -206,14 +206,14 @@ const PinnedSessionItem = React.memo(function PinnedSessionItem({
       className={`group relative px-2.5 py-2 rounded-[10px] flex items-center gap-2.5 cursor-pointer transition-all ${
         isSelected
           ? 'bg-white shadow-[0_1px_3px_rgba(0,0,0,0.05),0_1px_1px_rgba(0,0,0,0.02)] ring-1 ring-black/[0.08]'
-          : 'bg-transparent hover:bg-black/[0.035] text-[var(--cf-ink)]'
+          : 'bg-transparent hover:bg-black/[0.035] text-ink'
       }`}
     >
       <div
         className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 transition-colors ${
           isSelected
-            ? 'bg-[var(--cf-accent)] text-white'
-            : 'bg-black/[0.04] text-[var(--cf-muted)] group-hover:text-[var(--cf-ink)]'
+            ? 'bg-cobalt text-white'
+            : 'bg-black/[0.04] text-ink-muted group-hover:text-ink'
         }`}
       >
         {getPresetIcon(session.presetId, 'w-3.5 h-3.5')}
@@ -222,7 +222,7 @@ const PinnedSessionItem = React.memo(function PinnedSessionItem({
         <div className="flex items-center justify-between gap-1.5">
           <h4
             className={`text-xs truncate ${
-              isSelected ? 'font-semibold text-[var(--cf-ink)]' : 'font-normal text-[var(--cf-ink)]'
+              isSelected ? 'font-semibold text-ink' : 'font-normal text-ink'
             }`}
           >
             {session.title}
@@ -230,13 +230,13 @@ const PinnedSessionItem = React.memo(function PinnedSessionItem({
           <button
             type="button"
             onClick={(e) => onTogglePin(session.id, e)}
-            className="text-[var(--cf-muted)] hover:text-[var(--cf-ink)] cursor-pointer shrink-0"
+            className="text-ink-muted hover:text-ink cursor-pointer shrink-0"
             title="取消置顶"
           >
-            <Pin size={11} className="fill-[var(--cf-muted)]" />
+            <Pin size={11} className="fill-ink-muted" />
           </button>
         </div>
-        <p className="text-[11px] text-[var(--cf-muted)] truncate mt-0.5">
+        <p className="text-[11px] text-ink-muted truncate mt-0.5">
           {previewText}
         </p>
       </div>
@@ -432,14 +432,14 @@ export default function AiChatSidebar({
         }
         footer={
           <>
-            <span className="font-mono text-[10px] text-[var(--cf-muted)]">
+            <span className="font-mono text-[10px] text-ink-muted">
               共 {sessions.length} 场对话
             </span>
             <button
               type="button"
               onClick={handleClearCurrent}
               disabled={!activeSession || activeSession.messages.length === 0}
-              className="text-[11px] text-[var(--cf-muted)] hover:text-rose-600 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+              className="text-[11px] text-ink-muted hover:text-rose-600 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
             >
               清空当前会话
             </button>
@@ -458,7 +458,7 @@ export default function AiChatSidebar({
 
         {sidebarTab === 'presets' ? (
           <div className="space-y-1">
-            <div className="px-2 py-1 text-[10px] font-semibold text-[var(--cf-muted)] tracking-wider uppercase">
+            <div className="px-2 py-1 text-[10px] font-semibold text-ink-muted tracking-wider uppercase">
               点击切换当前会话角色
             </div>
             {AI_CHAT_PRESETS.map((preset) => {
@@ -470,14 +470,14 @@ export default function AiChatSidebar({
                   className={`group relative px-2.5 py-2 rounded-[10px] flex items-center gap-2.5 cursor-pointer transition-all ${
                     isCurrent
                       ? 'bg-white shadow-[0_1px_3px_rgba(0,0,0,0.05),0_1px_1px_rgba(0,0,0,0.02)] ring-1 ring-black/[0.08]'
-                      : 'bg-transparent hover:bg-black/[0.035] text-[var(--cf-ink)]'
+                      : 'bg-transparent hover:bg-black/[0.035] text-ink'
                   }`}
                 >
                   <div
                     className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 transition-colors ${
                       isCurrent
-                        ? 'bg-[var(--cf-accent)] text-white'
-                        : 'bg-black/[0.04] text-[var(--cf-muted)] group-hover:text-[var(--cf-ink)]'
+                        ? 'bg-cobalt text-white'
+                        : 'bg-black/[0.04] text-ink-muted group-hover:text-ink'
                     }`}
                   >
                     {getPresetIcon(preset.id, 'w-3.5 h-3.5')}
@@ -487,17 +487,17 @@ export default function AiChatSidebar({
                       <h4
                         className={`text-xs truncate ${
                           isCurrent
-                            ? 'font-semibold text-[var(--cf-ink)]'
-                            : 'font-normal text-[var(--cf-ink)]'
+                            ? 'font-semibold text-ink'
+                            : 'font-normal text-ink'
                         }`}
                       >
                         {preset.name}
                       </h4>
-                      <span className="text-[10px] font-mono text-[var(--cf-faint)] shrink-0">
+                      <span className="text-[10px] font-mono text-faint shrink-0">
                         {preset.roleTitle.slice(0, 6)}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[var(--cf-muted)] line-clamp-1 mt-0.5">
+                    <p className="text-[11px] text-ink-muted line-clamp-1 mt-0.5">
                       {preset.description}
                     </p>
                   </div>
@@ -509,9 +509,9 @@ export default function AiChatSidebar({
           <div className="space-y-3">
             {pinnedSessions.length > 0 && (
               <div className="space-y-1">
-                <div className="px-2 py-0.5 text-[10px] font-semibold text-[var(--cf-muted)] tracking-wider uppercase flex items-center justify-between">
+                <div className="px-2 py-0.5 text-[10px] font-semibold text-ink-muted tracking-wider uppercase flex items-center justify-between">
                   <span>置顶工作流</span>
-                  <span className="font-mono text-[var(--cf-faint)]">{pinnedSessions.length}</span>
+                  <span className="font-mono text-faint">{pinnedSessions.length}</span>
                 </div>
                 {pinnedSessions.map((session) => (
                   <PinnedSessionItem
@@ -526,9 +526,9 @@ export default function AiChatSidebar({
             )}
 
             <div className="space-y-1">
-              <div className="px-2 py-0.5 text-[10px] font-semibold text-[var(--cf-muted)] tracking-wider uppercase flex items-center justify-between">
+              <div className="px-2 py-0.5 text-[10px] font-semibold text-ink-muted tracking-wider uppercase flex items-center justify-between">
                 <span>最近会话</span>
-                <span className="font-mono text-[var(--cf-faint)]">{recentSessions.length}</span>
+                <span className="font-mono text-faint">{recentSessions.length}</span>
               </div>
               {recentSessions.map((session) => (
                 <SessionItem
@@ -548,7 +548,7 @@ export default function AiChatSidebar({
                 />
               ))}
               {filteredSessions.length === 0 && (
-                <p className="py-10 text-center text-xs text-[var(--cf-faint)]">
+                <p className="py-10 text-center text-xs text-faint">
                   暂无匹配的会话记录
                 </p>
               )}

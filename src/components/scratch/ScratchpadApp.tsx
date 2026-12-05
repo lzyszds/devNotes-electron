@@ -124,10 +124,10 @@ export default function ScratchpadApp() {
   }
 
   return (
-    <div className="flex flex-col h-screen bg-white text-[#191918] overflow-hidden">
+    <div className="flex flex-col h-screen bg-white text-notion-ink overflow-hidden">
       {/* 标题条：整条可拖动，按钮都在 no-drag 里 */}
       <header
-        className="drag-region flex items-center gap-1.5 pl-2.5 pr-1.5 h-9 shrink-0 bg-[#FBFBFA] border-b border-[#E6E6E3]"
+        className="drag-region flex items-center gap-1.5 pl-2.5 pr-1.5 h-9 shrink-0 bg-notion-50 border-b border-notion-300"
         onDoubleClick={(e) => {
           if ((e.target as HTMLElement).closest('.no-drag')) return
           togglePin()
@@ -136,7 +136,7 @@ export default function ScratchpadApp() {
         <span className="w-4 h-4 rounded bg-amber-400/90 shadow-inner shrink-0" />
         <span className="text-[11px] font-bold tracking-tight truncate">草稿纸</span>
 
-        <span className="text-[10px] text-[#787774] truncate ml-1">
+        <span className="text-[10px] text-notion-muted truncate ml-1">
           {savedAt ? `已保存 ${new Date(savedAt).toLocaleTimeString()}` : '自动保存'}
         </span>
 
@@ -148,8 +148,8 @@ export default function ScratchpadApp() {
               onClick={togglePin}
               className={`inline-flex items-center justify-center h-6 w-6 rounded-md transition-colors ${
                 pinned
-                  ? 'text-[#191918] bg-[#EAEAE7]'
-                  : 'text-[#787774] hover:bg-[#F3F3F1]'
+                  ? 'text-notion-ink bg-notion-200'
+                  : 'text-notion-muted hover:bg-notion-150'
               }`}
             >
               {pinned ? <Pin size={13} /> : <PinOff size={13} />}
@@ -161,8 +161,8 @@ export default function ScratchpadApp() {
               onClick={() => setShowPreview((prev) => !prev)}
               className={`inline-flex items-center justify-center h-6 w-6 rounded-md transition-colors ${
                 showPreview
-                  ? 'text-[#191918] bg-[#EAEAE7]'
-                  : 'text-[#787774] hover:bg-[#F3F3F1]'
+                  ? 'text-notion-ink bg-notion-200'
+                  : 'text-notion-muted hover:bg-notion-150'
               }`}
             >
               <span className="text-[11px] font-bold leading-none">M↓</span>
@@ -178,7 +178,7 @@ export default function ScratchpadApp() {
                 window.setTimeout(() => setJustCopied(false), 1200)
               }}
               disabled={!text}
-              className="inline-flex items-center justify-center h-6 w-6 rounded-md text-[#787774] hover:bg-[#F3F3F1] hover:text-[#191918] disabled:opacity-40 disabled:pointer-events-none transition-colors"
+              className="inline-flex items-center justify-center h-6 w-6 rounded-md text-notion-muted hover:bg-notion-150 hover:text-notion-ink disabled:opacity-40 disabled:pointer-events-none transition-colors"
             >
               {justCopied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
             </button>
@@ -198,7 +198,7 @@ export default function ScratchpadApp() {
                 })
               }}
               disabled={!text}
-              className="inline-flex items-center justify-center h-6 w-6 rounded-md text-[#787774] hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 disabled:pointer-events-none transition-colors"
+              className="inline-flex items-center justify-center h-6 w-6 rounded-md text-notion-muted hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 disabled:pointer-events-none transition-colors"
             >
               <Eraser size={13} />
             </button>
@@ -210,7 +210,7 @@ export default function ScratchpadApp() {
           <button
             onClick={() => void api?.scratchClose?.()}
             title="关闭"
-            className="inline-flex items-center justify-center h-6 w-6 rounded-md text-[#787774] hover:bg-[#F3F3F1] hover:text-[#191918] transition-colors"
+            className="inline-flex items-center justify-center h-6 w-6 rounded-md text-notion-muted hover:bg-notion-150 hover:text-notion-ink transition-colors"
           >
             <Minus size={13} className="hidden" />
             <X size={13} />
@@ -230,7 +230,7 @@ export default function ScratchpadApp() {
             className="scratch-preview h-full overflow-y-auto px-4 py-3 text-[13px] leading-6"
             // 预览的 HTML 由本地的 renderScratchPreview 生成：它只处理标题、列表、
             // 引用、代码与行内格式，并且把原文里的 HTML 转义掉，不会执行用户写的内容
-            dangerouslySetInnerHTML={{ __html: html || '<p class="text-[#787774]">（空）</p>' }}
+            dangerouslySetInnerHTML={{ __html: html || '<p class="text-notion-muted">（空）</p>' }}
           />
         ) : (
           <textarea
@@ -240,13 +240,13 @@ export default function ScratchpadApp() {
             onKeyDown={(e) => handleTextareaKeyDown(e, setText)}
             spellCheck={false}
             placeholder={EMPTY_HINT}
-            className="w-full h-full resize-none outline-none bg-transparent px-4 py-3 font-mono text-[13px] leading-6 text-[#191918] placeholder:text-[#9A9996]"
+            className="w-full h-full resize-none outline-none bg-transparent px-4 py-3 font-mono text-[13px] leading-6 text-notion-ink placeholder:text-notion-faint"
           />
         )}
       </div>
 
       {/* 状态条 */}
-      <footer className="flex items-center justify-between px-3 h-6 shrink-0 bg-[#FBFBFA] border-t border-[#E6E6E3] text-[10px] text-[#787774] tabular-nums">
+      <footer className="flex items-center justify-between px-3 h-6 shrink-0 bg-notion-50 border-t border-notion-300 text-[10px] text-notion-muted tabular-nums">
         <span>{showPreview ? '预览模式 · ⌘P 回到编辑' : '⌘P 预览 · ⌘S 保存 · Esc 关闭'}</span>
         <span>
           {stats.lines} 行 · {stats.chars} 字符

@@ -666,7 +666,7 @@ export default function ImageConvertTool() {
   return (
     <ToolShell icon={FileImage} title="图片转换" scroll={false} showHeader={false}>
       <div
-        className="flex flex-col flex-1 min-h-0 bg-[#FFFFFF] dark:bg-[#171716] overflow-hidden"
+        className="flex flex-col flex-1 min-h-0 bg-white dark:bg-[#171716] overflow-hidden"
         onDragOver={(event) => {
           if (mode !== "single") return
           event.preventDefault()

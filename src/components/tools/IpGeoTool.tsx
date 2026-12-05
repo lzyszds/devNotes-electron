@@ -109,7 +109,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   return (
     <div className="min-w-0">
       <div className={`${META} mb-0.5`}>{label}</div>
-      <div className="text-[13px] font-medium text-[#191918] break-words">{children}</div>
+      <div className="text-[13px] font-medium text-notion-ink break-words">{children}</div>
     </div>
   )
 }
@@ -276,7 +276,7 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
                   if (e.key === 'Enter') void runLookup(input)
                 }}
                 placeholder="输入 IP，或留空查本机公网…"
-                className="flex-1 min-w-[200px] h-9 px-3 rounded-lg border border-[#E6E6E3] bg-white text-[13px] outline-none focus:border-[#1C1C1C] font-mono"
+                className="flex-1 min-w-[200px] h-9 px-3 rounded-lg border border-notion-300 bg-white text-[13px] outline-none focus:border-notion-char font-mono"
               />
               <button
                 type="button"
@@ -325,7 +325,7 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
                   className={BTN.secondary}
                 >
                   {t.label}
-                  <span className="font-mono text-[11px] text-[#787774]">{t.ip}</span>
+                  <span className="font-mono text-[11px] text-notion-muted">{t.ip}</span>
                 </button>
               ))}
             </div>
@@ -376,7 +376,7 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
             />
             <div className="p-4 space-y-4">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-lg font-semibold text-[#191918]">{result.ip}</span>
+                <span className="font-mono text-lg font-semibold text-notion-ink">{result.ip}</span>
                 {result.usedBackup ? (
                   <ToolBadge tone="amber">备用来源</ToolBadge>
                 ) : (
@@ -429,12 +429,12 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
               <ToolCardHeader
                 title="时区当地时间"
                 meta={result.timezone || '无时区'}
-                actions={<Clock size={14} className="text-[#787774]" />}
+                actions={<Clock size={14} className="text-notion-muted" />}
               />
               <div className="p-4 space-y-2">
                 {result.timezone ? (
                   <>
-                    <div className="font-mono text-2xl font-semibold tabular-nums text-[#191918]">
+                    <div className="font-mono text-2xl font-semibold tabular-nums text-notion-ink">
                       {formatInZone(result.timezone, now, {
                         hour: '2-digit',
                         minute: '2-digit',
@@ -442,7 +442,7 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
                         hour12: false,
                       })}
                     </div>
-                    <div className="text-[13px] text-[#191918]">
+                    <div className="text-[13px] text-notion-ink">
                       {formatInZone(result.timezone, now, {
                         year: 'numeric',
                         month: 'long',
@@ -560,7 +560,7 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
                   <div className={META}>仅 Electron 桌面端支持</div>
                 ) : probe.ptr ? (
                   <div className="flex items-center gap-2 font-mono text-[13px]">
-                    <Server size={14} className="text-[#787774] shrink-0" />
+                    <Server size={14} className="text-notion-muted shrink-0" />
                     {probe.ptr}
                     <CopyButton value={probe.ptr} />
                   </div>
@@ -577,11 +577,11 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
             <ToolCardHeader
               title="本机网络接口"
               meta={`${probe.interfaces.length} 个地址`}
-              actions={<Network size={14} className="text-[#787774]" />}
+              actions={<Network size={14} className="text-notion-muted" />}
             />
             <div className="p-4 max-h-56 overflow-auto">
               <table className="w-full text-left text-[12px]">
-                <thead className="text-[#787774]">
+                <thead className="text-notion-muted">
                   <tr>
                     <th className="pb-2 font-medium">接口</th>
                     <th className="pb-2 font-medium">族</th>
@@ -589,9 +589,9 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
                     <th className="pb-2 font-medium">类型</th>
                   </tr>
                 </thead>
-                <tbody className="font-mono text-[#191918]">
+                <tbody className="font-mono text-notion-ink">
                   {probe.interfaces.map((i) => (
-                    <tr key={`${i.name}-${i.address}`} className="border-t border-[#E6E6E3]">
+                    <tr key={`${i.name}-${i.address}`} className="border-t border-notion-300">
                       <td className="py-1.5 pr-2">{i.name}</td>
                       <td className="py-1.5 pr-2">{i.family}</td>
                       <td className="py-1.5 pr-2 break-all">{i.cidr || i.address}</td>
@@ -631,10 +631,10 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
                     <button
                       type="button"
                       onClick={() => void runLookup(item.data.ip)}
-                      className="flex-1 min-w-0 text-left px-3 py-2 rounded-lg border border-[#E6E6E3] hover:bg-[#FBFBFA] transition-colors"
+                      className="flex-1 min-w-0 text-left px-3 py-2 rounded-lg border border-notion-300 hover:bg-notion-50 transition-colors"
                     >
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-[12.5px] font-medium text-[#191918]">
+                        <span className="font-mono text-[12.5px] font-medium text-notion-ink">
                           {item.data.ip}
                         </span>
                         {item.data.usedBackup && (

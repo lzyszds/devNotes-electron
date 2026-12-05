@@ -195,26 +195,26 @@ export default function Stats({ usageStats, onBack, onOpenTool }: StatsProps) {
   const top = model.used[0]
 
   return (
-    <div className="h-screen bg-[#F3F3F1] flex flex-col overflow-hidden text-[#191918] font-sans antialiased select-none">
+    <div className="h-screen bg-notion-150 flex flex-col overflow-hidden text-notion-ink font-sans antialiased select-none">
       {/* ================= 标题栏：与工作台同款暖灰细条 ================= */}
       <header
         onDoubleClick={handleTopbarDoubleClick}
-        className="drag-region h-11 bg-[#F3F3F1] px-3 flex items-center justify-between shrink-0"
+        className="drag-region h-11 bg-notion-150 px-3 flex items-center justify-between shrink-0"
       >
         <div className="no-drag flex items-center gap-1 min-w-0">
           <Tooltip content="返回工作台">
             <button
               type="button"
               onClick={onBack}
-              className="w-7 h-7 rounded-md flex items-center justify-center text-[#787774] hover:text-[#191918] hover:bg-black/[0.04] transition-colors cursor-pointer"
+              className="w-7 h-7 rounded-md flex items-center justify-center text-notion-muted hover:text-notion-ink hover:bg-black/[0.04] transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
             </button>
           </Tooltip>
           <div className="h-3.5 w-px bg-black/[0.08] mx-1.5" />
-          <span className="text-xs text-[#787774]">使用统计与分析</span>
-          <span className="text-[10px] text-[#9A9996]">/</span>
-          <span className="text-xs text-[#191918] font-medium">总览</span>
+          <span className="text-xs text-notion-muted">使用统计与分析</span>
+          <span className="text-[10px] text-notion-faint">/</span>
+          <span className="text-xs text-notion-ink font-medium">总览</span>
         </div>
         {/* 无边框之后系统标题栏没了，这一页原本一条窗口控制都没有，等于关不掉也最小化不了 */}
         <WindowControls className="no-drag hidden md:flex" />
@@ -224,69 +224,69 @@ export default function Stats({ usageStats, onBack, onOpenTool }: StatsProps) {
         <div className="max-w-5xl mx-auto p-4 md:p-6 flex flex-col gap-4 pb-8">
           {/* ================= 概览四卡 ================= */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="bg-white border border-[#E6E6E3] rounded-2xl p-4">
-              <p className="text-[11px] font-medium text-[#787774]">累计使用</p>
-              <p className="mt-2 text-2xl font-bold leading-none text-[#191918]">
+            <div className="bg-white border border-notion-300 rounded-2xl p-4">
+              <p className="text-[11px] font-medium text-notion-muted">累计使用</p>
+              <p className="mt-2 text-2xl font-bold leading-none text-notion-ink">
                 <CountUp value={model.total} />
-                <span className="text-xs font-medium text-[#787774] ml-1.5">次</span>
+                <span className="text-xs font-medium text-notion-muted ml-1.5">次</span>
               </p>
-              <p className="mt-2 text-[11px] text-[#9A9996]">
+              <p className="mt-2 text-[11px] text-notion-faint">
                 覆盖 {model.used.length} / {allModules.length} 个模块
               </p>
-              <p className="mt-1 text-[11px] text-[#9A9996]">
+              <p className="mt-1 text-[11px] text-notion-faint">
                 共使用 {formatDuration(totalTime)}
               </p>
             </div>
 
-            <div className="bg-white border border-[#E6E6E3] rounded-2xl p-4">
-              <p className="text-[11px] font-medium text-[#787774]">今日活跃</p>
-              <p className="mt-2 text-2xl font-bold leading-none text-[#191918]">
+            <div className="bg-white border border-notion-300 rounded-2xl p-4">
+              <p className="text-[11px] font-medium text-notion-muted">今日活跃</p>
+              <p className="mt-2 text-2xl font-bold leading-none text-notion-ink">
                 <CountUp value={todayCount} />
-                <span className="text-xs font-medium text-[#787774] ml-1.5">次</span>
+                <span className="text-xs font-medium text-notion-muted ml-1.5">次</span>
               </p>
-              <p className="mt-2 text-[11px] text-[#9A9996]">
+              <p className="mt-2 text-[11px] text-notion-faint">
                 打开 + 操作 · 连续 {streak} 天
               </p>
             </div>
 
-            <div className="bg-white border border-[#E6E6E3] rounded-2xl p-4">
-              <p className="text-[11px] font-medium text-[#787774]">最常用</p>
+            <div className="bg-white border border-notion-300 rounded-2xl p-4">
+              <p className="text-[11px] font-medium text-notion-muted">最常用</p>
               {top ? (
                 <div className="mt-2 flex items-center gap-2 min-w-0">
-                  <span className="w-7 h-7 rounded-lg bg-[#1C1C1C] text-white flex items-center justify-center flex-shrink-0">
+                  <span className="w-7 h-7 rounded-lg bg-notion-char text-white flex items-center justify-center flex-shrink-0">
                     <ToolIcon toolId={top.mod.id} className="w-3.5 h-3.5" />
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-sm font-bold text-[#191918] truncate leading-tight">
+                    <span className="block text-sm font-bold text-notion-ink truncate leading-tight">
                       {top.mod.name}
                     </span>
-                    <span className="block text-[11px] text-[#9A9996] mt-0.5">
+                    <span className="block text-[11px] text-notion-faint mt-0.5">
                       {top.count} 次 · 占 {Math.round((top.count / (model.total || 1)) * 100)}%
                     </span>
                   </span>
                 </div>
               ) : (
-                <p className="mt-2 text-sm font-bold text-[#9A9996]">暂无数据</p>
+                <p className="mt-2 text-sm font-bold text-notion-faint">暂无数据</p>
               )}
             </div>
 
-            <div className="bg-white border border-[#E6E6E3] rounded-2xl p-4">
-              <p className="text-[11px] font-medium text-[#787774]">本机资料</p>
-              <p className="mt-2 text-2xl font-bold leading-none text-[#191918]">
+            <div className="bg-white border border-notion-300 rounded-2xl p-4">
+              <p className="text-[11px] font-medium text-notion-muted">本机资料</p>
+              <p className="mt-2 text-2xl font-bold leading-none text-notion-ink">
                 <CountUp value={model.noteCount + model.snippetCount} />
-                <span className="text-xs font-medium text-[#787774] ml-1.5">条内容</span>
+                <span className="text-xs font-medium text-notion-muted ml-1.5">条内容</span>
               </p>
-              <p className="mt-2 text-[11px] text-[#9A9996]">
+              <p className="mt-2 text-[11px] text-notion-faint">
                 {model.noteCount} 篇笔记 · {model.snippetCount} 条片段
               </p>
             </div>
           </div>
 
           {/* ================= 近 14 天活跃趋势 ================= */}
-          <div className="bg-white border border-[#E6E6E3] rounded-2xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-[#E6E6E3] flex items-baseline justify-between">
+          <div className="bg-white border border-notion-300 rounded-2xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-notion-300 flex items-baseline justify-between">
               <h2 className="text-sm font-bold tracking-tight">近 14 天活跃</h2>
-              <span className="text-[11px] text-[#9A9996]">
+              <span className="text-[11px] text-notion-faint">
                 {trend.reduce((sum, d) => sum + d.count, 0)} 次打开
               </span>
             </div>
@@ -300,7 +300,7 @@ export default function Stats({ usageStats, onBack, onOpenTool }: StatsProps) {
                     <div className="flex-1 min-w-0 h-full flex flex-col justify-end items-stretch gap-1.5 cursor-default">
                       <div
                         className={`rounded-[3px] transition-[height] duration-500 ease-out ${day.isToday
-                          ? "bg-[#1C1C1C]"
+                          ? "bg-notion-char"
                           : "bg-black/[0.15] hover:bg-black/[0.25]"
                           }`}
                         style={{
@@ -311,8 +311,8 @@ export default function Stats({ usageStats, onBack, onOpenTool }: StatsProps) {
                       />
                       <span
                         className={`text-center text-[9px] font-mono leading-none ${day.isToday
-                          ? "text-[#191918] font-bold"
-                          : "text-[#9A9996]"
+                          ? "text-notion-ink font-bold"
+                          : "text-notion-faint"
                           }`}
                       >
                         {day.label}
@@ -322,7 +322,7 @@ export default function Stats({ usageStats, onBack, onOpenTool }: StatsProps) {
                 ))}
               </div>
               {trend.every((d) => d.count === 0) && (
-                <p className="mt-3 text-[11px] text-[#9A9996] text-center">
+                <p className="mt-3 text-[11px] text-notion-faint text-center">
                   这两周还没有打开记录 —— 回工作台用几下，这里就会长出柱子
                 </p>
               )}
@@ -331,16 +331,16 @@ export default function Stats({ usageStats, onBack, onOpenTool }: StatsProps) {
 
           {/* ================= 排行 + 分类分布 ================= */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
-            <div className="lg:col-span-2 bg-white border border-[#E6E6E3] rounded-2xl overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-[#E6E6E3] flex items-baseline justify-between">
+            <div className="lg:col-span-2 bg-white border border-notion-300 rounded-2xl overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-notion-300 flex items-baseline justify-between">
                 <h2 className="text-sm font-bold tracking-tight">模块使用排行</h2>
-                <span className="text-[11px] text-[#9A9996]">
+                <span className="text-[11px] text-notion-faint">
                   {model.used.length} / {allModules.length} 个模块用过
                 </span>
               </div>
 
               {model.used.length === 0 ? (
-                <p className="px-5 py-12 text-center text-xs text-[#9A9996]">
+                <p className="px-5 py-12 text-center text-xs text-notion-faint">
                   还没有使用记录 —— 回工作台用几次工具，这里就会有排行了
                 </p>
               ) : (
@@ -362,22 +362,22 @@ export default function Stats({ usageStats, onBack, onOpenTool }: StatsProps) {
                           onClick={() => onOpenTool?.(item.mod.id)}
                           className="w-full h-full px-5 flex items-center gap-3 text-left hover:bg-black/[0.03] transition-colors cursor-pointer group border-b border-black/[0.04]"
                         >
-                          <span className="w-4 text-[11px] font-mono text-[#9A9996] flex-shrink-0 text-right">
+                          <span className="w-4 text-[11px] font-mono text-notion-faint flex-shrink-0 text-right">
                             {index + 1}
                           </span>
                           <span
                             className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${index === 0
-                              ? "bg-[#1C1C1C] text-white"
-                              : "bg-black/[0.04] text-[#787774] group-hover:text-[#191918]"
+                              ? "bg-notion-char text-white"
+                              : "bg-black/[0.04] text-notion-muted group-hover:text-notion-ink"
                               }`}
                           >
                             <ToolIcon toolId={item.mod.id} className="w-4 h-4" />
                           </span>
                           <span className="w-32 flex-shrink-0 min-w-0">
-                            <span className="block text-xs font-semibold text-[#191918] truncate">
+                            <span className="block text-xs font-semibold text-notion-ink truncate">
                               {item.mod.name}
                             </span>
-                            <span className="block text-[10px] text-[#9A9996] mt-0.5 truncate">
+                            <span className="block text-[10px] text-notion-faint mt-0.5 truncate">
                               {[
                                 item.lastAt ? relativeTime(item.lastAt) : '较早使用',
                                 (toolActions[item.mod.id] ?? 0) > 0 &&
@@ -391,7 +391,7 @@ export default function Stats({ usageStats, onBack, onOpenTool }: StatsProps) {
                           </span>
                           <span className="flex-1 h-1.5 rounded-full bg-black/[0.05] overflow-hidden">
                             <span
-                              className="block h-full rounded-full bg-[#1C1C1C] transition-[width] duration-500 ease-out"
+                              className="block h-full rounded-full bg-notion-char transition-[width] duration-500 ease-out"
                               style={{
                                 width: barsIn
                                   ? `${Math.max(4, (item.count / (model.max || 1)) * 100)}%`
@@ -400,8 +400,8 @@ export default function Stats({ usageStats, onBack, onOpenTool }: StatsProps) {
                             />
                           </span>
                           <span className="w-16 text-right flex-shrink-0 tabular-nums">
-                            <span className="text-xs font-bold text-[#191918]">{item.count}</span>
-                            <span className="text-[10px] font-mono text-[#9A9996] ml-1.5">{share}%</span>
+                            <span className="text-xs font-bold text-notion-ink">{item.count}</span>
+                            <span className="text-[10px] font-mono text-notion-faint ml-1.5">{share}%</span>
                           </span>
                         </button>
                       )
@@ -410,29 +410,29 @@ export default function Stats({ usageStats, onBack, onOpenTool }: StatsProps) {
                 </div>
               )}
 
-              <div className="px-5 py-3 border-t border-[#E6E6E3] bg-[#F9F9F8] flex items-center justify-between gap-3">
-                <p className="text-[11px] text-[#787774]">
+              <div className="px-5 py-3 border-t border-notion-300 bg-notion-100 flex items-center justify-between gap-3">
+                <p className="text-[11px] text-notion-muted">
                   {model.unusedCount > 0
                     ? `还有 ${model.unusedCount} 个模块从未打开过`
                     : '所有模块都用过了'}
                 </p>
                 {onOpenTool && model.used.length > 0 && (
-                  <p className="text-[11px] text-[#9A9996]">点击任意一行直达该工具</p>
+                  <p className="text-[11px] text-notion-faint">点击任意一行直达该工具</p>
                 )}
               </div>
             </div>
 
-            <div className="bg-white border border-[#E6E6E3] rounded-2xl overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-[#E6E6E3]">
+            <div className="bg-white border border-notion-300 rounded-2xl overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-notion-300">
                 <h2 className="text-sm font-bold tracking-tight">分类使用分布</h2>
               </div>
               {model.categories.length === 0 ? (
-                <p className="px-5 py-12 text-center text-xs text-[#9A9996]">暂无数据</p>
+                <p className="px-5 py-12 text-center text-xs text-notion-faint">暂无数据</p>
               ) : (
                 <div className="p-4 flex flex-col gap-3">
                   {model.categories.map((cat) => (
                     <div key={cat.name} className="flex items-center gap-3">
-                      <span className="w-20 flex-shrink-0 text-xs text-[#191918] truncate">
+                      <span className="w-20 flex-shrink-0 text-xs text-notion-ink truncate">
                         {cat.name}
                       </span>
                       <span className="flex-1 h-1.5 rounded-full bg-black/[0.05] overflow-hidden">
@@ -445,14 +445,14 @@ export default function Stats({ usageStats, onBack, onOpenTool }: StatsProps) {
                           }}
                         />
                       </span>
-                      <span className="w-12 text-right text-[11px] font-mono text-[#787774] flex-shrink-0 tabular-nums">
+                      <span className="w-12 text-right text-[11px] font-mono text-notion-muted flex-shrink-0 tabular-nums">
                         {cat.count} 次
                       </span>
                     </div>
                   ))}
                 </div>
               )}
-              <div className="px-5 py-3 border-t border-[#E6E6E3] bg-[#F9F9F8] flex items-center gap-1.5 text-[#9A9996]">
+              <div className="px-5 py-3 border-t border-notion-300 bg-notion-100 flex items-center gap-1.5 text-notion-faint">
                 <ShieldCheck className="w-3.5 h-3.5 flex-shrink-0" />
                 <p className="text-[11px]">所有数据仅存于本机，不上传任何服务器</p>
               </div>
@@ -461,42 +461,42 @@ export default function Stats({ usageStats, onBack, onOpenTool }: StatsProps) {
 
           {/* ================= 知识库 + 片段库实况 ================= */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-            <div className="bg-white border border-[#E6E6E3] rounded-2xl overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-[#E6E6E3] flex items-baseline justify-between">
+            <div className="bg-white border border-notion-300 rounded-2xl overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-notion-300 flex items-baseline justify-between">
                 <h2 className="text-sm font-bold tracking-tight">知识库</h2>
-                <span className="text-[11px] text-[#9A9996]">
+                <span className="text-[11px] text-notion-faint">
                   {model.noteCount} 篇 · {folders.length} 个文件夹
                 </span>
               </div>
               <div className="p-4 grid grid-cols-3 gap-3">
                 <div>
-                  <p className="text-lg font-bold text-[#191918] leading-none tabular-nums">
+                  <p className="text-lg font-bold text-notion-ink leading-none tabular-nums">
                     {formatChars(model.totalChars)}
                   </p>
-                  <p className="mt-1.5 text-[11px] text-[#787774]">累计字数</p>
+                  <p className="mt-1.5 text-[11px] text-notion-muted">累计字数</p>
                 </div>
                 <div>
-                  <p className="text-lg font-bold text-[#191918] leading-none tabular-nums">
+                  <p className="text-lg font-bold text-notion-ink leading-none tabular-nums">
                     {model.bookmarkCount}
                   </p>
-                  <p className="mt-1.5 text-[11px] text-[#787774]">收藏标星</p>
+                  <p className="mt-1.5 text-[11px] text-notion-muted">收藏标星</p>
                 </div>
                 <div>
-                  <p className="text-lg font-bold text-[#191918] leading-none tabular-nums">
+                  <p className="text-lg font-bold text-notion-ink leading-none tabular-nums">
                     {model.trashCount}
                   </p>
-                  <p className="mt-1.5 text-[11px] text-[#787774]">回收站</p>
+                  <p className="mt-1.5 text-[11px] text-notion-muted">回收站</p>
                 </div>
               </div>
-              <div className="border-t border-[#E6E6E3]">
+              <div className="border-t border-notion-300">
                 <div className="px-5 py-2 flex items-center justify-between">
-                  <span className="text-[11px] font-medium text-[#787774]">最近更新的笔记</span>
+                  <span className="text-[11px] font-medium text-notion-muted">最近更新的笔记</span>
                   {onOpenTool && (
-                    <span className="text-[10px] text-[#9A9996]">点击直达</span>
+                    <span className="text-[10px] text-notion-faint">点击直达</span>
                   )}
                 </div>
                 {recentNotes.length === 0 ? (
-                  <p className="px-5 pb-5 text-xs text-[#9A9996]">知识库还是空的</p>
+                  <p className="px-5 pb-5 text-xs text-notion-faint">知识库还是空的</p>
                 ) : (
                   <div className="pb-2">
                     {recentNotes.map((note) => (
@@ -506,10 +506,10 @@ export default function Stats({ usageStats, onBack, onOpenTool }: StatsProps) {
                         onClick={() => openNote(note.id)}
                         className="w-full px-5 py-2 flex items-center justify-between gap-3 text-left hover:bg-black/[0.03] transition-colors cursor-pointer group"
                       >
-                        <span className="text-xs text-[#191918] truncate group-hover:font-semibold transition-all">
+                        <span className="text-xs text-notion-ink truncate group-hover:font-semibold transition-all">
                           {note.title || '未命名笔记'}
                         </span>
-                        <span className="text-[10px] font-mono text-[#9A9996] flex-shrink-0">
+                        <span className="text-[10px] font-mono text-notion-faint flex-shrink-0">
                           {relativeTime(note.updatedAt)}
                         </span>
                       </button>
@@ -519,23 +519,23 @@ export default function Stats({ usageStats, onBack, onOpenTool }: StatsProps) {
               </div>
             </div>
 
-            <div className="bg-white border border-[#E6E6E3] rounded-2xl overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-[#E6E6E3] flex items-baseline justify-between">
+            <div className="bg-white border border-notion-300 rounded-2xl overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-notion-300 flex items-baseline justify-between">
                 <h2 className="text-sm font-bold tracking-tight">片段库</h2>
-                <span className="text-[11px] text-[#9A9996]">
+                <span className="text-[11px] text-notion-faint">
                   {model.snippetCount} 条 · {snippets.filter((s) => s.starred).length} 条收藏
                 </span>
               </div>
               <div className="p-4">
                 {model.topTags.length === 0 ? (
-                  <p className="py-6 text-center text-xs text-[#9A9996]">
+                  <p className="py-6 text-center text-xs text-notion-faint">
                     还没有片段 —— 去片段库里攒几条常用命令
                   </p>
                 ) : (
                   <div className="flex flex-col gap-3">
                     {model.topTags.map((tag) => (
                       <div key={tag.name} className="flex items-center gap-3">
-                        <span className="w-24 flex-shrink-0 text-xs text-[#191918] truncate">
+                        <span className="w-24 flex-shrink-0 text-xs text-notion-ink truncate">
                           {tag.name}
                         </span>
                         <span className="flex-1 h-1.5 rounded-full bg-black/[0.05] overflow-hidden">
@@ -548,7 +548,7 @@ export default function Stats({ usageStats, onBack, onOpenTool }: StatsProps) {
                             }}
                           />
                         </span>
-                        <span className="w-10 text-right text-[11px] font-mono text-[#787774] flex-shrink-0 tabular-nums">
+                        <span className="w-10 text-right text-[11px] font-mono text-notion-muted flex-shrink-0 tabular-nums">
                           {tag.count}
                         </span>
                       </div>
@@ -556,8 +556,8 @@ export default function Stats({ usageStats, onBack, onOpenTool }: StatsProps) {
                   </div>
                 )}
               </div>
-              <div className="px-5 py-3 border-t border-[#E6E6E3] bg-[#F9F9F8]">
-                <p className="text-[11px] text-[#787774]">
+              <div className="px-5 py-3 border-t border-notion-300 bg-notion-100">
+                <p className="text-[11px] text-notion-muted">
                   标签 Top {model.topTags.length || 0} · 片段按收藏与更新时间排序
                 </p>
               </div>

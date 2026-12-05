@@ -54,8 +54,8 @@ export default function ViewModeSwitch({ value, onChange }: ViewModeSwitchProps)
               data-view-mode={item.key}
               className={`flex items-center justify-center rounded-full p-1 transition-colors ${
                 active
-                  ? 'bg-white text-[var(--cf-ink)] shadow-[0_1px_2px_rgba(17,21,28,.08)]  '
-                  : 'text-[var(--cf-faint)] hover:text-[var(--cf-ink)]  '
+                  ? 'bg-white text-ink shadow-[0_1px_2px_rgba(17,21,28,.08)]  '
+                  : 'text-faint hover:text-ink  '
               }`}
             >
               <Icon className="h-3.5 w-3.5" />

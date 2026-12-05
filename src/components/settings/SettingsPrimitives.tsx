@@ -93,19 +93,19 @@ export function SettingGroup({
   return (
     <section
       className={cn(
-        "rounded-2xl border border-[var(--cf-line)] bg-white/85 overflow-hidden shadow-[var(--cf-shadow-tile)]",
+        "rounded-2xl border border-line bg-white/85 overflow-hidden shadow-tile",
         className
       )}
     >
-      <div className="flex items-center justify-between gap-3 h-9 px-4 bg-[var(--cf-glass-fill)] border-b border-[var(--cf-line-soft)]">
-        <h3 className="text-[12px] font-semibold text-[var(--cf-ink-2)] tracking-[0.01em]">
+      <div className="flex items-center justify-between gap-3 h-9 px-4 bg-glass-fill border-b border-line-soft">
+        <h3 className="text-[12px] font-semibold text-ink-2 tracking-[0.01em]">
           {title}
         </h3>
         {meta && (
-          <span className="text-[11.5px] text-[var(--cf-muted)] truncate">{meta}</span>
+          <span className="text-[11.5px] text-ink-muted truncate">{meta}</span>
         )}
       </div>
-      <div className="divide-y divide-[var(--cf-line-soft)]">{children}</div>
+      <div className="divide-y divide-line-soft">{children}</div>
     </section>
   );
 }
@@ -150,24 +150,24 @@ export function SettingRow({
           : "flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-5",
         sub && "bg-[rgba(17,21,28,0.022)] sm:pl-[30px]",
         disabled && "opacity-45 pointer-events-none",
-        highlighted && "bg-[var(--cf-accent-wash)]/80",
+        highlighted && "bg-cobalt-wash/80",
         className
       )}
     >
       {sub && (
         <span
           aria-hidden
-          className="hidden sm:block absolute left-4 top-3 bottom-3 w-0.5 rounded-full bg-[var(--cf-line)]"
+          className="hidden sm:block absolute left-4 top-3 bottom-3 w-0.5 rounded-full bg-line"
         />
       )}
 
       <div className="min-w-0 flex-1">
-        <div className="text-[13.5px] font-medium text-[var(--cf-ink)] flex items-center gap-2 flex-wrap">
+        <div className="text-[13.5px] font-medium text-ink flex items-center gap-2 flex-wrap">
           <span>{label}</span>
           {badge}
         </div>
         {description && (
-          <div className="mt-0.5 text-[12px] leading-[1.5] text-[var(--cf-muted)]">
+          <div className="mt-0.5 text-[12px] leading-[1.5] text-ink-muted">
             {description}
           </div>
         )}
@@ -200,10 +200,10 @@ export function SettingButton({
     primary:
       "border-transparent bg-[linear-gradient(150deg,#5B7BF0_0%,#3B5BD9_58%,#2F49C4_100%)] text-white hover:brightness-[1.06] shadow-[0_1px_0_rgba(255,255,255,.28)_inset,0_6px_14px_-8px_rgba(59,91,217,.8)]",
     secondary:
-      "bg-white border-[var(--cf-line)] text-[var(--cf-ink)] hover:bg-[var(--cf-wash)]",
-    subtle: "bg-[var(--cf-wash)] border-transparent text-[var(--cf-ink)] hover:bg-[var(--cf-wash-strong)]",
+      "bg-white border-line text-ink hover:bg-wash",
+    subtle: "bg-wash border-transparent text-ink hover:bg-wash-strong",
     danger:
-      "bg-white border-[var(--cf-danger)]/25 text-[var(--cf-danger)] hover:bg-[var(--cf-danger-wash)]",
+      "bg-white border-danger/25 text-danger hover:bg-danger-wash",
   }[variant];
 
   return (
@@ -228,7 +228,7 @@ export function SettingInput({
   return (
     <input
       className={cn(
-        "h-8 w-full px-2.5 rounded-[9px] border border-[var(--cf-line)] bg-white text-[var(--cf-ink)] placeholder:text-[var(--cf-faint)] outline-none transition-all focus:border-[var(--cf-accent)] focus:ring-2 focus:ring-[var(--cf-accent)]/15",
+        "h-8 w-full px-2.5 rounded-[9px] border border-line bg-white text-ink placeholder:text-faint outline-none transition-all focus:border-cobalt focus:ring-2 focus:ring-cobalt/15",
         mono ? "font-mono text-[12.5px]" : "text-[13px]",
         className
       )}
@@ -257,7 +257,7 @@ export function SecretInput({
           type="button"
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? "隐藏内容" : "显示内容"}
-          className="absolute right-1.5 w-6 h-6 rounded-full text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-[var(--cf-wash)] grid place-items-center transition-colors cursor-pointer"
+          className="absolute right-1.5 w-6 h-6 rounded-full text-ink-muted hover:text-ink hover:bg-wash grid place-items-center transition-colors cursor-pointer"
         >
           {visible ? (
             <EyeOff className="w-3.5 h-3.5" />
@@ -299,8 +299,8 @@ export function SegmentedControl<T extends string | number>({
             className={cn(
               "h-[26px] px-3 rounded-full text-[12.5px] transition-all whitespace-nowrap cursor-pointer",
               active
-                ? "bg-white text-[var(--cf-ink)] font-semibold shadow-[0_1px_2px_rgba(17,21,28,.08)]"
-                : "text-[var(--cf-muted)] hover:text-[var(--cf-ink)] font-medium"
+                ? "bg-white text-ink font-semibold shadow-[0_1px_2px_rgba(17,21,28,.08)]"
+                : "text-ink-muted hover:text-ink font-medium"
             )}
           >
             {opt.label}
@@ -322,10 +322,10 @@ export function SettingPill({
   className?: string;
 }) {
   const styles = {
-    neutral: "bg-[var(--cf-wash)] border-transparent text-[var(--cf-muted)]",
-    green: "bg-[var(--cf-jade-wash)] border-transparent text-[var(--cf-jade)]",
-    amber: "bg-[var(--cf-ochre-wash)] border-transparent text-[var(--cf-ochre)]",
-    red: "bg-[var(--cf-danger-wash)] border-transparent text-[var(--cf-danger)]",
+    neutral: "bg-wash border-transparent text-ink-muted",
+    green: "bg-jade-wash border-transparent text-jade",
+    amber: "bg-ochre-wash border-transparent text-ochre",
+    red: "bg-danger-wash border-transparent text-danger",
   }[tone];
 
   return (
@@ -354,9 +354,9 @@ export function SettingFeedback({
   className?: string;
 }) {
   const styles = {
-    ok: "bg-[var(--cf-jade-wash)] border-transparent text-[var(--cf-jade)]",
-    err: "bg-[var(--cf-danger-wash)] border-transparent text-[var(--cf-danger)]",
-    warn: "bg-[var(--cf-ochre-wash)] border-transparent text-[var(--cf-ochre)]",
+    ok: "bg-jade-wash border-transparent text-jade",
+    err: "bg-danger-wash border-transparent text-danger",
+    warn: "bg-ochre-wash border-transparent text-ochre",
   }[tone];
 
   return (
@@ -375,7 +375,7 @@ export function SettingFeedback({
 
 /** 设置页统一下拉触发器追加类名（把 Select.tsx 默认 h-9 收成 h-8 对齐） */
 export const SETTING_SELECT_CLS =
-  "h-8 rounded-[9px] border-[var(--cf-line)] text-[13px] font-normal shadow-none";
+  "h-8 rounded-[9px] border-line text-[13px] font-normal shadow-none";
 
 /** 设置页专用开关：淡墨未选中轨 + 靛蓝选中轨 */
 export function SettingSwitch({
@@ -395,7 +395,7 @@ export function SettingSwitch({
       onCheckedChange={onChange}
       disabled={disabled}
       aria-label={ariaLabel}
-      className="data-[state=unchecked]:bg-[rgba(17,21,28,0.16)] data-[state=checked]:bg-[var(--cf-accent)]"
+      className="data-[state=unchecked]:bg-[rgba(17,21,28,0.16)] data-[state=checked]:bg-cobalt"
     />
   );
 }

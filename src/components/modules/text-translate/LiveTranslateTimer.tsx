@@ -107,7 +107,7 @@ const LiveTranslateTimer = memo(function LiveTranslateTimer({
   // 紧凑模式：放进顶部灵动岛引擎胶囊里
   if (variant === 'compact') {
     if (isTranslating) {
-      return <RollingMs value={liveMs} className="text-[10.5px] text-[var(--cf-ink)] dark:text-[var(--cf-wash)]" />
+      return <RollingMs value={liveMs} className="text-[10.5px] text-ink dark:text-wash" />
     }
     if (ocrTiming?.translateMs !== undefined) {
       const total = ocrTiming.combinedMs ?? ocrTiming.ocrMs + ocrTiming.translateMs
@@ -116,12 +116,12 @@ const LiveTranslateTimer = memo(function LiveTranslateTimer({
           title={`识别 ${Math.round(ocrTiming.ocrMs)}ms + 翻译 ${Math.round(ocrTiming.translateMs)}ms`}
           className="inline-flex items-center"
         >
-          <RollingMs value={total} className="text-[10.5px] text-[var(--cf-muted)]" />
+          <RollingMs value={total} className="text-[10.5px] text-ink-muted" />
         </span>
       )
     }
     if (elapsed !== null) {
-      return <RollingMs value={elapsed} className="text-[10.5px] text-[var(--cf-muted)]" />
+      return <RollingMs value={elapsed} className="text-[10.5px] text-ink-muted" />
     }
     return null
   }
@@ -129,9 +129,9 @@ const LiveTranslateTimer = memo(function LiveTranslateTimer({
   // 完整模式：放进译文区眉标右侧
   if (isTranslating) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--cf-ink)] dark:text-[var(--cf-wash)]">
-        <span className="w-1.5 h-1.5 rounded-full bg-[var(--cf-accent)] dark:bg-[var(--cf-wash)] animate-pulse shrink-0" />
-        <span className="text-[var(--cf-muted)]">翻译中</span>
+      <span className="inline-flex items-center gap-1.5 text-[11px] text-ink dark:text-wash">
+        <span className="w-1.5 h-1.5 rounded-full bg-cobalt dark:bg-wash animate-pulse shrink-0" />
+        <span className="text-ink-muted">翻译中</span>
         <RollingMs value={liveMs} />
       </span>
     )

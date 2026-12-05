@@ -272,13 +272,26 @@
         }
       };
 
+      /* 真实阶段文案写进同一行日志；重复文案不触发滑动动画 */
+      var setStatusLine = function (msg) {
+        var node = el('app-splash-log');
+        if (!node || node.textContent === msg) return;
+        node.textContent = msg;
+        if (!logLine) logLine = el('app-splash-logline');
+        if (logLine && !reduced) {
+          logLine.classList.remove('is-swap');
+          void logLine.offsetWidth;
+          logLine.classList.add('is-swap');
+        }
+      };
+
       /* ---- 主节奏：0.4s 起飞 → 每 420ms 扫描一枚 → 扫完收束 ---- */
       /*
        * 节奏：首测到的画面里入口已经全部就绪，用户的直观感受是「每个模块做一件事」。
-       * 每枚扫描停留 460ms（含 720ms 扫描光的前半段 + 过渡），看完再做下一枚，
+       * 每枚扫描停留 380ms（含 720ms 扫描光的前半段 + 过渡），看完再做下一枚，
        * 整段约 3s 与启动最短停留对齐；真实进度由渲染层另行推进，两者互不影响。
        */
-      var STEP_MS = 460;
+      var STEP_MS = 380;
       var START_MS = 260;
       var scanAt = function (i) {
         if (finished) return;
@@ -305,30 +318,55 @@
           if (p) wave.add(p.x, p.y);
         }
         if (i === 0) pulseFocus(false);
-        /* 百分比按模块推进：第 i 枚走到 (i+1)/6，停下时停在 97% 等真实进度 */
-        pctTarget = Math.max(pctTarget, ((i + 1) / TOTAL) * 0.97);
+        /* 百分比按模块推进：第 i 枚走到 (i+1)/6 × 0.9；剩下的 90%→99% 由 pumpPct 缓慢爬升填满 */
+        pctTarget = Math.max(pctTarget, ((i + 1) / TOTAL) * 0.9);
       };
 
-      /* 百分比用 rAF 缓动追目标：和模块节奏松耦合，数字始终在「爬」而不是一跳一跳 */
-      var pumpPct = function () {
-        if (finished) return;
+      /*
+       * 百分比用 rAF 缓动追目标：和模块节奏松耦合，数字始终在「爬」而不是一跳一跳。
+       *
+       * 追上目标之后不能就此停死 —— 六枚模块约 0.9s 扫完，而启动页最短停留 3.1s，
+       * 中间那一秒多若数字钉在 97% 一动不动，看起来就是「卡住了，然后突然跳到 100」。
+       * 所以收敛后继续以每秒约 0.6% 的速度往峰顶爬，封顶 99%：一直在动，
+       * 又永远留着最后 1% 给真正就绪那一刻。
+       */
+      var CREEP_PS = 0.03;
+      var lastPumpAt = 0;
+      var pumpPct = function (ts, done) {
+        if (finished) { done(); return; }
+        var t = typeof ts === 'number' ? ts : now();
+        var dt = lastPumpAt ? Math.min(64, Math.max(0, t - lastPumpAt)) : 16;
+        lastPumpAt = t;
         if (pctShown < pctTarget - 0.0005) {
           /* 每帧最多追目标的 22%，再慢一点只是显得卡顿 */
           pctShown = Math.min(pctTarget, pctShown + Math.max(0.002, (pctTarget - pctShown) * 0.22));
           setPct(pctShown);
-          requestAnimationFrame(pumpPct);
-        } else {
+          requestAnimationFrame(function (next) { pumpPct(next, done); });
+          return;
+        }
+        /* 已到目标：向 99% 缓慢爬升，让「收尾等待」也有可见的进展 */
+        pctShown = pctTarget;
+        if (pctShown < 0.99) {
+          pctTarget = Math.min(0.99, pctShown + (CREEP_PS * dt) / 1000);
           pctShown = pctTarget;
           setPct(pctShown);
+          requestAnimationFrame(function (next) { pumpPct(next, done); });
+        } else {
+          setPct(pctShown);
+          done();
         }
       };
-      var pumping = false;
+      /*
+       * 每段节奏（每点亮一枚 / 真实进度推进）都叫一次，确保爬升循环在跑：
+       * pumpPct 在到达目标后仍会继续 rAF 直到 99%，但一次性收尾后循环就断了，
+       * 所以这里不做「已在跑就忽略」的短路，只靠一个标志防止同一帧重复排程。
+       */
+      var running = false;
       var kickPump = function () {
-        if (pumping) return;
-        pumping = true;
-        requestAnimationFrame(function () {
-          pumping = false;
-          pumpPct();
+        if (finished || running) return;
+        running = true;
+        requestAnimationFrame(function (ts) {
+          pumpPct(ts, function () { running = false; });
         });
       };
 
@@ -367,8 +405,10 @@
             var r = vf.getBoundingClientRect();
             wave.add(r.left + r.width / 2, r.top + r.height / 2);
           }
+          /* 六枚扫完但真实就绪可能还在路上：日志改成「收尾校准」，数字继续慢慢爬 */
+          setStatusLine('06/' + String(TOTAL).padStart(2, '0') + ' · 收尾校准 · 等待工作台就绪');
         }, START_MS + TOTAL * STEP_MS + 220);
-        afterLive(function () { pctTarget = 0.97; kickPump(); }, START_MS);
+        afterLive(function () { pctTarget = 0.9; kickPump(); }, START_MS);
         kickPump();
       } else {
         setPct(0.16);
@@ -378,10 +418,17 @@
         advance: function (floor, _ceiling, statusText) {
           if (finished) return;
           if (typeof floor === 'number') {
-            if (floor > pctTarget) pctTarget = Math.min(0.97, floor);
+            if (floor > pctTarget) pctTarget = Math.min(0.99, floor);
             if (reduced) setPct(pctTarget); else kickPump();
           }
-          if (statusText) text = statusText;
+          /*
+           * 真实阶段文案接替模块扫描日志：模块扫完（约 0.9s）到真正就绪之间若有等待，
+           * 这一行会告诉用户「现在卡在哪一步」，而不是停在「索引本地代码片段」上不动。
+           */
+          if (statusText && statusText !== text) {
+            text = statusText;
+            setStatusLine(statusText);
+          }
         },
         finish: function (statusText, onDone) {
           if (finished) {

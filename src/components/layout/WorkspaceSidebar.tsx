@@ -52,13 +52,13 @@ export function WorkspaceTreePanel({
     <aside
       style={{ width: open ? 208 : 0 }}
       className={cn(
-        "bg-[rgba(17,21,28,0.025)] border-r border-[var(--cf-line)] flex flex-col h-full flex-shrink-0 overflow-hidden",
+        "bg-[rgba(17,21,28,0.025)] border-r border-line flex flex-col h-full flex-shrink-0 overflow-hidden",
         open ? "opacity-100" : "w-0 opacity-0 border-r-0",
         className
       )}
     >
-      <div className="h-11 px-2.5 border-b border-[var(--cf-line-soft)] flex items-center justify-between flex-shrink-0">
-        <span className="font-bold text-xs text-[var(--cf-ink)] tracking-tight truncate">
+      <div className="h-11 px-2.5 border-b border-line-soft flex items-center justify-between flex-shrink-0">
+        <span className="font-bold text-xs text-ink tracking-tight truncate">
           {title}
         </span>
         {action}
@@ -112,7 +112,7 @@ export function WorkspaceListPanel({
         {children}
       </div>
       {footer && (
-        <div className="min-h-9 px-3 py-1.5 border-t border-[var(--cf-line-soft)] flex items-center justify-between flex-shrink-0 text-[11px] text-[var(--cf-muted)] bg-white/45 backdrop-blur-md rounded-b-[inherit]">
+        <div className="min-h-9 px-3 py-1.5 border-t border-line-soft flex items-center justify-between flex-shrink-0 text-[11px] text-ink-muted bg-white/45 backdrop-blur-md rounded-b-[inherit]">
           {footer}
         </div>
       )}
@@ -137,13 +137,13 @@ export function WorkspaceSearchInput({
 }: WorkspaceSearchInputProps) {
   return (
     <div className={cn("relative flex-1 flex items-center min-w-0", className)}>
-      <Search className="w-3 h-3 text-[var(--cf-faint)] absolute left-2 pointer-events-none" />
+      <Search className="w-3 h-3 text-faint absolute left-2 pointer-events-none" />
       <input
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full pl-6 pr-5 h-7 text-xs bg-white/70 hover:bg-white rounded-full outline-none text-[var(--cf-ink)] placeholder-[var(--cf-faint)] focus:ring-2 focus:ring-[var(--cf-accent)]/20 border border-[var(--cf-line)] transition-all"
+        className="w-full pl-6 pr-5 h-7 text-xs bg-white/70 hover:bg-white rounded-full outline-none text-ink placeholder-faint focus:ring-2 focus:ring-cobalt/20 border border-line transition-all"
       />
       {value && (
         <button
@@ -152,7 +152,7 @@ export function WorkspaceSearchInput({
             onChange("")
             onClear?.()
           }}
-          className="absolute right-1.5 text-[var(--cf-faint)] hover:text-[var(--cf-ink)] cursor-pointer"
+          className="absolute right-1.5 text-faint hover:text-ink cursor-pointer"
           title="清空"
         >
           <X className="w-3 h-3" />

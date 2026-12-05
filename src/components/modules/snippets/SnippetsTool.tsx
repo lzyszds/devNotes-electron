@@ -237,7 +237,7 @@ export default function SnippetsTool() {
           <>
             <div className="flex items-start justify-between gap-3 px-4 py-3 shrink-0">
               <div className="min-w-0">
-                <h3 className="text-[15px] font-bold text-[var(--cf-ink)]  truncate">
+                <h3 className="text-[15px] font-bold text-ink  truncate">
                   {selected.title || "未命名片段"}
                 </h3>
                 <p className={`${META} mt-0.5 flex items-center flex-wrap gap-1.5`}>
@@ -361,26 +361,26 @@ function SnippetEditor({
 
         <div className="flex-1 min-h-0 flex flex-col gap-3 p-4 overflow-y-auto">
           <label className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-semibold text-[var(--cf-muted)] ">
+            <span className="text-[11px] font-semibold text-ink-muted ">
               标题
             </span>
             <input
               value={draft.title}
               onChange={(e) => onChange({ ...draft, title: e.target.value })}
               placeholder="例如：Docker 全量清理"
-              className="h-9 px-3 rounded-[10px] border border-[var(--cf-line)]  bg-white  text-[13px] outline-none focus:border-[var(--cf-accent)]  transition-colors text-[var(--cf-ink)] "
+              className="h-9 px-3 rounded-[10px] border border-line  bg-white  text-[13px] outline-none focus:border-cobalt  transition-colors text-ink "
             />
           </label>
 
           <div className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-semibold text-[var(--cf-muted)] ">
+            <span className="text-[11px] font-semibold text-ink-muted ">
               标签
             </span>
             <div className="flex items-center gap-1.5 flex-wrap">
               {draft.tags.map((tag) => (
                 <span
                   key={tag}
-                  className="inline-flex items-center gap-1 h-6 px-2 rounded-[8px] bg-[var(--cf-wash)]  text-[11px] text-[var(--cf-muted)] "
+                  className="inline-flex items-center gap-1 h-6 px-2 rounded-[8px] bg-wash  text-[11px] text-ink-muted "
                 >
                   {tag}
                   <button
@@ -391,7 +391,7 @@ function SnippetEditor({
                         tags: draft.tags.filter((t) => t !== tag),
                       })
                     }
-                    className="text-[var(--cf-faint)] hover:text-[var(--cf-danger)]"
+                    className="text-faint hover:text-danger"
                   >
                     ×
                   </button>
@@ -408,13 +408,13 @@ function SnippetEditor({
                 }}
                 onBlur={addTag}
                 placeholder="回车添加"
-                className="h-6 w-24 px-2 rounded-[8px] border border-[var(--cf-line)]  bg-transparent text-[11px] outline-none focus:border-[var(--cf-accent)] text-[var(--cf-ink-2)] "
+                className="h-6 w-24 px-2 rounded-[8px] border border-line  bg-transparent text-[11px] outline-none focus:border-cobalt text-ink-2 "
               />
             </div>
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-semibold text-[var(--cf-muted)] ">
+            <span className="text-[11px] font-semibold text-ink-muted ">
               语言
             </span>
             {/*
@@ -439,7 +439,7 @@ function SnippetEditor({
           </div>
 
           <label className="flex flex-col gap-1.5 flex-1 min-h-0">
-            <span className="text-[11px] font-semibold text-[var(--cf-muted)] ">
+            <span className="text-[11px] font-semibold text-ink-muted ">
               内容
             </span>
             <textarea
@@ -461,7 +461,7 @@ function SnippetEditor({
                 "docker system prune -a -f\n\n# {{端口}} 之类的位置用占位符标出来"
               }
               /* 原生 resize-y：写多行命令时往下长比横向挤更顺手 */
-              className="flex-1 min-h-[200px] w-full resize-y rounded-[12px] border border-[var(--cf-line)]  bg-[var(--cf-glass-fill)]  px-3.5 py-3 font-mono text-[13px] leading-6 outline-none focus:border-[var(--cf-accent)]  transition-colors text-[var(--cf-ink)] "
+              className="flex-1 min-h-[200px] w-full resize-y rounded-[12px] border border-line  bg-glass-fill  px-3.5 py-3 font-mono text-[13px] leading-6 outline-none focus:border-cobalt  transition-colors text-ink "
             />
           </label>
         </div>

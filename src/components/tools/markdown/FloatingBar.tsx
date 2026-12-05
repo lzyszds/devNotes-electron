@@ -299,7 +299,7 @@ export function FloatingBarShell({ children, className = '' }: FloatingBarShellP
         if ((event.target as HTMLElement).closest('input, textarea')) return
         event.preventDefault()
       }}
-      className={`flex items-center gap-0.5 rounded-lg border border-[var(--cf-line)]/80 bg-white px-1 py-0.5 shadow-lg   ${className}`}
+      className={`flex items-center gap-0.5 rounded-lg border border-line/80 bg-white px-1 py-0.5 shadow-lg   ${className}`}
     >
       {children}
     </div>
@@ -333,8 +333,8 @@ export function FloatingBarButton({
         onClick={onClick}
         className={`flex-shrink-0 rounded-md p-1 transition-colors ${
           active
-            ? 'bg-[var(--cf-accent-wash)] text-[var(--cf-accent)]  '
-            : 'text-[var(--cf-muted)] hover:bg-[var(--cf-wash)] hover:text-[var(--cf-ink)]   '
+            ? 'bg-cobalt-wash text-cobalt  '
+            : 'text-ink-muted hover:bg-wash hover:text-ink   '
         }`}
       >
         <Icon className={spinning ? 'h-3.5 w-3.5 animate-spin' : 'h-3.5 w-3.5'} />
@@ -345,5 +345,5 @@ export function FloatingBarButton({
 
 /** 分组之间的竖分隔线 */
 export function FloatingBarDivider() {
-  return <span className="mx-0.5 h-3.5 w-px flex-shrink-0 bg-[var(--cf-line)] " />
+  return <span className="mx-0.5 h-3.5 w-px flex-shrink-0 bg-line " />
 }

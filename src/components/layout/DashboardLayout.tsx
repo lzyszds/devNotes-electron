@@ -139,21 +139,21 @@ type RouteMenuId =
 
 type RailItem =
   | {
-      kind: "route";
-      /** ToolIcon 的 toolId，也就是路由 id */
-      id: RouteMenuId;
-      label: string;
-      tooltip: string;
-      /** 点击后展开外层侧栏（右侧内容需要二级导航的页面） */
-      keepSidebar: boolean;
-      /** 有子内容可直达的才挂右键菜单 */
-      hasRouteMenu?: boolean;
-    }
+    kind: "route";
+    /** ToolIcon 的 toolId，也就是路由 id */
+    id: RouteMenuId;
+    label: string;
+    tooltip: string;
+    /** 点击后展开外层侧栏（右侧内容需要二级导航的页面） */
+    keepSidebar: boolean;
+    /** 有子内容可直达的才挂右键菜单 */
+    hasRouteMenu?: boolean;
+  }
   | {
-      kind: "collection";
-      label: string;
-      tooltip: string;
-    };
+    kind: "collection";
+    label: string;
+    tooltip: string;
+  };
 
 const RAIL_ITEMS: RailItem[] = [
   {
@@ -456,11 +456,10 @@ export default function DashboardLayout({
       onClick={onClick}
       onContextMenu={onContextMenu}
       aria-label={label}
-      className={`relative w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs transition-colors cursor-pointer ${
-        active
-          ? "bg-white text-[var(--cf-ink)] font-semibold shadow-[0_1px_2px_rgba(17,21,28,0.08)]"
-          : "text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-white/60"
-      }`}
+      className={`relative w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs transition-colors cursor-pointer ${active
+        ? "bg-white text-ink font-semibold shadow-[0_1px_2px_rgba(17,21,28,0.08)]"
+        : "text-ink-muted hover:text-ink hover:bg-white/60"
+        }`}
     >
       {/* 图标统一 14px、固定宽，名字右对齐才不会一长一短地跳 */}
       <span className="icon w-3.5 flex-shrink-0 grid place-items-center [&>svg]:w-3.5 [&>svg]:h-3.5">
@@ -736,7 +735,7 @@ export default function DashboardLayout({
     const legacy = jsonToolboxAliases[lastActiveToolId];
     const target =
       legacy ||
-      (lastActiveToolId && tools.some((t) => t.id === lastActiveToolId))
+        (lastActiveToolId && tools.some((t) => t.id === lastActiveToolId))
         ? lastActiveToolId
         : openedToolTabs[0] || "json-toolbox";
     onOpenTool(target);
@@ -949,9 +948,9 @@ export default function DashboardLayout({
         const excerpt =
           idx >= 0
             ? n.content
-                .slice(Math.max(0, idx - 10), idx + 50)
-                .replace(/\s+/g, " ")
-                .trim()
+              .slice(Math.max(0, idx - 10), idx + 50)
+              .replace(/\s+/g, " ")
+              .trim()
             : "";
         return {
           key: `n-${n.id}`,
@@ -1229,7 +1228,7 @@ export default function DashboardLayout({
 
   return (
     // 内联 100dvh/100vw 而不是 h-screen/w-screen：移动端 WebView 里 100vh 不扣状态栏与地址栏
-    <div className="route-view-enter relative h-[100dvh] w-screen overflow-hidden bg-[var(--cf-desk)] text-[var(--cf-ink)] font-sans flex flex-col antialiased select-none">
+    <div className="route-view-enter relative h-[100dvh] w-screen overflow-hidden bg-desk text-ink font-sans flex flex-col antialiased select-none">
       {/* 台面光斑：玻璃顶栏和主画布背后得有颜色才“透”得出来 */}
       <div className="cf-backdrop" aria-hidden="true">
         <span className="cf-orb" />
@@ -1237,171 +1236,170 @@ export default function DashboardLayout({
 
       {/* 顶栏：悬浮玻璃胶囊，整条可拖窗口 */}
       <div className="relative z-30 flex-shrink-0 flex items-center gap-3 px-4 pt-3 pb-3 drag-region select-none">
-        <header className="cf-topbar h-11 px-2 flex items-center justify-between flex-1 min-w-0">
+        {/* 悬浮玻璃胶囊：外壳不再自绘白底与边框，视觉全部由「玻璃底 + 大投影 + 整圆角」表达 */}
+        <header className="rounded-full bg-glass border-0 shadow-float backdrop-blur-[22px] backdrop-saturate-[1.6] h-11 px-2 flex items-center justify-between flex-1 min-w-0">
           {/* 左侧：macOS 红绿灯 + 侧栏折叠 + 面包屑 */}
           <div className="no-drag flex items-center gap-2 min-w-0">
             <div className="flex items-center pl-1 pr-1">
               <WindowControls />
             </div>
 
-          {/* 侧边栏折叠按钮 (⌘B) */}
-          <button
-            type="button"
-            disabled={!hasOuterSidebar}
-            onClick={() => {
-              if (!hasOuterSidebar) return;
-              setIsSidebarOpen((prev) => !prev);
-            }}
-            className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
-              !hasOuterSidebar
-                ? "text-[var(--cf-faint)]/60 cursor-not-allowed"
+            {/* 侧边栏折叠按钮 (⌘B) */}
+            <button
+              type="button"
+              disabled={!hasOuterSidebar}
+              onClick={() => {
+                if (!hasOuterSidebar) return;
+                setIsSidebarOpen((prev) => !prev);
+              }}
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${!hasOuterSidebar
+                ? "text-faint/60 cursor-not-allowed"
                 : isSidebarOpen
-                ? "bg-[var(--cf-accent-wash)] text-[var(--cf-accent)] cursor-pointer"
-                : "text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-[rgba(17,21,28,0.05)] cursor-pointer"
-            }`}
-            title={
-              !hasOuterSidebar
-                ? "当前页面无需外层侧边栏"
-                : isSidebarOpen
-                ? "收起侧边栏 (⌘B)"
-                : "展开侧边栏 (⌘B)"
-            }
-          >
-            <PanelLeft className="w-3.5 h-3.5" />
-          </button>
+                  ? "bg-cobalt-wash text-cobalt cursor-pointer"
+                  : "text-ink-muted hover:text-ink hover:bg-[rgba(17,21,28,0.05)] cursor-pointer"
+                }`}
+              title={
+                !hasOuterSidebar
+                  ? "当前页面无需外层侧边栏"
+                  : isSidebarOpen
+                    ? "收起侧边栏 (⌘B)"
+                    : "展开侧边栏 (⌘B)"
+              }
+            >
+              <PanelLeft className="w-3.5 h-3.5" />
+            </button>
 
-          {/* 二级目录扩展按钮 (⌥⌘D) */}
-          <button
-            type="button"
-            disabled={!hasFolderTree}
-            onClick={() => {
-              if (!hasFolderTree) return;
-              toggleFolderTree();
-            }}
-            className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
-              !hasFolderTree
-                ? "text-[var(--cf-faint)]/60 cursor-not-allowed"
+            {/* 二级目录扩展按钮 (⌥⌘D) */}
+            <button
+              type="button"
+              disabled={!hasFolderTree}
+              onClick={() => {
+                if (!hasFolderTree) return;
+                toggleFolderTree();
+              }}
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${!hasFolderTree
+                ? "text-faint/60 cursor-not-allowed"
                 : isFolderTreeOpen
-                ? "bg-[var(--cf-accent-wash)] text-[var(--cf-accent)] cursor-pointer"
-                : "text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-[rgba(17,21,28,0.05)] cursor-pointer"
-            }`}
-            title={
-              !hasFolderTree
-                ? "当前页面无二级分类目录树"
-                : isFolderTreeOpen
-                ? "收起二级目录 (⌥⌘D)"
-                : "展开二级目录 (⌥⌘D)"
-            }
-          >
-            <FolderTree className="w-3.5 h-3.5" />
-          </button>
+                  ? "bg-cobalt-wash text-cobalt cursor-pointer"
+                  : "text-ink-muted hover:text-ink hover:bg-[rgba(17,21,28,0.05)] cursor-pointer"
+                }`}
+              title={
+                !hasFolderTree
+                  ? "当前页面无二级分类目录树"
+                  : isFolderTreeOpen
+                    ? "收起二级目录 (⌥⌘D)"
+                    : "展开二级目录 (⌥⌘D)"
+              }
+            >
+              <FolderTree className="w-3.5 h-3.5" />
+            </button>
 
-          {/* 面包屑导航与就地重命名 */}
-          <div className="cf-crumb ml-2">
-            <span>
-              {isOverviewActive
-                ? "工作区"
-                : isMarkdownActive
-                ? "知识库"
-                : isCalendarActive
-                ? "日历"
-                : isSnippetsActive
-                ? "片段库"
-                : isTranslateActive
-                ? "翻译中心"
-                : isProxyActive
-                ? "网络代理"
-                : isAiChatActive
-                ? "智聊"
-                : isSysSuiteActive
-                ? "电脑配置"
-                : isMarketBoardActive
-                ? "行情"
-                : "工具箱"}
-            </span>
-            <span>/</span>
-            <span className="text-[#191918] font-medium">
-              {currentCategoryName}
-            </span>
-            {isMarkdownActive && activeNote && (
-              <>
-                <span>/</span>
-                {isEditingTitle ? (
-                  <input
-                    ref={titleInputRef}
-                    type="text"
-                    value={tempTitle}
-                    onChange={(e) => setTempTitle(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") handleTitleCommit();
-                      if (e.key === "Escape") setIsEditingTitle(false);
-                    }}
-                    onBlur={handleTitleCommit}
-                    className="h-6 px-1.5 text-xs font-semibold rounded bg-white border border-[#1C1C1C] outline-none text-[#191918] min-w-[120px]"
-                    autoFocus
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTempTitle(activeNote.title || "");
-                      setIsEditingTitle(true);
-                    }}
-                    className="text-[#191918] font-bold truncate max-w-[200px] hover:underline flex items-center gap-1 cursor-pointer"
-                    title="双击或点击重命名"
-                  >
-                    <span className="truncate">
-                      {activeNote.title || "未命名笔记"}
-                    </span>
-                    <Pencil className="w-2.5 h-2.5 text-[#787774]" />
-                  </button>
-                )}
-              </>
-            )}
+            {/* 面包屑导航与就地重命名 */}
+            <div className="ml-2 min-w-0 flex items-center gap-1.5 text-xs text-ink-muted whitespace-nowrap overflow-hidden">
+              <span>
+                {isOverviewActive
+                  ? "工作区"
+                  : isMarkdownActive
+                    ? "知识库"
+                    : isCalendarActive
+                      ? "日历"
+                      : isSnippetsActive
+                        ? "片段库"
+                        : isTranslateActive
+                          ? "翻译中心"
+                          : isProxyActive
+                            ? "网络代理"
+                            : isAiChatActive
+                              ? "智聊"
+                              : isSysSuiteActive
+                                ? "电脑配置"
+                                : isMarketBoardActive
+                                  ? "行情"
+                                  : "工具箱"}
+              </span>
+              <span>/</span>
+              <span className="text-notion-ink font-medium">
+                {currentCategoryName}
+              </span>
+              {isMarkdownActive && activeNote && (
+                <>
+                  <span>/</span>
+                  {isEditingTitle ? (
+                    <input
+                      ref={titleInputRef}
+                      type="text"
+                      value={tempTitle}
+                      onChange={(e) => setTempTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") handleTitleCommit();
+                        if (e.key === "Escape") setIsEditingTitle(false);
+                      }}
+                      onBlur={handleTitleCommit}
+                      className="h-6 px-1.5 text-xs font-semibold rounded bg-white border border-notion-char outline-none text-notion-ink min-w-[120px]"
+                      autoFocus
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTempTitle(activeNote.title || "");
+                        setIsEditingTitle(true);
+                      }}
+                      className="text-notion-ink font-bold truncate max-w-[200px] hover:underline flex items-center gap-1 cursor-pointer"
+                      title="双击或点击重命名"
+                    >
+                      <span className="truncate">
+                        {activeNote.title || "未命名笔记"}
+                      </span>
+                      <Pencil className="w-2.5 h-2.5 text-notion-muted" />
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
           </div>
-        </div>
 
-        {/* 右侧：集成全局搜索框 (⌘K) 与快捷操作 */}
-        <div className="no-drag flex items-center gap-2 flex-shrink-0">
-          {/* 全局命令搜索（⌘K） */}
-          <button
-            type="button"
-            onClick={() => setIsCmdOpen(true)}
-            className="h-7 pl-2.5 pr-1.5 flex items-center gap-2 rounded-full bg-white/70 border border-[var(--cf-line)] text-[var(--cf-muted)] hover:text-[var(--cf-ink)] transition-colors cursor-pointer"
-            title="全局命令搜索 (⌘K)"
-          >
-            <Search className="w-3.5 h-3.5" />
-            <span className="text-xs">搜索工具、命令…</span>
-            <kbd className="cf-kbd">⌘K</kbd>
-          </button>
+          {/* 右侧：集成全局搜索框 (⌘K) 与快捷操作 */}
+          <div className="no-drag flex items-center gap-2 flex-shrink-0">
+            {/* 全局命令搜索（⌘K） */}
+            <button
+              type="button"
+              onClick={() => setIsCmdOpen(true)}
+              className="h-7 pl-2.5 pr-1.5 flex items-center gap-2 rounded-full bg-white/70 border border-line text-ink-muted hover:text-ink transition-colors cursor-pointer"
+              title="全局命令搜索 (⌘K)"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span className="text-xs">搜索工具、命令…</span>
+              <kbd className="inline-flex items-center justify-center h-[18px] min-w-[18px] px-[5px] rounded-[5px] font-mono text-[10.5px] leading-none text-ink-muted bg-wash border border-[rgba(17,21,28,0.06)] whitespace-nowrap">⌘K</kbd>
+            </button>
 
-          {/* 同步 / 设置 / 头像：与左侧导航底部同排，顶栏右侧只留常用三枚 */}
-          <button
-            type="button"
-            onClick={() => openSettings("backup")}
-            className="relative w-7 h-7 grid place-items-center rounded-full text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-white/70 transition-colors cursor-pointer"
-            title="云端同步设置"
-            aria-label="云端同步设置"
-          >
-            <Cloud className="w-3.5 h-3.5" />
-            <span className="absolute right-1 top-1 w-1.5 h-1.5 rounded-full bg-[#22C55E]" />
-          </button>
-          <button
-            type="button"
-            onClick={() => openSettings("general")}
-            className="relative w-7 h-7 grid place-items-center rounded-full text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-white/70 transition-colors cursor-pointer"
-            title={isUpdateReady ? "新版本已就绪！点击设置立即安装" : "系统设置 (⌘,)"}
-            aria-label="设置"
-          >
-            <Settings className="w-3.5 h-3.5" />
-            {isUpdateReady && (
-              <span className="absolute right-0.5 top-0.5 w-1.5 h-1.5 rounded-full bg-emerald-500 ring-2 ring-white animate-pulse" />
-            )}
-          </button>
-          <span className="w-7 h-7 rounded-full bg-[#1C1C1C] text-white grid place-items-center text-[11px] font-semibold select-none">
-            本
-          </span>
-        </div>
+            {/* 同步 / 设置 / 头像：与左侧导航底部同排，顶栏右侧只留常用三枚 */}
+            <button
+              type="button"
+              onClick={() => openSettings("backup")}
+              className="relative w-7 h-7 grid place-items-center rounded-full text-ink-muted hover:text-ink hover:bg-white/70 transition-colors cursor-pointer"
+              title="云端同步设置"
+              aria-label="云端同步设置"
+            >
+              <Cloud className="w-3.5 h-3.5" />
+              <span className="absolute right-1 top-1 w-1.5 h-1.5 rounded-full bg-[#22C55E]" />
+            </button>
+            <button
+              type="button"
+              onClick={() => openSettings("general")}
+              className="relative w-7 h-7 grid place-items-center rounded-full text-ink-muted hover:text-ink hover:bg-white/70 transition-colors cursor-pointer"
+              title={isUpdateReady ? "新版本已就绪！点击设置立即安装" : "系统设置 (⌘,)"}
+              aria-label="设置"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              {isUpdateReady && (
+                <span className="absolute right-0.5 top-0.5 w-1.5 h-1.5 rounded-full bg-emerald-500 ring-2 ring-white animate-pulse" />
+              )}
+            </button>
+            <span className="w-7 h-7 rounded-full bg-notion-char text-white grid place-items-center text-[11px] font-semibold select-none">
+              本
+            </span>
+          </div>
         </header>
       </div>
 
@@ -1414,8 +1412,8 @@ export default function DashboardLayout({
          */}
         <aside className="w-[168px] flex flex-col py-2 px-2.5 justify-between gap-3 flex-shrink-0 z-30 select-none">
           <div className="flex items-center gap-2 h-8 px-1 flex-shrink-0">
-            <span className="w-5 h-5 rounded-md bg-[#1C1C1C] text-white grid place-items-center text-[10px] font-bold">d</span>
-            <span className="text-xs font-semibold text-[var(--cf-ink)] tracking-tight">devNotes</span>
+            <span className="w-5 h-5 rounded-md bg-notion-char text-white grid place-items-center text-[10px] font-bold">d</span>
+            <span className="text-xs font-semibold text-ink tracking-tight">devNotes</span>
           </div>
           <nav className="flex-1 min-h-0 w-full flex flex-col gap-0.5 overflow-y-auto no-scrollbar">
             {RAIL_ITEMS.map((item) => {
@@ -1463,7 +1461,7 @@ export default function DashboardLayout({
           </nav>
 
           {/* 底部：云同步 / 统计 / 设置（flex-shrink-0：路由区再挤也永远显示） */}
-          <div className="flex flex-col w-full pt-2 gap-0.5 border-t border-[var(--cf-line-soft)] flex-shrink-0">
+          <div className="flex flex-col w-full pt-2 gap-0.5 border-t border-line-soft flex-shrink-0">
             {/* 底部固定入口：云同步 / 统计 / 设置。三者都不参与路由高亮，差异只有运行时角标
                 （同步绿点常亮、设置的脉冲点跟更新状态走），逐个写比塞进表里加分支更直白 */}
             <Tooltip placement="right" content="云端同步设置">
@@ -1471,7 +1469,7 @@ export default function DashboardLayout({
                 type="button"
                 onClick={() => openSettings("backup")}
                 aria-label="云端同步设置"
-                className="relative w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-white/60 transition-colors cursor-pointer"
+                className="relative w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs text-ink-muted hover:text-ink hover:bg-white/60 transition-colors cursor-pointer"
               >
                 <Cloud className="w-3.5 h-3.5" />
                 <span>同步</span>
@@ -1484,7 +1482,7 @@ export default function DashboardLayout({
                 type="button"
                 onClick={onOpenStats}
                 aria-label="使用统计"
-                className="w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-white/60 transition-colors cursor-pointer"
+                className="w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs text-ink-muted hover:text-ink hover:bg-white/60 transition-colors cursor-pointer"
               >
                 <BarChart3 className="w-3.5 h-3.5" />
                 <span>统计</span>
@@ -1507,7 +1505,7 @@ export default function DashboardLayout({
                 type="button"
                 onClick={() => openSettings("general")}
                 aria-label="设置"
-                className="relative w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-white/60 transition-colors cursor-pointer"
+                className="relative w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs text-ink-muted hover:text-ink hover:bg-white/60 transition-colors cursor-pointer"
               >
                 <Settings className="w-3.5 h-3.5" />
                 <span>设置</span>
@@ -1519,7 +1517,8 @@ export default function DashboardLayout({
           </div>
         </aside>
 
-        <main className="cf-sheet flex-1 flex flex-row overflow-hidden min-w-0 relative">
+        {/* 画布是一张浮起的大玻璃瓷片：顶部两团径向光晕 + 玻璃白底，圆角 22px 与悬浮顶栏同一套浮层语法 */}
+        <main className="rounded-[22px] mr-4 mb-4 bg-[radial-gradient(720px_260px_at_100%_-8%,rgba(99,132,255,0.12),rgba(99,132,255,0)_68%),radial-gradient(520px_220px_at_0%_0%,rgba(120,224,205,0.08),rgba(120,224,205,0)_70%),var(--cf-glass-strong)] shadow-float flex-1 flex flex-row overflow-hidden min-w-0 relative">
           <ResizablePanelGroup
             direction="horizontal"
             className="h-full w-full overflow-hidden rounded-2xl"
@@ -1546,9 +1545,8 @@ export default function DashboardLayout({
                   );
                 }
               }}
-              className={`h-full overflow-hidden z-20 ${
-                sidebarVisible ? "opacity-100" : "opacity-0 pointer-events-none"
-              }`}
+              className={`h-full overflow-hidden z-20 ${sidebarVisible ? "opacity-100" : "opacity-0 pointer-events-none"
+                }`}
             >
               {/* 笔记侧栏保活：切走工具时不卸载组件，切回笔记即刻呈现 */}
               <div
@@ -1613,25 +1611,23 @@ export default function DashboardLayout({
                           key={cat.id}
                           type="button"
                           onClick={() => setToolCategory(cat.id)}
-                          className={`w-full flex items-center justify-between px-2.5 py-1.5 transition-all text-xs font-medium cursor-pointer rounded-lg ${
-                            isSelected
-                              ? "bg-[#EAEAE7] text-[#191918] font-bold shadow-2xs"
-                              : "text-[#787774] hover:text-[#191918] hover:bg-[#EAEAE7]/60"
-                          }`}
+                          className={`w-full flex items-center justify-between px-2.5 py-1.5 transition-all text-xs font-medium cursor-pointer rounded-lg ${isSelected
+                            ? "bg-notion-200 text-notion-ink font-bold shadow-2xs"
+                            : "text-notion-muted hover:text-notion-ink hover:bg-[#EAEAE7]/60"
+                            }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <span
-                              className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center flex-shrink-0 ${
-                                isSelected
-                                  ? "bg-[#1C1C1C] text-white"
-                                  : "bg-[#EAEAE7] text-[#191918]"
-                              }`}
+                              className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center flex-shrink-0 ${isSelected
+                                ? "bg-notion-char text-white"
+                                : "bg-notion-200 text-notion-ink"
+                                }`}
                             >
                               {initialBadge}
                             </span>
                             <span className="truncate">{cat.name}</span>
                           </div>
-                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full text-[#787774]">
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full text-notion-muted">
                             {count}
                           </span>
                         </button>
@@ -1651,11 +1647,11 @@ export default function DashboardLayout({
                     {groupedToolList.map((group) => (
                       <div key={group.id} className="mb-1.5">
                         {/* 粘性分组头：滚动时钉在列表顶部，扫到哪组一目了然 */}
-                        <div className="z-10 px-2.5 py-1 flex items-center justify-between bg-[#F3F3F1] rounded-md mb-1.5">
-                          <span className="text-[11px] font-extrabold text-[#191918] tracking-wider">
+                        <div className="z-10 px-2.5 py-1 flex items-center justify-between bg-notion-150 rounded-md mb-1.5">
+                          <span className="text-[11px] font-extrabold text-notion-ink tracking-wider">
                             {group.name}
                           </span>
-                          <span className="text-[10px] font-mono text-[#9A9996]">
+                          <span className="text-[10px] font-mono text-notion-faint">
                             {group.items.length}
                           </span>
                         </div>
@@ -1665,18 +1661,16 @@ export default function DashboardLayout({
                             <div
                               key={tool.id}
                               onClick={() => onOpenTool(tool.id)}
-                              className={`group relative px-2.5 py-2 rounded-lg transition-all cursor-pointer flex items-center gap-2.5 ${
-                                isSelected
-                                  ? "bg-white shadow-[0_1px_3px_rgba(0,0,0,0.05),0_1px_1px_rgba(0,0,0,0.02)] ring-1 ring-black/[0.08]"
-                                  : "bg-transparent hover:bg-black/[0.035] text-[#191918]"
-                              }`}
+                              className={`group relative px-2.5 py-2 rounded-lg transition-all cursor-pointer flex items-center gap-2.5 ${isSelected
+                                ? "bg-white shadow-[0_1px_3px_rgba(0,0,0,0.05),0_1px_1px_rgba(0,0,0,0.02)] ring-1 ring-black/[0.08]"
+                                : "bg-transparent hover:bg-black/[0.035] text-notion-ink"
+                                }`}
                             >
                               <div
-                                className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 transition-colors ${
-                                  isSelected
-                                    ? "bg-[#1C1C1C] text-white"
-                                    : "bg-black/[0.04] text-[#787774] group-hover:text-[#191918]"
-                                }`}
+                                className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 transition-colors ${isSelected
+                                  ? "bg-notion-char text-white"
+                                  : "bg-black/[0.04] text-notion-muted group-hover:text-notion-ink"
+                                  }`}
                               >
                                 <ToolIcon
                                   toolId={tool.id}
@@ -1685,15 +1679,14 @@ export default function DashboardLayout({
                               </div>
                               <div className="min-w-0 flex-1">
                                 <h4
-                                  className={`text-xs truncate ${
-                                    isSelected
-                                      ? "font-semibold text-[#191918]"
-                                      : "font-normal text-[#191918]"
-                                  }`}
+                                  className={`text-xs truncate ${isSelected
+                                    ? "font-semibold text-notion-ink"
+                                    : "font-normal text-notion-ink"
+                                    }`}
                                 >
                                   {tool.name}
                                 </h4>
-                                <p className="text-[11px] line-clamp-1 mt-0.5 text-[#787774]">
+                                <p className="text-[11px] line-clamp-1 mt-0.5 text-notion-muted">
                                   {tool.description}
                                 </p>
                               </div>
@@ -1703,7 +1696,7 @@ export default function DashboardLayout({
                       </div>
                     ))}
                     {filteredToolList.length === 0 && (
-                      <p className="py-10 text-center text-xs text-[#9A9996]">
+                      <p className="py-10 text-center text-xs text-notion-faint">
                         没有匹配的工具 —— 换个关键词试试
                       </p>
                     )}
@@ -1734,107 +1727,107 @@ export default function DashboardLayout({
                 data-tool-canvas
                 className="flex-1 flex flex-col bg-transparent overflow-hidden min-w-0 relative h-full select-text"
               >
-            {/* 中间内容画布：挂载工具主页面（标题栏已并入各工具 ToolShell 自己的底部状态栏） */}
-            <div
-              ref={routeCanvasRef}
-              className="flex-1 overflow-hidden relative bg-[#FFFFFF]"
-            >
-              <div className="absolute inset-0">
-                {/* 工具集合的 Keep-Alive 宿主：电脑配置大模块激活时整体藏起来，
-                    内部所有已开工具的状态不丢 */}
+                {/* 中间内容画布：挂载工具主页面（标题栏已并入各工具 ToolShell 自己的底部状态栏） */}
                 <div
-                  className="h-full w-full"
-                  style={{
-                    display:
-                      isSysSuiteActive || isMarketBoardActive || isProxyActive
-                        ? "none"
-                        : "block",
-                  }}
+                  ref={routeCanvasRef}
+                  className="flex-1 overflow-hidden relative"
                 >
-                  <ToolPage toolId={activeTabId} />
+                  <div className="absolute inset-0">
+                    {/* 工具集合的 Keep-Alive 宿主：电脑配置大模块激活时整体藏起来，
+                    内部所有已开工具的状态不丢 */}
+                    <div
+                      className="h-full w-full"
+                      style={{
+                        display:
+                          isSysSuiteActive || isMarketBoardActive || isProxyActive
+                            ? "none"
+                            : "block",
+                      }}
+                    >
+                      <ToolPage toolId={activeTabId} />
+                    </div>
+
+                    {/* 网络代理独立页面：首次进入才挂载，挂载后常驻保活 */}
+                    {proxyVisited && (
+                      <div
+                        className="absolute inset-0 flex flex-col bg-white/45 backdrop-blur-2xl "
+                        style={{ display: isProxyActive ? "flex" : "none" }}
+                      >
+                        <div className="min-h-0 flex-1">
+                          <ProxyPanel />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 工作区概览：首屏。它就是一张普通的白瓷片，不套 cf-sheet —— 那层底部有一团偏左的靛蓝渐变…
+                    挂载后常驻保活，切回笔记再回来时滚动位置还在 */}
+                    {overviewVisited && (
+                      <div
+                        className="absolute inset-0 overflow-hidden bg-white/0"
+                        style={{ display: isOverviewActive ? "block" : "none" }}
+                      >
+                        <WorkspaceOverview onOpenTool={onOpenTool} />
+                      </div>
+                    )}
+
+                    {/* 电脑配置大模块：首次进入才挂载（lazy），挂载后同样常驻保活 */}
+                    {suiteVisited && (
+                      <div
+                        className="absolute inset-0"
+                        style={{ display: isSysSuiteActive ? "block" : "none" }}
+                      >
+                        <ComputerSuite subTool={suiteSubTool} onSelect={handleSelectSuiteTool} />
+                      </div>
+                    )}
+                    {marketBoardVisited && (
+                      <div
+                        className="absolute inset-0"
+                        style={{ display: isMarketBoardActive ? "block" : "none" }}
+                      >
+                        <MarketBoard isActive={isMarketBoardActive} />
+                      </div>
+                    )}
+                  </div>
                 </div>
 
-                {/* 网络代理独立页面：首次进入才挂载，挂载后常驻保活 */}
-                {proxyVisited && (
-                  <div
-                    className="absolute inset-0 flex flex-col bg-[#FFFFFF]"
-                    style={{ display: isProxyActive ? "flex" : "none" }}
-                  >
-                    <div className="min-h-0 flex-1">
-                      <ProxyPanel />
-                    </div>
-                  </div>
-                )}
-
-                {/* 工作区概览：首屏。它就是一张普通的白瓷片，不套 cf-sheet —— 那层底部有一团偏左的靛蓝渐变…
-                    挂载后常驻保活，切回笔记再回来时滚动位置还在 */}
-                {overviewVisited && (
-                  <div
-                    className="absolute inset-0 overflow-hidden bg-white/0"
-                    style={{ display: isOverviewActive ? "block" : "none" }}
-                  >
-                    <WorkspaceOverview onOpenTool={onOpenTool} />
-                  </div>
-                )}
-
-                {/* 电脑配置大模块：首次进入才挂载（lazy），挂载后同样常驻保活 */}
-                {suiteVisited && (
-                  <div
-                    className="absolute inset-0"
-                    style={{ display: isSysSuiteActive ? "block" : "none" }}
-                  >
-                    <ComputerSuite subTool={suiteSubTool} onSelect={handleSelectSuiteTool} />
-                  </div>
-                )}
-                {marketBoardVisited && (
-                  <div
-                    className="absolute inset-0"
-                    style={{ display: isMarketBoardActive ? "block" : "none" }}
-                  >
-                    <MarketBoard isActive={isMarketBoardActive} />
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/*
+                {/*
              * 更新就绪横幅：悬浮在内容区顶部中央，不挤占布局。
              * 左下角 toast 几秒就消失、齿轮上的小绿点太隐蔽，用户反馈根本注意不到 ——
              * 换成常驻深色横幅 + 一键安装按钮，「稍后」只对当前版本生效，
              * 下一个版本到来时重新弹出。
              */}
-            {isUpdateReady && dismissedUpdateVersion !== updateReadyVersion && (
-              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 animate-in fade-in slide-in-from-top-2 duration-200 max-w-[90%]">
-                <div className="flex items-center gap-3 pl-3.5 pr-1.5 py-1.5 rounded-2xl bg-[#1C1C1C] text-white shadow-lg shadow-black/20">
-                  <Sparkles size={14} className="text-amber-300 shrink-0" />
-                  <div className="text-xs whitespace-nowrap">
-                    <span className="font-semibold">
-                      新版本 v{updateReadyVersion} 已就绪
-                    </span>
-                    <span className="text-white/55 ml-1.5 hidden sm:inline">
-                      下载完成，重启即装
-                    </span>
+                {isUpdateReady && dismissedUpdateVersion !== updateReadyVersion && (
+                  <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 animate-in fade-in slide-in-from-top-2 duration-200 max-w-[90%]">
+                    <div className="flex items-center gap-3 pl-3.5 pr-1.5 py-1.5 rounded-2xl bg-notion-char text-white shadow-lg shadow-black/20">
+                      <Sparkles size={14} className="text-amber-300 shrink-0" />
+                      <div className="text-xs whitespace-nowrap">
+                        <span className="font-semibold">
+                          新版本 v{updateReadyVersion} 已就绪
+                        </span>
+                        <span className="text-white/55 ml-1.5 hidden sm:inline">
+                          下载完成，重启即装
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => platform.native.installUpdate()}
+                        className="h-7 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-white text-xs font-semibold transition-all cursor-pointer shrink-0"
+                      >
+                        立即重启安装
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDismissedUpdateVersion(updateReadyVersion)
+                        }
+                        className="w-7 h-7 rounded-lg flex items-center justify-center text-white/45 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                        title="稍后提醒"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => platform.native.installUpdate()}
-                    className="h-7 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-white text-xs font-semibold transition-all cursor-pointer shrink-0"
-                  >
-                    立即重启安装
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDismissedUpdateVersion(updateReadyVersion)
-                    }
-                    className="w-7 h-7 rounded-lg flex items-center justify-center text-white/45 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
-                    title="稍后提醒"
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              </div>
-            )}
+                )}
               </div>
             </ResizablePanel>
           </ResizablePanelGroup>
@@ -1848,26 +1841,26 @@ export default function DashboardLayout({
           onClick={() => setIsCmdOpen(false)}
         >
           <div
-            className="w-[520px] max-w-[90vw] bg-white border border-[#E6E6E3] rounded-2xl shadow-xl overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-100"
+            className="w-[520px] max-w-[90vw] bg-white border border-notion-300 rounded-2xl shadow-xl overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-100"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="h-12 px-4 border-b border-[#E6E6E3] flex items-center gap-2.5">
-              <Search className="w-4 h-4 text-[#787774]" />
+            <div className="h-12 px-4 border-b border-notion-300 flex items-center gap-2.5">
+              <Search className="w-4 h-4 text-notion-muted" />
               <input
                 ref={cmdInputRef}
                 type="text"
                 value={cmdSearch}
                 onChange={(e) => setCmdSearch(e.target.value)}
                 placeholder="搜索工具、模块或功能..."
-                className="flex-1 text-sm bg-transparent outline-none text-[#191918] placeholder-[#787774]"
+                className="flex-1 text-sm bg-transparent outline-none text-notion-ink placeholder-notion-muted"
               />
-              <span className="text-[10px] bg-[#F3F3F1] border border-[#E6E6E3] rounded px-1.5 py-0.5 text-[#787774] font-mono">
+              <span className="text-[10px] bg-notion-150 border border-notion-300 rounded px-1.5 py-0.5 text-notion-muted font-mono">
                 ↑↓ 选择
               </span>
-              <span className="text-[10px] bg-[#F3F3F1] border border-[#E6E6E3] rounded px-1.5 py-0.5 text-[#787774] font-mono">
+              <span className="text-[10px] bg-notion-150 border border-notion-300 rounded px-1.5 py-0.5 text-notion-muted font-mono">
                 ⏎ 打开
               </span>
-              <span className="text-[10px] bg-[#F3F3F1] border border-[#E6E6E3] rounded px-1.5 py-0.5 text-[#787774] font-mono">
+              <span className="text-[10px] bg-notion-150 border border-notion-300 rounded px-1.5 py-0.5 text-notion-muted font-mono">
                 ESC 关闭
               </span>
             </div>
@@ -1882,52 +1875,49 @@ export default function DashboardLayout({
                     ref={isActive ? activeRowRef : undefined}
                     onMouseEnter={() => setActiveCmdIndex(i)}
                     onClick={item.run}
-                    className={`w-full flex items-center justify-between p-2.5 rounded-xl text-left transition-colors cursor-pointer group ${
-                      isActive ? "bg-[#F3F3F1]" : ""
-                    }`}
+                    className={`w-full flex items-center justify-between p-2.5 rounded-xl text-left transition-colors cursor-pointer group ${isActive ? "bg-notion-150" : ""
+                      }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       {item.isQuickAction ? (
-                        <div className="w-6 h-6 rounded-lg bg-[#1C1C1C] text-white flex items-center justify-center shrink-0 shadow-2xs">
+                        <div className="w-6 h-6 rounded-lg bg-notion-char text-white flex items-center justify-center shrink-0 shadow-2xs">
                           {item.icon && <item.icon className="w-3.5 h-3.5" />}
                         </div>
                       ) : item.toolId ? (
                         <ToolIcon
                           toolId={item.toolId}
-                          className="w-5 h-5 text-[#191918] shrink-0"
+                          className="w-5 h-5 text-notion-ink shrink-0"
                         />
                       ) : (
                         item.icon && (
-                          <item.icon className="w-5 h-5 text-[#191918] shrink-0" />
+                          <item.icon className="w-5 h-5 text-notion-ink shrink-0" />
                         )
                       )}
                       <div className="min-w-0">
                         <div
-                          className={`text-xs font-semibold text-[#191918] truncate ${
-                            item.isQuickAction
-                              ? "font-mono text-[13px] text-brand-600"
-                              : ""
-                          }`}
+                          className={`text-xs font-semibold text-notion-ink truncate ${item.isQuickAction
+                            ? "font-mono text-[13px] text-brand-600"
+                            : ""
+                            }`}
                         >
                           {item.name}
                         </div>
-                        <div className="text-[11px] text-[#787774] truncate">
+                        <div className="text-[11px] text-notion-muted truncate">
                           {item.description}
                         </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 flex-shrink-0 ml-2">
                       {item.badge && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#1C1C1C] text-white font-mono">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-notion-char text-white font-mono">
                           {item.badge}
                         </span>
                       )}
                       <span
-                        className={`text-[10px] text-[#787774] transition-opacity ${
-                          isActive
-                            ? "opacity-100"
-                            : "opacity-60 group-hover:opacity-100"
-                        }`}
+                        className={`text-[10px] text-notion-muted transition-opacity ${isActive
+                          ? "opacity-100"
+                          : "opacity-60 group-hover:opacity-100"
+                          }`}
                       >
                         {item.kind}
                       </span>
@@ -1936,7 +1926,7 @@ export default function DashboardLayout({
                 );
               })}
               {cmdItems.length === 0 && (
-                <div className="py-8 text-center text-xs text-[#787774]">
+                <div className="py-8 text-center text-xs text-notion-muted">
                   没有匹配的结果
                 </div>
               )}

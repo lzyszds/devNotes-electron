@@ -236,7 +236,7 @@ export default function SpeedTestTool() {
             <button
               type="button"
               onClick={startTest}
-              className="flex items-center gap-1.5 px-4 py-1.5 bg-[#1C1C1C] text-white text-xs font-semibold rounded-lg hover:bg-black transition-colors cursor-pointer shadow-xs"
+              className="flex items-center gap-1.5 px-4 py-1.5 bg-notion-char text-white text-xs font-semibold rounded-lg hover:bg-black transition-colors cursor-pointer shadow-xs"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               开始测速
@@ -265,14 +265,14 @@ export default function SpeedTestTool() {
           <div className="absolute inset-0 bg-[radial-gradient(#1C1C1C_1px,transparent_1px)] [background-size:16px_16px] opacity-[0.03] pointer-events-none" />
 
           <div className="mb-4">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-[#F3F3F1] text-[#191918]">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-notion-150 text-notion-ink">
               <Wifi className="w-3.5 h-3.5" />
               {phaseLabel(phase, statusHint)}
             </span>
           </div>
 
           {(isp || server) && (
-            <p className="text-[11px] text-[#787774] mb-2 text-center max-w-md">
+            <p className="text-[11px] text-notion-muted mb-2 text-center max-w-md">
               {isp && <span>{isp}</span>}
               {isp && server && <span> · </span>}
               {server && <span>{server}</span>}
@@ -281,12 +281,12 @@ export default function SpeedTestTool() {
 
           <div className="flex flex-col items-center justify-center my-2 select-none">
             <div className="flex items-baseline gap-2">
-              <span className="text-6xl md:text-7xl font-extrabold font-mono tracking-tighter text-[#1C1C1C]">
+              <span className="text-6xl md:text-7xl font-extrabold font-mono tracking-tighter text-notion-char">
                 {mainValue !== null ? mainValue : '--'}
               </span>
-              <span className="text-lg md:text-xl font-bold text-[#787774] font-mono">Mbps</span>
+              <span className="text-lg md:text-xl font-bold text-notion-muted font-mono">Mbps</span>
             </div>
-            <span className="text-xs text-[#787774] mt-1 font-medium">
+            <span className="text-xs text-notion-muted mt-1 font-medium">
               {phase === 'upload' ? '实时上传速率' : '下载带宽'}
             </span>
           </div>
@@ -295,7 +295,7 @@ export default function SpeedTestTool() {
             <div className="w-full max-w-md mt-6">
               <div className="w-full h-1.5 bg-black/[0.05] rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-[#1C1C1C] transition-all duration-200"
+                  className="h-full bg-notion-char transition-all duration-200"
                   style={{ width: `${progress}%` }}
                 />
               </div>
@@ -306,7 +306,7 @@ export default function SpeedTestTool() {
             <button
               type="button"
               onClick={startTest}
-              className="mt-6 flex items-center gap-2 px-6 py-2.5 bg-[#1C1C1C] text-white text-sm font-semibold rounded-xl hover:bg-black transition-all hover:scale-[1.02] cursor-pointer shadow-md"
+              className="mt-6 flex items-center gap-2 px-6 py-2.5 bg-notion-char text-white text-sm font-semibold rounded-xl hover:bg-black transition-all hover:scale-[1.02] cursor-pointer shadow-md"
             >
               <Play className="w-4 h-4 fill-current" />
               点击开始 Speedtest®
@@ -323,7 +323,7 @@ export default function SpeedTestTool() {
                 <button
                   type="button"
                   onClick={() => void platform.shell.openExternal?.(resultUrl)}
-                  className="flex items-center gap-1.5 text-xs font-medium text-[#52514E] bg-[#F3F3F1] px-3 py-1.5 rounded-full hover:bg-[#EAEAE8] transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 text-xs font-medium text-[#52514E] bg-notion-150 px-3 py-1.5 rounded-full hover:bg-[#EAEAE8] transition-colors cursor-pointer"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   在 Speedtest.net 查看
@@ -342,69 +342,69 @@ export default function SpeedTestTool() {
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <div className="bg-white border border-black/[0.06] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
-            <div className="flex items-center gap-1.5 text-xs text-[#787774] mb-1 font-medium">
+            <div className="flex items-center gap-1.5 text-xs text-notion-muted mb-1 font-medium">
               <ArrowDownCircle className="w-3.5 h-3.5 text-emerald-600" />
               下载速率
             </div>
             <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-bold font-mono text-[#191918]">
+              <span className="text-2xl font-bold font-mono text-notion-ink">
                 {downloadSpeed !== null ? downloadSpeed : '--'}
               </span>
-              <span className="text-xs text-[#787774] font-mono">Mbps</span>
+              <span className="text-xs text-notion-muted font-mono">Mbps</span>
             </div>
           </div>
 
           <div className="bg-white border border-black/[0.06] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
-            <div className="flex items-center gap-1.5 text-xs text-[#787774] mb-1 font-medium">
+            <div className="flex items-center gap-1.5 text-xs text-notion-muted mb-1 font-medium">
               <ArrowUpCircle className="w-3.5 h-3.5 text-blue-600" />
               上传速率
             </div>
             <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-bold font-mono text-[#191918]">
+              <span className="text-2xl font-bold font-mono text-notion-ink">
                 {uploadSpeed !== null ? uploadSpeed : '--'}
               </span>
-              <span className="text-xs text-[#787774] font-mono">Mbps</span>
+              <span className="text-xs text-notion-muted font-mono">Mbps</span>
             </div>
           </div>
 
           <div className="bg-white border border-black/[0.06] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
-            <div className="flex items-center gap-1.5 text-xs text-[#787774] mb-1 font-medium">
+            <div className="flex items-center gap-1.5 text-xs text-notion-muted mb-1 font-medium">
               <Activity className="w-3.5 h-3.5 text-amber-600" />
               延迟 (Ping)
             </div>
             <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-bold font-mono text-[#191918]">
+              <span className="text-2xl font-bold font-mono text-notion-ink">
                 {ping !== null ? ping : '--'}
               </span>
-              <span className="text-xs text-[#787774] font-mono">ms</span>
+              <span className="text-xs text-notion-muted font-mono">ms</span>
             </div>
           </div>
 
           <div className="bg-white border border-black/[0.06] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
-            <div className="flex items-center gap-1.5 text-xs text-[#787774] mb-1 font-medium">
+            <div className="flex items-center gap-1.5 text-xs text-notion-muted mb-1 font-medium">
               <Globe className="w-3.5 h-3.5 text-purple-600" />
               网络抖动
             </div>
             <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-bold font-mono text-[#191918]">
+              <span className="text-2xl font-bold font-mono text-notion-ink">
                 {jitter !== null ? jitter : '--'}
               </span>
-              <span className="text-xs text-[#787774] font-mono">ms</span>
+              <span className="text-xs text-notion-muted font-mono">ms</span>
             </div>
             {packetLoss !== null && (
-              <p className="mt-1 text-[10px] text-[#9A9996] font-mono">丢包 {packetLoss}%</p>
+              <p className="mt-1 text-[10px] text-notion-faint font-mono">丢包 {packetLoss}%</p>
             )}
           </div>
         </div>
 
         <div className="bg-white border border-black/[0.06] rounded-xl overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
-          <div className="px-4 py-3 border-b border-black/[0.06] flex items-center justify-between bg-[#F9F9F8]">
-            <h3 className="text-xs font-bold text-[#191918] tracking-tight">最近测速记录</h3>
+          <div className="px-4 py-3 border-b border-black/[0.06] flex items-center justify-between bg-notion-100">
+            <h3 className="text-xs font-bold text-notion-ink tracking-tight">最近测速记录</h3>
             {history.length > 0 && (
               <button
                 type="button"
                 onClick={clearHistory}
-                className="text-xs text-[#787774] hover:text-rose-600 transition-colors cursor-pointer flex items-center gap-1"
+                className="text-xs text-notion-muted hover:text-rose-600 transition-colors cursor-pointer flex items-center gap-1"
               >
                 <Trash2 className="w-3 h-3" />
                 清空历史
@@ -415,7 +415,7 @@ export default function SpeedTestTool() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-black/[0.06] bg-[#F9F9F8] text-[#787774]">
+                <tr className="border-b border-black/[0.06] bg-notion-100 text-notion-muted">
                   <th className="py-2.5 px-4 font-semibold">测试时间</th>
                   <th className="py-2.5 px-4 font-semibold">下载速度</th>
                   <th className="py-2.5 px-4 font-semibold">上传速度</th>
@@ -426,24 +426,24 @@ export default function SpeedTestTool() {
               <tbody className="divide-y divide-black/[0.04]">
                 {history.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-8 text-center text-xs text-[#787774]">
+                    <td colSpan={5} className="py-8 text-center text-xs text-notion-muted">
                       暂无历史测速记录，点击上方「开始测速」使用 Speedtest® CLI
                     </td>
                   </tr>
                 ) : (
                   history.map((rec) => (
                     <tr key={rec.id} className="hover:bg-black/[0.02] transition-colors">
-                      <td className="py-2.5 px-4 font-mono text-[#787774]">{rec.time}</td>
+                      <td className="py-2.5 px-4 font-mono text-notion-muted">{rec.time}</td>
                       <td className="py-2.5 px-4 font-mono font-bold text-emerald-600">
                         {rec.download} Mbps
                       </td>
                       <td className="py-2.5 px-4 font-mono font-semibold text-blue-600">
                         {rec.upload} Mbps
                       </td>
-                      <td className="py-2.5 px-4 font-mono text-[#787774]">
+                      <td className="py-2.5 px-4 font-mono text-notion-muted">
                         {rec.ping} ms / {rec.jitter} ms
                       </td>
-                      <td className="py-2.5 px-4 text-right font-medium text-[#191918]">
+                      <td className="py-2.5 px-4 text-right font-medium text-notion-ink">
                         {rec.quality}
                       </td>
                     </tr>

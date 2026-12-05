@@ -70,11 +70,10 @@ function ArmedTextButton({
     <button
       type="button"
       onClick={handleClick}
-      className={`h-7 rounded-[7px] text-[11.5px] font-medium inline-flex items-center justify-center transition-all duration-150 active:scale-95 ${
-        armed
-          ? 'px-2.5 bg-rose-600 text-white hover:bg-rose-700'
-          : 'px-2.5 text-[#64635F] dark:text-[#A1A09A] hover:bg-[#EAEAE4] dark:hover:bg-[#2E2E2B] hover:text-[#181817] dark:hover:text-[#EFEFEC]'
-      }`}
+      className={`h-7 rounded-[7px] text-[11.5px] font-medium inline-flex items-center justify-center transition-all duration-150 active:scale-95 ${armed
+        ? 'px-2.5 bg-rose-600 text-white hover:bg-rose-700'
+        : 'px-2.5 text-[#64635F] dark:text-[#A1A09A] hover:bg-[#EAEAE4] dark:hover:bg-[#2E2E2B] hover:text-[#181817] dark:hover:text-[#EFEFEC]'
+        }`}
     >
       {armed ? confirmLabel : label}
     </button>
@@ -134,11 +133,10 @@ function SlidingSegmented<T extends string>({
             }}
             type="button"
             onClick={() => onChange(opt.value)}
-            className={`relative z-[1] h-[26px] px-3 rounded-[6.5px] text-[12px] whitespace-nowrap transition-colors ${
-              active
-                ? 'font-semibold text-[#181817] dark:text-[#EFEFEC]'
-                : 'font-medium text-[#64635F] dark:text-[#A1A09A] hover:text-[#181817] dark:hover:text-[#EFEFEC]'
-            }`}
+            className={`relative z-[1] h-[26px] px-3 rounded-[6.5px] text-[12px] whitespace-nowrap transition-colors ${active
+              ? 'font-semibold text-[#181817] dark:text-[#EFEFEC]'
+              : 'font-medium text-[#64635F] dark:text-[#A1A09A] hover:text-[#181817] dark:hover:text-[#EFEFEC]'
+              }`}
           >
             {opt.label}
           </button>
@@ -213,11 +211,10 @@ function EntryThumb({
 
   return (
     <div
-      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-[11px] font-mono text-[11px] font-bold tracking-tight ${
-        kind === 'text'
-          ? 'bg-[#F3F3EF] text-[#575652] dark:bg-[#272725] dark:text-[#B8B7B2]'
-          : getThumbToneClass(ext)
-      }`}
+      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-[11px] font-mono text-[11px] font-bold tracking-tight ${kind === 'text'
+        ? 'bg-[#F3F3EF] text-[#575652] dark:bg-[#272725] dark:text-[#B8B7B2]'
+        : getThumbToneClass(ext)
+        }`}
     >
       {kind === 'text' ? 'TXT' : ext || 'FILE'}
     </div>
@@ -266,11 +263,10 @@ function TransferRow({
 
   return (
     <div
-      className={`flex items-center gap-3.5 px-2.5 py-3 mb-1 rounded-xl border transition-colors duration-150 ${
-        fresh
-          ? 'bg-[#ECFDF5] border-[#BBF7D0] dark:bg-emerald-950/30 dark:border-emerald-800/40'
-          : 'border-transparent hover:bg-[#F8F8F6] dark:hover:bg-[#1E1E1C] hover:border-[#EFEFEA] dark:hover:border-[#242422]'
-      }`}
+      className={`flex items-center gap-3.5 px-2.5 py-3 mb-1 rounded-xl border transition-colors duration-150 ${fresh
+        ? 'bg-[#ECFDF5] border-[#BBF7D0] dark:bg-emerald-950/30 dark:border-emerald-800/40'
+        : 'border-transparent hover:bg-[#F8F8F6] dark:hover:bg-[#1E1E1C] hover:border-[#EFEFEA] dark:hover:border-[#242422]'
+        }`}
     >
       <EntryThumb
         kind={item.kind}
@@ -293,11 +289,10 @@ function TransferRow({
 
         <div className="mt-1 flex items-center gap-2 font-mono text-[11.5px] text-[#64635F] dark:text-[#A1A09A] tabular-nums">
           <span
-            className={`px-1.5 py-[1px] rounded-[5px] font-sans text-[10.5px] font-semibold ${
-              entry.dir === 'in'
-                ? 'bg-[#EEF4FF] text-[#3B5BDB] dark:bg-blue-950/50 dark:text-blue-300'
-                : 'bg-[#F2F2EE] text-[#64635F] dark:bg-[#252523] dark:text-[#A1A09A]'
-            }`}
+            className={`px-1.5 py-[1px] rounded-[5px] font-sans text-[10.5px] font-semibold ${entry.dir === 'in'
+              ? 'bg-[#EEF4FF] text-[#3B5BDB] dark:bg-blue-950/50 dark:text-blue-300'
+              : 'bg-[#F2F2EE] text-[#64635F] dark:bg-[#252523] dark:text-[#A1A09A]'
+              }`}
           >
             {entry.dir === 'in' ? '来自手机' : '发给手机'}
           </span>
@@ -347,11 +342,10 @@ function TransferRow({
           <button
             type="button"
             onClick={() => void handleCopy()}
-            className={`h-7 px-2.5 rounded-[7px] text-[11.5px] font-medium inline-flex items-center gap-1 transition-all active:scale-95 ${
-              copied
-                ? 'bg-[#ECFDF5] text-[#15803D] dark:bg-emerald-950/50 dark:text-emerald-400'
-                : 'text-[#64635F] dark:text-[#A1A09A] hover:bg-[#EAEAE4] dark:hover:bg-[#2E2E2B] hover:text-[#181817] dark:hover:text-[#EFEFEC]'
-            }`}
+            className={`h-7 px-2.5 rounded-[7px] text-[11.5px] font-medium inline-flex items-center gap-1 transition-all active:scale-95 ${copied
+              ? 'bg-[#ECFDF5] text-[#15803D] dark:bg-emerald-950/50 dark:text-emerald-400'
+              : 'text-[#64635F] dark:text-[#A1A09A] hover:bg-[#EAEAE4] dark:hover:bg-[#2E2E2B] hover:text-[#181817] dark:hover:text-[#EFEFEC]'
+              }`}
           >
             {copied ? <Check size={12} strokeWidth={2.5} /> : null}
             <span>{copied ? '已复制' : '复制'}</span>
@@ -409,8 +403,8 @@ export default function LanTransferTool() {
       .then((next) => alive && setStatus(next))
       .catch(() => alive && showToast('无法开启局域网服务', 'error'))
       .finally(() => alive && setStarting(false))
-    api.lanInboxList?.().then((list) => alive && setInbox(list)).catch(() => {})
-    api.lanOutboxList?.().then((list) => alive && setOutbox(list)).catch(() => {})
+    api.lanInboxList?.().then((list) => alive && setInbox(list)).catch(() => { })
+    api.lanOutboxList?.().then((list) => alive && setOutbox(list)).catch(() => { })
     const off = api.onLanInboxReceived?.((entry) => {
       if (!alive) return
       captureRects()
@@ -643,7 +637,7 @@ export default function LanTransferTool() {
   return (
     <ToolShell icon={ArrowUpFromLine} title="局域网互传" scroll={false} showHeader={false}>
       <div
-        className="relative flex-1 min-h-0 flex flex-col items-center bg-[#FFFFFF] dark:bg-[#171716] overflow-hidden"
+        className="relative flex-1 min-h-0 flex flex-col items-center bg-white/45 dark:bg-[#17171645] overflow-hidden"
         onDragOver={(e) => {
           e.preventDefault()
           setDragging(true)
@@ -670,14 +664,14 @@ export default function LanTransferTool() {
 
         <div className="w-full max-w-[840px] h-full flex flex-col px-5 md:px-7 pt-5 pb-5 min-h-0">
           {/* 1. 顶部柔和暖灰扫码连接横幅 */}
-          <header className="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5 rounded-2xl bg-gradient-to-b from-[#F8F8F6] to-[#F2F2EE] dark:from-[#1E1E1C] dark:to-[#252523] border border-[#E5E5DF] dark:border-[#2D2D2A] shadow-[0_1px_3px_rgba(24,24,23,0.04)] shrink-0">
+          <header className="flex flex-wrap items-center justify-between gap-4 py-2">
             <div className="flex items-center gap-3.5 min-w-0">
               <button
                 type="button"
                 onClick={() => qr && setQrZoomOpen(true)}
                 disabled={!qr}
                 title={qr ? '点击放大二维码' : '等待服务开启'}
-                className="h-[62px] w-[62px] p-1.5 rounded-[11px] bg-white border border-[#E2E2DC] shadow-[0_2px_6px_rgba(24,24,23,0.06)] shrink-0 flex items-center justify-center transition-transform duration-200 hover:scale-105 disabled:opacity-60 disabled:cursor-default"
+                className="h-18 w-18 p-1.5 rounded-[11px] bg-white border border-[#E2E2DC] shadow-[0_2px_6px_rgba(24,24,23,0.06)] shrink-0 flex items-center justify-center transition-transform duration-200 hover:scale-105 disabled:opacity-60 disabled:cursor-default"
               >
                 {qr ? (
                   <img
@@ -699,16 +693,14 @@ export default function LanTransferTool() {
                     手机扫码即传
                   </span>
                   <span
-                    className={`inline-flex items-center gap-1.5 h-5 px-2 rounded-full text-[11px] font-semibold border ${
-                      status.running
-                        ? 'bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-emerald-950/50 dark:border-emerald-800/40 dark:text-emerald-400'
-                        : 'bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-950/40 dark:border-amber-800/40 dark:text-amber-300'
-                    }`}
+                    className={`inline-flex items-center gap-1.5 h-5 px-2 rounded-full text-[11px] font-semibold border ${status.running
+                      ? 'bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-emerald-950/50 dark:border-emerald-800/40 dark:text-emerald-400'
+                      : 'bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-950/40 dark:border-amber-800/40 dark:text-amber-300'
+                      }`}
                   >
                     <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        status.running ? 'bg-[#16A34A]' : 'bg-amber-500'
-                      }`}
+                      className={`w-1.5 h-1.5 rounded-full ${status.running ? 'bg-[#16A34A]' : 'bg-amber-500'
+                        }`}
                     />
                     <span>{status.running ? '服务在线' : '未开启'}</span>
                   </span>
@@ -719,11 +711,10 @@ export default function LanTransferTool() {
                     <button
                       type="button"
                       onClick={() => void handleCopyUrl()}
-                      className={`h-6 px-2 rounded-md border font-mono text-[11.5px] inline-flex items-center gap-1.5 transition-colors max-w-[260px] ${
-                        urlCopied
-                          ? 'bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-emerald-950/50 dark:border-emerald-800/40 dark:text-emerald-400'
-                          : 'bg-white dark:bg-[#171716] border-[#E5E5DF] dark:border-[#2D2D2A] text-[#64635F] dark:text-[#A1A09A] hover:text-[#181817] dark:hover:text-[#EFEFEC]'
-                      }`}
+                      className={`h-6 px-2 rounded-md border font-mono text-[11.5px] inline-flex items-center gap-1.5 transition-colors max-w-[260px] ${urlCopied
+                        ? 'bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-emerald-950/50 dark:border-emerald-800/40 dark:text-emerald-400'
+                        : 'bg-white dark:bg-[#171716] border-[#E5E5DF] dark:border-[#2D2D2A] text-[#64635F] dark:text-[#A1A09A] hover:text-[#181817] dark:hover:text-[#EFEFEC]'
+                        }`}
                     >
                       <span className="truncate">{status.url}</span>
                       {urlCopied ? <Check size={11} /> : <Copy size={11} className="shrink-0 opacity-70" />}
@@ -809,9 +800,9 @@ export default function LanTransferTool() {
                         ? () => copyInbox(entry.inbox!)
                         : entry.outbox && entry.outbox.kind === 'text'
                           ? () => {
-                              const txt = entry.outbox!.kind === 'text' ? entry.outbox!.text : ''
-                              return copyText(txt)
-                            }
+                            const txt = entry.outbox!.kind === 'text' ? entry.outbox!.text : ''
+                            return copyText(txt)
+                          }
                           : undefined
                     }
                     onReveal={

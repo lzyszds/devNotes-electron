@@ -172,7 +172,7 @@ export default function CaptureOverlay() {
   // 出错时给一块不透底的界面 + 能用的关闭按钮，绝不能让用户卡在全屏遮罩里
   if (error) {
     return (
-      <div className="fixed inset-0 flex items-center justify-center bg-[#1C1C1C] text-white text-sm">
+      <div className="fixed inset-0 flex items-center justify-center bg-notion-char text-white text-sm">
         <div className="text-center">
           <p className="mb-3">{error}</p>
           {/* 按钮直接调 close，不走 platform.native —— 出错的场景里那个接口
@@ -189,7 +189,7 @@ export default function CaptureOverlay() {
   }
 
   // 截图还没到：这时窗口通常还没 show（主进程等 reveal 信号），这块底只作兜底
-  if (!shot) return <div className="fixed inset-0 bg-[#1C1C1C]" />
+  if (!shot) return <div className="fixed inset-0 bg-notion-char" />
 
   return (
     <div

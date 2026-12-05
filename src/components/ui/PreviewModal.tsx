@@ -60,14 +60,14 @@ export const PreviewModal = React.memo(function PreviewModal({
         className="w-full max-w-3xl h-[86vh] max-h-[760px] p-0 gap-0 overflow-hidden"
       >
         {/* 标题条：同卡片头部设计的灰背 44px 条 */}
-        <div className="flex items-center justify-between gap-2 px-3.5 h-[44px] shrink-0 border-b border-[#E6E6E3] bg-[#FBFBFA]">
+        <div className="flex items-center justify-between gap-2 px-3.5 h-[44px] shrink-0 border-b border-notion-300 bg-notion-50">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-[#1C1C1C] shrink-0" />
-            <DialogTitle className="text-xs font-bold text-[#191918] truncate">
+            <span className="w-2 h-2 rounded-full bg-notion-char shrink-0" />
+            <DialogTitle className="text-xs font-bold text-notion-ink truncate">
               {shown.title || '内容预览'}
             </DialogTitle>
             {shown.source && (
-              <span className="h-5 px-1.5 shrink-0 rounded-full border border-[#E6E6E3] bg-white text-[10px] text-[#787774] flex items-center">
+              <span className="h-5 px-1.5 shrink-0 rounded-full border border-notion-300 bg-white text-[10px] text-notion-muted flex items-center">
                 {shown.source}
               </span>
             )}
@@ -90,21 +90,21 @@ export const PreviewModal = React.memo(function PreviewModal({
               这里没有内容
             </div>
           ) : (
-            <pre className="m-0 font-mono text-[12.5px] leading-6 whitespace-pre-wrap break-words text-[#191918]">
+            <pre className="m-0 font-mono text-[12.5px] leading-6 whitespace-pre-wrap break-words text-notion-ink">
               {text}
             </pre>
           )}
         </div>
 
         {/* 页脚：同卡片底部设计的灰细条 */}
-        <div className="px-3.5 h-8 shrink-0 border-t bg-[#FBFBFA] flex items-center justify-between text-[10px] text-[#787774] tabular-nums">
+        <div className="px-3.5 h-8 shrink-0 border-t bg-notion-50 flex items-center justify-between text-[10px] text-notion-muted tabular-nums">
           <span>
             {lineCount} 行 · {charCount.toLocaleString()} 字符
           </span>
           <button
             type="button"
             onClick={setClosed}
-            className="cursor-pointer transition-colors hover:text-[#191918]"
+            className="cursor-pointer transition-colors hover:text-notion-ink"
           >
             关闭（Esc）
           </button>

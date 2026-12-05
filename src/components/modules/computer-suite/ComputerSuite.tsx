@@ -67,7 +67,7 @@ export default function ComputerSuite({ subTool, onSelect }: ComputerSuiteProps)
           <nav
             aria-label="电脑配置子工具"
             role="tablist"
-            className="pointer-events-auto flex min-w-0 items-center gap-0.5 rounded-full border border-[var(--cf-glass-line)] bg-[var(--cf-glass-strong)]/85 p-1 pl-1.5 shadow-[var(--cf-shadow-float)] backdrop-blur-xl backdrop-saturate-150"
+            className="pointer-events-auto flex min-w-0 items-center gap-0.5 rounded-full border border-glass-line bg-glass-strong/85 p-1 pl-1.5 shadow-float backdrop-blur-xl backdrop-saturate-150"
           >
             <div className="flex shrink-0 items-center gap-0.5">
               {computerSuiteTools.map((tool) => {
@@ -83,8 +83,8 @@ export default function ComputerSuite({ subTool, onSelect }: ComputerSuiteProps)
                     onClick={() => onSelect(tool.id as ComputerSuiteToolId)}
                     className={`grid h-7 w-7 place-items-center rounded-full transition-colors ${
                       isActive
-                        ? 'bg-white text-[var(--cf-accent)] shadow-[0_1px_2px_rgba(17,21,28,0.1),inset_0_0_0_1px_rgba(255,255,255,0.8)]'
-                        : 'text-[var(--cf-muted)] hover:bg-white/60 hover:text-[var(--cf-ink)]'
+                        ? 'bg-white text-cobalt shadow-[0_1px_2px_rgba(17,21,28,0.1),inset_0_0_0_1px_rgba(255,255,255,0.8)]'
+                        : 'text-ink-muted hover:bg-white/60 hover:text-ink'
                     }`}
                   >
                     <ToolIcon toolId={tool.id} className="h-3.5 w-3.5" />

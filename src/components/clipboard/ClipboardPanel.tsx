@@ -85,7 +85,7 @@ function detectColor(text: string): { swatch: string; label: string } | null {
 /** 底部快捷键提示的键帽 */
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded border border-[#E6E6E3] bg-white text-[10px] font-medium text-[#787774] shadow-[0_1px_0_rgba(0,0,0,0.04)]">
+    <kbd className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded border border-notion-300 bg-white text-[10px] font-medium text-notion-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">
       {children}
     </kbd>
   )
@@ -437,11 +437,11 @@ export default function ClipboardPanel() {
 
   return (
     <div className="h-screen w-screen bg-transparent">
-      <div className="flex flex-col h-full bg-white text-[#191918] overflow-hidden">
+      <div className="flex flex-col h-full bg-white text-notion-ink overflow-hidden">
         {/* 标题条：整条可拖动 */}
         <header className="drag-region flex items-center gap-2 pl-4 pr-2.5 h-12 shrink-0">
           <span className="text-[13px] font-semibold tracking-tight">剪贴板历史</span>
-          <span className="text-[11px] font-normal text-[#787774] bg-[#F3F3F1] border border-[#E6E6E3] px-1.5 py-0.5 rounded-full">
+          <span className="text-[11px] font-normal text-notion-muted bg-notion-150 border border-notion-300 px-1.5 py-0.5 rounded-full">
             {entries.length} 条 · 本机
           </span>
 
@@ -452,7 +452,7 @@ export default function ClipboardPanel() {
               <button
                 onClick={() => void clearAll()}
                 disabled={!entries.length}
-                className="inline-flex items-center justify-center h-6 w-6 rounded-md text-[#787774] hover:bg-[#F3F3F1] hover:text-[#191918] disabled:opacity-40 disabled:pointer-events-none transition-colors"
+                className="inline-flex items-center justify-center h-6 w-6 rounded-md text-notion-muted hover:bg-notion-150 hover:text-notion-ink disabled:opacity-40 disabled:pointer-events-none transition-colors"
               >
                 <Trash2 size={13} />
               </button>
@@ -460,7 +460,7 @@ export default function ClipboardPanel() {
             <button
               onClick={() => void api?.clipboardClose?.()}
               title="关闭 (Esc)"
-              className="inline-flex items-center justify-center h-6 w-6 rounded-md text-[#787774] hover:bg-[#F3F3F1] hover:text-[#191918] transition-colors"
+              className="inline-flex items-center justify-center h-6 w-6 rounded-md text-notion-muted hover:bg-notion-150 hover:text-notion-ink transition-colors"
             >
               <X size={13} />
             </button>
@@ -469,8 +469,8 @@ export default function ClipboardPanel() {
 
         {/* 搜索：暖灰阶边框与聚焦环 */}
         <div className="px-4 pb-3 shrink-0">
-          <div className="flex items-center gap-2.5 h-9 px-3 rounded-[7px] border border-[#E6E6E3] bg-[#FBFBFA] transition-all focus-within:bg-white focus-within:border-[#1C1C1C] focus-within:ring-2 focus-within:ring-neutral-900/10">
-            <Search size={14} className="text-[#787774] shrink-0" />
+          <div className="flex items-center gap-2.5 h-9 px-3 rounded-[7px] border border-notion-300 bg-notion-50 transition-all focus-within:bg-white focus-within:border-notion-char focus-within:ring-2 focus-within:ring-neutral-900/10">
+            <Search size={14} className="text-notion-muted shrink-0" />
             <input
               ref={searchRef}
               value={query}
@@ -479,7 +479,7 @@ export default function ClipboardPanel() {
                 setActiveIndex(0)
               }}
               placeholder="搜索历史内容 (支持色值、文本、图片)…"
-              className="flex-1 min-w-0 bg-transparent outline-none text-[13px] text-[#191918] placeholder:text-[#9A9996]"
+              className="flex-1 min-w-0 bg-transparent outline-none text-[13px] text-notion-ink placeholder:text-notion-faint"
             />
           </div>
         </div>
@@ -495,8 +495,8 @@ export default function ClipboardPanel() {
         >
           {grouped.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 h-full text-center px-6">
-              <ClipboardList size={22} className="text-[#9A9996]" />
-              <p className="text-[11px] text-[#787774]">
+              <ClipboardList size={22} className="text-notion-faint" />
+              <p className="text-[11px] text-notion-muted">
                 {entries.length === 0 ? '还没有记录，复制点什么试试' : '没有匹配的内容'}
               </p>
             </div>
@@ -511,14 +511,14 @@ export default function ClipboardPanel() {
                       type="button"
                       onClick={() => toggleGroup(item.key)}
                       style={{ height: HEADER_H }}
-                      className="sticky top-0 z-10 flex w-full items-center gap-1.5 px-2 rounded-md bg-[#FBFBFA] text-[#787774] hover:bg-[#F3F3F1] transition-colors text-left"
+                      className="sticky top-0 z-10 flex w-full items-center gap-1.5 px-2 rounded-md bg-notion-50 text-notion-muted hover:bg-notion-150 transition-colors text-left"
                     >
                       <ChevronRight
                         size={13}
                         className={`shrink-0 transition-transform ${expanded ? 'rotate-90' : ''}`}
                       />
                       <span className="text-[11px] font-semibold">{item.label}</span>
-                      <span className="text-[10px] text-[#9A9996]">{item.count} 条</span>
+                      <span className="text-[10px] text-notion-faint">{item.count} 条</span>
                     </button>
                   )
                 }
@@ -536,14 +536,14 @@ export default function ClipboardPanel() {
                     onContextMenu={(e) => openEntryContextMenu(e, entry)}
                     style={{ height: ENTRY_H }}
                     className={`group flex items-center gap-3 px-2.5 rounded-[8px] cursor-pointer transition-colors ${
-                      active ? 'bg-[#EAEAE7]' : 'hover:bg-[#F3F3F1]'
+                      active ? 'bg-notion-200' : 'hover:bg-notion-150'
                     }`}
                   >
                     <span
                       className={`w-[18px] h-[18px] rounded text-[11px] font-semibold flex items-center justify-center shrink-0 transition-colors ${
                         active
-                          ? 'bg-[#1C1C1C] text-white'
-                          : 'bg-[#F3F3F1] border border-[#E6E6E3] text-[#787774]'
+                          ? 'bg-notion-char text-white'
+                          : 'bg-notion-150 border border-notion-300 text-notion-muted'
                       }`}
                     >
                       {index + 1}
@@ -573,10 +573,10 @@ export default function ClipboardPanel() {
                             }
                           }}
                           alt="图片"
-                          className="w-9 h-9 rounded-md object-cover border border-[#E6E6E3] shrink-0"
+                          className="w-9 h-9 rounded-md object-cover border border-notion-300 shrink-0"
                         />
                       ) : entry.type === 'file' ? (
-                        <span className="w-8 h-8 rounded-md bg-[#F3F3F1] text-[#787774] flex items-center justify-center shrink-0">
+                        <span className="w-8 h-8 rounded-md bg-notion-150 text-notion-muted flex items-center justify-center shrink-0">
                           <File size={16} />
                         </span>
                       ) : color ? (
@@ -586,7 +586,7 @@ export default function ClipboardPanel() {
                         />
                       ) : null}
 
-                      <span className="truncate text-[13px] text-[#191918]">
+                      <span className="truncate text-[13px] text-notion-ink">
                         {entry.type === 'image'
                           ? '图片'
                           : entry.type === 'file'
@@ -597,22 +597,22 @@ export default function ClipboardPanel() {
 
                     <div className="flex items-center gap-2 shrink-0">
                       {entry.type === 'image' ? (
-                        <span className="text-[10px] bg-[#F3F3F1] border border-[#E6E6E3] text-[#191918] px-1.5 py-0.5 rounded font-medium">
+                        <span className="text-[10px] bg-notion-150 border border-notion-300 text-notion-ink px-1.5 py-0.5 rounded font-medium">
                           图片
                         </span>
                       ) : entry.type === 'file' ? (
-                        <span className="text-[10px] bg-[#F3F3F1] border border-[#E6E6E3] text-[#787774] px-1.5 py-0.5 rounded font-medium">
+                        <span className="text-[10px] bg-notion-150 border border-notion-300 text-notion-muted px-1.5 py-0.5 rounded font-medium">
                           文件
                         </span>
                       ) : color ? (
-                        <span className="text-[10px] bg-[#F3F3F1] border border-[#E6E6E3] text-[#787774] px-1.5 py-0.5 rounded font-medium">
+                        <span className="text-[10px] bg-notion-150 border border-notion-300 text-notion-muted px-1.5 py-0.5 rounded font-medium">
                           {color.label}
                         </span>
                       ) : entry.truncated ? (
                         <span className="text-[10px] text-amber-600 shrink-0">已截断</span>
                       ) : null}
 
-                      <span className="text-[12px] text-[#787774] tabular-nums shrink-0">
+                      <span className="text-[12px] text-notion-muted tabular-nums shrink-0">
                         {relativeTime(entry.at)}
                       </span>
 
@@ -628,7 +628,7 @@ export default function ClipboardPanel() {
                                 e.stopPropagation()
                                 await copyEntry(entry)
                               }}
-                              className="inline-flex items-center justify-center h-5 w-5 rounded text-[#787774] hover:text-[#191918] hover:bg-[#F3F3F1]"
+                              className="inline-flex items-center justify-center h-5 w-5 rounded text-notion-muted hover:text-notion-ink hover:bg-notion-150"
                             >
                               <Copy size={11} />
                             </button>
@@ -636,7 +636,7 @@ export default function ClipboardPanel() {
                           <Tooltip content="删除这条" placement="left">
                             <button
                               onClick={(e) => void remove(entry.id, e)}
-                              className="inline-flex items-center justify-center h-5 w-5 rounded text-[#787774] hover:text-rose-600 hover:bg-rose-50"
+                              className="inline-flex items-center justify-center h-5 w-5 rounded text-notion-muted hover:text-rose-600 hover:bg-rose-50"
                             >
                               <Trash2 size={11} />
                             </button>
@@ -652,11 +652,11 @@ export default function ClipboardPanel() {
         </div>
 
         {/* 底栏：粘贴失败时换成原因说明，高度写死成同一行，切换时不跳动 */}
-        <footer className="shrink-0 px-4 py-2 border-t border-[#E6E6E3] bg-[#FBFBFA] flex items-center justify-between gap-3 min-h-[37px]">
+        <footer className="shrink-0 px-4 py-2 border-t border-notion-300 bg-notion-50 flex items-center justify-between gap-3 min-h-[37px]">
           {failedReason ? (
             <div className="flex items-center gap-2 min-w-0 text-[11px]">
               <span className="font-semibold text-amber-600 shrink-0">未自动粘贴</span>
-              <span className="text-[#787774] truncate">
+              <span className="text-notion-muted truncate">
                 {failedReason === 'no-permission'
                   ? '已复制。需要「辅助功能」权限：见系统提示，授权后按 ↵ 重试'
                   : failedReason === 'no-module'
@@ -666,7 +666,7 @@ export default function ClipboardPanel() {
               {failedReason === 'no-permission' && (
                 <button
                   onClick={() => void api?.clipboardOpenAccessibility?.()}
-                  className="shrink-0 rounded px-1.5 py-0.5 font-medium text-[#191918] bg-[#F3F3F1] hover:bg-[#EAEAE7]"
+                  className="shrink-0 rounded px-1.5 py-0.5 font-medium text-notion-ink bg-notion-150 hover:bg-notion-200"
                 >
                   打开设置
                 </button>
@@ -677,21 +677,21 @@ export default function ClipboardPanel() {
               <span className="flex items-center gap-1">
                 <Kbd>↑</Kbd>
                 <Kbd>↓</Kbd>
-                <span className="text-[11px] text-[#787774] ml-1">导航</span>
+                <span className="text-[11px] text-notion-muted ml-1">导航</span>
               </span>
               <span className="flex items-center gap-1">
                 <Kbd>↵</Kbd>
-                <span className="text-[11px] text-[#787774] ml-1">粘贴</span>
+                <span className="text-[11px] text-notion-muted ml-1">粘贴</span>
               </span>
               <span className="flex items-center gap-1">
                 <Kbd>Del</Kbd>
-                <span className="text-[11px] text-[#787774] ml-1">删除</span>
+                <span className="text-[11px] text-notion-muted ml-1">删除</span>
               </span>
             </div>
           )}
           <span className="flex items-center gap-1 shrink-0">
             <Kbd>Esc</Kbd>
-            <span className="text-[11px] text-[#787774] ml-1">退出</span>
+            <span className="text-[11px] text-notion-muted ml-1">退出</span>
           </span>
         </footer>
       </div>
@@ -702,7 +702,7 @@ export default function ClipboardPanel() {
           <div
             style={{ left: ctxMenu.x, top: ctxMenu.y }}
             onClick={(e) => e.stopPropagation()}
-            className="fixed z-[85] w-[156px] rounded-xl border border-[#E6E6E3] bg-white/95 backdrop-blur-md p-1 shadow-[0_12px_32px_rgba(25,25,24,0.14)] animate-in fade-in-0 zoom-in-95 duration-100"
+            className="fixed z-[85] w-[156px] rounded-xl border border-notion-300 bg-white/95 backdrop-blur-md p-1 shadow-[0_12px_32px_rgba(25,25,24,0.14)] animate-in fade-in-0 zoom-in-95 duration-100"
           >
             {ctxMenu.entry.type === 'image' && (
               <>
@@ -713,9 +713,9 @@ export default function ClipboardPanel() {
                     setCtxMenu(null)
                     openImagePreview(target)
                   }}
-                  className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12px] font-medium text-[#191918] hover:bg-[#F3F3F1] transition-colors"
+                  className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12px] font-medium text-notion-ink hover:bg-notion-150 transition-colors"
                 >
-                  <Eye size={13} className="text-[#787774]" />
+                  <Eye size={13} className="text-notion-muted" />
                   <span>预览图片</span>
                 </button>
                 <div className="h-px bg-[#EFEFED] my-1 mx-1" />
@@ -728,9 +728,9 @@ export default function ClipboardPanel() {
                 setCtxMenu(null)
                 void copyEntry(target)
               }}
-              className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12px] text-[#191918] hover:bg-[#F3F3F1] transition-colors"
+              className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12px] text-notion-ink hover:bg-notion-150 transition-colors"
             >
-              <Copy size={13} className="text-[#787774]" />
+              <Copy size={13} className="text-notion-muted" />
               <span>复制到剪贴板</span>
             </button>
             <button

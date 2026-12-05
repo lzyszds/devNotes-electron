@@ -14,10 +14,10 @@ import { handleTextareaKeyDown } from '../../utils/textareaIndent'
 
 // 语法着色走冷白体系的四色：键=靛蓝、字符串=玉青、数字=梅紫、字面量=赭黄
 const TOKEN_SPAN = {
-  key: 'text-[var(--cf-accent)] font-semibold',
-  string: 'text-[var(--cf-jade)]',
-  number: 'text-[var(--cf-plum)]',
-  literal: 'text-[var(--cf-ochre)] font-semibold',
+  key: 'text-cobalt font-semibold',
+  string: 'text-jade',
+  number: 'text-plum',
+  literal: 'text-ochre font-semibold',
 }
 
 const escapeHtml = (text: string) =>
@@ -95,7 +95,7 @@ export default function CodeEditor({
         <div className="flex w-max min-w-full min-h-full">
           {/* 行号槽：sticky 吸附左侧，横向滚动时保持可见 */}
           <div
-            className="sticky left-0 z-10 w-9 shrink-0 select-none rounded-[0_0_0_14px] overflow-hidden text-right font-mono text-[11px] pr-2 text-[var(--cf-faint)] bg-[var(--cf-glass-fill)] "
+            className="sticky left-0 z-10 w-9 shrink-0 select-none rounded-[0_0_0_14px] overflow-hidden text-right font-mono text-[11px] pr-2 text-faint bg-glass-fill "
             style={metrics}
           >
             <div style={{ ...metrics, paddingTop: 12 }}>
@@ -109,12 +109,12 @@ export default function CodeEditor({
           <div className="relative flex-1" style={{ minWidth: 0 }}>
             <pre
               aria-hidden
-              className="m-0 py-3 px-3.5 font-mono text-[13px] whitespace-pre pointer-events-none text-[var(--cf-ink-2)] "
+              className="m-0 py-3 px-3.5 font-mono text-[13px] whitespace-pre pointer-events-none text-ink-2 "
               style={metrics}
               dangerouslySetInnerHTML={{ __html: highlighted + '\n' }}
             />
             {placeholder && !value && (
-              <span className="absolute top-3 left-3.5 font-mono text-[13px] text-[var(--cf-faint)] pointer-events-none" style={metrics}>
+              <span className="absolute top-3 left-3.5 font-mono text-[13px] text-faint pointer-events-none" style={metrics}>
                 {placeholder}
               </span>
             )}
@@ -130,7 +130,7 @@ export default function CodeEditor({
               disabled={disabled}
               spellCheck={false}
               wrap="off"
-              className={`${textLayer} select-text overflow-hidden text-transparent caret-[var(--cf-ink)]  selection:bg-brand-500/20 selection:text-transparent ${disabled ? 'cursor-not-allowed' : ''
+              className={`${textLayer} select-text overflow-hidden text-transparent caret-ink  selection:bg-brand-500/20 selection:text-transparent ${disabled ? 'cursor-not-allowed' : ''
                 }`}
               style={metrics}
             />

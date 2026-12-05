@@ -62,13 +62,13 @@ const TreeNode = ({
 
   const renderValue = (val: any) => {
     if (val === null)
-      return <span className="text-[var(--cf-danger)]  font-bold italic">null</span>;
+      return <span className="text-danger  font-bold italic">null</span>;
     if (typeof val === "string")
-      return <span className="text-[var(--cf-jade)] ">"{val}"</span>;
+      return <span className="text-jade ">"{val}"</span>;
     if (typeof val === "number")
-      return <span className="text-[var(--cf-accent)]  font-bold">{val}</span>;
+      return <span className="text-cobalt  font-bold">{val}</span>;
     if (typeof val === "boolean")
-      return <span className="text-[var(--cf-ochre)]  font-bold">{val.toString()}</span>;
+      return <span className="text-ochre  font-bold">{val.toString()}</span>;
     return null;
   };
 
@@ -76,10 +76,10 @@ const TreeNode = ({
     return (
       <div className="flex items-start py-0.5 group">
         {label && (
-          <span className="text-[var(--cf-ink)] font-bold mr-2">"{label}":</span>
+          <span className="text-ink font-bold mr-2">"{label}":</span>
         )}
         {renderValue(value)}
-        {!isLast && <span className="text-[var(--cf-faint)]">,</span>}
+        {!isLast && <span className="text-faint">,</span>}
       </div>
     );
   }
@@ -87,10 +87,10 @@ const TreeNode = ({
   return (
     <div className="flex flex-col">
       <div
-        className="flex items-center py-0.5 cursor-pointer group hover:bg-[var(--cf-wash)] rounded px-1 -ml-1 transition-colors"
+        className="flex items-center py-0.5 cursor-pointer group hover:bg-wash rounded px-1 -ml-1 transition-colors"
         onClick={() => !isEmpty && setIsExpanded(!isExpanded)}
       >
-        <div className="w-4 h-4 flex items-center justify-center mr-1 text-[var(--cf-faint)]">
+        <div className="w-4 h-4 flex items-center justify-center mr-1 text-faint">
           {!isEmpty &&
             (isExpanded ? (
               <ChevronDown size={12} />
@@ -99,25 +99,25 @@ const TreeNode = ({
             ))}
         </div>
         {label && (
-          <span className="text-[var(--cf-ink)] font-bold mr-2">"{label}":</span>
+          <span className="text-ink font-bold mr-2">"{label}":</span>
         )}
-        <span className="text-[var(--cf-muted)] font-bold">
+        <span className="text-ink-muted font-bold">
           {isArray ? "[" : "{"}
           {!isExpanded && !isEmpty && (
-            <span className="mx-1 text-[var(--cf-faint)] text-[10px]">...</span>
+            <span className="mx-1 text-faint text-[10px]">...</span>
           )}
           {!isExpanded && (isArray ? "]" : "}")}
         </span>
-        {!isExpanded && !isLast && <span className="text-[var(--cf-muted)]">,</span>}
+        {!isExpanded && !isLast && <span className="text-ink-muted">,</span>}
         {!isExpanded && isArray && value.length > 0 && (
-          <span className="ml-3 text-[10px] font-bold text-[var(--cf-muted)] uppercase tracking-tighter bg-[var(--cf-wash)] border border-[var(--cf-line)] px-1.5 rounded">
+          <span className="ml-3 text-[10px] font-bold text-ink-muted uppercase tracking-tighter bg-wash border border-line px-1.5 rounded">
             {value.length} 个项目
           </span>
         )}
       </div>
 
       {isExpanded && !isEmpty && (
-        <div className="ml-4 border-l border-[var(--cf-line)] pl-4 transition-all">
+        <div className="ml-4 border-l border-line pl-4 transition-all">
           {isArray
             ? value.map((item, i) => (
                 <TreeNode
@@ -139,9 +139,9 @@ const TreeNode = ({
 
       {isExpanded && (
         <div className="py-0.5">
-          <span className="text-[var(--cf-muted)] font-bold ml-5">
+          <span className="text-ink-muted font-bold ml-5">
             {isArray ? "]" : "}"}
-            {!isLast && <span className="text-[var(--cf-muted)]">,</span>}
+            {!isLast && <span className="text-ink-muted">,</span>}
           </span>
         </div>
       )}
@@ -394,7 +394,7 @@ export default function JsonFormatTool() {
                     {parsedOutput ? (
                       <JsonTreeView data={parsedOutput} />
                     ) : (
-                      <div className="text-[var(--cf-faint)] text-xs">
+                      <div className="text-faint text-xs">
                         正在渲染树形结构...
                       </div>
                     )}

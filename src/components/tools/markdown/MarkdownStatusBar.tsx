@@ -33,12 +33,12 @@ export type MarkdownStatusBarProps = {
 }
 
 const SAVE_TONE: Record<SaveStatus, { text: string; dot: string }> = {
-  saving: { text: 'text-[var(--cf-ochre)] ', dot: 'bg-[var(--cf-ochre)] animate-ping' },
-  error: { text: 'text-[var(--cf-danger)] ', dot: 'bg-[var(--cf-danger)]' },
-  saved: { text: 'text-[var(--cf-jade)] ', dot: 'bg-[var(--cf-jade)]' },
+  saving: { text: 'text-ochre ', dot: 'bg-ochre animate-ping' },
+  error: { text: 'text-danger ', dot: 'bg-danger' },
+  saved: { text: 'text-jade ', dot: 'bg-jade' },
   // 自动保存关着时的常态：改动只在内存里，提示一下该保存了
-  unsaved: { text: 'text-[var(--cf-ochre)] ', dot: 'bg-[var(--cf-ochre)]' },
-  idle: { text: 'text-[var(--cf-muted)] ', dot: 'bg-[var(--cf-faint)]' },
+  unsaved: { text: 'text-ochre ', dot: 'bg-ochre' },
+  idle: { text: 'text-ink-muted ', dot: 'bg-faint' },
 }
 
 /**
@@ -66,7 +66,7 @@ export default function MarkdownStatusBar({
   const saveClickable = saveStatus === 'unsaved' && Boolean(onSave)
 
   return (
-    <div className="relative z-40 flex h-9 flex-shrink-0 items-center justify-between gap-3 px-4 font-mono text-[11px] text-[var(--cf-muted)]">
+    <div className="relative z-40 flex h-9 flex-shrink-0 items-center justify-between gap-3 px-4 font-mono text-[11px] text-ink-muted">
       <div className="group relative flex min-w-0 items-center gap-2">
         {saveClickable ? (
           <button
@@ -84,34 +84,34 @@ export default function MarkdownStatusBar({
             {saveMessage}
           </span>
         )}
-        <span className="text-[var(--cf-faint)] ">·</span>
+        <span className="text-faint ">·</span>
         <span className="truncate">
           {stats.totalWords.toLocaleString()} 字 · {stats.totalLines.toLocaleString()} 行 · 约{' '}
           {stats.readingTime} 分钟
         </span>
 
         {/* 悬停看明细。贴左端向上弹，不再占用编辑区右下角 */}
-        <div className="absolute bottom-full left-0 mb-2 hidden flex-col gap-1.5 rounded-2xl border border-[var(--cf-line)] bg-white/95 p-3 shadow-[var(--cf-shadow-float)] backdrop-blur-xl group-hover:flex min-w-[176px]">
-          <div className="mb-0.5 border-b border-[var(--cf-line-soft)] pb-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--cf-faint)] ">
+        <div className="absolute bottom-full left-0 mb-2 hidden flex-col gap-1.5 rounded-2xl border border-line bg-white/95 p-3 shadow-float backdrop-blur-xl group-hover:flex min-w-[176px]">
+          <div className="mb-0.5 border-b border-line-soft pb-1.5 text-[10px] font-bold uppercase tracking-wider text-faint ">
             文档数据统计
           </div>
           <div className="flex justify-between">
-            <span className="text-[var(--cf-faint)]">中文字数</span>
-            <span className="font-semibold text-[var(--cf-ink)] ">{stats.chineseChars}</span>
+            <span className="text-faint">中文字数</span>
+            <span className="font-semibold text-ink ">{stats.chineseChars}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-[var(--cf-faint)]">英文词数</span>
-            <span className="font-semibold text-[var(--cf-ink)] ">{stats.englishWords}</span>
+            <span className="text-faint">英文词数</span>
+            <span className="font-semibold text-ink ">{stats.englishWords}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-[var(--cf-faint)]">总字符数</span>
-            <span className="font-semibold text-[var(--cf-ink)] ">{stats.totalChars}</span>
+            <span className="text-faint">总字符数</span>
+            <span className="font-semibold text-ink ">{stats.totalChars}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-[var(--cf-faint)]">总行数</span>
-            <span className="font-semibold text-[var(--cf-ink)] ">{stats.totalLines}</span>
+            <span className="text-faint">总行数</span>
+            <span className="font-semibold text-ink ">{stats.totalLines}</span>
           </div>
-          <div className="mt-0.5 flex justify-between border-t border-[var(--cf-line-soft)] pt-1.5 text-[var(--cf-accent)]">
+          <div className="mt-0.5 flex justify-between border-t border-line-soft pt-1.5 text-cobalt">
             <span>预估用时</span>
             <span>{stats.readingTime} 分钟阅读</span>
           </div>
@@ -132,8 +132,8 @@ export default function MarkdownStatusBar({
                   : `回到「${bookmark.heading}」${bookmark.note ? `：${bookmark.note}` : ''}`
               }
               className={`flex max-w-[16rem] items-center gap-1 rounded px-1 py-0.5 transition-colors ${bookmarkStale
-                ? 'cursor-default text-[var(--cf-faint)] '
-                : 'text-[var(--cf-accent)] hover:bg-[var(--cf-accent-wash)]'
+                ? 'cursor-default text-faint '
+                : 'text-cobalt hover:bg-cobalt-wash'
                 }`}
             >
               <Bookmark className={`h-3 w-3 flex-shrink-0 ${bookmarkStale ? '' : 'fill-current'}`} />
@@ -141,21 +141,21 @@ export default function MarkdownStatusBar({
                 {bookmarkStale ? '书签已失效' : bookmark.heading}
               </span>
               {!bookmarkStale && bookmark.percent > 0 && (
-                <span className="flex-shrink-0 font-mono text-[var(--cf-faint)] ">
+                <span className="flex-shrink-0 font-mono text-faint ">
                   {bookmark.percent}%
                 </span>
               )}
             </button>
-            <span className="text-[var(--cf-faint)] ">·</span>
+            <span className="text-faint ">·</span>
           </>
         )}
-        <span className="text-[var(--cf-faint)] ">{engineLabel}</span>
-        <span className="text-[var(--cf-faint)] ">·</span>
-        <span className="text-[var(--cf-muted)] ">{viewLabel}</span>
+        <span className="text-faint ">{engineLabel}</span>
+        <span className="text-faint ">·</span>
+        <span className="text-ink-muted ">{viewLabel}</span>
 
         {extra && (
           <>
-            <span className="text-[var(--cf-faint)] ">·</span>
+            <span className="text-faint ">·</span>
             {extra}
           </>
         )}

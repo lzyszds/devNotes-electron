@@ -4,6 +4,85 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
+ * ==========================================================================
+ * CSS 令牌注册（Tailwind v4 `@theme inline`）
+ *
+ * glass.css 里的 --cf-* 是运行时变量（主题切换只改 :root），这里把它们注册成
+ * Tailwind 主题令牌，JSX 即可写 text-ink / bg-glass / border-line / shadow-float，
+ * 不必再写 text-[var(--cf-ink)] 这类任意值 —— 任意值无法复用，也让样式难以检索。
+ *
+ * 为什么必须是 inline：值是对 :root 变量的引用，普通 @theme 会让工具类绕一层
+ * --color-ink: var(--cf-ink) 再去取值；inline 则把值直接内联成变量引用 ——
+ * `.text-ink { color: var(--cf-ink) }`、`--tw-shadow: var(--cf-shadow-float)`，
+ * --cf-* 在运行时变化时工具类跟着变，不需要重新构建。
+ *
+ * 命名冲突（见 tailwind.config.js）：JS 配置里已有 shadcn 语义色 muted
+ * （bg-muted / text-muted-foreground）和 accent（bg-accent / text-accent-foreground）。
+ * Tailwind 文档明确「CSS 里定义的令牌会覆盖 JS 配置」，所以这里不能直接叫
+ * muted / accent，改用 ink-muted（更弱一级的墨色）与 cobalt（靛蓝主动作色）。
+ * ==========================================================================
+ */
+@theme inline {
+  /* 文字层级 */
+  --color-ink: var(--cf-ink);
+  --color-ink-2: var(--cf-ink-2);
+  --color-ink-muted: var(--cf-muted);
+  --color-faint: var(--cf-faint);
+
+  /* 描边 */
+  --color-line: var(--cf-line);
+  --color-line-soft: var(--cf-line-soft);
+  --color-line-strong: var(--cf-line-strong);
+
+  /* 靛蓝主动作色（cobalt，避开 shadcn accent） */
+  --color-cobalt: var(--cf-accent);
+  --color-cobalt-wash: var(--cf-accent-wash);
+  --color-cobalt-deep: var(--cf-accent-deep);
+
+  /* 语义色 */
+  --color-jade: var(--cf-jade);
+  --color-jade-wash: var(--cf-jade-wash);
+  --color-danger: var(--cf-danger);
+  --color-danger-wash: var(--cf-danger-wash);
+  --color-ochre: var(--cf-ochre);
+  --color-ochre-wash: var(--cf-ochre-wash);
+  --color-plum: var(--cf-plum);
+  --color-plum-wash: var(--cf-plum-wash);
+
+  /* 玻璃表面 */
+  --color-glass: var(--cf-glass);
+  --color-glass-strong: var(--cf-glass-strong);
+  --color-glass-fill: var(--cf-glass-fill);
+  --color-glass-line: var(--cf-glass-line);
+
+  /* 台面 / 纸张 / 洗色 */
+  --color-desk: var(--cf-desk);
+  --color-sheet: var(--cf-sheet);
+  --color-wash: var(--cf-wash);
+  --color-wash-strong: var(--cf-wash-strong);
+
+  /* 阴影 */
+  --shadow-float: var(--cf-shadow-float);
+  --shadow-lift: var(--cf-shadow-lift);
+  --shadow-tile: var(--cf-shadow-tile);
+
+  /*
+   * Notion 暖灰阶（规范见 AGENTS.md 六·1）：原先 JSX 里写了 600+ 处 bg-[#E6E6E3]
+   * 这类字面量，同一个灰在 70 个文件里各抄一遍，改色就得全仓搜。注册成令牌后
+   * bg-notion-300 / text-notion-ink 一眼能看出是哪一档。
+   */
+  --color-notion-50: #fbfbfa;
+  --color-notion-100: #f9f9f8;
+  --color-notion-150: #f3f3f1;
+  --color-notion-200: #eaeae7;
+  --color-notion-300: #e6e6e3;
+  --color-notion-ink: #191918;
+  --color-notion-muted: #787774;
+  --color-notion-faint: #9a9996;
+  --color-notion-char: #1c1c1c;
+}
+
+/*
  * tw-animate-css (Tailwind v4 版) 只提供了 --animate-in / --animate-out 这两个
  * theme 变量，并没有 animate-in / animate-out 这两个 utility —— 而项目里所有从
  * shadcn 拷来的浮层（Dialog / Popover / DropdownMenu / Select / Tooltip …）都写着
@@ -155,28 +234,6 @@ button {
   --theme-dark-hover-rgb: 41 41 41;
 }
 
-/*
- * Notion 笔记表格格线。只挂 .notion-table，不要写裸 table th/td ——
- * 否则 shadcn DataTable / 工具页表格也会被画成「每格四边框」，和行 divider 叠成多层。
- */
-.notion-table {
-  border-collapse: collapse;
-}
-
-.notion-table th {
-  background-color: #fbfbfa;
-  border: 1px solid #e6e6e3;
-  color: #191918;
-  font-weight: 600;
-  padding: 6px 12px;
-}
-
-.notion-table td {
-  border: 1px solid #eaeae7;
-  color: #191918;
-  padding: 6px 12px;
-}
-
 input[type="checkbox"] {
   accent-color: rgb(var(--brand-600-rgb, 33 131 151));
   cursor: pointer;
@@ -229,115 +286,6 @@ textarea {
   background: rgba(148, 163, 184, 0.45);
 }
 
-/* Markdown 预览区排版增强样式 */
-.markdown-body h1 {
-  font-size: 1.65rem;
-  font-weight: 800;
-  margin-bottom: 0.75rem;
-  color: inherit;
-}
-
-.markdown-body h2 {
-  font-size: 1.35rem;
-  font-weight: 700;
-  margin-top: 1.5rem;
-  margin-bottom: 0.5rem;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
-  padding-bottom: 0.3rem;
-}
-
-.markdown-body h3 {
-  font-size: 1.15rem;
-  font-weight: 600;
-  margin-top: 1.25rem;
-  margin-bottom: 0.4rem;
-}
-
-.markdown-body p {
-  margin-bottom: 0.85rem;
-  line-height: 1.7;
-  font-size: 0.875rem;
-}
-
-.markdown-body ul {
-  list-style-type: disc;
-  padding-left: 1.25rem;
-  margin-bottom: 0.85rem;
-  font-size: 0.875rem;
-}
-
-.markdown-body ol {
-  list-style-type: decimal;
-  padding-left: 1.25rem;
-  margin-bottom: 0.85rem;
-  font-size: 0.875rem;
-}
-
-.markdown-body li {
-  margin-bottom: 0.25rem;
-  line-height: 1.6;
-}
-
-.markdown-body code:not(pre code) {
-  background-color: rgb(var(--brand-500-rgb, 80 189 207) / 0.12);
-  color: rgb(var(--brand-800-rgb, 16 76 91));
-  border: 1px solid rgb(var(--brand-500-rgb, 80 189 207) / 0.25);
-  padding: 0.15rem 0.4rem;
-  border-radius: 0.375rem;
-  font-size: 0.82rem;
-  font-family: var(--fe-mono-font);
-}
-
-.markdown-body pre {
-  background: #0f172a;
-  color: #f8fafc;
-  padding: 1rem;
-  border-radius: 0.75rem;
-  margin-bottom: 1rem;
-  overflow-x: auto;
-  font-size: 0.8rem;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.markdown-body blockquote {
-  border-left: 3px solid rgb(var(--brand-600-rgb, 33 131 151));
-  padding: 0.5rem 1rem 0.5rem 0.75rem;
-  color: #64748b;
-  margin-bottom: 0.85rem;
-  font-style: normal;
-  border-radius: 0 6px 6px 0;
-  background: #f8fafc;
-}
-
-.markdown-body blockquote>p {
-  margin: 0;
-  line-height: 1.6;
-}
-
-.markdown-body table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-bottom: 1rem;
-  font-size: 0.85rem;
-}
-
-.markdown-body th,
-.markdown-body td {
-  border: 1px solid rgba(148, 163, 184, 0.2);
-  padding: 0.5rem 0.75rem;
-}
-
-.markdown-body th {
-  background: rgba(148, 163, 184, 0.08);
-  font-weight: 600;
-}
-
-.markdown-body hr {
-  border: 0;
-  border-top: 1px solid rgba(148, 163, 184, 0.2);
-  margin: 1.5rem 0;
-}
-
 .drag-region {
   -webkit-app-region: drag;
 }
@@ -358,7 +306,7 @@ textarea {
 /*
  * 草稿纸小窗的 Markdown 预览样式。
  *
- * 不套 .markdown-body：那一套是给正文编辑器用的，字号、段距都按长文档调，
+ * 不复用编辑器正文排版的字号与段距：那一套按长文档调，
  * 塞进 420px 宽的小窗里显得又大又松。这里按小窗重新标一遍尺寸，
  * 只保留「能一眼看出结构」所需的最小样式。
  */
@@ -624,16 +572,6 @@ textarea {
   }
 
   /*
- * 整页外壳。外壳自身不做整页动画 —— 切路由的淡入只作用在主画布上
- * （route-view-in / .route-view-enter），外壳再淡一次只会让内容发虚，
- * 而且淡入的那一瞬工作区是空的，看着像闪了一下。
- */
-  .app-scene {
-    overflow: clip;
-    transform-origin: center center;
-  }
-
-  /*
  * 级联落位的容器：挂在直接摆着卡片的那一层上，它的每个直接子元素依次落位。
  *
  * 用 nth-child 排延迟而不是让外面传进来：卡片数量各工具不同，但都是「自上而下
@@ -669,36 +607,6 @@ textarea {
   /* 进度条宽度：跟着引擎上报走，过渡一下免得一跳一跳 */
   .fe-ocr-fill {
     transition: width 220ms ease-out;
-  }
-
-  /*
- * 卡片抬起。用弹性曲线（尾段轻微过冲）而不是纯 ease —— 鼠标划过时
- * 是「弹起来」而不是「平移上去」，这是 Raycast / Linear 手感的关键差别。
- * 只动 transform 与阴影，不碰布局属性，所以抬起时不会引起重排。
- */
-  .motion-lift {
-    transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
-      box-shadow 240ms ease, border-color 200ms ease;
-  }
-
-  .motion-lift:hover {
-    transform: translateY(-2px);
-  }
-
-  /* Internal Dashboard Panel */
-  .tool-panel {
-    @apply rounded-xl border border-[var(--cf-line)] bg-white p-6 transition-all duration-300 hover:-translate-y-[2px] hover:shadow-md hover:border-[var(--cf-line-strong)];
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
-  }
-
-  /* Subtle Decorative Panel */
-  .soft-panel {
-    @apply rounded-xl border border-[var(--cf-line-soft)] bg-[var(--cf-wash)] transition-colors duration-200;
-  }
-
-  /* 渐变块内缘高光（顶栏 squircle、渐变按钮共用） */
-  .inset-highlight {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
   }
 
   /* 滑杆：轨道细、滑块白底描边，暖灰阶统一形态 */
@@ -741,10 +649,6 @@ textarea {
     zoom: 0.88;
   }
 
-  .status-note {
-    @apply rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed transition-all duration-300;
-  }
-
   .history-overlay {
     @apply absolute inset-0 z-50 overflow-hidden;
     animation: overlay-fade-in 200ms ease-out both;
@@ -761,25 +665,22 @@ textarea {
     animation: sheet-slide-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
 
-  /*
- * 右键菜单:portal 挂到 body 上,必须 fixed 定位。
- *
- * z 层级排布（同一层叠上下文里直接比大小）:
- * 50 全屏编辑器容器 / ⌘K 指令面板
- * 80 浮出工具条（选中文字、空行、块手柄、代码块语言）、Toast
- * 90 自绘 Tooltip
- * 95 右键菜单
- * 菜单必须压在最上面 —— 它一旦被任何东西盖住就等于点不到。
- * 早期给的 70 比浮出工具条（80）还低，光标停在空行时右键会看到
- * 插入工具条压在菜单上，所以提到 95。
- */
   .context-menu {
-    @apply fixed z-[95] min-w-[176px] max-w-[280px] max-h-[min(60vh, 420px)] overflow-y-auto overflow-x-hidden rounded-xl p-1 backdrop-blur-xl;
+    @apply fixed z-[95] min-w-[176px] max-w-[280px] overflow-y-auto overflow-x-hidden rounded-xl p-1 backdrop-blur-xl;
+    /*
+     * 限高不写进 @apply：方括号里带逗号的函数值（min()/rgba()）会被
+     * Prettier 当成参数列表补空格（`min(60vh, 420px)`），而 Tailwind v4
+     * 按空格切分 @apply 的类名，切碎后就是「未知工具类」构建失败。
+     * 同一个类名写进普通声明就没人管它了。
+     */
+    max-height: min(60vh, 420px);
     /* 同 .fe-pop：Dialog modal 给 body 设了 pointer-events:none，菜单必须自己声明 auto */
     pointer-events: auto;
     /* 玻璃菜单：不用 border 描边，交给外侧墨色投影 + 顶部白色内高光分组 */
-    background: rgba(255, 255, 255, .97);
-    box-shadow: 0 0 0 1px rgba(17, 21, 28, .05), 0 1px 0 rgba(255, 255, 255, .9) inset, 0 16px 44px -14px rgba(23, 31, 53, 0.28);
+    background: rgba(255, 255, 255, 0.97);
+    box-shadow: 0 0 0 1px rgba(17, 21, 28, 0.05),
+      0 1px 0 rgba(255, 255, 255, 0.9) inset,
+      0 16px 44px -14px rgba(23, 31, 53, 0.28);
     animation: context-menu-in 120ms cubic-bezier(0.22, 1, 0.36, 1);
     transform-origin: top left;
   }
@@ -795,7 +696,8 @@ textarea {
 
   .context-menu::-webkit-scrollbar-thumb,
   .context-menu-submenu::-webkit-scrollbar-thumb {
-    @apply rounded-full bg-[rgba(17, 21, 28, 0.18)];
+    @apply rounded-full;
+    background: rgba(17, 21, 28, 0.18);
   }
 
   .context-menu::-webkit-scrollbar-track,
@@ -808,7 +710,8 @@ textarea {
   }
 
   .context-menu-item[data-active="true"] {
-    @apply bg-[rgba(17, 21, 28, 0.055)] text-[#11151C];
+    @apply text-[#11151C];
+    background: rgba(17, 21, 28, 0.055);
   }
 
   .context-menu-item[data-danger="true"] {
@@ -841,7 +744,8 @@ textarea {
   }
 
   .context-menu-separator {
-    @apply my-1 h-px bg-[rgba(17, 21, 28, 0.07)];
+    @apply my-1 h-px;
+    background: rgba(17, 21, 28, 0.07);
   }
 
   /* 子菜单宿主项:relative 作为定位参考 */
@@ -854,12 +758,10 @@ textarea {
  * backdrop-filter 会为 fixed 后代创建包含块,用 fixed 会整体错位。
  */
   .context-menu-submenu {
-    @apply absolute top-0 max-h-[min(60vh, 420px)] overflow-y-auto overflow-x-hidden;
+    @apply absolute top-0 overflow-y-auto overflow-x-hidden;
+    /* 同 .context-menu：限高留在普通声明里，避开 Prettier 对 @apply 方括号值的补空格 */
+    max-height: min(60vh, 420px);
     animation: context-submenu-in 120ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .context-menu-arrow {
-    @apply h-3.5 w-3.5 flex-shrink-0 text-[var(--cf-faint)];
   }
 
   /* 轻量提示:fixed 堆叠在右上角,完全不参与文档流 */
@@ -878,17 +780,11 @@ textarea {
 
   .context-menu,
   .context-menu-submenu,
-  .app-scene,
   .tool-cascade>*,
   .history-overlay,
   .tooltip-bubble,
   .history-overlay-panel {
     animation: none !important;
-  }
-
-  .motion-lift:hover,
-  .tool-panel:hover {
-    transform: none !important;
   }
 
   /* 翻页是功能性的状态切换，不是装饰：保留位移，只去掉缓动 */
@@ -909,14 +805,6 @@ textarea {
  ========================================================================== */
 
 /* ------------------------------------------------------------ 1. 容器骨架 */
-
-.cherry-notes-editor {
-  position: relative;
-  height: 100%;
-  width: 100%;
-  box-sizing: border-box;
-  background: transparent;
-}
 
 .cherry-notes-editor .cherry {
   height: 100% !important;
@@ -969,16 +857,6 @@ textarea {
 /* Milkdown 笔记编辑器容器(所见即所得内核)。
  Milkdown 就是一块 ProseMirror,Milkdown 自己不带任何视觉样式,
  所以这里只给骨架,排版与配色见第 6、8 节 */
-.milkdown-notes-editor {
-  position: relative;
-  height: 100%;
-  width: 100%;
-  box-sizing: border-box;
-  /* 透明：正文纸面由内层 .milkdown-paper / .cherry-previewer 提供，
-     容器再铺白会把外层玻璃瓷片的圆角与边距一起盖成直角 */
-  background: transparent;
-}
-
 /* 同 cherry-notes-editor:在外层 select-none 之下恢复正文与所有子节点的文本选中 */
 .milkdown-notes-editor .milkdown-content,
 .milkdown-notes-editor .milkdown-content * {
@@ -2002,14 +1880,6 @@ html .milkdown-notes-editor .milkdown-content pre>code {
   overflow-x: auto;
 }
 
-.fe-mermaid-badge {
-  font-size: 10.5px;
-  font-family: var(--fe-mono-font);
-  font-weight: 600;
-  color: #64748b;
-  margin-bottom: 10px;
-}
-
 .fe-mermaid-body {
   display: flex;
   justify-content: center;
@@ -2171,38 +2041,6 @@ html .milkdown-notes-editor .milkdown-content pre>code {
   --fe-tone: #64748b;
 }
 
-.fe-container-inline--primary {
-  --fe-tone: #94a3b8;
-}
-
-.fe-container-inline--info {
-  --fe-tone: #38bdf8;
-}
-
-.fe-container-inline--note {
-  --fe-tone: #818cf8;
-}
-
-.fe-container-inline--tip {
-  --fe-tone: #34d399;
-}
-
-.fe-container-inline--success {
-  --fe-tone: #34d399;
-}
-
-.fe-container-inline--warning {
-  --fe-tone: #fbbf24;
-}
-
-.fe-container-inline--danger {
-  --fe-tone: #fb7185;
-}
-
-.fe-container-inline--accordion {
-  --fe-tone: #94a3b8;
-}
-
 /* ---------------------------------------------------------- 10.4 GitHub Alert */
 /*
  * GitHub 的 `> [!NOTE]` 语法。
@@ -2237,26 +2075,6 @@ html .milkdown-notes-editor .milkdown-content pre>code {
   background: transparent !important;
   color: var(--cf-muted) !important;
   font-style: normal;
-}
-
-.fe-alert--tip,
-.fe-alert-head--tip {
-  --fe-tone: #059669;
-}
-
-.fe-alert--important,
-.fe-alert-head--important {
-  --fe-tone: #7c3aed;
-}
-
-.fe-alert--warning,
-.fe-alert-head--warning {
-  --fe-tone: #d97706;
-}
-
-.fe-alert--caution,
-.fe-alert-head--caution {
-  --fe-tone: var(--cf-danger);
 }
 
 /* ---------------------------------------------------------- 10.5 目录卡片 */
@@ -2814,13 +2632,6 @@ html .milkdown-notes-editor .milkdown-content pre>code {
   vertical-align: -0.15em;
 }
 
-.fe-container-icon {
-  display: inline-flex;
-  align-items: center;
-  margin-right: 7px;
-  color: var(--fe-tone, #64748b);
-}
-
 .fe-alert-icon {
   display: inline-flex;
   align-items: center;
@@ -2885,24 +2696,6 @@ html .milkdown-notes-editor .milkdown-content pre>code {
  * Alert 走「只剩一根左侧竖线」，内边距压到最小 —— 它的表头只有一行小字，
  * 上下各 11px 是给彩色卡片配的，放在细线形态上会显得松垮。
  */
-.fe-container-head {
-  padding: 10px 14px !important;
-  font-size: 13px !important;
-  line-height: 1.6 !important;
-}
-
-.fe-container-body {
-  padding: 4px 14px !important;
-}
-
-.fe-container-body--first {
-  padding-top: 8px !important;
-}
-
-.fe-container-body--last {
-  padding-bottom: 8px !important;
-}
-
 .fe-alert-head {
   padding: 2px 0 2px 14px;
   font-size: 11.5px;
@@ -3636,32 +3429,7 @@ html .milkdown-notes-editor .milkdown-content pre>code {
   }
 }
 
-/* 对话框本体：比小浮层幅度大一点，从下方浮起 */
-@keyframes modal-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.98);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes modal-out {
-  from {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-
-  to {
-    opacity: 0;
-    transform: translateY(8px) scale(0.985);
-  }
-}
-
-/* 从右侧滑入的面板 */
+/* 从右侧滑入的面板（历史浮层仍用 sheet-out） */
 @keyframes sheet-in {
   from {
     opacity: 0;
@@ -3683,17 +3451,6 @@ html .milkdown-notes-editor .milkdown-content pre>code {
   to {
     opacity: 0;
     transform: translateX(24px) scale(0.99);
-  }
-}
-
-/* 悬停提示：只做淡入淡出。气泡可能在触发元素上方或下方，加位移方向就不对了 */
-@keyframes tip-in {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
   }
 }
 
@@ -3733,24 +3490,6 @@ html .milkdown-notes-editor .milkdown-content pre>code {
   pointer-events: none;
 }
 
-.fe-modal {
-  animation: modal-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.fe-modal[data-state="closed"] {
-  animation: modal-out 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
-  pointer-events: none;
-}
-
-.fe-sheet {
-  animation: sheet-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.fe-sheet[data-state="closed"] {
-  animation: sheet-out 180ms cubic-bezier(0.4, 0, 1, 1) forwards;
-  pointer-events: none;
-}
-
 /* ---------------------------------------------------------- 22.3 既有类接上退出态 */
 /* 右键菜单与子菜单 */
 .context-menu[data-state="closed"] {
@@ -3786,12 +3525,8 @@ html .milkdown-notes-editor .milkdown-content pre>code {
 
   .fe-pop,
   .fe-fade,
-  .fe-modal,
-  .fe-sheet,
   .fe-pop[data-state="closed"],
   .fe-fade[data-state="closed"],
-  .fe-modal[data-state="closed"],
-  .fe-sheet[data-state="closed"],
   .context-menu[data-state="closed"],
   .context-menu-submenu[data-state="closed"],
   .tooltip-bubble[data-state="closed"],
@@ -4077,41 +3812,7 @@ select:focus-visible {
   }
 }
 
-@keyframes tool-tab-press {
-  from {
-    transform: scaleX(0);
-  }
-
-  to {
-    transform: scaleX(1);
-  }
-}
-
 /* ================= 智聊消息渲染性能 ================= */
-
-/*
- * 消息项视口外跳过布局与绘制（Chromium content-visibility）。
- *
- * 切换会话时目标会话的全部消息会在一帧内挂载，几十条带代码高亮 HTML 的
- * 消息同步排版就是切换瞬间的顿挫来源。content-visibility: auto 让屏幕外
- * 的消息跳过布局与绘制，只有滚进视口的才真正排版；contain-intrinsic-size
- * 提供屏外占位高度，避免滚动条总高在估算与实测之间来回跳。
- */
-.fe-chat-msg {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 120px;
-}
-
-/* 电脑任务管理器：「释放可回收内存」按钮清理中的流光 */
-@keyframes shimmer {
-  0% {
-    transform: translateX(-100%);
-  }
-
-  100% {
-    transform: translateX(100%);
-  }
-}
 
 /* ================= 行情看板 · AI 研判报告 ================= */
 
@@ -4560,20 +4261,9 @@ dialog.toast-detail-dialog:not([open]) {
 .cal-sheet {
   min-width: 0;
   min-height: 0;
-  border: 1px solid var(--cf-glass-line);
   border-radius: 26px;
-  box-shadow: var(--cf-shadow-lift);
   /* 半透明瓷片不再挂 backdrop-filter：月格已经是不透明小瓷片，
      整块再模糊只会多一层全屏采样（设置弹窗踩过同一个坑）。 */
-}
-
-.cal-eyebrow {
-  font-size: 10px;
-  line-height: 1.3;
-  font-weight: 600;
-  letter-spacing: .13em;
-  text-transform: uppercase;
-  color: var(--cf-faint);
 }
 
 /*
@@ -4606,7 +4296,7 @@ dialog.toast-detail-dialog:not([open]) {
   font-size: clamp(24px, 4.2cqi, 38px);
   line-height: 1.05;
   font-weight: 750;
-  letter-spacing: -.045em;
+  letter-spacing: -0.045em;
   color: var(--cf-ink);
   white-space: nowrap;
 }
@@ -4616,21 +4306,22 @@ dialog.toast-detail-dialog:not([open]) {
   place-items: center;
   height: 26px;
   padding: 0 11px;
-  border: 1px solid rgba(255, 255, 255, .9);
+  border: 1px solid rgba(255, 255, 255, 0.9);
   border-radius: 999px;
-  background: rgba(255, 255, 255, .7);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, .95) inset, 0 6px 14px -10px rgba(23, 31, 53, .5);
+  background: rgba(255, 255, 255, 0.7);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.95) inset,
+    0 6px 14px -10px rgba(23, 31, 53, 0.5);
   color: var(--cf-accent-deep);
   font-size: 11.5px;
   font-weight: 600;
   line-height: 1;
-  letter-spacing: .02em;
+  letter-spacing: 0.02em;
 }
 
 .cal-sub {
   font-size: 11.5px;
   color: var(--cf-muted);
-  letter-spacing: .01em;
+  letter-spacing: 0.01em;
 }
 
 .cal-icon-btn {
@@ -4645,11 +4336,11 @@ dialog.toast-detail-dialog:not([open]) {
   background: transparent;
   color: var(--cf-muted);
   cursor: pointer;
-  transition: background .18s ease, color .18s ease, border-color .18s ease;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
 }
 
 .cal-icon-btn:hover {
-  background: rgba(17, 21, 28, .05);
+  background: rgba(17, 21, 28, 0.05);
   color: var(--cf-ink);
 }
 
@@ -4664,9 +4355,9 @@ dialog.toast-detail-dialog:not([open]) {
   align-items: center;
   gap: 2px;
   padding: 3px;
-  border: 1px solid rgba(17, 21, 28, .04);
+  border: 1px solid rgba(17, 21, 28, 0.04);
   border-radius: 12px;
-  background: rgba(17, 21, 28, .045);
+  background: rgba(17, 21, 28, 0.045);
 }
 
 .cal-segmented button {
@@ -4682,7 +4373,7 @@ dialog.toast-detail-dialog:not([open]) {
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: background .18s ease, color .18s ease, box-shadow .18s ease;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .cal-segmented button:hover {
@@ -4694,7 +4385,8 @@ dialog.toast-detail-dialog:not([open]) {
   background: #fff;
   color: var(--cf-ink);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(17, 21, 28, .1), 0 6px 14px -8px rgba(17, 21, 28, .35);
+  box-shadow: 0 1px 2px rgba(17, 21, 28, 0.1),
+    0 6px 14px -8px rgba(17, 21, 28, 0.35);
 }
 
 .cal-segmented button:focus-visible {
@@ -4734,21 +4426,23 @@ dialog.toast-detail-dialog:not([open]) {
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: color .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease;
+  transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .cal-filter-btn:hover {
   color: var(--cf-ink);
-  background: rgba(255, 255, 255, .6);
+  background: rgba(255, 255, 255, 0.6);
 }
 
 .cal-filter-btn[aria-pressed="true"] {
   color: var(--cf-ink);
   font-weight: 600;
   background: #fff;
-  border-color: rgba(17, 21, 28, .06);
+  border-color: rgba(17, 21, 28, 0.06);
   /* 阴影收进 2px：这一行是 overflow-x:auto，大投影会被上下切平 */
-  box-shadow: 0 1px 2px rgba(17, 21, 28, .08), inset 0 0 0 1px rgba(255, 255, 255, .7);
+  box-shadow: 0 1px 2px rgba(17, 21, 28, 0.08),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.7);
 }
 
 .cal-filter-btn:focus-visible {
@@ -4789,7 +4483,7 @@ dialog.toast-detail-dialog:not([open]) {
   justify-content: center;
   font-size: 10px;
   font-weight: 650;
-  letter-spacing: .16em;
+  letter-spacing: 0.16em;
   color: var(--cf-faint);
 }
 
@@ -4824,7 +4518,7 @@ dialog.toast-detail-dialog:not([open]) {
   padding-right: 3px;
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 8px;
-  letter-spacing: -.04em;
+  letter-spacing: -0.04em;
   color: var(--cf-faint);
   user-select: none;
 }
@@ -4845,44 +4539,48 @@ dialog.toast-detail-dialog:not([open]) {
   min-height: 0;
   padding: 9px 10px 10px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, .9);
+  border: 1px solid rgba(255, 255, 255, 0.9);
   border-radius: 16px;
-  background: rgba(255, 255, 255, .42);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 1px 2px rgba(23, 31, 53, .035);
+  background: rgba(255, 255, 255, 0.42);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 1px 2px rgba(23, 31, 53, 0.035);
   cursor: pointer;
-  transition: background .18s ease, box-shadow .18s ease, border-color .18s ease;
+  transition: background 0.18s ease, box-shadow 0.18s ease,
+    border-color 0.18s ease;
 }
 
 .day-cell.weekend {
-  background: rgba(222, 231, 249, .46);
+  background: rgba(222, 231, 249, 0.46);
 }
 
 .day-cell.other {
   color: var(--cf-faint);
-  border-color: rgba(255, 255, 255, .55);
-  background: rgba(255, 255, 255, .16);
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.16);
   box-shadow: none;
 }
 
 .day-cell.today {
-  background: linear-gradient(165deg, rgba(99, 132, 255, .13), rgba(255, 255, 255, .5) 74%);
-  border-color: rgba(99, 132, 255, .16);
-  /* 今天：靛蓝细环，读得出「今天」但不和选中的白面抢 */
-  box-shadow: 0 0 0 1.5px rgba(59, 91, 217, .45) inset, 0 1px 0 rgba(255, 255, 255, .9) inset;
+  background: linear-gradient(165deg,
+      rgba(99, 132, 255, 0.13),
+      rgba(255, 255, 255, 0.5) 74%);
+  border-color: rgba(99, 132, 255, 0.16);
+
 }
 
 .day-cell:hover {
   z-index: 2;
   border-color: #fff;
   background: #fff;
-  box-shadow: 0 0 0 1px rgba(17, 21, 28, .06), 0 1px 0 rgba(255, 255, 255, .95) inset;
+  box-shadow: 0 0 0 1px rgba(17, 21, 28, 0.06),
+    0 1px 0 rgba(255, 255, 255, 0.95) inset;
 }
 
 .day-cell.selected {
   z-index: 3;
   border-color: transparent;
   background: #fff;
-  box-shadow: var(--cf-glow), 0 1px 0 rgba(255, 255, 255, .95) inset;
+  box-shadow: var(--cf-glow), 0 1px 0 rgba(255, 255, 255, 0.95) inset;
 }
 
 .day-cell:focus-visible {
@@ -4901,7 +4599,7 @@ dialog.toast-detail-dialog:not([open]) {
   font-size: 15px;
   font-weight: 650;
   line-height: 1;
-  letter-spacing: -.04em;
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -4911,10 +4609,9 @@ dialog.toast-detail-dialog:not([open]) {
 }
 
 .day-cell.today .day-number {
-  background: linear-gradient(150deg, #5B7BF0, #3B5BD9);
+  background: linear-gradient(150deg, #5b7bf0, #3b5bd9);
   color: #fff;
   font-weight: 600;
-  box-shadow: 0 6px 14px -6px rgba(59, 91, 217, .75), 0 1px 0 rgba(255, 255, 255, .3) inset;
 }
 
 .cal-lunar {
@@ -4948,130 +4645,26 @@ dialog.toast-detail-dialog:not([open]) {
   font-size: 9px;
   font-weight: 600;
   line-height: 1;
-  letter-spacing: .02em;
+  letter-spacing: 0.02em;
 }
 
 .cal-flag-work {
-  color: #8A5A10;
-  background: rgba(246, 196, 110, .28);
+  color: #8a5a10;
+  background: rgba(246, 196, 110, 0.28);
 }
 
 .cal-flag-rest {
   color: var(--cf-faint);
-  background: rgba(17, 21, 28, .05);
+  background: rgba(17, 21, 28, 0.05);
 }
 
 .cal-flag-repeat {
   color: var(--cf-jade);
-  background: rgba(31, 122, 104, .12);
-}
-
-/* 事件行：左侧分类色竖条 + 单行省略标题 */
-.event-line {
-  display: flex;
-  align-items: stretch;
-  gap: 6px;
-  width: 100%;
-  min-width: 0;
-  height: 17px;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--cf-ink-2);
-  font-size: 10.5px;
-  line-height: 17px;
-  text-align: left;
-  cursor: pointer;
-  transition: color .18s ease;
-}
-
-.event-line .dot {
-  width: 2px;
-  flex: none;
-  margin: 2px 0;
-  border-radius: 2px;
-  background: var(--cat, var(--cf-ink));
-  opacity: .85;
-}
-
-.event-line .title {
-  min-width: 0;
-  flex: 1;
-  padding-right: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.event-line:hover {
-  color: var(--cf-ink);
-}
-
-.event-line:hover .title {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  text-decoration-color: var(--cat);
-}
-
-.event-line:focus-visible {
-  outline: 2px solid var(--cf-accent);
-  outline-offset: -2px;
-  border-radius: 3px;
-}
-
-.event-line.done .title {
-  color: var(--cf-faint);
-  text-decoration: line-through;
-}
-
-.event-line.done .dot {
-  opacity: .3;
-}
-
-.cal-cell-more {
-  height: 12px;
-  padding-left: 8px;
-  font-size: 9px;
-  line-height: 1.2;
-  color: var(--cf-faint);
-}
-
-.cal-cell-add {
-  position: absolute;
-  right: 9px;
-  bottom: 9px;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 1px solid rgba(17, 21, 28, .08);
-  border-radius: 7px;
-  background: #fff;
-  color: var(--cf-accent);
-  box-shadow: 0 4px 10px -6px rgba(23, 31, 53, .6);
-  opacity: 0;
-  transform: scale(.92);
-  cursor: pointer;
-  transition: opacity .18s ease, transform .18s ease, background .18s ease;
-}
-
-.day-cell:hover .cal-cell-add,
-.day-cell:focus-within .cal-cell-add {
-  opacity: 1;
-  transform: none;
-}
-
-.cal-cell-add:hover {
-  border-color: var(--cf-accent);
-  background: var(--cf-accent);
-  color: #fff;
+  background: rgba(31, 122, 104, 0.12);
 }
 
 .day-cell.other .cell-sub {
-  opacity: .45;
+  opacity: 0.45;
 }
 
 /* ---------------- 周视图 ---------------- */
@@ -5081,27 +4674,32 @@ dialog.toast-detail-dialog:not([open]) {
   flex-direction: column;
   min-width: 0;
   overflow: visible;
-  border: 1px solid rgba(255, 255, 255, .9);
+  border: 1px solid rgba(255, 255, 255, 0.9);
   border-radius: 16px;
-  background: rgba(255, 255, 255, .42);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 1px 2px rgba(23, 31, 53, .035);
-  transition: background .18s ease, box-shadow .18s ease;
+  background: rgba(255, 255, 255, 0.42);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 1px 2px rgba(23, 31, 53, 0.035);
+  transition: background 0.18s ease, box-shadow 0.18s ease;
 }
 
 .week-col.weekend {
-  background: rgba(222, 231, 249, .46);
+  background: rgba(222, 231, 249, 0.46);
 }
 
 .week-col.today {
-  border-color: rgba(99, 132, 255, .2);
-  background: linear-gradient(165deg, rgba(99, 132, 255, .15), rgba(255, 255, 255, .6) 70%);
+  border-color: rgba(99, 132, 255, 0.2);
+  background: linear-gradient(165deg,
+      rgba(99, 132, 255, 0.15),
+      rgba(255, 255, 255, 0.6) 70%);
 }
 
 .week-col.selected {
   border-color: #fff;
   background: #fff;
   /* 周列在滚动区里，向外的大光晕会被切口：改用内描边 + 极短外投影 */
-  box-shadow: inset 0 0 0 1.5px rgba(59, 91, 217, .45), inset 0 1px 0 rgba(255, 255, 255, .95), 0 2px 5px -3px rgba(23, 31, 53, .2);
+  box-shadow: inset 0 0 0 1.5px rgba(59, 91, 217, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 2px 5px -3px rgba(23, 31, 53, 0.2);
 }
 
 .week-col-head {
@@ -5120,7 +4718,7 @@ dialog.toast-detail-dialog:not([open]) {
 }
 
 .week-col-head:hover {
-  background: rgba(255, 255, 255, .45);
+  background: rgba(255, 255, 255, 0.45);
 }
 
 .week-col-head:focus-visible {
@@ -5131,7 +4729,7 @@ dialog.toast-detail-dialog:not([open]) {
 .week-col-weekday {
   font-size: 10px;
   font-weight: 600;
-  letter-spacing: .1em;
+  letter-spacing: 0.1em;
   color: var(--cf-muted);
 }
 
@@ -5145,7 +4743,7 @@ dialog.toast-detail-dialog:not([open]) {
   gap: 5px;
   font-size: 24px;
   line-height: 1;
-  letter-spacing: -.04em;
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -5176,7 +4774,7 @@ dialog.toast-detail-dialog:not([open]) {
   padding: 2px 4px;
   border: 1px solid var(--cf-line-strong);
   border-radius: 3px;
-  background: #F7F8FB;
+  background: #f7f8fb;
   color: var(--cf-faint);
   font-size: 8.5px;
   font-weight: 600;
@@ -5184,7 +4782,7 @@ dialog.toast-detail-dialog:not([open]) {
 }
 
 .cal-week-badge.work {
-  border-color: #EAD9B8;
+  border-color: #ead9b8;
   background: var(--cf-ochre-wash);
   color: var(--cf-ochre);
 }
@@ -5199,7 +4797,7 @@ dialog.toast-detail-dialog:not([open]) {
   color: #fff;
   font-size: 8px;
   font-weight: 600;
-  letter-spacing: .08em;
+  letter-spacing: 0.08em;
 }
 
 .week-event {
@@ -5216,7 +4814,7 @@ dialog.toast-detail-dialog:not([open]) {
   color: var(--cf-ink-2);
   text-align: left;
   cursor: pointer;
-  transition: border-color .18s ease, background .18s ease;
+  transition: border-color 0.18s ease, background 0.18s ease;
 }
 
 .week-event:hover {
@@ -5255,18 +4853,18 @@ dialog.toast-detail-dialog:not([open]) {
   flex: none;
   height: 28px;
   margin: 0 7px 7px;
-  border: 1px dashed rgba(59, 91, 217, .28);
+  border: 1px dashed rgba(59, 91, 217, 0.28);
   border-radius: 10px;
-  background: rgba(255, 255, 255, .35);
+  background: rgba(255, 255, 255, 0.35);
   color: var(--cf-muted);
   font-size: 10px;
   cursor: pointer;
-  transition: border-color .18s ease, color .18s ease, background .18s ease;
+  transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
 }
 
 .week-add:hover {
   border-color: var(--cf-accent);
-  background: rgba(255, 255, 255, .85);
+  background: rgba(255, 255, 255, 0.85);
   color: var(--cf-accent);
 }
 
@@ -5280,16 +4878,16 @@ dialog.toast-detail-dialog:not([open]) {
 
 /* ---------------- 日视图 ---------------- */
 .day-view-main {
-  border: 1px solid rgba(255, 255, 255, .9);
+  border: 1px solid rgba(255, 255, 255, 0.9);
   border-radius: 16px;
-  background: rgba(255, 255, 255, .5);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, .9) inset;
+  background: rgba(255, 255, 255, 0.5);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset;
 }
 
 .day-summary-num {
   font-size: 30px;
   line-height: 1;
-  letter-spacing: -.05em;
+  letter-spacing: -0.05em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -5304,7 +4902,7 @@ dialog.toast-detail-dialog:not([open]) {
   border-top: 1px solid var(--cf-line-soft);
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 8.5px;
-  letter-spacing: -.04em;
+  letter-spacing: -0.04em;
   color: var(--cf-faint);
 }
 
@@ -5341,7 +4939,7 @@ dialog.toast-detail-dialog:not([open]) {
   color: var(--cf-ink-2);
   text-align: left;
   cursor: pointer;
-  transition: border-color .18s ease, filter .18s ease;
+  transition: border-color 0.18s ease, filter 0.18s ease;
 }
 
 .timeline-event>* {
@@ -5354,7 +4952,7 @@ dialog.toast-detail-dialog:not([open]) {
 
 .timeline-event:hover {
   border-color: color-mix(in srgb, var(--cat) 40%, transparent);
-  filter: brightness(.985);
+  filter: brightness(0.985);
 }
 
 .timeline-event:focus-visible {
@@ -5366,7 +4964,7 @@ dialog.toast-detail-dialog:not([open]) {
   flex: none;
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 9px;
-  letter-spacing: -.04em;
+  letter-spacing: -0.04em;
   color: var(--cf-muted);
 }
 
@@ -5434,7 +5032,7 @@ dialog.toast-detail-dialog:not([open]) {
   padding: 26px 16px;
   border: 1px dashed var(--cf-line-strong);
   border-radius: 8px;
-  background: #F7F8FB;
+  background: #f7f8fb;
   color: var(--cf-faint);
   font-size: 11px;
   line-height: 1.6;
@@ -5461,7 +5059,7 @@ dialog.toast-detail-dialog:not([open]) {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: rgba(17, 21, 28, .15) transparent;
+  scrollbar-color: rgba(17, 21, 28, 0.15) transparent;
 }
 
 .cal-rail-scroll::-webkit-scrollbar {
@@ -5482,7 +5080,6 @@ dialog.toast-detail-dialog:not([open]) {
   border: 1px solid var(--cf-glass-line);
   border-radius: 20px;
   background: var(--cf-glass-strong);
-  box-shadow: var(--cf-shadow-float);
 }
 
 .rail-hero {
@@ -5492,8 +5089,8 @@ dialog.toast-detail-dialog:not([open]) {
 .rail-date {
   font-size: 56px;
   font-weight: 700;
-  line-height: .94;
-  letter-spacing: -.04em;
+  line-height: 0.94;
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
   color: var(--cf-ink);
 }
@@ -5519,23 +5116,16 @@ dialog.toast-detail-dialog:not([open]) {
   display: flex;
   align-items: center;
   gap: 5px;
-  transition: color .18s ease;
+  transition: color 0.18s ease;
 }
 
 .weather-now:hover .weather-row {
   color: var(--cf-accent);
 }
 
-.weather-temp {
-  font-size: 25px;
-  line-height: 1;
-  letter-spacing: -.05em;
-  font-variant-numeric: tabular-nums;
-}
-
 .weather-text {
   font-size: 9px;
-  letter-spacing: .04em;
+  letter-spacing: 0.04em;
   color: var(--cf-muted);
 }
 
@@ -5550,7 +5140,7 @@ dialog.toast-detail-dialog:not([open]) {
   font-size: 10px;
   font-weight: 500;
   cursor: pointer;
-  transition: color .18s ease;
+  transition: color 0.18s ease;
 }
 
 .cal-link-btn:hover {
@@ -5570,18 +5160,20 @@ dialog.toast-detail-dialog:not([open]) {
   border-radius: 10px;
   background: transparent;
   text-align: left;
-  transition: background .18s ease, border-color .18s ease, box-shadow .18s ease;
+  transition: background 0.18s ease, border-color 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 /* 右栏本身是滚动容器：悬停用白底 + 内描边，不用外投影，免得被滚动口切出硬边 */
 .agenda-item:hover {
-  border-color: rgba(17, 21, 28, .06);
+  border-color: rgba(17, 21, 28, 0.06);
   background: #fff;
-  box-shadow: inset 0 0 0 1px rgba(17, 21, 28, .04), inset 0 1px 0 rgba(255, 255, 255, .95);
+  box-shadow: inset 0 0 0 1px rgba(17, 21, 28, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
 .agenda-item.done {
-  opacity: .72;
+  opacity: 0.72;
 }
 
 .agenda-check {
@@ -5593,16 +5185,17 @@ dialog.toast-detail-dialog:not([open]) {
   flex: none;
   margin-top: 1px;
   padding: 0;
-  border: 1.3px solid rgba(17, 21, 28, .2);
+  border: 1.3px solid rgba(17, 21, 28, 0.2);
   border-radius: 50%;
-  background: rgba(255, 255, 255, .9);
+  background: rgba(255, 255, 255, 0.9);
   cursor: pointer;
-  transition: background .18s ease, border-color .18s ease, box-shadow .18s ease;
+  transition: background 0.18s ease, border-color 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .agenda-check:hover {
   border-color: var(--cf-accent);
-  box-shadow: inset 0 0 0 3px rgba(59, 91, 217, .14);
+  box-shadow: inset 0 0 0 3px rgba(59, 91, 217, 0.14);
 }
 
 .agenda-check svg {
@@ -5657,12 +5250,12 @@ dialog.toast-detail-dialog:not([open]) {
   color: var(--cf-muted);
   font-size: 10.5px;
   cursor: pointer;
-  transition: border-color .18s ease, color .18s ease, background .18s ease;
+  transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
 }
 
 .quick-add:hover {
   border-color: var(--cf-ink);
-  background: rgba(255, 255, 255, .8);
+  background: rgba(255, 255, 255, 0.8);
   color: var(--cf-ink);
 }
 
@@ -5673,16 +5266,16 @@ dialog.toast-detail-dialog:not([open]) {
   gap: 8px;
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid rgba(255, 255, 255, .9);
+  border: 1px solid rgba(255, 255, 255, 0.9);
   border-radius: 12px;
-  background: rgba(255, 255, 255, .66);
+  background: rgba(255, 255, 255, 0.66);
   text-align: left;
   cursor: pointer;
-  transition: border-color .18s ease, background .18s ease;
+  transition: border-color 0.18s ease, background 0.18s ease;
 }
 
 .rhythm-item:hover {
-  border-color: rgba(59, 91, 217, .22);
+  border-color: rgba(59, 91, 217, 0.22);
   background: #fff;
 }
 
@@ -5703,11 +5296,11 @@ dialog.toast-detail-dialog:not([open]) {
   color: var(--cf-muted);
   font-size: 8.5px;
   cursor: pointer;
-  transition: background .18s ease, color .18s ease, box-shadow .18s ease;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .week-pill:hover {
-  background: rgba(255, 255, 255, .9);
+  background: rgba(255, 255, 255, 0.9);
   color: var(--cf-ink);
 }
 
@@ -5729,9 +5322,9 @@ dialog.toast-detail-dialog:not([open]) {
 }
 
 .week-pill.selected {
-  background: linear-gradient(160deg, #5B7BF0, #3B5BD9);
+  background: linear-gradient(160deg, #5b7bf0, #3b5bd9);
   color: #fff;
-  box-shadow: 0 10px 20px -12px rgba(59, 91, 217, .8);
+  box-shadow: 0 10px 20px -12px rgba(59, 91, 217, 0.8);
 }
 
 .week-pill.selected .week-pill-date {
@@ -5741,12 +5334,12 @@ dialog.toast-detail-dialog:not([open]) {
 .week-pill-status {
   font-size: 7.5px;
   line-height: 1;
-  letter-spacing: .02em;
-  opacity: .85;
+  letter-spacing: 0.02em;
+  opacity: 0.85;
 }
 
 .week-pill.rest .week-pill-status {
-  opacity: .6;
+  opacity: 0.6;
 }
 
 .cal-seal-yi,
@@ -5773,11 +5366,12 @@ dialog.toast-detail-dialog:not([open]) {
 
 /* 黄历弹窗顶部的今日摘要卡 */
 .almanac-hero {
-  border: 1px solid rgba(255, 255, 255, .9);
+  border: 1px solid rgba(255, 255, 255, 0.9);
   border-radius: 16px;
-  background:
-    radial-gradient(120% 140% at 100% 0%, rgba(59, 91, 217, .08), transparent 55%),
-    linear-gradient(135deg, #FBFCFE 0%, #F2F5FC 100%);
+  background: radial-gradient(120% 140% at 100% 0%,
+      rgba(59, 91, 217, 0.08),
+      transparent 55%),
+    linear-gradient(135deg, #fbfcfe 0%, #f2f5fc 100%);
 }
 
 /*
@@ -5832,36 +5426,19 @@ dialog.toast-detail-dialog:not([open]) {
     font-size: 9px;
   }
 
-  /* 事件行在手机上没有位置：用分类色点表示「这天有几件事」 */
-  .day-cell .cell-events,
-  .day-cell .cal-cell-more,
-  .day-cell .cal-cell-add {
-    display: none;
-  }
-
-  .cell-dots {
-    display: flex;
-    align-items: center;
-    gap: 3px;
-    margin-top: auto;
-    padding-bottom: 1px;
-  }
-
+  /* 手机格只有 4px 的点位，给已经变淡的「已完成」再降一点，否则 390px 屏上看不出差别 */
   .cell-dot {
     width: 4px;
     height: 4px;
-    flex: none;
-    border-radius: 50%;
-    background: var(--cat);
   }
 
   .day-cell.selected .cell-dot,
   .day-cell.today .cell-dot {
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, .9);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
   }
 
   .cal-weekday {
-    letter-spacing: .06em;
+    letter-spacing: 0.06em;
   }
 
   .cal-rail-scroll>* {
@@ -5901,12 +5478,8 @@ dialog.toast-detail-dialog:not([open]) {
 }
 
 /* ---------------- 月格紧凑档（单格 < 88px 时由 .cell--compact 打开） ----------------
- * 事件行在窄格里只剩「供应…」这种碎片，读不出内容反而更乱；退成分类色点 + 数量，
- * 详情由右栏或顶部「简报」浮层承担。和手机端的处理统一：都是「格子太小只表示有安排」。
- * 天气和重复标记也一起收起 —— 窄格里它们和日期抢同一行，只剩图标没有意义。
+ * 窄格里天气和重复标记和日期抢同一行，只剩图标没有意义，一起收起。
  */
-.day-cell.cell--compact .cell-events,
-.day-cell.cell--compact .cal-cell-more,
 .day-cell.cell--compact .cal-flag-repeat {
   display: none;
 }
@@ -5915,15 +5488,7 @@ dialog.toast-detail-dialog:not([open]) {
   display: none;
 }
 
-.cell-dots {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  margin-top: auto;
-  padding-bottom: 1px;
-  flex-wrap: wrap;
-}
-
+/* 事项分类色点：全景浏览只表达「有没有、几件、什么类型」，标题靠格子的悬停提示 */
 .cell-dot {
   width: 5px;
   height: 5px;
@@ -5932,11 +5497,9 @@ dialog.toast-detail-dialog:not([open]) {
   background: var(--cat);
 }
 
-.cell-dots-more {
-  font-size: 9px;
-  line-height: 1;
-  color: var(--cf-faint);
-  font-variant-numeric: tabular-nums;
+/* 已完成的事项淡一档，和未完成区分开，又不至于消失（当天还有事） */
+.cell-dot.done {
+  opacity: 0.32;
 }
 
 /* ---------------- 窄条档（960–1179） ----------------
@@ -5945,19 +5508,19 @@ dialog.toast-detail-dialog:not([open]) {
  * 整页纵向滚动 —— 一滚到底就能看到日期行、这一天和下面的节律/工作/黄历。
  * 页面滚动只在窄档发生，宽档和收起档都是一屏装下。
  */
-.cal-root[data-rail-mode='narrow'] {
+.cal-root[data-rail-mode="narrow"] {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 
 /* 窄条档主瓷片不跟视口等高：它有自己的最小可读高度，下面那排延伸区块跟着往下排 */
-.cal-root[data-rail-mode='narrow'] .cal-box {
+.cal-root[data-rail-mode="narrow"] .cal-box {
   flex: none;
   min-height: 0;
 }
 
-.cal-root[data-rail-mode='narrow'] .cal-sheet {
+.cal-root[data-rail-mode="narrow"] .cal-sheet {
   min-height: 0;
 }
 
@@ -5979,7 +5542,7 @@ dialog.toast-detail-dialog:not([open]) {
 
 .cal-extra .rail-section {
   box-shadow: none;
-  background: rgba(255, 255, 255, .55);
+  background: rgba(255, 255, 255, 0.55);
 }
 
 /* 窄条档的右栏跟主瓷片一样高，粘在右侧；内容超出就自己滚 */
@@ -6022,8 +5585,8 @@ dialog.toast-detail-dialog:not([open]) {
   display: flex;
   justify-content: flex-end;
   padding: 8px;
-  background: rgba(17, 21, 28, .18);
-  animation: cal-sheet-in .18s ease both;
+  background: rgba(17, 21, 28, 0.18);
+  animation: cal-sheet-in 0.18s ease both;
 }
 
 .cal-rail-sheet-inner {
@@ -6069,13 +5632,11 @@ dialog.toast-detail-dialog:not([open]) {
 @media (prefers-reduced-motion: reduce) {
 
   .day-cell,
-  .event-line,
   .week-event,
   .timeline-event,
   .agenda-item,
   .rhythm-item,
-  .week-pill,
-  .cal-cell-add {
+  .week-pill {
     transition: none;
   }
 }
@@ -6127,18 +5688,18 @@ dialog.toast-detail-dialog:not([open]) {
   margin: 0;
   font-size: clamp(20px, 2.4vw, 26px);
   font-weight: 650;
-  letter-spacing: -.02em;
+  letter-spacing: -0.02em;
   line-height: 1.25;
 }
 
 .ws-home-tag {
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(31, 122, 104, .1);
+  background: rgba(31, 122, 104, 0.1);
   color: var(--cf-jade);
   font-size: 10.5px;
   font-weight: 550;
-  letter-spacing: .02em;
+  letter-spacing: 0.02em;
 }
 
 .ws-home-date {
@@ -6162,18 +5723,18 @@ dialog.toast-detail-dialog:not([open]) {
   height: 34px;
   max-width: min(320px, 46vw);
   padding: 0 13px;
-  border: 1px solid rgba(17, 21, 28, .08);
+  border: 1px solid rgba(17, 21, 28, 0.08);
   border-radius: 999px;
-  background: rgba(255, 255, 255, .7);
+  background: rgba(255, 255, 255, 0.7);
   color: var(--cf-ink-2);
   font-size: 12.5px;
   cursor: pointer;
-  transition: background .18s ease, border-color .18s ease;
+  transition: background 0.18s ease, border-color 0.18s ease;
 }
 
 .ws-home-ghost:hover {
   background: #fff;
-  border-color: rgba(59, 91, 217, .2);
+  border-color: rgba(59, 91, 217, 0.2);
 }
 
 .ws-home-ghost-label {
@@ -6195,9 +5756,9 @@ dialog.toast-detail-dialog:not([open]) {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1px;
   overflow: hidden;
-  border: 1px solid rgba(17, 21, 28, .06);
+  border: 1px solid rgba(17, 21, 28, 0.06);
   border-radius: 14px;
-  background: rgba(17, 21, 28, .06);
+  background: rgba(17, 21, 28, 0.06);
 }
 
 .ws-glance-item {
@@ -6206,13 +5767,13 @@ dialog.toast-detail-dialog:not([open]) {
   gap: 2px;
   min-width: 0;
   padding: 10px 14px;
-  background: rgba(255, 255, 255, .62);
+  background: rgba(255, 255, 255, 0.62);
 }
 
 .ws-glance-k {
   font-size: 10.5px;
   color: var(--cf-faint);
-  letter-spacing: .04em;
+  letter-spacing: 0.04em;
 }
 
 .ws-glance-v {
@@ -6240,13 +5801,14 @@ dialog.toast-detail-dialog:not([open]) {
   flex: none;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: linear-gradient(160deg, #5B7BF0, #3B5BD9);
+  background: linear-gradient(160deg, #5b7bf0, #3b5bd9);
   color: #fff;
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 10px 20px -14px rgba(59, 91, 217, .9), 0 1px 0 rgba(255, 255, 255, .25) inset;
-  transition: filter .18s ease, transform .18s ease;
+  box-shadow: 0 10px 20px -14px rgba(59, 91, 217, 0.9),
+    0 1px 0 rgba(255, 255, 255, 0.25) inset;
+  transition: filter 0.18s ease, transform 0.18s ease;
 }
 
 .ws-home-primary:hover {
@@ -6274,17 +5836,18 @@ dialog.toast-detail-dialog:not([open]) {
   padding: 18px 18px 16px;
   min-width: 0;
   text-align: left;
-  border: 1px solid rgba(17, 21, 28, .06);
+  border: 1px solid rgba(17, 21, 28, 0.06);
   border-radius: 14px;
-  background: rgba(255, 255, 255, .66);
+  background: rgba(255, 255, 255, 0.66);
   cursor: pointer;
-  transition: background .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+  transition: background 0.18s ease, border-color 0.18s ease,
+    box-shadow 0.18s ease, transform 0.18s ease;
 }
 
 .ws-status-card:hover {
   background: #fff;
-  border-color: rgba(59, 91, 217, .18);
-  box-shadow: 0 10px 22px -18px rgba(23, 31, 53, .45);
+  border-color: rgba(59, 91, 217, 0.18);
+  box-shadow: 0 10px 22px -18px rgba(23, 31, 53, 0.45);
   transform: translateY(-1px);
 }
 
@@ -6371,9 +5934,9 @@ dialog.toast-detail-dialog:not([open]) {
   height: 100%;
   min-width: 0;
   padding: 14px 16px 12px;
-  border: 1px solid rgba(17, 21, 28, .06);
+  border: 1px solid rgba(17, 21, 28, 0.06);
   border-radius: 16px;
-  background: rgba(255, 255, 255, .5);
+  background: rgba(255, 255, 255, 0.5);
 }
 
 /* 列表在面板里吃掉剩余高度：只有几行时也贴着面板顶部排，不悬在中间 */
@@ -6396,7 +5959,7 @@ dialog.toast-detail-dialog:not([open]) {
   font-size: 12px;
   font-weight: 650;
   color: var(--cf-ink-2);
-  letter-spacing: .01em;
+  letter-spacing: 0.01em;
 }
 
 .ws-link {
@@ -6411,7 +5974,7 @@ dialog.toast-detail-dialog:not([open]) {
   font-size: 11px;
   font-weight: 550;
   cursor: pointer;
-  transition: background .18s ease;
+  transition: background 0.18s ease;
 }
 
 .ws-link:hover {
@@ -6444,16 +6007,16 @@ dialog.toast-detail-dialog:not([open]) {
   color: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background .16s ease;
+  transition: background 0.16s ease;
 }
 
 .ws-note-row+.ws-note-row,
 .ws-agenda-row+.ws-agenda-row {
-  border-top: 1px solid rgba(17, 21, 28, .05);
+  border-top: 1px solid rgba(17, 21, 28, 0.05);
 }
 
 .ws-note-row:hover {
-  background: rgba(255, 255, 255, .9);
+  background: rgba(255, 255, 255, 0.9);
 }
 
 .ws-note-main {
@@ -6505,17 +6068,17 @@ dialog.toast-detail-dialog:not([open]) {
   color: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background .16s ease;
+  transition: background 0.16s ease;
 }
 
 .ws-agenda-row:hover {
-  background: rgba(255, 255, 255, .9);
+  background: rgba(255, 255, 255, 0.9);
 }
 
 .ws-agenda-time {
   flex: none;
   width: 38px;
-  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 10.5px;
   color: var(--cf-muted);
   font-variant-numeric: tabular-nums;
@@ -6568,7 +6131,7 @@ dialog.toast-detail-dialog:not([open]) {
 .ws-panel-foot {
   margin-top: 6px;
   padding-top: 8px;
-  border-top: 1px solid rgba(17, 21, 28, .05);
+  border-top: 1px solid rgba(17, 21, 28, 0.05);
   font-size: 10.5px;
   color: var(--cf-faint);
 }

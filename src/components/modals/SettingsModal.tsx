@@ -13,8 +13,7 @@ import {
 
 } from "lucide-react";
 import type { ComponentType } from "react";
-import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Dialog, DialogClose, DialogTitle } from "../ui/shadcn/dialog";
+import AppDialog from "../ui/AppDialog";
 import GeneralPanel from "../settings/GeneralPanel";
 import ShortcutSettingsPanel from "../settings/ShortcutSettingsPanel";
 import BackupPanel from "../settings/BackupPanel";
@@ -22,7 +21,6 @@ import TranslateApiPanel from "../settings/TranslateApiPanel";
 import AiChannelPanel from "../settings/AiChannelPanel";
 import SpeechPanel from "../settings/SpeechPanel";
 import PermissionsPanel from "../settings/PermissionsPanel";
-import Tooltip from "../ui/Tooltip";
 import {
   SettingGroup,
   SettingPill,
@@ -350,37 +348,29 @@ export default function SettingsModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogPrimitive.Portal>
-        {/* 遮罩：墨色半透明 + 轻模糊，和 ⌘K 面板同一档 */}
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[#11151C]/20 data-[state=open]:animate-overlay-show data-[state=closed]:animate-overlay-hide" />
-        <DialogPrimitive.Content
-          aria-describedby={undefined}
-          onEscapeKeyDown={(e) => {
-            // 正在录制快捷键时 Esc 用于取消录制，不关闭外层弹窗
-            if (isRecordingShortcut()) e.preventDefault();
-          }}
-          /*
-           * 不用 backdrop-blur：920×648 的面板底下是全屏内容，模糊要每帧重新采样一整屏
-           * （高 DPI 下接近 2880×1800），打开动画期间尤其卡。改成接近实色的白玻璃面 +
-           * 更实的投影，视觉上仍是「浮起的瓷片」，但只画一次，不跟滚动/动画重算。
-           */
-          className="fixed left-[50%] top-[50%] z-50 translate-x-[-50%] translate-y-[-50%] w-[min(920px,calc(100vw-2rem))] h-[min(648px,calc(100vh-2.5rem))] p-0 gap-0 border border-[var(--cf-glass-line)] bg-[rgba(252,252,251,0.97)] rounded-[22px] overflow-hidden flex flex-col settings-dialog-enter"
-          style={{
-            boxShadow:
-              "0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 2px 6px rgba(17, 21, 28, 0.06), 0 26px 60px -22px rgba(23, 31, 53, 0.34)",
-          }}
-        >
-          <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
+    <AppDialog
+      open={open}
+      onClose={onClose}
+      title={isSearching ? `搜索 "${searchQuery.trim()}"` : activeMeta.label}
+      subtitle={
+        isSearching
+          ? "跨全部设置分区实时匹配，点击任意结果直达对应项"
+          : activeMeta.subtitle
+      }
+      headerExtra={<div ref={setHeaderSlotEl} className={isSearching ? "hidden" : "flex items-center gap-2"} />}
+      footerStatus={<div ref={setFooterStatusEl} className="truncate" />}
+      footerActions={showFooter ? <div ref={setFooterActionsEl} className="flex items-center gap-2" /> : undefined}
+    >
+      <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
             {/* 左侧轻分组导航栏 */}
             <aside
               aria-label="设置分类"
-              className="w-full md:w-[224px] flex-shrink-0 bg-[rgba(17,21,28,0.025)] border-b md:border-b-0 md:border-r border-[var(--cf-line)] flex flex-col min-h-0"
+              className="w-full md:w-[224px] flex-shrink-0 bg-[rgba(17,21,28,0.025)] border-b md:border-b-0 md:border-r border-line flex flex-col min-h-0"
             >
               {/* 顶部跨分区搜索框 */}
               <div className="px-3 pt-3.5 pb-2.5">
                 <div className="relative flex items-center">
-                  <Search className="w-3.5 h-3.5 text-[var(--cf-faint)] absolute left-2.5 pointer-events-none" />
+                  <Search className="w-3.5 h-3.5 text-faint absolute left-2.5 pointer-events-none" />
                   <input
                     ref={searchInputRef}
                     type="search"
@@ -388,7 +378,7 @@ export default function SettingsModal({
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="搜索设置项…"
                     aria-label="搜索设置项"
-                    className="w-full h-8 pl-[30px] pr-7 rounded-full border border-[var(--cf-line)] bg-white/80 text-[12.5px] text-[var(--cf-ink)] placeholder:text-[var(--cf-faint)] outline-none transition-all focus:bg-white focus:border-[var(--cf-accent)] focus:ring-2 focus:ring-[var(--cf-accent)]/15"
+                    className="w-full h-8 pl-[30px] pr-7 rounded-full border border-line bg-white/80 text-[12.5px] text-ink placeholder:text-faint outline-none transition-all focus:bg-white focus:border-cobalt focus:ring-2 focus:ring-cobalt/15"
                   />
                   {searchQuery ? (
                     <button
@@ -398,14 +388,14 @@ export default function SettingsModal({
                         searchInputRef.current?.focus();
                       }}
                       aria-label="清空搜索"
-                      className="absolute right-1.5 w-[18px] h-[18px] rounded-full bg-[rgba(17,21,28,0.08)] text-[var(--cf-muted)] hover:text-[var(--cf-ink)] flex items-center justify-center cursor-pointer"
+                      className="absolute right-1.5 w-[18px] h-[18px] rounded-full bg-[rgba(17,21,28,0.08)] text-ink-muted hover:text-ink flex items-center justify-center cursor-pointer"
                     >
                       <X className="w-2.5 h-2.5" />
                     </button>
                   ) : (
                     <span
                       aria-hidden
-                      className="hidden md:inline-block absolute right-2 px-1 font-mono text-[10.5px] leading-4 text-[var(--cf-muted)] bg-[var(--cf-wash)] rounded-[4px] pointer-events-none"
+                      className="hidden md:inline-block absolute right-2 px-1 font-mono text-[10.5px] leading-4 text-ink-muted bg-wash rounded-[4px] pointer-events-none"
                     >
                       /
                     </span>
@@ -424,7 +414,7 @@ export default function SettingsModal({
                       key={grp.id}
                       className="flex md:flex-col gap-1 md:gap-0.5 shrink-0"
                     >
-                      <div className="hidden md:block px-2.5 pb-1 pt-1 text-[11px] font-semibold text-[var(--cf-muted)] tracking-[0.04em]">
+                      <div className="hidden md:block px-2.5 pb-1 pt-1 text-[11px] font-semibold text-ink-muted tracking-[0.04em]">
                         {grp.title}
                       </div>
                       {items.map((item) => {
@@ -438,13 +428,13 @@ export default function SettingsModal({
                             onClick={() => handleSelectNav(item.id)}
                             className={`h-8 px-2.5 rounded-full text-[13px] flex items-center gap-2 whitespace-nowrap text-left transition-all cursor-pointer ${
                               active
-                                ? "bg-white text-[var(--cf-ink)] font-semibold shadow-[0_1px_2px_rgba(17,21,28,0.08),inset_0_0_0_1px_rgba(255,255,255,0.7)]"
-                                : "text-[var(--cf-ink-2)] font-medium hover:bg-white/55 hover:text-[var(--cf-ink)]"
+                                ? "bg-white text-ink font-semibold shadow-[0_1px_2px_rgba(17,21,28,0.08),inset_0_0_0_1px_rgba(255,255,255,0.7)]"
+                                : "text-ink-2 font-medium hover:bg-white/55 hover:text-ink"
                             }`}
                           >
                             <Icon
                               className={`w-[15px] h-[15px] shrink-0 ${
-                                active ? "text-[var(--cf-accent)]" : "text-[var(--cf-muted)]"
+                                active ? "text-cobalt" : "text-ink-muted"
                               }`}
                             />
                             <span className="flex-1 min-w-0 truncate">
@@ -454,8 +444,8 @@ export default function SettingsModal({
                               <span
                                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                                   dot === "green"
-                                    ? "bg-[var(--cf-jade)]"
-                                    : "bg-[var(--cf-ochre)]"
+                                    ? "bg-jade"
+                                    : "bg-ochre"
                                 }`}
                               />
                             )}
@@ -468,15 +458,15 @@ export default function SettingsModal({
               </nav>
 
               {/* 左侧底部版本名片 */}
-              <div className="hidden md:flex items-center gap-2.5 px-3 py-2.5 border-t border-[var(--cf-line-soft)]">
+              <div className="hidden md:flex items-center gap-2.5 px-3 py-2.5 border-t border-line-soft">
                 <div className="w-[26px] h-[26px] rounded-[8px] bg-[linear-gradient(150deg,#5B7BF0_0%,#3B5BD9_60%,#2F49C4_100%)] text-white font-bold text-xs grid place-items-center shrink-0 shadow-[0_4px_10px_-4px_rgba(59,91,217,.7)]">
                   D
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="text-xs font-semibold text-[var(--cf-ink)] leading-tight">
+                  <div className="text-xs font-semibold text-ink leading-tight">
                     devNotes
                   </div>
-                  <div className="text-[11px] font-mono text-[var(--cf-muted)] truncate">
+                  <div className="text-[11px] font-mono text-ink-muted truncate">
                     v{appVersion || "2.0.1"} · 离线优先
                   </div>
                 </div>
@@ -492,44 +482,6 @@ export default function SettingsModal({
                 </SettingPill>
               </div>
             </aside>
-
-            {/* 右侧主内容区 */}
-            <main className="flex-1 min-w-0 min-h-0 flex flex-col">
-              {/* 固定顶栏 */}
-              <header className="h-[60px] flex-shrink-0 px-5 md:px-7 border-b border-[var(--cf-line-soft)] bg-[rgba(250,250,249,0.96)] flex items-center justify-between gap-4">
-                <div className="min-w-0">
-                  <DialogTitle asChild>
-                    <h1 className="text-[16.5px] font-bold tracking-[-0.015em] text-[var(--cf-ink)] truncate">
-                      {isSearching
-                        ? `搜索 "${searchQuery.trim()}"`
-                        : activeMeta.label}
-                    </h1>
-                  </DialogTitle>
-                  <p className="text-xs text-[var(--cf-muted)] truncate mt-0.5">
-                    {isSearching
-                      ? "跨全部设置分区实时匹配，点击任意结果直达对应项"
-                      : activeMeta.subtitle}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <div
-                    ref={setHeaderSlotEl}
-                    className={
-                      isSearching ? "hidden" : "flex items-center gap-2"
-                    }
-                  />
-                  <Tooltip content="关闭设置（Esc）">
-                    <DialogClose
-                      type="button"
-                      aria-label="关闭设置"
-                      className="w-[30px] h-[30px] rounded-full bg-transparent hover:bg-[rgba(17,21,28,0.05)] flex items-center justify-center text-[var(--cf-muted)] hover:text-[var(--cf-ink)] transition-colors cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </DialogClose>
-                  </Tooltip>
-                </div>
-              </header>
 
               {/* 滚动区：搜索视图与各分区面板 */}
               <div
@@ -549,18 +501,18 @@ export default function SettingsModal({
                           onClick={() =>
                             handleJumpSearchResult(entry.section, entry.id)
                           }
-                          className="w-full text-left hover:bg-[var(--cf-wash)]/70 transition-colors cursor-pointer"
+                          className="w-full text-left hover:bg-wash/70 transition-colors cursor-pointer"
                         >
                           <SettingRow
                             label={entry.label}
                             badge={
-                              <span className="px-1.5 py-0.5 rounded-full bg-[var(--cf-accent-wash)] text-[11px] font-medium text-[var(--cf-accent)]">
+                              <span className="px-1.5 py-0.5 rounded-full bg-cobalt-wash text-[11px] font-medium text-cobalt">
                                 {entry.sectionLabel}
                               </span>
                             }
                             description={entry.description}
                           >
-                            <span className="text-xs text-[var(--cf-muted)]">
+                            <span className="text-xs text-ink-muted">
                               前往 →
                             </span>
                           </SettingRow>
@@ -568,7 +520,7 @@ export default function SettingsModal({
                       ))}
                     </SettingGroup>
                   ) : (
-                    <div className="py-16 text-center text-[13px] text-[var(--cf-muted)]">
+                    <div className="py-16 text-center text-[13px] text-ink-muted">
                       未找到与「{searchQuery.trim()}」匹配的设置项
                     </div>
                   )
@@ -713,27 +665,7 @@ export default function SettingsModal({
                 )}
               </div>
 
-              {/* 统一底部操作栏（仅需测试/保存的面板显示） */}
-              <footer
-                className={
-                  showFooter
-                    ? "flex-shrink-0 px-5 md:px-7 py-3 border-t border-[var(--cf-line-soft)] bg-[rgba(250,250,249,0.96)] flex items-center justify-between gap-3"
-                    : "hidden"
-                }
-              >
-                <div
-                  ref={setFooterStatusEl}
-                  className="text-xs text-[var(--cf-muted)] truncate min-w-0"
-                />
-                <div
-                  ref={setFooterActionsEl}
-                  className="flex items-center gap-2 shrink-0"
-                />
-              </footer>
-            </main>
           </div>
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </Dialog>
+    </AppDialog>
   );
 }

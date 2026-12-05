@@ -348,19 +348,19 @@ export default function MarketReportWorkbench({
   return (
     <div className="h-full min-h-0 flex flex-col">
       {/* 单一主工作区白卡：与行情其他 Tab 保持同一外框与留白尺度 */}
-      <section className="flex-1 min-h-0 rounded-2xl border border-[var(--cf-line)]/80 bg-white shadow-xs flex flex-col overflow-hidden">
+      <section className="flex-1 min-h-0 rounded-2xl border border-line/80 bg-white shadow-xs flex flex-col overflow-hidden">
         {/* 顶栏控制条：标题 + 历史批次切换 + 触发/刷新/配置 */}
-        <header className="shrink-0 px-4 py-2.5 border-b border-[var(--cf-line)] flex flex-wrap items-center justify-between gap-3 bg-white">
+        <header className="shrink-0 px-4 py-2.5 border-b border-line flex flex-wrap items-center justify-between gap-3 bg-white">
           <div className="flex items-center gap-2.5 min-w-0">
-            <h2 className="text-sm font-semibold text-[var(--cf-ink)] flex items-center gap-1.5 shrink-0">
-              <BrainCircuit className="w-4 h-4 text-[var(--cf-ink)]" />
+            <h2 className="text-sm font-semibold text-ink flex items-center gap-1.5 shrink-0">
+              <BrainCircuit className="w-4 h-4 text-ink" />
               AI 研判
             </h2>
 
             {/* 研判日期批次切换器（仅显示近一周内的主报告） */}
             {reports.length > 0 && (
-              <div className="flex items-center gap-1 bg-[var(--cf-wash)]/90 p-0.5 rounded-xl text-[11px]">
-                <span className="px-2 py-0.5 text-[10px] font-medium text-[var(--cf-faint)] select-none">
+              <div className="flex items-center gap-1 bg-wash/90 p-0.5 rounded-xl text-[11px]">
+                <span className="px-2 py-0.5 text-[10px] font-medium text-faint select-none">
                   近 7 天
                 </span>
                 {reports.map((r) => {
@@ -372,8 +372,8 @@ export default function MarketReportWorkbench({
                       onClick={() => setSelectedReport(r)}
                       className={`px-2.5 py-1 rounded-lg font-mono tabular-nums transition-colors ${
                         isCurrent
-                          ? "bg-white text-[var(--cf-ink)] font-semibold shadow-xs"
-                          : "text-[var(--cf-muted)] hover:text-[var(--cf-ink)]"
+                          ? "bg-white text-ink font-semibold shadow-xs"
+                          : "text-ink-muted hover:text-ink"
                       }`}
                     >
                       {r.date ? r.date.slice(5) : r.name}
@@ -390,12 +390,12 @@ export default function MarketReportWorkbench({
               type="button"
               onClick={runAnalysis}
               disabled={running || runProgress?.active}
-              className="h-7 px-2.5 rounded-lg bg-[var(--cf-accent)] hover:bg-[var(--cf-accent)] active:scale-[0.99] text-white text-[11px] font-medium inline-flex items-center gap-1.5 transition disabled:opacity-60"
+              className="h-7 px-2.5 rounded-lg bg-cobalt hover:bg-cobalt active:scale-[0.99] text-white text-[11px] font-medium inline-flex items-center gap-1.5 transition disabled:opacity-60"
               title="触发 GitHub Actions 运行今日研判"
             >
               {running || runProgress?.active ? (
                 <>
-                  <Loader2 className="w-3 h-3 animate-spin text-[var(--cf-ochre)]" />
+                  <Loader2 className="w-3 h-3 animate-spin text-ochre" />
                   <span>
                     {runProgress?.active
                       ? `研判运行中${
@@ -423,7 +423,7 @@ export default function MarketReportWorkbench({
                 void pollProgress();
               }}
               disabled={loading}
-              className="h-7 px-2.5 rounded-lg border border-[var(--cf-line)] hover:bg-[var(--cf-glass-fill)] inline-flex items-center gap-1 text-[11px] text-[var(--cf-muted)] transition disabled:opacity-50"
+              className="h-7 px-2.5 rounded-lg border border-line hover:bg-glass-fill inline-flex items-center gap-1 text-[11px] text-ink-muted transition disabled:opacity-50"
               title="同步最新 GitHub 研判报告"
             >
               <RefreshCw
@@ -436,10 +436,10 @@ export default function MarketReportWorkbench({
               <button
                 type="button"
                 onClick={copyReportContent}
-                className="h-7 px-2.5 rounded-lg border border-[var(--cf-line)] hover:bg-[var(--cf-glass-fill)] inline-flex items-center gap-1 text-[11px] text-[var(--cf-muted)] transition"
+                className="h-7 px-2.5 rounded-lg border border-line hover:bg-glass-fill inline-flex items-center gap-1 text-[11px] text-ink-muted transition"
                 title="复制整份报告"
               >
-                <Copy className="w-3 h-3 text-[var(--cf-faint)]" />
+                <Copy className="w-3 h-3 text-faint" />
                 <span>复制</span>
               </button>
             )}
@@ -448,18 +448,18 @@ export default function MarketReportWorkbench({
               <button
                 type="button"
                 onClick={openGitHub}
-                className="h-7 px-2.5 rounded-lg border border-[var(--cf-line)] hover:bg-[var(--cf-glass-fill)] inline-flex items-center gap-1 text-[11px] text-[var(--cf-muted)] transition"
+                className="h-7 px-2.5 rounded-lg border border-line hover:bg-glass-fill inline-flex items-center gap-1 text-[11px] text-ink-muted transition"
                 title={`打开 ${config.repo}`}
               >
                 <span>GitHub</span>
-                <ArrowUpRight className="w-3 h-3 text-[var(--cf-faint)]" />
+                <ArrowUpRight className="w-3 h-3 text-faint" />
               </button>
             )}
 
             <button
               type="button"
               onClick={() => setOpenConfig(true)}
-              className="h-7 w-7 rounded-lg border border-[var(--cf-line)] hover:bg-[var(--cf-glass-fill)] inline-flex items-center justify-center text-[var(--cf-muted)] transition"
+              className="h-7 w-7 rounded-lg border border-line hover:bg-glass-fill inline-flex items-center justify-center text-ink-muted transition"
               title="配置 GitHub 仓库与 Token"
             >
               <Settings2 className="w-3.5 h-3.5" />
@@ -475,7 +475,7 @@ export default function MarketReportWorkbench({
         {/* 主体内容区 */}
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           {loading && !selectedReport ? (
-            <div className="flex-1 flex flex-col items-center justify-center gap-2 text-xs text-[var(--cf-muted)]">
+            <div className="flex-1 flex flex-col items-center justify-center gap-2 text-xs text-ink-muted">
               <DevToolboxLoader
                 size={72}
                 title="正在读取研判报告…"
@@ -483,19 +483,19 @@ export default function MarketReportWorkbench({
               />
             </div>
           ) : error ? (
-            <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center px-8 text-xs text-[var(--cf-muted)] leading-5">
+            <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center px-8 text-xs text-ink-muted leading-5">
               <ShieldAlertIcon />
               <span>{error}</span>
               <button
                 type="button"
                 onClick={() => void load(true)}
-                className="px-3 py-1.5 rounded-lg border border-[var(--cf-line)] hover:bg-[var(--cf-glass-fill)] text-[var(--cf-ink-2)] font-medium"
+                className="px-3 py-1.5 rounded-lg border border-line hover:bg-glass-fill text-ink-2 font-medium"
               >
                 重试
               </button>
             </div>
           ) : !selectedReport ? (
-            <div className="flex-1 flex flex-col items-center justify-center gap-2 text-center px-8 text-xs text-[var(--cf-faint)] leading-5">
+            <div className="flex-1 flex flex-col items-center justify-center gap-2 text-center px-8 text-xs text-faint leading-5">
               <Sparkles className="w-5 h-5 opacity-60" />
               暂无研判报告，可点击右上角「触发研判」或检查仓库配置
             </div>
@@ -513,24 +513,24 @@ export default function MarketReportWorkbench({
       {/* ========================= 配置 Modal ========================= */}
       {openConfig && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--cf-accent)]/35 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-cobalt/35 backdrop-blur-xs"
           onClick={() => setOpenConfig(false)}
         >
           <div
-            className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-[var(--cf-line)] overflow-hidden"
+            className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-line overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-3.5 border-b border-[var(--cf-line)] flex items-center justify-between">
+            <div className="px-5 py-3.5 border-b border-line flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[var(--cf-accent)]" />
-                <h3 className="text-sm font-semibold text-[var(--cf-ink)]">
+                <span className="w-2 h-2 rounded-full bg-cobalt" />
+                <h3 className="text-sm font-semibold text-ink">
                   GitHub Actions 与标的池配置
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setOpenConfig(false)}
-                className="p-1 rounded-lg text-[var(--cf-faint)] hover:text-[var(--cf-ink)] hover:bg-[var(--cf-wash)] transition"
+                className="p-1 rounded-lg text-faint hover:text-ink hover:bg-wash transition"
                 aria-label="关闭配置窗口"
               >
                 <X className="w-4 h-4" />
@@ -539,7 +539,7 @@ export default function MarketReportWorkbench({
             <div className="p-5 space-y-4 text-xs">
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="font-medium text-[var(--cf-ink-2)]">
+                  <label className="font-medium text-ink-2">
                     仓库 (owner/repo)
                   </label>
                   <a
@@ -548,7 +548,7 @@ export default function MarketReportWorkbench({
                     }`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[11px] text-[var(--cf-faint)] hover:text-[var(--cf-ink)]"
+                    className="inline-flex items-center gap-1 text-[11px] text-faint hover:text-ink"
                   >
                     <ExternalLink className="w-3 h-3" />
                     打开仓库
@@ -560,12 +560,12 @@ export default function MarketReportWorkbench({
                     setCfg((p) => ({ ...p, repo: e.target.value }))
                   }
                   placeholder="owner/daily_stock_analysis"
-                  className="w-full h-9 px-3 font-mono text-xs bg-[var(--cf-glass-fill)] rounded-xl border border-[var(--cf-line)] focus:bg-white focus:border-[var(--cf-line-strong)] focus:outline-none"
+                  className="w-full h-9 px-3 font-mono text-xs bg-glass-fill rounded-xl border border-line focus:bg-white focus:border-line-strong focus:outline-none"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-medium text-[var(--cf-ink-2)] mb-1.5">
+                  <label className="block font-medium text-ink-2 mb-1.5">
                     报告路径
                   </label>
                   <input
@@ -574,11 +574,11 @@ export default function MarketReportWorkbench({
                       setCfg((p) => ({ ...p, reportsPath: e.target.value }))
                     }
                     placeholder=".dsa"
-                    className="w-full h-9 px-3 font-mono text-xs bg-[var(--cf-glass-fill)] rounded-xl border border-[var(--cf-line)] focus:bg-white focus:border-[var(--cf-line-strong)] focus:outline-none"
+                    className="w-full h-9 px-3 font-mono text-xs bg-glass-fill rounded-xl border border-line focus:bg-white focus:border-line-strong focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-[var(--cf-ink-2)] mb-1.5">
+                  <label className="block font-medium text-ink-2 mb-1.5">
                     分支
                   </label>
                   <input
@@ -587,12 +587,12 @@ export default function MarketReportWorkbench({
                       setCfg((p) => ({ ...p, branch: e.target.value }))
                     }
                     placeholder="main"
-                    className="w-full h-9 px-3 font-mono text-xs bg-[var(--cf-glass-fill)] rounded-xl border border-[var(--cf-line)] focus:bg-white focus:border-[var(--cf-line-strong)] focus:outline-none"
+                    className="w-full h-9 px-3 font-mono text-xs bg-glass-fill rounded-xl border border-line focus:bg-white focus:border-line-strong focus:outline-none"
                   />
                 </div>
               </div>
               <div>
-                <label className="block font-medium text-[var(--cf-ink-2)] mb-1.5">
+                <label className="block font-medium text-ink-2 mb-1.5">
                   GitHub Personal Access Token
                 </label>
                 <input
@@ -602,17 +602,17 @@ export default function MarketReportWorkbench({
                     setCfg((p) => ({ ...p, token: e.target.value }))
                   }
                   placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
-                  className="w-full h-9 px-3 font-mono text-xs bg-[var(--cf-glass-fill)] rounded-xl border border-[var(--cf-line)] focus:bg-white focus:border-[var(--cf-line-strong)] focus:outline-none"
+                  className="w-full h-9 px-3 font-mono text-xs bg-glass-fill rounded-xl border border-line focus:bg-white focus:border-line-strong focus:outline-none"
                 />
-                <p className="text-[11px] text-[var(--cf-faint)] mt-1.5 leading-relaxed">
+                <p className="text-[11px] text-faint mt-1.5 leading-relaxed">
                   用于触发{" "}
-                  <span className="font-mono text-[var(--cf-muted)]">
+                  <span className="font-mono text-ink-muted">
                     {cfg.repo || "daily_stock_analysis"}
                   </span>{" "}
                   仓库中的每日 AI 研判工作流。Token 状态：
                   <span
                     className={`ml-1 font-medium ${
-                      tokenStatus ? "text-[var(--cf-jade)]" : "text-[var(--cf-muted)]"
+                      tokenStatus ? "text-jade" : "text-ink-muted"
                     }`}
                   >
                     {tokenStatus === null
@@ -624,18 +624,18 @@ export default function MarketReportWorkbench({
                 </p>
               </div>
             </div>
-            <div className="px-5 py-3 bg-[var(--cf-glass-fill)]/70 border-t border-[var(--cf-line)] flex items-center justify-end gap-2">
+            <div className="px-5 py-3 bg-glass-fill/70 border-t border-line flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setOpenConfig(false)}
-                className="h-8 px-3.5 rounded-xl border border-[var(--cf-line)] bg-white text-xs font-medium text-[var(--cf-muted)] hover:bg-[var(--cf-glass-fill)] transition"
+                className="h-8 px-3.5 rounded-xl border border-line bg-white text-xs font-medium text-ink-muted hover:bg-glass-fill transition"
               >
                 取消
               </button>
               <button
                 type="button"
                 onClick={saveConfig}
-                className="h-8 px-4 rounded-xl text-xs font-medium bg-[var(--cf-accent)] hover:bg-[var(--cf-accent)] text-white shadow-xs transition"
+                className="h-8 px-4 rounded-xl text-xs font-medium bg-cobalt hover:bg-cobalt text-white shadow-xs transition"
               >
                 保存配置
               </button>
@@ -675,22 +675,22 @@ function LiveRunProgressBar({
   const elapsed = formatElapsed(progress.startedAt || progress.createdAt, nowMs);
 
   return (
-    <div className="shrink-0 border-b border-[var(--cf-line)] bg-[var(--cf-glass-fill)]/80 px-4 py-2.5 space-y-2">
+    <div className="shrink-0 border-b border-line bg-glass-fill/80 px-4 py-2.5 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2 min-w-0">
           <span className="relative flex h-2 w-2 shrink-0">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--cf-ochre)] opacity-75" />
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--cf-ochre-wash)]0" />
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-ochre opacity-75" />
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-ochre-wash0" />
           </span>
-          <span className="font-semibold text-[var(--cf-ink)]">
+          <span className="font-semibold text-ink">
             {progress.workflowName || "每日股票分析"}
           </span>
-          <span className="text-[var(--cf-faint)]">·</span>
-          <span className="text-[var(--cf-muted)] truncate">
+          <span className="text-faint">·</span>
+          <span className="text-ink-muted truncate">
             {progress.currentStepName || "正在调度云端运行环境…"}
           </span>
           {steps.length > 0 && (
-            <span className="px-1.5 py-0.5 rounded bg-[var(--cf-line)]/70 font-mono tabular-nums text-[10px] text-[var(--cf-muted)]">
+            <span className="px-1.5 py-0.5 rounded bg-line/70 font-mono tabular-nums text-[10px] text-ink-muted">
               步骤 {completed}/{total}
             </span>
           )}
@@ -698,11 +698,11 @@ function LiveRunProgressBar({
 
         <div className="flex items-center gap-3 shrink-0 text-[11px]">
           {elapsed && (
-            <span className="font-mono tabular-nums text-[var(--cf-muted)]">
-              已用时 <strong className="text-[var(--cf-ink)]">{elapsed}</strong>
+            <span className="font-mono tabular-nums text-ink-muted">
+              已用时 <strong className="text-ink">{elapsed}</strong>
             </span>
           )}
-          <span className="font-mono tabular-nums font-semibold text-[var(--cf-ink-2)]">
+          <span className="font-mono tabular-nums font-semibold text-ink-2">
             {pct}%
           </span>
           {progress.htmlUrl && (
@@ -711,7 +711,7 @@ function LiveRunProgressBar({
               onClick={() =>
                 void platform.shell.openExternal?.(progress.htmlUrl!)
               }
-              className="inline-flex items-center gap-0.5 text-[var(--cf-muted)] hover:text-[var(--cf-ink)] font-medium"
+              className="inline-flex items-center gap-0.5 text-ink-muted hover:text-ink font-medium"
             >
               <span>实时日志</span>
               <ArrowUpRight className="w-3 h-3" />
@@ -721,9 +721,9 @@ function LiveRunProgressBar({
       </div>
 
       {/* 进度条 */}
-      <div className="h-1.5 w-full rounded-full bg-[var(--cf-line)]/80 overflow-hidden">
+      <div className="h-1.5 w-full rounded-full bg-line/80 overflow-hidden">
         <div
-          className="h-full rounded-full bg-[var(--cf-accent)] transition-all duration-500"
+          className="h-full rounded-full bg-cobalt transition-all duration-500"
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -744,22 +744,22 @@ function LiveRunProgressBar({
                 key={s.number}
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] whitespace-nowrap border transition-colors ${
                   active
-                    ? "bg-[var(--cf-accent)] text-white border-[var(--cf-accent)] font-medium"
+                    ? "bg-cobalt text-white border-cobalt font-medium"
                     : done
-                    ? "bg-white text-[var(--cf-muted)] border-[var(--cf-line)]/80"
+                    ? "bg-white text-ink-muted border-line/80"
                     : failed
-                    ? "bg-[var(--cf-danger-wash)] text-[var(--cf-danger)] border-rose-200"
-                    : "bg-[var(--cf-wash)]/60 text-[var(--cf-faint)] border-transparent"
+                    ? "bg-danger-wash text-danger border-rose-200"
+                    : "bg-wash/60 text-faint border-transparent"
                 }`}
               >
                 {active ? (
-                  <Loader2 className="w-2.5 h-2.5 animate-spin text-[var(--cf-ochre)] shrink-0" />
+                  <Loader2 className="w-2.5 h-2.5 animate-spin text-ochre shrink-0" />
                 ) : done ? (
-                  <CheckCircle2 className="w-2.5 h-2.5 text-[var(--cf-jade)] shrink-0" />
+                  <CheckCircle2 className="w-2.5 h-2.5 text-jade shrink-0" />
                 ) : failed ? (
-                  <XCircle className="w-2.5 h-2.5 text-[var(--cf-danger)] shrink-0" />
+                  <XCircle className="w-2.5 h-2.5 text-danger shrink-0" />
                 ) : (
-                  <Circle className="w-2.5 h-2.5 text-[var(--cf-faint)] shrink-0" />
+                  <Circle className="w-2.5 h-2.5 text-faint shrink-0" />
                 )}
                 <span>{s.name}</span>
               </span>
@@ -774,7 +774,7 @@ function LiveRunProgressBar({
 function ShieldAlertIcon() {
   return (
     <svg
-      className="w-6 h-6 text-[var(--cf-faint)]"
+      className="w-6 h-6 text-faint"
       fill="none"
       stroke="currentColor"
       strokeWidth="1.8"

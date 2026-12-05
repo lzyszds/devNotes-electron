@@ -175,10 +175,10 @@ function ReportSymbolIcon({
     const iconSize = Math.round(size * 0.5);
     const toneCls =
       marketKind === "us"
-        ? "bg-[var(--cf-accent)] text-white border-[var(--cf-accent)]"
+        ? "bg-cobalt text-white border-cobalt"
         : marketKind === "crypto"
-        ? "bg-[var(--cf-ochre-wash)]0 text-white border-[var(--cf-ochre)]/40"
-        : "bg-[var(--cf-accent)] text-white border-[var(--cf-accent)]";
+        ? "bg-ochre-wash0 text-white border-ochre/40"
+        : "bg-cobalt text-white border-cobalt";
     return (
       <span
         className={`shrink-0 rounded-full border overflow-hidden inline-flex items-center justify-center select-none shadow-2xs ${toneCls}`}
@@ -198,7 +198,7 @@ function ReportSymbolIcon({
 
   return (
     <span
-      className="shrink-0 rounded-full border border-[var(--cf-line)] bg-[var(--cf-glass-fill)] overflow-hidden inline-flex items-center justify-center text-[10px] font-semibold text-[var(--cf-muted)] leading-none select-none"
+      className="shrink-0 rounded-full border border-line bg-glass-fill overflow-hidden inline-flex items-center justify-center text-[10px] font-semibold text-ink-muted leading-none select-none"
       style={{ width: size, height: size, minWidth: size, minHeight: size }}
       aria-hidden
     >
@@ -233,38 +233,38 @@ const ACTION: Record<
   }
 > = {
   buy: {
-    dot: "bg-[var(--cf-jade)]",
-    bar: "bg-[var(--cf-jade)]",
-    badge: "bg-[var(--cf-jade-wash)] text-[var(--cf-jade)] border-emerald-200/80",
-    text: "text-[var(--cf-jade)]",
+    dot: "bg-jade",
+    bar: "bg-jade",
+    badge: "bg-jade-wash text-jade border-emerald-200/80",
+    text: "text-jade",
     label: "买入",
   },
   hold: {
-    dot: "bg-[var(--cf-ochre-wash)]0",
-    bar: "bg-[var(--cf-ochre-wash)]0",
-    badge: "bg-[var(--cf-ochre-wash)] text-[var(--cf-ochre)] border-[var(--cf-ochre)]/15/80",
-    text: "text-[var(--cf-ochre)]",
+    dot: "bg-ochre-wash0",
+    bar: "bg-ochre-wash0",
+    badge: "bg-ochre-wash text-ochre border-ochre/15/80",
+    text: "text-ochre",
     label: "持有",
   },
   watch: {
-    dot: "bg-[var(--cf-faint)]",
-    bar: "bg-[var(--cf-faint)]",
-    badge: "bg-[var(--cf-wash)] text-[var(--cf-ink-2)] border-[var(--cf-line)]/80",
-    text: "text-[var(--cf-muted)]",
+    dot: "bg-faint",
+    bar: "bg-faint",
+    badge: "bg-wash text-ink-2 border-line/80",
+    text: "text-ink-muted",
     label: "观望",
   },
   reduce: {
-    dot: "bg-[var(--cf-ochre-wash)]0",
-    bar: "bg-[var(--cf-ochre-wash)]0",
-    badge: "bg-[var(--cf-ochre-wash)] text-[var(--cf-ochre)] border-[var(--cf-ochre)]/15/80",
-    text: "text-[var(--cf-ochre)]",
+    dot: "bg-ochre-wash0",
+    bar: "bg-ochre-wash0",
+    badge: "bg-ochre-wash text-ochre border-ochre/15/80",
+    text: "text-ochre",
     label: "减仓",
   },
   sell: {
-    dot: "bg-[var(--cf-danger)]",
-    bar: "bg-[var(--cf-danger)]",
-    badge: "bg-[var(--cf-danger-wash)] text-[var(--cf-danger)] border-rose-200/80",
-    text: "text-[var(--cf-danger)]",
+    dot: "bg-danger",
+    bar: "bg-danger",
+    badge: "bg-danger-wash text-danger border-rose-200/80",
+    text: "text-danger",
     label: "卖出",
   },
 };
@@ -313,11 +313,11 @@ function PriceRangeRail({
   takeProfit?: number | null;
 }) {
   const points = [
-    { key: "stop", label: "止损", val: stopLoss, tone: "text-[var(--cf-danger)]", dot: "bg-[var(--cf-danger)]" },
-    { key: "support", label: "支撑", val: support, tone: "text-[var(--cf-jade)]", dot: "bg-[var(--cf-jade)]" },
-    { key: "buy", label: "理想买点", val: idealBuy, tone: "text-[var(--cf-ink)]", dot: "bg-[var(--cf-accent)]" },
-    { key: "resist", label: "压力", val: resistance, tone: "text-[var(--cf-ochre)]", dot: "bg-[var(--cf-ochre-wash)]0" },
-    { key: "target", label: "目标", val: takeProfit, tone: "text-[var(--cf-jade)]", dot: "bg-[var(--cf-jade)]" },
+    { key: "stop", label: "止损", val: stopLoss, tone: "text-danger", dot: "bg-danger" },
+    { key: "support", label: "支撑", val: support, tone: "text-jade", dot: "bg-jade" },
+    { key: "buy", label: "理想买点", val: idealBuy, tone: "text-ink", dot: "bg-cobalt" },
+    { key: "resist", label: "压力", val: resistance, tone: "text-ochre", dot: "bg-ochre-wash0" },
+    { key: "target", label: "目标", val: takeProfit, tone: "text-jade", dot: "bg-jade" },
   ].filter((p) => p.val != null && Number.isFinite(p.val as number)) as {
     key: string;
     label: string;
@@ -342,14 +342,14 @@ function PriceRangeRail({
   };
 
   return (
-    <div className="rounded-xl border border-[var(--cf-line)]/80 bg-[var(--cf-glass-fill)]/50 p-4 space-y-3.5">
+    <div className="rounded-xl border border-line/80 bg-glass-fill/50 p-4 space-y-3.5">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-bold text-[var(--cf-ink)]">
+        <span className="text-xs font-bold text-ink">
           作战点位与价格坐标
         </span>
         {current != null && Number.isFinite(current) && (
-          <span className="text-[11px] font-mono tabular-nums text-[var(--cf-muted)]">
-            当前价 <strong className="text-[var(--cf-ink)]">${fp(current)}</strong>
+          <span className="text-[11px] font-mono tabular-nums text-ink-muted">
+            当前价 <strong className="text-ink">${fp(current)}</strong>
           </span>
         )}
       </div>
@@ -357,13 +357,13 @@ function PriceRangeRail({
       {/* 视觉进度轨：仅当至少有 2 个不同价格点时展示空间分布 */}
       {span > 0 && (
         <div className="pt-4 pb-2 px-2">
-          <div className="relative h-1.5 rounded-full bg-[var(--cf-line)]/80">
+          <div className="relative h-1.5 rounded-full bg-line/80">
             {/* 支撑到压力的安全交易带 */}
             {support != null &&
               resistance != null &&
               resistance > support && (
                 <div
-                  className="absolute top-0 bottom-0 rounded-full bg-[var(--cf-accent)]/15"
+                  className="absolute top-0 bottom-0 rounded-full bg-cobalt/15"
                   style={{
                     left: `${posOf(support)}%`,
                     width: `${Math.max(2, posOf(resistance) - posOf(support))}%`,
@@ -385,10 +385,10 @@ function PriceRangeRail({
                 className="absolute -top-5 -translate-x-1/2 flex flex-col items-center"
                 style={{ left: `${posOf(current)}%` }}
               >
-                <span className="px-1.5 py-0.5 rounded bg-[var(--cf-accent)] text-white text-[9.5px] font-mono tabular-nums font-semibold leading-none whitespace-nowrap shadow-xs">
+                <span className="px-1.5 py-0.5 rounded bg-cobalt text-white text-[9.5px] font-mono tabular-nums font-semibold leading-none whitespace-nowrap shadow-xs">
                   现价 ${fp(current)}
                 </span>
-                <span className="w-0.5 h-3 bg-[var(--cf-accent)] mt-0.5 rounded-full" />
+                <span className="w-0.5 h-3 bg-cobalt mt-0.5 rounded-full" />
               </div>
             )}
           </div>
@@ -403,15 +403,15 @@ function PriceRangeRail({
           return (
             <div
               key={p.key}
-              className="rounded-xl border border-[var(--cf-line)]/70 bg-white px-3 py-2.5"
+              className="rounded-xl border border-line/70 bg-white px-3 py-2.5"
             >
-              <div className="flex items-center justify-between gap-1 text-[10.5px] text-[var(--cf-faint)]">
+              <div className="flex items-center justify-between gap-1 text-[10.5px] text-faint">
                 <span className="inline-flex items-center gap-1">
                   <span className={`w-1.5 h-1.5 rounded-full ${p.dot}`} />
                   {p.label}
                 </span>
                 {diffPct != null && Math.abs(diffPct) >= 0.05 && (
-                  <span className="font-mono tabular-nums text-[10px] text-[var(--cf-faint)]">
+                  <span className="font-mono tabular-nums text-[10px] text-faint">
                     {diffPct > 0 ? "+" : ""}
                     {diffPct.toFixed(1)}%
                   </span>
@@ -460,7 +460,7 @@ function StockInspector({ stock }: { stock: ReportStock }) {
   if (isMarket && marketMeta) {
     return (
       <div className="p-5 space-y-5">
-        <div className="pb-4 border-b border-[var(--cf-line)] flex items-start justify-between gap-4">
+        <div className="pb-4 border-b border-line flex items-start justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <ReportSymbolIcon
               symbol={stock.code}
@@ -470,21 +470,21 @@ function StockInspector({ stock }: { stock: ReportStock }) {
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base font-bold text-[var(--cf-ink)] tracking-tight">
+                <h2 className="text-base font-bold text-ink tracking-tight">
                   {marketMeta.title}
                 </h2>
-                <span className="px-2 py-0.5 rounded-md bg-[var(--cf-accent)] text-white text-[10.5px] font-semibold">
+                <span className="px-2 py-0.5 rounded-md bg-cobalt text-white text-[10.5px] font-semibold">
                   {marketMeta.badge}宏观
                 </span>
-                <span className="px-2 py-0.5 rounded-md border border-[var(--cf-line)] bg-[var(--cf-glass-fill)] text-[11px] font-medium text-[var(--cf-muted)]">
+                <span className="px-2 py-0.5 rounded-md border border-line bg-glass-fill text-[11px] font-medium text-ink-muted">
                   {marketMeta.statusLabel}
                 </span>
               </div>
-              <div className="mt-1 flex items-center gap-3 text-[11px] text-[var(--cf-faint)]">
+              <div className="mt-1 flex items-center gap-3 text-[11px] text-faint">
                 {marketMeta.score != null && (
                   <span className="font-mono tabular-nums">
                     盘面信号评分{" "}
-                    <strong className="text-[var(--cf-ink)]">
+                    <strong className="text-ink">
                       {marketMeta.score}
                     </strong>
                     /100
@@ -501,16 +501,16 @@ function StockInspector({ stock }: { stock: ReportStock }) {
         </div>
 
         {stock.newsSummary ? (
-          <div className="rounded-xl border border-[var(--cf-line)]/80 bg-white p-5">
+          <div className="rounded-xl border border-line/80 bg-white p-5">
             <article
-              className="market-report-body text-xs text-[var(--cf-ink-2)] leading-relaxed max-w-none"
+              className="market-report-body text-xs text-ink-2 leading-relaxed max-w-none"
               dangerouslySetInnerHTML={{
                 __html: String(marked.parse(stock.newsSummary)),
               }}
             />
           </div>
         ) : (
-          <div className="rounded-xl border border-[var(--cf-line)]/80 bg-white p-5 text-xs text-[var(--cf-muted)]">
+          <div className="rounded-xl border border-line/80 bg-white p-5 text-xs text-ink-muted">
             {stock.analysisSummary || "暂无复盘正文"}
           </div>
         )}
@@ -529,27 +529,27 @@ function StockInspector({ stock }: { stock: ReportStock }) {
 
   const attrBars = sa
     ? [
-        { l: "技术面", v: sa.technical_indicators ?? 0, cls: "bg-[var(--cf-accent)]" },
-        { l: "基本面", v: sa.fundamentals ?? 0, cls: "bg-[var(--cf-jade)]" },
-        { l: "消息情绪", v: sa.news_sentiment ?? 0, cls: "bg-[var(--cf-ochre-wash)]0" },
-        { l: "市场环境", v: sa.market_conditions ?? 0, cls: "bg-[var(--cf-muted)]" },
+        { l: "技术面", v: sa.technical_indicators ?? 0, cls: "bg-cobalt" },
+        { l: "基本面", v: sa.fundamentals ?? 0, cls: "bg-jade" },
+        { l: "消息情绪", v: sa.news_sentiment ?? 0, cls: "bg-ochre-wash0" },
+        { l: "市场环境", v: sa.market_conditions ?? 0, cls: "bg-ink-muted" },
       ].filter((b) => b.v > 0)
     : [];
 
   return (
     <div className="p-5 space-y-5">
       {/* 1. 顶部标的头 + 核心结论 */}
-      <div className="pb-4 border-b border-[var(--cf-line)] space-y-3">
+      <div className="pb-4 border-b border-line space-y-3">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <ReportSymbolIcon symbol={stock.code} name={displayName} size={40} />
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base font-bold text-[var(--cf-ink)] font-mono tracking-tight">
+                <h2 className="text-base font-bold text-ink font-mono tracking-tight">
                   {isMarket ? "大盘复盘" : stock.code}
                 </h2>
                 {!isMarket && displayName && displayName !== stock.code && (
-                  <span className="text-xs font-medium text-[var(--cf-muted)] truncate">
+                  <span className="text-xs font-medium text-ink-muted truncate">
                     {displayName}
                   </span>
                 )}
@@ -561,17 +561,17 @@ function StockInspector({ stock }: { stock: ReportStock }) {
                 </span>
                 {stock.trendPrediction &&
                   stock.trendPrediction !== stock.actionLabel && (
-                    <span className="px-2 py-0.5 rounded-md bg-[var(--cf-wash)] text-[11px] font-medium text-[var(--cf-muted)]">
+                    <span className="px-2 py-0.5 rounded-md bg-wash text-[11px] font-medium text-ink-muted">
                       {stock.trendPrediction}
                     </span>
                   )}
                 {stock.confidenceLevel && (
-                  <span className="px-2 py-0.5 rounded-md bg-[var(--cf-wash)] text-[11px] text-[var(--cf-muted)]">
+                  <span className="px-2 py-0.5 rounded-md bg-wash text-[11px] text-ink-muted">
                     置信度 {stock.confidenceLevel}
                   </span>
                 )}
               </div>
-              <div className="mt-1 flex items-center gap-3 text-[11px] text-[var(--cf-faint)]">
+              <div className="mt-1 flex items-center gap-3 text-[11px] text-faint">
                 {stock.sentimentScore != null && (
                   <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
                     情绪评分
@@ -590,17 +590,17 @@ function StockInspector({ stock }: { stock: ReportStock }) {
 
           {hasPrice && (
             <div className="text-right shrink-0">
-              <div className="text-xl font-bold font-mono tabular-nums text-[var(--cf-ink)]">
+              <div className="text-xl font-bold font-mono tabular-nums text-ink">
                 {moneyStr(stock.currentPrice)}
               </div>
               {stock.changePct != null && (
                 <div
                   className={`mt-0.5 inline-flex items-center gap-0.5 text-xs font-mono tabular-nums font-semibold ${
                     pct > 0
-                      ? "text-[var(--cf-jade)]"
+                      ? "text-jade"
                       : pct < 0
-                      ? "text-[var(--cf-danger)]"
-                      : "text-[var(--cf-faint)]"
+                      ? "text-danger"
+                      : "text-faint"
                   }`}
                 >
                   {pct > 0 ? (
@@ -617,13 +617,13 @@ function StockInspector({ stock }: { stock: ReportStock }) {
 
         {/* 一句话核心定调 */}
         {cc.one_sentence && (
-          <div className="rounded-xl bg-[var(--cf-accent)] text-white px-4 py-3 flex items-start gap-2.5">
-            <Sparkles className="w-4 h-4 text-[var(--cf-ochre)] shrink-0 mt-0.5" />
+          <div className="rounded-xl bg-cobalt text-white px-4 py-3 flex items-start gap-2.5">
+            <Sparkles className="w-4 h-4 text-ochre shrink-0 mt-0.5" />
             <div className="min-w-0 flex-1">
-              <div className="text-[10.5px] font-medium text-[var(--cf-faint)] mb-0.5">
+              <div className="text-[10.5px] font-medium text-faint mb-0.5">
                 AI 核心结论
               </div>
-              <p className="text-xs font-medium leading-relaxed text-[var(--cf-glass-fill)]">
+              <p className="text-xs font-medium leading-relaxed text-glass-fill">
                 {cc.one_sentence}
               </p>
             </div>
@@ -645,23 +645,23 @@ function StockInspector({ stock }: { stock: ReportStock }) {
       {(pa.no_position || pa.has_position) && (
         <div className="grid sm:grid-cols-2 gap-3">
           {pa.no_position && (
-            <div className="rounded-xl border border-[var(--cf-line)]/80 bg-white p-3.5">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--cf-ink)] mb-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-[var(--cf-accent)]" />
+            <div className="rounded-xl border border-line/80 bg-white p-3.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-ink mb-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-cobalt" />
                 空仓应对策略
               </div>
-              <p className="text-xs text-[var(--cf-muted)] leading-relaxed">
+              <p className="text-xs text-ink-muted leading-relaxed">
                 {pa.no_position}
               </p>
             </div>
           )}
           {pa.has_position && (
-            <div className="rounded-xl border border-[var(--cf-line)]/80 bg-white p-3.5">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--cf-ink)] mb-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-[var(--cf-ochre-wash)]0" />
+            <div className="rounded-xl border border-line/80 bg-white p-3.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-ink mb-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-ochre-wash0" />
                 持仓应对策略
               </div>
-              <p className="text-xs text-[var(--cf-muted)] leading-relaxed">
+              <p className="text-xs text-ink-muted leading-relaxed">
                 {pa.has_position}
               </p>
             </div>
@@ -674,24 +674,24 @@ function StockInspector({ stock }: { stock: ReportStock }) {
         maItems.length > 0 ||
         pp.bias_ma5 != null ||
         va.volume_meaning) && (
-        <div className="rounded-xl border border-[var(--cf-line)]/80 bg-white p-4 space-y-3">
+        <div className="rounded-xl border border-line/80 bg-white p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-[var(--cf-ink)]">
+            <span className="text-xs font-bold text-ink">
               技术面：均线与量能
             </span>
             {ts.trend_score != null && (
-              <span className="text-[11px] font-mono tabular-nums text-[var(--cf-muted)]">
+              <span className="text-[11px] font-mono tabular-nums text-ink-muted">
                 趋势强度{" "}
-                <strong className="text-[var(--cf-ink)]">{ts.trend_score}</strong>/100
+                <strong className="text-ink">{ts.trend_score}</strong>/100
               </span>
             )}
           </div>
 
           {ts.ma_alignment && (
-            <div className="flex items-center gap-2 text-xs text-[var(--cf-ink-2)] bg-[var(--cf-glass-fill)] rounded-lg px-3 py-2 border border-[var(--cf-line)]">
+            <div className="flex items-center gap-2 text-xs text-ink-2 bg-glass-fill rounded-lg px-3 py-2 border border-line">
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${
-                  ts.is_bullish ? "bg-[var(--cf-jade)]" : "bg-[var(--cf-danger)]"
+                  ts.is_bullish ? "bg-jade" : "bg-danger"
                 }`}
               />
               <span className="font-medium">{ts.ma_alignment}</span>
@@ -703,26 +703,26 @@ function StockInspector({ stock }: { stock: ReportStock }) {
               {maItems.map(([label, val]) => (
                 <div
                   key={label}
-                  className="rounded-lg bg-[var(--cf-glass-fill)]/80 border border-[var(--cf-line)] px-3 py-2"
+                  className="rounded-lg bg-glass-fill/80 border border-line px-3 py-2"
                 >
-                  <div className="text-[10px] text-[var(--cf-faint)]">{label}</div>
-                  <div className="mt-0.5 text-xs font-bold font-mono tabular-nums text-[var(--cf-ink)]">
+                  <div className="text-[10px] text-faint">{label}</div>
+                  <div className="mt-0.5 text-xs font-bold font-mono tabular-nums text-ink">
                     ${fp(val)}
                   </div>
                 </div>
               ))}
               {pp.bias_ma5 != null && (
-                <div className="rounded-lg bg-[var(--cf-glass-fill)]/80 border border-[var(--cf-line)] px-3 py-2">
-                  <div className="text-[10px] text-[var(--cf-faint)]">
+                <div className="rounded-lg bg-glass-fill/80 border border-line px-3 py-2">
+                  <div className="text-[10px] text-faint">
                     MA5 乖离 {pp.bias_status ? `· ${pp.bias_status}` : ""}
                   </div>
                   <div
                     className={`mt-0.5 text-xs font-bold font-mono tabular-nums ${
                       pp.bias_status === "危险"
-                        ? "text-[var(--cf-danger)]"
+                        ? "text-danger"
                         : pp.bias_status === "安全"
-                        ? "text-[var(--cf-jade)]"
-                        : "text-[var(--cf-ochre)]"
+                        ? "text-jade"
+                        : "text-ochre"
                     }`}
                   >
                     {fpc(pp.bias_ma5)}
@@ -733,7 +733,7 @@ function StockInspector({ stock }: { stock: ReportStock }) {
           )}
 
           {va.volume_meaning && (
-            <p className="text-xs text-[var(--cf-muted)] leading-relaxed pt-0.5">
+            <p className="text-xs text-ink-muted leading-relaxed pt-0.5">
               量能研判：{va.volume_meaning}
             </p>
           )}
@@ -745,23 +745,23 @@ function StockInspector({ stock }: { stock: ReportStock }) {
         (attrBars.length > 0 ||
           sa.strongest_bullish_signal ||
           sa.strongest_bearish_signal) && (
-          <div className="rounded-xl border border-[var(--cf-line)]/80 bg-white p-4 space-y-3">
-            <div className="text-xs font-bold text-[var(--cf-ink)]">AI 信号归因</div>
+          <div className="rounded-xl border border-line/80 bg-white p-4 space-y-3">
+            <div className="text-xs font-bold text-ink">AI 信号归因</div>
 
             {attrBars.length > 0 && (
               <div className="grid sm:grid-cols-2 gap-x-6 gap-y-2">
                 {attrBars.map((b) => (
                   <div key={b.l} className="flex items-center gap-2.5">
-                    <span className="w-14 text-[11px] text-[var(--cf-muted)] shrink-0">
+                    <span className="w-14 text-[11px] text-ink-muted shrink-0">
                       {b.l}
                     </span>
-                    <div className="flex-1 h-1.5 rounded-full bg-[var(--cf-wash)] overflow-hidden">
+                    <div className="flex-1 h-1.5 rounded-full bg-wash overflow-hidden">
                       <div
                         className={`h-full rounded-full ${b.cls}`}
                         style={{ width: `${Math.min(100, b.v)}%` }}
                       />
                     </div>
-                    <span className="w-8 text-right text-[11px] font-mono tabular-nums text-[var(--cf-muted)]">
+                    <span className="w-8 text-right text-[11px] font-mono tabular-nums text-ink-muted">
                       {b.v}%
                     </span>
                   </div>
@@ -772,23 +772,23 @@ function StockInspector({ stock }: { stock: ReportStock }) {
             {(sa.strongest_bullish_signal || sa.strongest_bearish_signal) && (
               <div className="grid sm:grid-cols-2 gap-2.5 pt-1">
                 {sa.strongest_bullish_signal && (
-                  <div className="rounded-lg border border-emerald-200/70 bg-[var(--cf-jade-wash)]/40 px-3 py-2.5">
-                    <div className="text-[10.5px] font-semibold text-[var(--cf-jade)] mb-1 flex items-center gap-1">
+                  <div className="rounded-lg border border-emerald-200/70 bg-jade-wash/40 px-3 py-2.5">
+                    <div className="text-[10.5px] font-semibold text-jade mb-1 flex items-center gap-1">
                       <TrendingUp className="w-3 h-3" />
                       最强看多支撑
                     </div>
-                    <p className="text-xs text-[var(--cf-ink-2)] leading-relaxed">
+                    <p className="text-xs text-ink-2 leading-relaxed">
                       {sa.strongest_bullish_signal}
                     </p>
                   </div>
                 )}
                 {sa.strongest_bearish_signal && (
-                  <div className="rounded-lg border border-rose-200/70 bg-[var(--cf-danger-wash)]/40 px-3 py-2.5">
-                    <div className="text-[10.5px] font-semibold text-[var(--cf-danger)] mb-1 flex items-center gap-1">
+                  <div className="rounded-lg border border-rose-200/70 bg-danger-wash/40 px-3 py-2.5">
+                    <div className="text-[10.5px] font-semibold text-danger mb-1 flex items-center gap-1">
                       <TrendingDown className="w-3 h-3" />
                       最大看空阻力
                     </div>
-                    <p className="text-xs text-[var(--cf-ink-2)] leading-relaxed">
+                    <p className="text-xs text-ink-2 leading-relaxed">
                       {sa.strongest_bearish_signal}
                     </p>
                   </div>
@@ -800,18 +800,18 @@ function StockInspector({ stock }: { stock: ReportStock }) {
 
       {/* 6. 风险预警 */}
       {intel.risk_alerts && intel.risk_alerts.length > 0 && (
-        <div className="rounded-xl border border-[var(--cf-ochre)]/15/80 bg-[var(--cf-ochre-wash)]/40 p-4 space-y-2">
-          <div className="text-xs font-bold text-[var(--cf-ochre)] flex items-center gap-1.5">
-            <AlertTriangle className="w-3.5 h-3.5 text-[var(--cf-ochre)]" />
+        <div className="rounded-xl border border-ochre/15/80 bg-ochre-wash/40 p-4 space-y-2">
+          <div className="text-xs font-bold text-ochre flex items-center gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 text-ochre" />
             风险警示 ({intel.risk_alerts.length})
           </div>
           <ul className="space-y-1.5">
             {intel.risk_alerts.map((r, i) => (
               <li
                 key={i}
-                className="text-xs text-[var(--cf-ochre)]/90 leading-relaxed flex items-start gap-2"
+                className="text-xs text-ochre/90 leading-relaxed flex items-start gap-2"
               >
-                <span className="w-1 h-1 rounded-full bg-[var(--cf-ochre-wash)]0 mt-2 shrink-0" />
+                <span className="w-1 h-1 rounded-full bg-ochre-wash0 mt-2 shrink-0" />
                 <span>{r}</span>
               </li>
             ))}
@@ -821,13 +821,13 @@ function StockInspector({ stock }: { stock: ReportStock }) {
 
       {/* 7. 深度分析摘要 & 消息面 */}
       {(stock.analysisSummary || stock.newsSummary) && (
-        <div className="rounded-xl border border-[var(--cf-line)]/80 bg-white p-4 space-y-3.5">
+        <div className="rounded-xl border border-line/80 bg-white p-4 space-y-3.5">
           {stock.analysisSummary && (
             <div>
-              <div className="text-xs font-bold text-[var(--cf-ink)] mb-1.5">
+              <div className="text-xs font-bold text-ink mb-1.5">
                 AI 逻辑详述
               </div>
-              <p className="text-xs text-[var(--cf-muted)] leading-relaxed whitespace-pre-line">
+              <p className="text-xs text-ink-muted leading-relaxed whitespace-pre-line">
                 {stock.analysisSummary}
               </p>
             </div>
@@ -835,13 +835,13 @@ function StockInspector({ stock }: { stock: ReportStock }) {
           {stock.newsSummary && (
             <div
               className={
-                stock.analysisSummary ? "pt-3 border-t border-[var(--cf-line)]" : ""
+                stock.analysisSummary ? "pt-3 border-t border-line" : ""
               }
             >
-              <div className="text-xs font-bold text-[var(--cf-ink)] mb-1.5">
+              <div className="text-xs font-bold text-ink mb-1.5">
                 近期消息与催化
               </div>
-              <p className="text-xs text-[var(--cf-muted)] leading-relaxed whitespace-pre-line">
+              <p className="text-xs text-ink-muted leading-relaxed whitespace-pre-line">
                 {stock.newsSummary}
               </p>
             </div>
@@ -851,7 +851,7 @@ function StockInspector({ stock }: { stock: ReportStock }) {
 
       {/* 底部模型与时间信息 */}
       {(stock.modelUsed || stock.createdAt) && (
-        <div className="flex items-center justify-between text-[11px] font-mono text-[var(--cf-faint)] pt-1">
+        <div className="flex items-center justify-between text-[11px] font-mono text-faint pt-1">
           <span>
             {stock.modelUsed ? `推理模型：${stock.modelUsed}` : ""}
           </span>
@@ -891,7 +891,7 @@ function CryptoInspector({ item }: { item: ReportCrypto }) {
 
   return (
     <div className="p-5 space-y-5">
-      <div className="pb-4 border-b border-[var(--cf-line)] space-y-3">
+      <div className="pb-4 border-b border-line space-y-3">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <ReportSymbolIcon
@@ -901,49 +901,49 @@ function CryptoInspector({ item }: { item: ReportCrypto }) {
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base font-bold font-mono text-[var(--cf-ink)]">
+                <h2 className="text-base font-bold font-mono text-ink">
                   {meta.cleanSymbol}
                 </h2>
                 {meta.displayName && meta.displayName !== meta.cleanSymbol && (
-                  <span className="text-xs font-medium text-[var(--cf-muted)]">
+                  <span className="text-xs font-medium text-ink-muted">
                     {meta.displayName}
                   </span>
                 )}
-                <span className="px-2 py-0.5 rounded-md bg-[var(--cf-ochre-wash)] text-[var(--cf-ochre)] border border-[var(--cf-ochre)]/15/80 text-[10.5px] font-semibold">
+                <span className="px-2 py-0.5 rounded-md bg-ochre-wash text-ochre border border-ochre/15/80 text-[10.5px] font-semibold">
                   加密大盘
                 </span>
                 <span
                   className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
                     isBear
-                      ? "bg-[var(--cf-danger-wash)] text-[var(--cf-danger)] border-rose-200/80"
+                      ? "bg-danger-wash text-danger border-rose-200/80"
                       : isBull
-                      ? "bg-[var(--cf-jade-wash)] text-[var(--cf-jade)] border-emerald-200/80"
-                      : "bg-[var(--cf-wash)] text-[var(--cf-ink-2)] border-[var(--cf-line)]/80"
+                      ? "bg-jade-wash text-jade border-emerald-200/80"
+                      : "bg-wash text-ink-2 border-line/80"
                   }`}
                 >
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
                       isBear
-                        ? "bg-[var(--cf-danger)]"
+                        ? "bg-danger"
                         : isBull
-                        ? "bg-[var(--cf-jade)]"
-                        : "bg-[var(--cf-faint)]"
+                        ? "bg-jade"
+                        : "bg-faint"
                     }`}
                   />
                   {meta.trendLabel}
                 </span>
               </div>
-              <div className="mt-1 flex items-center gap-3 text-[11px] text-[var(--cf-faint)]">
+              <div className="mt-1 flex items-center gap-3 text-[11px] text-faint">
                 {meta.score != null && (
                   <span className="font-mono tabular-nums">
                     技术评分{" "}
                     <strong
                       className={
                         isBear
-                          ? "text-[var(--cf-danger)]"
+                          ? "text-danger"
                           : isBull
-                          ? "text-[var(--cf-jade)]"
-                          : "text-[var(--cf-ink)]"
+                          ? "text-jade"
+                          : "text-ink"
                       }
                     >
                       {meta.score}
@@ -962,17 +962,17 @@ function CryptoInspector({ item }: { item: ReportCrypto }) {
 
           {item.price != null && (
             <div className="text-right shrink-0">
-              <div className="text-xl font-bold font-mono tabular-nums text-[var(--cf-ink)]">
+              <div className="text-xl font-bold font-mono tabular-nums text-ink">
                 {moneyStr(item.price)}
               </div>
               {item.changePct != null && (
                 <div
                   className={`mt-0.5 inline-flex items-center gap-0.5 text-xs font-mono tabular-nums font-semibold ${
                     pct > 0
-                      ? "text-[var(--cf-jade)]"
+                      ? "text-jade"
                       : pct < 0
-                      ? "text-[var(--cf-danger)]"
-                      : "text-[var(--cf-faint)]"
+                      ? "text-danger"
+                      : "text-faint"
                   }`}
                 >
                   {pct > 0 ? (
@@ -988,13 +988,13 @@ function CryptoInspector({ item }: { item: ReportCrypto }) {
         </div>
 
         {meta.oneLine && meta.oneLine !== meta.displayName && (
-          <div className="rounded-xl bg-[var(--cf-accent)] text-white px-4 py-3 flex items-start gap-2.5">
-            <Sparkles className="w-4 h-4 text-[var(--cf-ochre)] shrink-0 mt-0.5" />
+          <div className="rounded-xl bg-cobalt text-white px-4 py-3 flex items-start gap-2.5">
+            <Sparkles className="w-4 h-4 text-ochre shrink-0 mt-0.5" />
             <div className="min-w-0 flex-1">
-              <div className="text-[10.5px] font-medium text-[var(--cf-faint)] mb-0.5">
+              <div className="text-[10.5px] font-medium text-faint mb-0.5">
                 加密技术面核心定调
               </div>
-              <p className="text-xs font-medium leading-relaxed text-[var(--cf-glass-fill)]">
+              <p className="text-xs font-medium leading-relaxed text-glass-fill">
                 {meta.oneLine}
               </p>
             </div>
@@ -1009,18 +1009,18 @@ function CryptoInspector({ item }: { item: ReportCrypto }) {
       />
 
       {maItems.length > 0 && (
-        <div className="rounded-xl border border-[var(--cf-line)]/80 bg-white p-4 space-y-2.5">
-          <div className="text-xs font-bold text-[var(--cf-ink)]">
+        <div className="rounded-xl border border-line/80 bg-white p-4 space-y-2.5">
+          <div className="text-xs font-bold text-ink">
             技术指标（均线 & RSI）
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {maItems.map(([l, v]) => (
               <div
                 key={l}
-                className="rounded-lg bg-[var(--cf-glass-fill)] border border-[var(--cf-line)] px-3 py-2"
+                className="rounded-lg bg-glass-fill border border-line px-3 py-2"
               >
-                <div className="text-[10px] text-[var(--cf-faint)]">{l}</div>
-                <div className="mt-0.5 text-xs font-bold font-mono tabular-nums text-[var(--cf-ink)]">
+                <div className="text-[10px] text-faint">{l}</div>
+                <div className="mt-0.5 text-xs font-bold font-mono tabular-nums text-ink">
                   {l.startsWith("RSI") ? v.toFixed(1) : `$${fp(v)}`}
                 </div>
               </div>
@@ -1030,12 +1030,12 @@ function CryptoInspector({ item }: { item: ReportCrypto }) {
       )}
 
       {item.markdown && (
-        <div className="rounded-xl border border-[var(--cf-line)]/80 bg-white p-4">
-          <div className="text-xs font-bold text-[var(--cf-ink)] mb-2">
+        <div className="rounded-xl border border-line/80 bg-white p-4">
+          <div className="text-xs font-bold text-ink mb-2">
             深度技术面研判
           </div>
           <div
-            className="market-report-body text-xs text-[var(--cf-muted)] leading-relaxed"
+            className="market-report-body text-xs text-ink-muted leading-relaxed"
             dangerouslySetInnerHTML={{
               __html: String(marked.parse(item.markdown)),
             }}
@@ -1159,7 +1159,7 @@ export default function ReportRenderer({
 
   if (!hasStructured && !markdown?.trim()) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center py-20 gap-2 text-[var(--cf-faint)]">
+      <div className="flex-1 flex flex-col items-center justify-center py-20 gap-2 text-faint">
         <Sparkles className="w-5 h-5 opacity-60" />
         <span className="text-xs">暂无分析数据</span>
       </div>
@@ -1171,14 +1171,14 @@ export default function ReportRenderer({
     return (
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {hasStructured && (
-          <div className="shrink-0 px-4 py-2 border-b border-[var(--cf-line)] bg-[var(--cf-glass-fill)]/50 flex items-center justify-between">
-            <span className="text-[11px] text-[var(--cf-muted)]">
+          <div className="shrink-0 px-4 py-2 border-b border-line bg-glass-fill/50 flex items-center justify-between">
+            <span className="text-[11px] text-ink-muted">
               原始 Markdown 归档报告
             </span>
             <button
               type="button"
               onClick={() => setViewMode("split")}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--cf-line)] bg-white hover:bg-[var(--cf-glass-fill)] text-[11px] font-medium text-[var(--cf-ink-2)]"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-line bg-white hover:bg-glass-fill text-[11px] font-medium text-ink-2"
             >
               <Layers className="w-3 h-3" />
               返回分栏看板
@@ -1187,7 +1187,7 @@ export default function ReportRenderer({
         )}
         <div className="flex-1 min-h-0 overflow-y-auto thin-scrollbar px-6 py-5">
           <article
-            className="market-report-body text-xs text-[var(--cf-ink-2)] leading-relaxed max-w-3xl mx-auto"
+            className="market-report-body text-xs text-ink-2 leading-relaxed max-w-3xl mx-auto"
             dangerouslySetInnerHTML={{
               __html: String(marked.parse(markdown || "")),
             }}
@@ -1200,10 +1200,10 @@ export default function ReportRenderer({
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
       {/* ── 次级筛选条：市场维度（全部 / 美股 / 加密货币） + 信号维度 ── */}
-      <div className="shrink-0 px-4 py-2 border-b border-[var(--cf-line)] bg-[var(--cf-glass-fill)]/40 flex items-center justify-between gap-2 flex-wrap">
+      <div className="shrink-0 px-4 py-2 border-b border-line bg-glass-fill/40 flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
           {/* 市场切换器：区分美股与加密货币复盘 */}
-          <div className="flex items-center gap-0.5 bg-[var(--cf-line)]/60 p-0.5 rounded-lg text-[11px]">
+          <div className="flex items-center gap-0.5 bg-line/60 p-0.5 rounded-lg text-[11px]">
             {(
               [
                 ["all", "全部市场"],
@@ -1220,8 +1220,8 @@ export default function ReportRenderer({
                 }}
                 className={`px-2.5 py-0.5 rounded-md font-medium transition-colors ${
                   marketFilter === k
-                    ? "bg-white text-[var(--cf-ink)] shadow-2xs"
-                    : "text-[var(--cf-muted)] hover:text-[var(--cf-ink)]"
+                    ? "bg-white text-ink shadow-2xs"
+                    : "text-ink-muted hover:text-ink"
                 }`}
               >
                 {label}
@@ -1229,7 +1229,7 @@ export default function ReportRenderer({
             ))}
           </div>
 
-          <span className="h-3.5 w-px bg-[var(--cf-line)] hidden sm:inline-block" />
+          <span className="h-3.5 w-px bg-line hidden sm:inline-block" />
 
           {/* 信号过滤胶囊 */}
           <div className="flex items-center gap-1 flex-wrap">
@@ -1248,8 +1248,8 @@ export default function ReportRenderer({
                     }}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
                       on
-                        ? "bg-[var(--cf-accent)] text-white"
-                        : "text-[var(--cf-muted)] hover:bg-[var(--cf-line)]/70"
+                        ? "bg-cobalt text-white"
+                        : "text-ink-muted hover:bg-line/70"
                     }`}
                   >
                     <span
@@ -1260,7 +1260,7 @@ export default function ReportRenderer({
                     {a.label}
                     <span
                       className={`font-mono tabular-nums text-[10px] ${
-                        on ? "text-[var(--cf-faint)]" : "text-[var(--cf-faint)]"
+                        on ? "text-faint" : "text-faint"
                       }`}
                     >
                       {counts[k]}
@@ -1273,7 +1273,7 @@ export default function ReportRenderer({
 
         <div className="flex items-center gap-2">
           {report?.generatedAt && (
-            <span className="hidden sm:inline text-[10.5px] font-mono text-[var(--cf-faint)]">
+            <span className="hidden sm:inline text-[10.5px] font-mono text-faint">
               生成于 {report.generatedAt.slice(0, 16).replace("T", " ")}
             </span>
           )}
@@ -1281,10 +1281,10 @@ export default function ReportRenderer({
             <button
               type="button"
               onClick={() => setViewMode("markdown")}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--cf-line)]/80 bg-white hover:bg-[var(--cf-glass-fill)] text-[11px] text-[var(--cf-muted)] transition-colors"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-line/80 bg-white hover:bg-glass-fill text-[11px] text-ink-muted transition-colors"
               title="查看原始 Markdown 报告"
             >
-              <FileText className="w-3 h-3 text-[var(--cf-faint)]" />
+              <FileText className="w-3 h-3 text-faint" />
               原文
             </button>
           )}
@@ -1305,14 +1305,14 @@ export default function ReportRenderer({
           className="flex flex-col min-h-0 bg-white"
         >
           {/* 表头 */}
-          <div className="shrink-0 h-8 px-3.5 border-b border-[var(--cf-line)] bg-[var(--cf-glass-fill)]/60 grid grid-cols-[minmax(0,1fr)_84px_92px] items-center gap-2 text-[10.5px] font-medium text-[var(--cf-faint)] select-none">
+          <div className="shrink-0 h-8 px-3.5 border-b border-line bg-glass-fill/60 grid grid-cols-[minmax(0,1fr)_84px_92px] items-center gap-2 text-[10.5px] font-medium text-faint select-none">
             <span>标的 / 核心判词</span>
             <span className="text-center">信号 · 评分</span>
             <span className="text-right">现价 / 涨跌</span>
           </div>
 
           {/* 列表体 */}
-          <div className="flex-1 min-h-0 overflow-y-auto thin-scrollbar divide-y divide-[var(--cf-line)]">
+          <div className="flex-1 min-h-0 overflow-y-auto thin-scrollbar divide-y divide-line">
             {items.map((entry) => {
               const selected = currentItem?.key === entry.key;
 
@@ -1350,11 +1350,11 @@ export default function ReportRenderer({
                       if (!isMarket) onSelectSymbol?.(s.code);
                     }}
                     className={`relative w-full text-left px-3.5 py-2.5 grid grid-cols-[minmax(0,1fr)_84px_92px] items-center gap-2 transition-colors ${
-                      selected ? "bg-[var(--cf-wash)]/90" : "hover:bg-[var(--cf-glass-fill)]/80"
+                      selected ? "bg-wash/90" : "hover:bg-glass-fill/80"
                     }`}
                   >
                     <span
-                      className={`absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r bg-[var(--cf-accent)] transition-opacity ${
+                      className={`absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r bg-cobalt transition-opacity ${
                         selected ? "opacity-100" : "opacity-0"
                       }`}
                     />
@@ -1369,23 +1369,23 @@ export default function ReportRenderer({
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="font-bold text-xs text-[var(--cf-ink)] font-mono truncate">
+                          <span className="font-bold text-xs text-ink font-mono truncate">
                             {marketMeta ? marketMeta.title : s.code}
                           </span>
                           {marketMeta ? (
-                            <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-[var(--cf-accent)] text-white font-medium leading-none">
+                            <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-cobalt text-white font-medium leading-none">
                               {marketMeta.badge}
                             </span>
                           ) : (
                             displayName &&
                             displayName !== s.code && (
-                              <span className="text-[11px] text-[var(--cf-faint)] truncate">
+                              <span className="text-[11px] text-faint truncate">
                                 {displayName}
                               </span>
                             )
                           )}
                         </div>
-                        <div className="text-[11px] text-[var(--cf-muted)] truncate mt-0.5">
+                        <div className="text-[11px] text-ink-muted truncate mt-0.5">
                           {summary}
                         </div>
                       </div>
@@ -1407,7 +1407,7 @@ export default function ReportRenderer({
                       </span>
                       {score != null && (
                         <div className="flex items-center gap-1 w-14">
-                          <div className="flex-1 h-1 rounded-full bg-[var(--cf-line)]/80 overflow-hidden">
+                          <div className="flex-1 h-1 rounded-full bg-line/80 overflow-hidden">
                             <div
                               className={`h-full rounded-full ${a.bar}`}
                               style={{
@@ -1415,7 +1415,7 @@ export default function ReportRenderer({
                               }}
                             />
                           </div>
-                          <span className="text-[10px] font-mono tabular-nums text-[var(--cf-faint)] leading-none">
+                          <span className="text-[10px] font-mono tabular-nums text-faint leading-none">
                             {score}
                           </span>
                         </div>
@@ -1426,23 +1426,23 @@ export default function ReportRenderer({
                     <div className="text-right min-w-0">
                       {hasPrice ? (
                         <>
-                          <div className="text-xs font-mono tabular-nums font-semibold text-[var(--cf-ink)] leading-tight truncate">
+                          <div className="text-xs font-mono tabular-nums font-semibold text-ink leading-tight truncate">
                             {moneyStr(s.currentPrice)}
                           </div>
                           <div
                             className={`mt-0.5 text-[10.5px] font-mono tabular-nums font-medium ${
                               pct > 0
-                                ? "text-[var(--cf-jade)]"
+                                ? "text-jade"
                                 : pct < 0
-                                ? "text-[var(--cf-danger)]"
-                                : "text-[var(--cf-faint)]"
+                                ? "text-danger"
+                                : "text-faint"
                             }`}
                           >
                             {fpc(pct)}
                           </div>
                         </>
                       ) : (
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--cf-wash)] text-[10px] font-medium text-[var(--cf-muted)]">
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-wash text-[10px] font-medium text-ink-muted">
                           指数复盘
                         </span>
                       )}
@@ -1467,11 +1467,11 @@ export default function ReportRenderer({
                     onSelectSymbol?.(meta.cleanSymbol);
                   }}
                   className={`relative w-full text-left px-3.5 py-2.5 grid grid-cols-[minmax(0,1fr)_84px_92px] items-center gap-2 transition-colors ${
-                    selected ? "bg-[var(--cf-wash)]/90" : "hover:bg-[var(--cf-glass-fill)]/80"
+                    selected ? "bg-wash/90" : "hover:bg-glass-fill/80"
                   }`}
                 >
                   <span
-                    className={`absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r bg-[var(--cf-accent)] transition-opacity ${
+                    className={`absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r bg-cobalt transition-opacity ${
                       selected ? "opacity-100" : "opacity-0"
                     }`}
                   />
@@ -1483,17 +1483,17 @@ export default function ReportRenderer({
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="font-bold text-xs text-[var(--cf-ink)] font-mono truncate">
+                        <span className="font-bold text-xs text-ink font-mono truncate">
                           {meta.cleanSymbol}
                         </span>
-                        <span className="text-[11px] text-[var(--cf-faint)] truncate">
+                        <span className="text-[11px] text-faint truncate">
                           {meta.displayName}
                         </span>
-                        <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-[var(--cf-ochre-wash)] text-[var(--cf-ochre)] border border-[var(--cf-ochre)]/15/70 font-medium leading-none">
+                        <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-ochre-wash text-ochre border border-ochre/15/70 font-medium leading-none">
                           加密
                         </span>
                       </div>
-                      <div className="text-[11px] text-[var(--cf-muted)] truncate mt-0.5">
+                      <div className="text-[11px] text-ink-muted truncate mt-0.5">
                         {meta.oneLine}
                       </div>
                     </div>
@@ -1504,33 +1504,33 @@ export default function ReportRenderer({
                     <span
                       className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-semibold leading-none whitespace-nowrap max-w-full truncate ${
                         isBear
-                          ? "bg-[var(--cf-danger-wash)] text-[var(--cf-danger)] border-rose-200/80"
+                          ? "bg-danger-wash text-danger border-rose-200/80"
                           : isBull
-                          ? "bg-[var(--cf-jade-wash)] text-[var(--cf-jade)] border-emerald-200/80"
-                          : "bg-[var(--cf-wash)] text-[var(--cf-ink-2)] border-[var(--cf-line)]/80"
+                          ? "bg-jade-wash text-jade border-emerald-200/80"
+                          : "bg-wash text-ink-2 border-line/80"
                       }`}
                     >
                       <span
                         className={`w-1 h-1 rounded-full shrink-0 ${
                           isBear
-                            ? "bg-[var(--cf-danger)]"
+                            ? "bg-danger"
                             : isBull
-                            ? "bg-[var(--cf-jade)]"
-                            : "bg-[var(--cf-faint)]"
+                            ? "bg-jade"
+                            : "bg-faint"
                         }`}
                       />
                       <span className="truncate">{meta.trendLabel}</span>
                     </span>
                     {meta.score != null && (
                       <div className="flex items-center gap-1 w-14">
-                        <div className="flex-1 h-1 rounded-full bg-[var(--cf-line)]/80 overflow-hidden">
+                        <div className="flex-1 h-1 rounded-full bg-line/80 overflow-hidden">
                           <div
                             className={`h-full rounded-full ${
                               isBear
-                                ? "bg-[var(--cf-danger)]"
+                                ? "bg-danger"
                                 : isBull
-                                ? "bg-[var(--cf-jade)]"
-                                : "bg-[var(--cf-muted)]"
+                                ? "bg-jade"
+                                : "bg-ink-muted"
                             }`}
                             style={{
                               width: `${Math.min(
@@ -1540,7 +1540,7 @@ export default function ReportRenderer({
                             }}
                           />
                         </div>
-                        <span className="text-[10px] font-mono tabular-nums text-[var(--cf-faint)] leading-none">
+                        <span className="text-[10px] font-mono tabular-nums text-faint leading-none">
                           {meta.score}
                         </span>
                       </div>
@@ -1550,23 +1550,23 @@ export default function ReportRenderer({
                   <div className="text-right min-w-0">
                     {c.price != null ? (
                       <>
-                        <div className="text-xs font-mono tabular-nums font-semibold text-[var(--cf-ink)] leading-tight truncate">
+                        <div className="text-xs font-mono tabular-nums font-semibold text-ink leading-tight truncate">
                           {moneyStr(c.price)}
                         </div>
                         <div
                           className={`mt-0.5 text-[10.5px] font-mono tabular-nums font-medium ${
                             pct > 0
-                              ? "text-[var(--cf-jade)]"
+                              ? "text-jade"
                               : pct < 0
-                              ? "text-[var(--cf-danger)]"
-                              : "text-[var(--cf-faint)]"
+                              ? "text-danger"
+                              : "text-faint"
                           }`}
                         >
                           {fpc(pct)}
                         </div>
                       </>
                     ) : (
-                      <span className="text-[11px] text-[var(--cf-faint)]">—</span>
+                      <span className="text-[11px] text-faint">—</span>
                     )}
                   </div>
                 </button>
@@ -1579,7 +1579,7 @@ export default function ReportRenderer({
 
         {/* 右栏：选中标的深度研判报告（独立滚动） */}
         <ResizablePanel defaultSize={62} minSize={40} className="min-w-0 min-h-0">
-          <div className="h-full min-w-0 min-h-0 overflow-y-auto thin-scrollbar bg-[var(--cf-glass-fill)]/25">
+          <div className="h-full min-w-0 min-h-0 overflow-y-auto thin-scrollbar bg-glass-fill/25">
             {currentItem ? (
               currentItem.kind === "stock" ? (
                 <StockInspector key={currentItem.key} stock={currentItem.stock} />
@@ -1590,7 +1590,7 @@ export default function ReportRenderer({
                 />
               )
             ) : (
-              <div className="h-full flex items-center justify-center text-xs text-[var(--cf-faint)]">
+              <div className="h-full flex items-center justify-center text-xs text-faint">
                 从左侧选择一只标的查看深度研判
               </div>
             )}

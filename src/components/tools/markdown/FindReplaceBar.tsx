@@ -140,11 +140,11 @@ export default function FindReplaceBar({ editor, open, onClose }: FindReplaceBar
   return (
     <div
       data-state={state}
-      className="fe-pop absolute right-2 top-2 z-30 flex w-[22rem] max-w-[calc(100%-1rem)] flex-col gap-1.5 rounded-lg border border-[var(--cf-line)]/80 bg-white/95 p-2 shadow-lg backdrop-blur-sm  "
+      className="fe-pop absolute right-2 top-2 z-30 flex w-[22rem] max-w-[calc(100%-1rem)] flex-col gap-1.5 rounded-lg border border-line/80 bg-white/95 p-2 shadow-lg backdrop-blur-sm  "
     >
       <div className="flex items-center gap-1.5">
         <div className="relative flex min-w-0 flex-1 items-center">
-          <Search className="pointer-events-none absolute left-2 h-3 w-3 text-[var(--cf-faint)]" />
+          <Search className="pointer-events-none absolute left-2 h-3 w-3 text-faint" />
           <input
             ref={inputRef}
             value={query}
@@ -154,12 +154,12 @@ export default function FindReplaceBar({ editor, open, onClose }: FindReplaceBar
               if (event.key === 'Escape') close()
             }}
             placeholder="查找"
-            className="h-7 w-full rounded-md border border-[var(--cf-line)]/80 bg-white/70 pl-7 pr-2 text-xs text-[var(--cf-ink)] outline-none placeholder:text-[var(--cf-faint)] focus:border-[var(--cf-accent)]   "
+            className="h-7 w-full rounded-md border border-line/80 bg-white/70 pl-7 pr-2 text-xs text-ink outline-none placeholder:text-faint focus:border-cobalt   "
           />
         </div>
 
         {/* 命中计数。分母为 0 时只显示 0/0，不要显示 -1 */}
-        <span className="flex-shrink-0 tabular-nums text-[11px] text-[var(--cf-faint)] ">
+        <span className="flex-shrink-0 tabular-nums text-[11px] text-faint ">
           {total ? `${current + 1}/${total}` : '0/0'}
         </span>
 
@@ -168,7 +168,7 @@ export default function FindReplaceBar({ editor, open, onClose }: FindReplaceBar
             type="button"
             onClick={() => go(-1)}
             disabled={!total}
-            className="rounded p-1 text-[var(--cf-muted)] transition-colors hover:bg-[var(--cf-wash)] disabled:opacity-40  "
+            className="rounded p-1 text-ink-muted transition-colors hover:bg-wash disabled:opacity-40  "
           >
             <ChevronUp className="h-3.5 w-3.5" />
           </button>
@@ -178,7 +178,7 @@ export default function FindReplaceBar({ editor, open, onClose }: FindReplaceBar
             type="button"
             onClick={() => go(1)}
             disabled={!total}
-            className="rounded p-1 text-[var(--cf-muted)] transition-colors hover:bg-[var(--cf-wash)] disabled:opacity-40  "
+            className="rounded p-1 text-ink-muted transition-colors hover:bg-wash disabled:opacity-40  "
           >
             <ChevronDown className="h-3.5 w-3.5" />
           </button>
@@ -187,7 +187,7 @@ export default function FindReplaceBar({ editor, open, onClose }: FindReplaceBar
           <button
             type="button"
             onClick={close}
-            className="rounded p-1 text-[var(--cf-muted)] transition-colors hover:bg-[var(--cf-wash)]  "
+            className="rounded p-1 text-ink-muted transition-colors hover:bg-wash  "
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -203,14 +203,14 @@ export default function FindReplaceBar({ editor, open, onClose }: FindReplaceBar
             if (event.key === 'Escape') close()
           }}
           placeholder="替换为"
-          className="h-7 min-w-0 flex-1 rounded-md border border-[var(--cf-line)]/80 bg-white/70 px-2 text-xs text-[var(--cf-ink)] outline-none placeholder:text-[var(--cf-faint)] focus:border-[var(--cf-accent)]   "
+          className="h-7 min-w-0 flex-1 rounded-md border border-line/80 bg-white/70 px-2 text-xs text-ink outline-none placeholder:text-faint focus:border-cobalt   "
         />
         <Tooltip content="替换当前">
           <button
             type="button"
             onClick={doReplace}
             disabled={!total}
-            className="rounded p-1 text-[var(--cf-muted)] transition-colors hover:bg-[var(--cf-wash)] disabled:opacity-40  "
+            className="rounded p-1 text-ink-muted transition-colors hover:bg-wash disabled:opacity-40  "
           >
             <Replace className="h-3.5 w-3.5" />
           </button>
@@ -220,7 +220,7 @@ export default function FindReplaceBar({ editor, open, onClose }: FindReplaceBar
             type="button"
             onClick={doReplaceAll}
             disabled={!total}
-            className="rounded p-1 text-[var(--cf-muted)] transition-colors hover:bg-[var(--cf-wash)] disabled:opacity-40  "
+            className="rounded p-1 text-ink-muted transition-colors hover:bg-wash disabled:opacity-40  "
           >
             <ReplaceAll className="h-3.5 w-3.5" />
           </button>

@@ -63,17 +63,17 @@ const KIND_STYLE: Record<DiffKind, { label: string; icon: LucideIcon; cls: strin
   added: {
     label: "新增",
     icon: Plus,
-    cls: "bg-[var(--cf-jade-wash)] text-[var(--cf-jade)]  ",
+    cls: "bg-jade-wash text-jade  ",
   },
   removed: {
     label: "删除",
     icon: Minus,
-    cls: "bg-[var(--cf-danger-wash)] text-[var(--cf-danger)]  ",
+    cls: "bg-danger-wash text-danger  ",
   },
   changed: {
     label: "修改",
     icon: Pencil,
-    cls: "bg-[var(--cf-ochre-wash)] text-[var(--cf-ochre)]  ",
+    cls: "bg-ochre-wash text-ochre  ",
   },
 };
 
@@ -215,7 +215,7 @@ function JsonSidePanel({
       <CodeEditor value={text} onChange={onChange} placeholder={placeholder} />
       {state.status === "error" && (
         <div
-          className="shrink-0 truncate border-t border-[var(--cf-ochre)]/20/60 bg-[var(--cf-ochre-wash)]/60 px-3.5 py-2 text-[11px] text-[var(--cf-ochre)]   "
+          className="shrink-0 truncate border-t border-ochre/20/60 bg-ochre-wash/60 px-3.5 py-2 text-[11px] text-ochre   "
           title={state.message}
         >
           {state.message}
@@ -229,7 +229,7 @@ function ValueCell({ text, tint }: { text: string | null; tint: string }) {
   return (
     <div
       className={`break-all px-3 py-2 ${tint} ${
-        text === null ? "text-[var(--cf-faint)]" : "text-[var(--cf-muted)]"
+        text === null ? "text-faint" : "text-ink-muted"
       }`}
       title={text ?? undefined}
     >
@@ -244,19 +244,19 @@ function DiffRow({ entry }: { entry: DiffEntry }) {
 
   const leftTint =
     entry.kind === "removed"
-      ? "bg-[var(--cf-danger-wash)]/70 "
+      ? "bg-danger-wash/70 "
       : entry.kind === "changed"
-        ? "bg-[var(--cf-ochre-wash)]/70 "
+        ? "bg-ochre-wash/70 "
         : "";
   const rightTint =
     entry.kind === "added"
-      ? "bg-[var(--cf-jade-wash)]/70 "
+      ? "bg-jade-wash/70 "
       : entry.kind === "changed"
-        ? "bg-[var(--cf-ochre-wash)]/70 "
+        ? "bg-ochre-wash/70 "
         : "";
 
   return (
-    <div className="grid grid-cols-[72px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] font-mono text-[12px] transition-colors hover:bg-[var(--cf-glass-fill)]">
+    <div className="grid grid-cols-[72px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] font-mono text-[12px] transition-colors hover:bg-glass-fill">
       <div className="px-3 py-2">
         <span
           className={`inline-flex h-5 items-center gap-1 rounded-md px-1.5 font-sans text-[10px] font-semibold ${style.cls}`}
@@ -265,7 +265,7 @@ function DiffRow({ entry }: { entry: DiffEntry }) {
           {style.label}
         </span>
       </div>
-      <div className="break-all px-3 py-2 font-medium text-[var(--cf-ink)]">
+      <div className="break-all px-3 py-2 font-medium text-ink">
         {entry.path}
       </div>
       <ValueCell
@@ -410,19 +410,19 @@ export default function JsonDiffTool() {
 
     return (
       <div className="flex-1 min-h-0 overflow-auto">
-        <div className="sticky top-0 z-10 grid grid-cols-[72px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] border-b border-[var(--cf-line)] bg-[var(--cf-glass-fill)] text-[11px] font-semibold text-[var(--cf-muted)]">
+        <div className="sticky top-0 z-10 grid grid-cols-[72px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] border-b border-line bg-glass-fill text-[11px] font-semibold text-ink-muted">
           <div className="px-3 py-2">类型</div>
           <div className="px-3 py-2">路径</div>
           <div className="px-3 py-2">原始 JSON（左）</div>
           <div className="px-3 py-2">比对 JSON（右）</div>
         </div>
-        <div className="divide-y divide-[var(--cf-line)]">
+        <div className="divide-y divide-line">
           {shown.map((entry, index) => (
             <DiffRow key={`${entry.path}-${index}`} entry={entry} />
           ))}
         </div>
         {visibleEntries.length > MAX_ROWS && (
-          <div className="px-3 py-3 text-center text-[11px] text-[var(--cf-muted)]">
+          <div className="px-3 py-3 text-center text-[11px] text-ink-muted">
             仅显示前 {MAX_ROWS} 条，完整结果请使用「复制差异报告」
           </div>
         )}

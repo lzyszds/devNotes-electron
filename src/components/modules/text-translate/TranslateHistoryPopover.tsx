@@ -105,8 +105,8 @@ const TranslateHistoryPopover = memo(function TranslateHistoryPopover({
             aria-label="历史记录"
             className={`h-8 w-8 rounded-full inline-flex items-center justify-center transition-colors ${
               open
-                ? 'bg-[#EAEAE7] text-[#191918] dark:bg-[#2E2E2C] dark:text-[#ECECEB]'
-                : 'text-[#787774] hover:text-[#191918] hover:bg-[#F3F3F1] dark:hover:text-[#ECECEB] dark:hover:bg-[#262625]'
+                ? 'bg-notion-200 text-notion-ink dark:bg-[#2E2E2C] dark:text-[#ECECEB]'
+                : 'text-notion-muted hover:text-notion-ink hover:bg-notion-150 dark:hover:text-[#ECECEB] dark:hover:bg-[#262625]'
             }`}
           >
             <History size={15} />
@@ -124,14 +124,14 @@ const TranslateHistoryPopover = memo(function TranslateHistoryPopover({
             searchRef.current?.focus()
           }
         }}
-        className="w-[360px] max-w-[calc(100vw-24px)] p-0 overflow-hidden rounded-2xl border border-[#E6E6E3] dark:border-[#2E2E2C] bg-white dark:bg-[#20201F] shadow-[0_14px_40px_rgba(25,25,24,0.12),0_2px_6px_rgba(25,25,24,0.05)]"
+        className="w-[360px] max-w-[calc(100vw-24px)] p-0 overflow-hidden rounded-2xl border border-notion-300 dark:border-[#2E2E2C] bg-white dark:bg-[#20201F] shadow-[0_14px_40px_rgba(25,25,24,0.12),0_2px_6px_rgba(25,25,24,0.05)]"
       >
         {/* 顶栏：搜索 + 数量 / 清空 */}
         <div className="px-3 py-2.5 border-b border-[#EFEFED] dark:border-[#2E2E2C] flex items-center gap-2">
           <div className="relative flex-1 min-w-0">
             <Search
               size={13}
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#9A9996] pointer-events-none"
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-notion-faint pointer-events-none"
             />
             <input
               ref={searchRef}
@@ -139,14 +139,14 @@ const TranslateHistoryPopover = memo(function TranslateHistoryPopover({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={`搜索最近翻译 (${items.length})`}
-              className="w-full h-7 pl-7 pr-6 rounded-lg bg-[#F3F3F1] dark:bg-[#282827] text-[12px] text-[#191918] dark:text-[#ECECEB] placeholder:text-[#9A9996] outline-none focus:ring-2 focus:ring-[var(--cf-accent)]/20"
+              className="w-full h-7 pl-7 pr-6 rounded-lg bg-notion-150 dark:bg-[#282827] text-[12px] text-notion-ink dark:text-[#ECECEB] placeholder:text-notion-faint outline-none focus:ring-2 focus:ring-cobalt/20"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="清除搜索"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 h-4 w-4 rounded flex items-center justify-center text-[#787774] hover:text-[#191918]"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 h-4 w-4 rounded flex items-center justify-center text-notion-muted hover:text-notion-ink"
               >
                 <X size={11} />
               </button>
@@ -170,7 +170,7 @@ const TranslateHistoryPopover = memo(function TranslateHistoryPopover({
                 <button
                   type="button"
                   onClick={() => setConfirmClear(false)}
-                  className="text-[#787774] hover:text-[#191918] dark:hover:text-[#ECECEB]"
+                  className="text-notion-muted hover:text-notion-ink dark:hover:text-[#ECECEB]"
                 >
                   取消
                 </button>
@@ -180,7 +180,7 @@ const TranslateHistoryPopover = memo(function TranslateHistoryPopover({
                 type="button"
                 onClick={() => setConfirmClear(true)}
                 title="清空全部历史"
-                className="h-7 px-2 rounded-lg text-[11.5px] text-[#787774] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 inline-flex items-center gap-1 transition-colors shrink-0"
+                className="h-7 px-2 rounded-lg text-[11.5px] text-notion-muted hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 inline-flex items-center gap-1 transition-colors shrink-0"
               >
                 <Trash2 size={12} />
                 <span>清空</span>
@@ -191,12 +191,12 @@ const TranslateHistoryPopover = memo(function TranslateHistoryPopover({
         {/* 紧凑列表：单击整行即回填，悬停浮现复制/删除 */}
         <div className="max-h-[380px] overflow-y-auto p-1.5">
           {items.length === 0 ? (
-            <div className="py-12 flex flex-col items-center justify-center text-center text-[#9A9996]">
+            <div className="py-12 flex flex-col items-center justify-center text-center text-notion-faint">
               <Clock size={18} className="mb-2 opacity-60" />
-              <p className="text-[12px] text-[#787774]">暂无翻译历史</p>
+              <p className="text-[12px] text-notion-muted">暂无翻译历史</p>
             </div>
           ) : filtered.length === 0 ? (
-            <div className="py-10 text-center text-[12px] text-[#787774]">
+            <div className="py-10 text-center text-[12px] text-notion-muted">
               未找到与「{query}」匹配的记录
             </div>
           ) : (
@@ -216,12 +216,12 @@ const TranslateHistoryPopover = memo(function TranslateHistoryPopover({
                       onPick(item)
                     }
                   }}
-                  className="group relative px-2.5 py-2 rounded-xl hover:bg-[#F3F3F1] dark:hover:bg-[#2A2A29] transition-colors cursor-pointer"
+                  className="group relative px-2.5 py-2 rounded-xl hover:bg-notion-150 dark:hover:bg-[#2A2A29] transition-colors cursor-pointer"
                 >
-                  <div className="text-[12.5px] leading-[1.5] text-[#191918] dark:text-[#ECECEB] line-clamp-2 break-words pr-12">
+                  <div className="text-[12.5px] leading-[1.5] text-notion-ink dark:text-[#ECECEB] line-clamp-2 break-words pr-12">
                     {item.data}
                   </div>
-                  <div className="mt-1 flex items-center gap-1.5 text-[10.5px] text-[#9A9996]">
+                  <div className="mt-1 flex items-center gap-1.5 text-[10.5px] text-notion-faint">
                     {direction && <span className="truncate">{direction}</span>}
                     {direction && <span>·</span>}
                     <span className="font-mono tabular-nums shrink-0">
@@ -238,7 +238,7 @@ const TranslateHistoryPopover = memo(function TranslateHistoryPopover({
                       className={`h-6 w-6 rounded-md inline-flex items-center justify-center transition-colors ${
                         copied
                           ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40'
-                          : 'text-[#787774] hover:text-[#191918] hover:bg-white dark:hover:text-[#ECECEB] dark:hover:bg-[#1B1B1A]'
+                          : 'text-notion-muted hover:text-notion-ink hover:bg-white dark:hover:text-[#ECECEB] dark:hover:bg-[#1B1B1A]'
                       }`}
                     >
                       {copied ? <Check size={12} /> : <Copy size={12} />}
@@ -250,7 +250,7 @@ const TranslateHistoryPopover = memo(function TranslateHistoryPopover({
                         e.stopPropagation()
                         onDelete(item.id)
                       }}
-                      className="h-6 w-6 rounded-md inline-flex items-center justify-center text-[#787774] hover:text-rose-600 hover:bg-white dark:hover:bg-[#1B1B1A] transition-colors"
+                      className="h-6 w-6 rounded-md inline-flex items-center justify-center text-notion-muted hover:text-rose-600 hover:bg-white dark:hover:bg-[#1B1B1A] transition-colors"
                     >
                       <Trash2 size={12} />
                     </button>

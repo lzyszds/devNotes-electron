@@ -279,7 +279,7 @@ export default function WorkspaceOverview({ onOpenTool }: WorkspaceOverviewProps
                 <Timer className="h-3 w-3" />
                 {runningTasks ? `${runningTasks} 条定时节律运行中` : '没有运行中的定时节律'}
               </span>
-              <span className="text-[var(--cf-faint)]">{city.name.replace(/市$/, '')}</span>
+              <span className="text-faint">{city.name.replace(/市$/, '')}</span>
             </div>
           </section>
 
@@ -303,7 +303,7 @@ export default function WorkspaceOverview({ onOpenTool }: WorkspaceOverviewProps
                       <button type="button" className="ws-note-row" onClick={() => openNote(note)}>
                         <span className="ws-note-main">
                           <span className="ws-note-title">
-                            {note.bookmarked && <Bookmark className="h-3 w-3 shrink-0 text-[var(--cf-accent)]" />}
+                            {note.bookmarked && <Bookmark className="h-3 w-3 shrink-0 text-cobalt" />}
                             {note.title || '未命名笔记'}
                           </span>
                           {excerpt && <span className="ws-note-excerpt">{excerpt}</span>}

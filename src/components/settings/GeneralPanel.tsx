@@ -51,8 +51,8 @@ const CODE_THEME_OPTIONS = (["light", "dark"] as const).flatMap((tone) =>
  */
 function themeChipClass(tone: "dark" | "light"): string {
   return tone === "dark"
-    ? "bg-[var(--cf-accent)] text-white border-[var(--cf-accent)]"
-    : "bg-white text-[var(--cf-ink)] border-[var(--cf-line)]";
+    ? "bg-cobalt text-white border-cobalt"
+    : "bg-white text-ink border-line";
 }
 
 export interface GeneralPanelProps {
@@ -383,11 +383,11 @@ export default function GeneralPanel({
           settingId="app-update"
           label={
             <span className="flex items-center gap-2">
-              <span className="w-[26px] h-[26px] rounded-[7px] bg-[var(--cf-accent)] text-white font-bold text-[11px] grid place-items-center shrink-0">
+              <span className="w-[26px] h-[26px] rounded-[7px] bg-cobalt text-white font-bold text-[11px] grid place-items-center shrink-0">
                 D
               </span>
               devNotes 桌面工作台
-              <span className="font-mono text-[11.5px] font-normal text-[var(--cf-muted)]">
+              <span className="font-mono text-[11.5px] font-normal text-ink-muted">
                 v{version || "2.0.1"}
               </span>
             </span>
@@ -418,12 +418,12 @@ export default function GeneralPanel({
         </SettingRow>
 
         {updateStatus && (
-          <div className="px-4 py-3.5 bg-[var(--cf-glass-fill)]">
+          <div className="px-4 py-3.5 bg-glass-fill">
             {updateStatus.state === "not-available" && (
               <SettingFeedback
                 tone="ok"
                 right={
-                  <span className="text-[11.5px] text-[var(--cf-jade)]/80 tabular-nums">
+                  <span className="text-[11.5px] text-jade/80 tabular-nums">
                     {updateStatus.checkedAt
                       ? new Date(updateStatus.checkedAt).toLocaleTimeString(
                           "zh-CN",
@@ -456,7 +456,7 @@ export default function GeneralPanel({
                   <button
                     type="button"
                     onClick={() => void handleCheckUpdate()}
-                    className="text-[var(--cf-danger)] font-semibold hover:underline cursor-pointer"
+                    className="text-danger font-semibold hover:underline cursor-pointer"
                   >
                     重试
                   </button>
@@ -484,20 +484,20 @@ export default function GeneralPanel({
         {(updateStatus?.state === "downloading" ||
           updateStatus?.state === "available") &&
           updateStatus.percent !== undefined && (
-            <div className="px-4 py-3.5 bg-[var(--cf-glass-fill)]">
+            <div className="px-4 py-3.5 bg-glass-fill">
               <div className="space-y-2">
-                <div className="flex justify-between text-[11.5px] text-[var(--cf-muted)]">
+                <div className="flex justify-between text-[11.5px] text-ink-muted">
                   <span>正在进行 Blockmap 差量更新下载…</span>
                   <span className="font-mono">{updateStatus.percent}%</span>
                 </div>
-                <div className="w-full h-1.5 rounded-full bg-[var(--cf-wash)] overflow-hidden">
+                <div className="w-full h-1.5 rounded-full bg-wash overflow-hidden">
                   <div
-                    className="h-full bg-[var(--cf-accent)] transition-all duration-300"
+                    className="h-full bg-cobalt transition-all duration-300"
                     style={{ width: `${updateStatus.percent}%` }}
                   />
                 </div>
                 {updateStatus.transferred && updateStatus.total ? (
-                  <div className="text-[11px] text-[var(--cf-muted)] font-mono text-right">
+                  <div className="text-[11px] text-ink-muted font-mono text-right">
                     {(updateStatus.transferred / 1024 / 1024).toFixed(1)} MB /{" "}
                     {(updateStatus.total / 1024 / 1024).toFixed(1)} MB
                   </div>
@@ -506,9 +506,9 @@ export default function GeneralPanel({
             </div>
           )}
 
-        <div className="px-4 py-3.5 bg-[var(--cf-glass-fill)] text-[11.5px] leading-relaxed text-[var(--cf-muted)] flex items-start gap-2">
+        <div className="px-4 py-3.5 bg-glass-fill text-[11.5px] leading-relaxed text-ink-muted flex items-start gap-2">
           <SettingPill tone="neutral" className="shrink-0 mt-px">
-            <Zap size={10} className="text-[var(--cf-ochre)]" />
+            <Zap size={10} className="text-ochre" />
             差量更新
           </SettingPill>
           <span className="min-w-0">

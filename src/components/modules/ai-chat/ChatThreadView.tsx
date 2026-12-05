@@ -272,9 +272,9 @@ const CodeBlock: FC<{
   }, [code])
 
   return (
-    <div className="group/code relative my-4 overflow-hidden rounded-[12px] border border-[var(--cf-line)] bg-[var(--cf-glass-fill)] shadow-[var(--cf-shadow-tile)]">
+    <div className="group/code relative my-4 overflow-hidden rounded-[12px] border border-line bg-glass-fill shadow-tile">
       {language ? (
-        <div className="border-b border-[var(--cf-line)] px-3.5 py-1 font-mono text-[11px] text-[var(--cf-muted)] select-none">
+        <div className="border-b border-line px-3.5 py-1 font-mono text-[11px] text-ink-muted select-none">
           {language}
         </div>
       ) : null}
@@ -296,7 +296,7 @@ const CodeBlock: FC<{
       <style>{HLJS_THEME}</style>
       <pre
         data-chat-code-body
-        className="overflow-x-auto px-4 py-3 font-mono text-[12.5px] leading-6 text-[var(--cf-ink)]"
+        className="overflow-x-auto px-4 py-3 font-mono text-[12.5px] leading-6 text-ink"
       >
         <code dangerouslySetInnerHTML={{ __html: highlighted }} />
       </pre>
@@ -315,7 +315,7 @@ const CodeAction: FC<{ label: string; onClick: () => void; children: ReactNode }
     onClick={onClick}
     aria-label={label}
     title={label}
-    className="flex cursor-pointer items-center gap-1 rounded-md border border-[var(--cf-line)] bg-white/90 px-1.5 py-1 text-[11px] text-[var(--cf-muted)] backdrop-blur-sm transition-colors hover:border-[var(--cf-accent)]/30 hover:text-[var(--cf-ink)] focus-visible:ring-1 focus-visible:ring-[var(--cf-accent)] focus-visible:outline-none"
+    className="flex cursor-pointer items-center gap-1 rounded-md border border-line bg-white/90 px-1.5 py-1 text-[11px] text-ink-muted backdrop-blur-sm transition-colors hover:border-cobalt/30 hover:text-ink focus-visible:ring-1 focus-visible:ring-cobalt focus-visible:outline-none"
   >
     {children}
   </button>
@@ -332,7 +332,7 @@ const ChatMarkdown: FC = () => {
   const onInsertCode = useInsertCodeAction()
   const html = useAuiState((s) => renderChatMarkdown(promptTextOf(s.message.content)))
   return (
-    <div className="text-[13px] leading-7 break-words text-[var(--cf-ink)] select-text">
+    <div className="text-[13px] leading-7 break-words text-ink select-text">
       <MarkdownHtml html={html} onInsertCode={onInsertCode} />
     </div>
   )
@@ -346,16 +346,16 @@ const ChatMarkdown: FC = () => {
  */
 const mdP = 'my-3 leading-7 first:mt-0 last:mb-0'
 const wrappers: Record<string, { tag: string; className: string }> = {
-  h1: { tag: 'h1', className: 'mt-6 mb-3 text-lg leading-7 font-semibold text-[var(--cf-ink)] first:mt-0' },
-  h2: { tag: 'h2', className: 'mt-5 mb-2 text-[15px] leading-7 font-semibold text-[var(--cf-ink)] first:mt-0' },
-  h3: { tag: 'h3', className: 'mt-4 mb-2 text-[14px] leading-6 font-semibold text-[var(--cf-ink)] first:mt-0' },
-  h4: { tag: 'h4', className: 'mt-4 mb-1.5 text-[13px] leading-6 font-semibold text-[var(--cf-ink)] first:mt-0' },
+  h1: { tag: 'h1', className: 'mt-6 mb-3 text-lg leading-7 font-semibold text-ink first:mt-0' },
+  h2: { tag: 'h2', className: 'mt-5 mb-2 text-[15px] leading-7 font-semibold text-ink first:mt-0' },
+  h3: { tag: 'h3', className: 'mt-4 mb-2 text-[14px] leading-6 font-semibold text-ink first:mt-0' },
+  h4: { tag: 'h4', className: 'mt-4 mb-1.5 text-[13px] leading-6 font-semibold text-ink first:mt-0' },
   p: { tag: 'p', className: mdP },
-  ul: { tag: 'ul', className: 'my-3 list-disc space-y-1.5 pl-5 text-[var(--cf-ink)] marker:text-[var(--cf-line-strong)] last:mb-0' },
-  ol: { tag: 'ol', className: 'my-3 list-decimal space-y-1.5 pl-5 text-[var(--cf-ink)] marker:text-[var(--cf-faint)] last:mb-0' },
+  ul: { tag: 'ul', className: 'my-3 list-disc space-y-1.5 pl-5 text-ink marker:text-line-strong last:mb-0' },
+  ol: { tag: 'ol', className: 'my-3 list-decimal space-y-1.5 pl-5 text-ink marker:text-faint last:mb-0' },
   li: { tag: 'li', className: 'leading-7' },
-  blockquote: { tag: 'blockquote', className: 'my-3 border-l-2 border-[var(--cf-line)] pl-3 text-[var(--cf-muted)]' },
-  hr: { tag: 'hr', className: 'my-5 border-[var(--cf-line)]' },
+  blockquote: { tag: 'blockquote', className: 'my-3 border-l-2 border-line pl-3 text-ink-muted' },
+  hr: { tag: 'hr', className: 'my-5 border-line' },
   pre: { tag: 'div', className: 'my-3 overflow-x-auto' },
   table: { tag: 'table', className: 'my-3 w-full border-collapse text-[12.5px]' },
 }
@@ -408,14 +408,14 @@ const RawHtml: FC<{ html: string }> = ({ html }) => {
 
 /** 正文根节点的排版类：行内元素、链接、行内代码这些最终样式都写在这里 */
 const bodyClass = [
-  '[&_a]:text-[var(--cf-ink)] [&_a]:underline [&_a]:decoration-[var(--cf-line-strong)] [&_a]:underline-offset-2',
-  '[&_a:hover]:decoration-[var(--cf-accent)]',
-  '[&_code:not(pre_code)]:rounded [&_code:not(pre_code)]:bg-[var(--cf-wash)] [&_code:not(pre_code)]:border [&_code:not(pre_code)]:border-[var(--cf-line)]',
+  '[&_a]:text-ink [&_a]:underline [&_a]:decoration-line-strong [&_a]:underline-offset-2',
+  '[&_a:hover]:decoration-cobalt',
+  '[&_code:not(pre_code)]:rounded [&_code:not(pre_code)]:bg-wash [&_code:not(pre_code)]:border [&_code:not(pre_code)]:border-line',
   '[&_code:not(pre_code)]:px-1.5 [&_code:not(pre_code)]:py-0.5',
-  '[&_code:not(pre_code)]:font-mono [&_code:not(pre_code)]:text-[12px] [&_code:not(pre_code)]:text-[var(--cf-ink)]',
-  '[&_th]:border-b [&_th]:border-[var(--cf-line)] [&_th]:bg-[var(--cf-glass-fill)] [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold [&_th]:text-[var(--cf-ink)]',
-  '[&_td]:border-b [&_td]:border-[var(--cf-line)] [&_td]:px-3 [&_td]:py-2 [&_td]:align-top [&_td]:leading-6',
-  '[&_strong]:font-semibold [&_strong]:text-[var(--cf-ink)]',
+  '[&_code:not(pre_code)]:font-mono [&_code:not(pre_code)]:text-[12px] [&_code:not(pre_code)]:text-ink',
+  '[&_th]:border-b [&_th]:border-line [&_th]:bg-glass-fill [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold [&_th]:text-ink',
+  '[&_td]:border-b [&_td]:border-line [&_td]:px-3 [&_td]:py-2 [&_td]:align-top [&_td]:leading-6',
+  '[&_strong]:font-semibold [&_strong]:text-ink',
   '[&_img]:my-3 [&_img]:max-w-full [&_img]:rounded-lg',
 ].join(' ')
 
@@ -486,20 +486,20 @@ const ReasoningAxis: FC<{ text: string; running: boolean; durationMs?: number }>
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls={bodyId}
-        className="flex cursor-pointer items-center gap-1.5 rounded-full px-1.5 py-0.5 text-[12px] text-[var(--cf-muted)] transition-colors hover:bg-[var(--cf-wash)] hover:text-[var(--cf-ink)]"
+        className="flex cursor-pointer items-center gap-1.5 rounded-full px-1.5 py-0.5 text-[12px] text-ink-muted transition-colors hover:bg-wash hover:text-ink"
       >
-        <BrainCircuit size={12} className={running ? 'animate-pulse text-[var(--cf-ink)]' : 'text-[var(--cf-muted)]'} />
+        <BrainCircuit size={12} className={running ? 'animate-pulse text-ink' : 'text-ink-muted'} />
         <span>{summary}</span>
         <ChevronDown
           size={12}
-          className={cn('text-[var(--cf-faint)] transition-transform duration-200', open && 'rotate-180')}
+          className={cn('text-faint transition-transform duration-200', open && 'rotate-180')}
         />
       </button>
 
       {open && text.trim() ? (
         <div
           id={bodyId}
-          className="mt-1.5 border-l-2 border-[var(--cf-line)] py-0.5 pl-3 text-[12px] leading-6 whitespace-pre-wrap text-[var(--cf-muted)] select-text"
+          className="mt-1.5 border-l-2 border-line py-0.5 pl-3 text-[12px] leading-6 whitespace-pre-wrap text-ink-muted select-text"
         >
           {text}
         </div>
@@ -557,10 +557,10 @@ const CollapsibleContent: FC<{
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="mt-1.5 inline-flex items-center gap-1 cursor-pointer text-[11px] text-[var(--cf-ink)] underline underline-offset-2 hover:text-[var(--cf-accent)]"
+          className="mt-1.5 inline-flex items-center gap-1 cursor-pointer text-[11px] text-ink underline underline-offset-2 hover:text-cobalt"
         >
           {label}
-          <ChevronDown size={10} className="text-[var(--cf-muted)] transition-transform duration-200" />
+          <ChevronDown size={10} className="text-ink-muted transition-transform duration-200" />
         </button>
       )}
     </div>
@@ -583,26 +583,26 @@ const ToolCallAxis: FC<{
 }> = ({ records, running }) => {
   if (!records.length) return null
   return (
-    <div className="mb-3 flex flex-col gap-1.5 border-l-2 border-[var(--cf-line)] pl-3">
+    <div className="mb-3 flex flex-col gap-1.5 border-l-2 border-line pl-3">
       {records.map((rec) => (
         <div key={rec.id} className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-[var(--cf-muted)]">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-ink-muted">
             {running && !rec.ok && !rec.error ? (
-              <Loader2 size={11} className="animate-spin text-[var(--cf-muted)]" />
+              <Loader2 size={11} className="animate-spin text-ink-muted" />
             ) : (
-              <Wrench size={11} className={rec.ok ? 'text-[var(--cf-muted)]' : 'text-[var(--cf-ochre)]'} />
+              <Wrench size={11} className={rec.ok ? 'text-ink-muted' : 'text-ochre'} />
             )}
-            <span className="font-medium text-[var(--cf-ink)]">{rec.label}</span>
-            <span className="truncate text-[var(--cf-muted)]">{rec.summary}</span>
+            <span className="font-medium text-ink">{rec.label}</span>
+            <span className="truncate text-ink-muted">{rec.summary}</span>
             {rec.durationMs > 0 ? (
-              <span className="font-mono text-[10px] text-[var(--cf-faint)]">{rec.durationMs}ms</span>
+              <span className="font-mono text-[10px] text-faint">{rec.durationMs}ms</span>
             ) : null}
           </div>
           {rec.preview?.type === 'image' ? (
             <img
               src={rec.preview.dataUrl}
               alt={rec.preview.alt || rec.summary}
-              className="mt-1.5 h-36 w-36 rounded-md border border-[var(--cf-line)] bg-white object-contain"
+              className="mt-1.5 h-36 w-36 rounded-md border border-line bg-white object-contain"
             />
           ) : null}
           {rec.preview?.type === 'link' ? (
@@ -610,13 +610,13 @@ const ToolCallAxis: FC<{
               href={rec.preview.url}
               target="_blank"
               rel="noreferrer"
-              className="mt-1 inline-block text-[11px] text-[var(--cf-ink)] underline decoration-[var(--cf-line-strong)] hover:decoration-[var(--cf-accent)]"
+              className="mt-1 inline-block text-[11px] text-ink underline decoration-line-strong hover:decoration-cobalt"
             >
               {rec.preview.title || rec.preview.url}
             </a>
           ) : null}
           {rec.error ? (
-            <div className="mt-0.5 text-[11px] text-[var(--cf-ochre)]">{rec.error}</div>
+            <div className="mt-0.5 text-[11px] text-ochre">{rec.error}</div>
           ) : null}
         </div>
       ))}
@@ -644,7 +644,12 @@ const AssistantMessage: FC = () => {
   const waiting = !text.trim() && !reasoning.trim() && toolCalls.length === 0
 
   return (
-    <MessagePrimitive.Root data-role="assistant" className="group/msg flex flex-col py-4">
+    // content-visibility：切会话时几十条带高亮的消息在一帧内挂载，屏外的跳过排版；
+    // contain-intrinsic-size 占位，避免滚动条总高在估算与实测间来回跳
+    <MessagePrimitive.Root
+      data-role="assistant"
+      className="group/msg flex flex-col py-4 [content-visibility:auto] [contain-intrinsic-size:auto_120px]"
+    >
       {reasoning.trim() ? (
         <ReasoningAxis text={reasoning} running={running} durationMs={meta.elapsedMs} />
       ) : null}
@@ -654,14 +659,14 @@ const AssistantMessage: FC = () => {
       {text.trim() ? <ChatMarkdown /> : null}
 
       {waiting ? (
-        <div className="flex items-center gap-2 py-1 text-xs text-[var(--cf-muted)]">
-          <span className="size-1.5 animate-pulse rounded-full bg-[var(--cf-faint)]" />
+        <div className="flex items-center gap-2 py-1 text-xs text-ink-muted">
+          <span className="size-1.5 animate-pulse rounded-full bg-faint" />
           <span>正在构思回复…</span>
         </div>
       ) : null}
 
       {running && !text.trim() && toolCalls.length > 0 ? (
-        <div className="flex items-center gap-2 py-1 text-xs text-[var(--cf-muted)]">
+        <div className="flex items-center gap-2 py-1 text-xs text-ink-muted">
           <Loader2 size={12} className="animate-spin" />
           <span>工具结果已就绪，正在整理回答…</span>
         </div>
@@ -685,7 +690,7 @@ const MessageMeta: FC<{ meta: ChatMessageCustom }> = ({ meta }) => {
   if (meta.elapsedMs) parts.push(`耗时 ${(meta.elapsedMs / 1000).toFixed(1)}s`)
   if (parts.length === 0) return null
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10.5px] text-[var(--cf-faint)]">
+    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10.5px] text-faint">
       {parts.map((part) => (
         <span key={part}>{part}</span>
       ))}
@@ -695,7 +700,7 @@ const MessageMeta: FC<{ meta: ChatMessageCustom }> = ({ meta }) => {
 
 /** 消息动作按钮的统一样式：灰字 + hover 变深，与现有「复制 / 重新生成」一致 */
 const msgActionClass =
-  'flex cursor-pointer items-center gap-1 transition-colors hover:text-[var(--cf-ink)] disabled:pointer-events-none disabled:opacity-40'
+  'flex cursor-pointer items-center gap-1 transition-colors hover:text-ink disabled:pointer-events-none disabled:opacity-40'
 
 /** 一键复制：点完短暂切成「已复制」 */
 const CopyAction: FC<{ text: string; label?: string }> = ({ text, label = '复制' }) => {
@@ -734,7 +739,7 @@ const AssistantActions: FC<{ text: string }> = ({ text }) => {
   const actions = useMessageExtraActions()
 
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-[var(--cf-muted)] opacity-0 transition-opacity duration-150 group-hover/msg:opacity-100 focus-within:opacity-100">
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-ink-muted opacity-0 transition-opacity duration-150 group-hover/msg:opacity-100 focus-within:opacity-100">
       <CopyAction text={text} label="一键复制" />
       <button type="button" onClick={() => aui.message.reload()} className={msgActionClass}>
         <RotateCcw size={11} />
@@ -777,23 +782,23 @@ const UserMessage: FC = () => {
             {meta.contextPills.map((pill, i) => (
               <span
                 key={`${pill.label}-${i}`}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--cf-wash)] px-2 py-0.5 text-[11px] text-[var(--cf-ink-2)]"
+                className="inline-flex items-center gap-1.5 rounded-full bg-wash px-2 py-0.5 text-[11px] text-ink-2"
               >
-                <FileText size={11} className="text-[var(--cf-accent)]" />
+                <FileText size={11} className="text-cobalt" />
                 <span>{pill.label}</span>
               </span>
             ))}
           </div>
         ) : null}
 
-        <div className="rounded-[16px] rounded-tr-[6px] bg-[var(--cf-accent-wash)] px-4 py-2.5 text-[13px] leading-6 break-words whitespace-pre-wrap text-[var(--cf-ink)] select-text">
+        <div className="rounded-[16px] rounded-tr-[6px] bg-cobalt-wash px-4 py-2.5 text-[13px] leading-6 break-words whitespace-pre-wrap text-ink select-text">
           <CollapsibleContent lineHeight={1} maxLines={4}>
             <MessagePrimitive.Parts components={{ Text: ({ text }) => <>{text}</> }} />
           </CollapsibleContent>
         </div>
 
         <AuiIf condition={(s) => !s.thread.isRunning}>
-          <div className="mt-1.5 flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 text-[11px] text-[var(--cf-muted)] opacity-0 transition-opacity duration-150 group-hover/msg:opacity-100 focus-within:opacity-100">
+          <div className="mt-1.5 flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 text-[11px] text-ink-muted opacity-0 transition-opacity duration-150 group-hover/msg:opacity-100 focus-within:opacity-100">
             <button
               type="button"
               onClick={() => actions.onUndoTurn(messageId)}
@@ -975,7 +980,7 @@ export function ChatThreadView(props: ChatThreadViewProps) {
                     <ThreadPrimitive.LoadEarlier asChild>
                       <button
                         type="button"
-                        className="cursor-pointer rounded-md border border-[var(--cf-line)] bg-[var(--cf-wash)] px-3 py-1 text-[11px] text-[var(--cf-muted)] transition-colors hover:bg-[var(--cf-line)] hover:text-[var(--cf-ink)]"
+                        className="cursor-pointer rounded-md border border-line bg-wash px-3 py-1 text-[11px] text-ink-muted transition-colors hover:bg-line hover:text-ink"
                       >
                         加载更早的消息
                       </button>
@@ -1019,12 +1024,12 @@ function ChatComposer({
   placeholder?: string
 }) {
   return (
-    <ComposerPrimitive.Root className="rounded-[18px] border border-[var(--cf-line)] bg-[var(--cf-glass-strong)] p-3 shadow-[var(--cf-shadow-tile)] backdrop-blur-xl transition-all duration-150 focus-within:border-[var(--cf-accent)]/45 focus-within:shadow-[var(--cf-shadow-float)]">
+    <ComposerPrimitive.Root className="rounded-[18px] border border-line bg-glass-strong p-3 shadow-tile backdrop-blur-xl transition-all duration-150 focus-within:border-cobalt/45 focus-within:shadow-float">
       <ComposerPrimitive.Input
         data-slot="aui_composer-input"
         placeholder={placeholder}
         rows={1}
-        className="max-h-[180px] min-h-[26px] w-full resize-none bg-transparent px-1 text-[13px] leading-6 text-[var(--cf-ink)] outline-none placeholder:text-[var(--cf-faint)] max-md:text-base"
+        className="max-h-[180px] min-h-[26px] w-full resize-none bg-transparent px-1 text-[13px] leading-6 text-ink outline-none placeholder:text-faint max-md:text-base"
       />
 
       <div className="mt-2 flex items-end justify-between gap-3">
@@ -1039,7 +1044,7 @@ function ChatComposer({
             <ComposerPrimitive.Cancel asChild>
               <button
                 type="button"
-                className="flex size-7 cursor-pointer items-center justify-center rounded-full bg-[var(--cf-accent)] text-white shadow-[0_4px_10px_-4px_rgba(59,91,217,.7)] transition-all hover:brightness-110"
+                className="flex size-7 cursor-pointer items-center justify-center rounded-full bg-cobalt text-white shadow-[0_4px_10px_-4px_rgba(59,91,217,.7)] transition-all hover:brightness-110"
                 aria-label="停止生成"
                 title="停止生成"
               >
@@ -1051,7 +1056,7 @@ function ChatComposer({
             <ComposerPrimitive.Send asChild>
               <button
                 type="button"
-                className="flex size-7 cursor-pointer items-center justify-center rounded-full bg-[var(--cf-accent)] text-white shadow-[0_4px_10px_-4px_rgba(59,91,217,.7)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:bg-[var(--cf-wash)] disabled:text-[var(--cf-faint)] disabled:shadow-none"
+                className="flex size-7 cursor-pointer items-center justify-center rounded-full bg-cobalt text-white shadow-[0_4px_10px_-4px_rgba(59,91,217,.7)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:bg-wash disabled:text-faint disabled:shadow-none"
                 aria-label="发送"
                 title="发送"
               >
@@ -1089,8 +1094,8 @@ export const ComposerTextButton = forwardRef<
       'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs transition-colors',
       // 激活态用靛蓝浅底 + 靛蓝字，和输入台其他胶囊（模型 / 引用）同一套选中语言，不再用炭黑实心块
       active
-        ? 'bg-[var(--cf-accent-wash)] font-semibold text-[var(--cf-accent)]'
-        : 'font-medium text-[var(--cf-muted)] hover:bg-[var(--cf-wash)] hover:text-[var(--cf-ink)]',
+        ? 'bg-cobalt-wash font-semibold text-cobalt'
+        : 'font-medium text-ink-muted hover:bg-wash hover:text-ink',
       className,
     )}
     {...rest}
@@ -1102,13 +1107,13 @@ ComposerTextButton.displayName = 'ComposerTextButton'
 
 /** 输入台里「已引用的文档」小标签（可移除） */
 export const ComposerRefPill: FC<{ label: string; onRemove: () => void }> = ({ label, onRemove }) => (
-  <span className="inline-flex max-w-[200px] items-center gap-1 rounded-full bg-[var(--cf-accent-wash)] py-0.5 pr-0.5 pl-2 text-[11px] text-[var(--cf-ink-2)]">
-    <FileText size={10} className="shrink-0 text-[var(--cf-accent)]" />
+  <span className="inline-flex max-w-[200px] items-center gap-1 rounded-full bg-cobalt-wash py-0.5 pr-0.5 pl-2 text-[11px] text-ink-2">
+    <FileText size={10} className="shrink-0 text-cobalt" />
     <span className="truncate">{label}</span>
     <button
       type="button"
       onClick={onRemove}
-      className="flex size-4 cursor-pointer items-center justify-center rounded-full text-[var(--cf-muted)] transition-colors hover:bg-white/70 hover:text-[var(--cf-ink)]"
+      className="flex size-4 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-white/70 hover:text-ink"
       aria-label={`移除引用 ${label}`}
     >
       <X size={10} />
@@ -1118,8 +1123,8 @@ export const ComposerRefPill: FC<{ label: string; onRemove: () => void }> = ({ l
 
 /** 未配置渠道时的轻提示（不抢眼，但看得见） */
 export const ComposerNotice: FC<{ children: ReactNode }> = ({ children }) => (
-  <div className="mb-2 flex items-center gap-1.5 px-1 text-[11px] text-[var(--cf-muted)]">
-    <AlertCircle size={12} className="shrink-0 text-[var(--cf-ochre)]" />
+  <div className="mb-2 flex items-center gap-1.5 px-1 text-[11px] text-ink-muted">
+    <AlertCircle size={12} className="shrink-0 text-ochre" />
     {children}
   </div>
 )

@@ -158,16 +158,16 @@ const TranslationOutput = memo(function TranslationOutput({
 }) {
   const output = useTranslateOutput()
   return (
-    <div className="flex-1 select-text overflow-y-auto whitespace-pre-wrap break-words text-[16px] leading-[1.85] tracking-[-0.01em] text-[#191918] dark:text-[#ECECEB]">
+    <div className="flex-1 select-text overflow-y-auto whitespace-pre-wrap break-words text-[16px] leading-[1.85] tracking-[-0.01em] text-notion-ink dark:text-[#ECECEB]">
       {output ? (
         output
       ) : isTranslating ? (
-        <span className="inline-flex items-center gap-2 text-[14px] text-[#787774]">
-          <Loader2 size={14} className="animate-spin flex-shrink-0 text-[#191918] dark:text-[#ECECEB]" />
+        <span className="inline-flex items-center gap-2 text-[14px] text-notion-muted">
+          <Loader2 size={14} className="animate-spin flex-shrink-0 text-notion-ink dark:text-[#ECECEB]" />
           <span>翻译中{progress.total > 0 ? ` ${progress.current}/${progress.total}` : '…'}</span>
         </span>
       ) : (
-        <span className="text-[#9A9996] dark:text-[#6B6A67] select-none">译文将实时在此呈现…</span>
+        <span className="text-notion-faint dark:text-[#6B6A67] select-none">译文将实时在此呈现…</span>
       )}
     </div>
   )
@@ -185,7 +185,7 @@ const TranslationSpeakButton = memo(function TranslationSpeakButton({ lang }: { 
           if (!speak(output, lang)) showToast('当前环境不支持朗读', 'error')
         }}
         disabled={!output}
-        className="h-6 w-6 rounded-md inline-flex items-center justify-center text-[#787774] hover:text-[#191918] hover:bg-[#F3F3F1] dark:hover:text-[#ECECEB] dark:hover:bg-[#262625] transition-colors disabled:opacity-30 disabled:pointer-events-none"
+        className="h-6 w-6 rounded-md inline-flex items-center justify-center text-notion-muted hover:text-notion-ink hover:bg-notion-150 dark:hover:text-[#ECECEB] dark:hover:bg-[#262625] transition-colors disabled:opacity-30 disabled:pointer-events-none"
       >
         <Volume2 size={14} />
       </button>
@@ -226,7 +226,7 @@ const DockCopyButton = memo(function DockCopyButton() {
       disabled={!output}
       className={`h-7 w-[92px] justify-center rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors shrink-0 disabled:opacity-35 disabled:pointer-events-none ${copied
         ? 'bg-emerald-600 text-white'
-        : 'bg-[#1C1C1C] text-white hover:bg-[#2E2E2E] dark:bg-[#ECECEB] dark:text-[#191918] dark:hover:bg-white'
+        : 'bg-notion-char text-white hover:bg-[#2E2E2E] dark:bg-[#ECECEB] dark:text-notion-ink dark:hover:bg-white'
         }`}
     >
       {copied ? <Check size={13} strokeWidth={2.5} /> : <Copy size={12.5} />}
@@ -903,577 +903,577 @@ export default function TextTranslateTool() {
       scroll={false}
     >
       {/* 主画布：干净的纯白编辑面，彻底去掉多层嵌套边框 */}
-      <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-[#FFFFFF] dark:bg-[#191919]">
+      <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-white/45 dark:bg-[#191919]">
         {/* ================= 1. 顶部区域：正中「灵动语言岛」 + 右上角极简辅助图标 ================= */}
         <div className="relative px-5 pt-4 pb-2 flex items-center justify-center shrink-0">
-            <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F3F3F1] dark:bg-[#252524] border border-[#E6E6E3] dark:border-[#2E2E2C] shadow-[0_1px_2px_rgba(25,25,24,0.04)] sm:w-[448px] max-w-full">
-              {/* 源语言选择 Popover */}
-              <Popover open={sourceMenuOpen} onOpenChange={setSourceMenuOpen}>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    className="h-7 px-3 sm:w-[120px] justify-center rounded-full text-[12.5px] font-medium text-[#191918] dark:text-[#ECECEB] hover:bg-white dark:hover:bg-[#1B1B1A] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                    title="选择源语言"
-                  >
-                    <span>{sourceLabel}</span>
-                    {sourceDetectedHint && (
-                      <span className="text-[11px] font-normal text-[#787774]">
-                        {sourceDetectedHint}
-                      </span>
-                    )}
-                    <ChevronDown size={12} className="text-[#9A9996]" />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-[260px] p-2">
-                  <div className="px-2 py-1 text-[10.5px] font-medium text-[#787774]">常用源语言</div>
-                  <div className="flex flex-wrap gap-1 px-1 pb-2">
-                    {SOURCE_QUICK.map((code) => {
-                      const active = sourceLang === code
-                      return (
-                        <button
-                          key={code}
-                          type="button"
-                          onClick={() => {
-                            handleSourceChange(code)
-                            setSourceMenuOpen(false)
-                          }}
-                          className={`h-7 px-2.5 rounded-md text-[12px] transition-colors ${active
-                            ? 'bg-[#1C1C1C] text-white dark:bg-[#ECECEB] dark:text-[#191918] font-medium'
-                            : 'bg-[#F3F3F1] text-[#191918] hover:bg-[#EAEAE7] dark:bg-[#262625] dark:text-[#ECECEB] dark:hover:bg-[#30302E]'
-                            }`}
-                        >
-                          {code === AUTO_LANG ? '自动检测' : langName(code)}
-                        </button>
-                      )
-                    })}
-                  </div>
-                  <div className="h-px bg-[#EFEFED] dark:bg-[#2E2E2C] my-1" />
-                  <div className="px-2 py-1 text-[10.5px] font-medium text-[#787774]">全部语言</div>
-                  <div className="max-h-48 overflow-y-auto grid grid-cols-2 gap-0.5">
-                    {SOURCE_OPTIONS.filter((item) => !SOURCE_QUICK.includes(item.value)).map((item) => {
-                      const active = sourceLang === item.value
-                      return (
-                        <button
-                          key={item.value}
-                          type="button"
-                          onClick={() => {
-                            handleSourceChange(item.value)
-                            setSourceMenuOpen(false)
-                          }}
-                          className={`h-7 px-2 rounded-md text-left text-[12px] truncate flex items-center justify-between transition-colors ${active
-                            ? 'bg-[#F3F3F1] dark:bg-[#2E2E2C] font-semibold text-[#191918] dark:text-[#ECECEB]'
-                            : 'text-[#686764] dark:text-[#A1A09C] hover:bg-[#F3F3F1] dark:hover:bg-[#262625] hover:text-[#191918] dark:hover:text-[#ECECEB]'
-                            }`}
-                        >
-                          <span className="truncate">{item.label}</span>
-                          {active && <Check size={12} className="shrink-0" />}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </PopoverContent>
-              </Popover>
-
-              {/* 居中语言互换按钮：自动双向下方向随输入自动判定，转为轻虚线态 */}
-              <Tooltip
-                content={
-                  targetLang === AUTO_TARGET
-                    ? '自动双向模式下方向随输入自动切换'
-                    : '互换源语言与目标语言'
-                }
-              >
+          <div className="inline-flex items-center gap-1 p-1 rounded-full bg-notion-150 dark:bg-[#252524] border border-notion-300 dark:border-[#2E2E2C] shadow-[0_1px_2px_rgba(25,25,24,0.04)] sm:w-[448px] max-w-full">
+            {/* 源语言选择 Popover */}
+            <Popover open={sourceMenuOpen} onOpenChange={setSourceMenuOpen}>
+              <PopoverTrigger asChild>
                 <button
                   type="button"
-                  onClick={handleSwap}
-                  disabled={targetLang === AUTO_TARGET}
-                  className={`h-7 w-7 rounded-full border inline-flex items-center justify-center shrink-0 transition-all duration-200 ${targetLang === AUTO_TARGET
-                    ? 'border-dashed border-[#D4D4D0] dark:border-[#3A3A38] text-[#9A9996] cursor-default'
-                    : 'bg-white dark:bg-[#1B1B1A] border-[#E6E6E3] dark:border-[#2E2E2C] text-[#787774] hover:text-[#191918] dark:hover:text-[#ECECEB] hover:rotate-180'
-                    }`}
+                  className="h-7 px-3 sm:w-[120px] justify-center rounded-full text-[12.5px] font-medium text-notion-ink dark:text-[#ECECEB] hover:bg-white dark:hover:bg-[#1B1B1A] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                  title="选择源语言"
                 >
-                  <ArrowRightLeft size={12.5} />
+                  <span>{sourceLabel}</span>
+                  {sourceDetectedHint && (
+                    <span className="text-[11px] font-normal text-notion-muted">
+                      {sourceDetectedHint}
+                    </span>
+                  )}
+                  <ChevronDown size={12} className="text-notion-faint" />
                 </button>
-              </Tooltip>
-
-              {/* 目标语言选择 Popover（内含自动双向与「我的主语言」设置） */}
-              <Popover open={targetMenuOpen} onOpenChange={setTargetMenuOpen}>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    className="h-7 px-3 sm:w-[144px] justify-center rounded-full text-[12.5px] font-medium text-[#191918] dark:text-[#ECECEB] hover:bg-white dark:hover:bg-[#1B1B1A] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                    title="选择目标语言"
-                  >
-                    <span>{targetLabel}</span>
-                    {targetLang === AUTO_TARGET && (
-                      <span className="text-[11px] font-normal text-[#787774]">
-                        → {langName(effectiveTarget)}
-                      </span>
-                    )}
-                    <ChevronDown size={12} className="text-[#9A9996]" />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="center" className="w-[272px] p-2">
-                  {/* 自动双向模式卡片 */}
-                  <div className="p-1.5 rounded-lg bg-[#FBFBFA] dark:bg-[#252524] border border-[#EFEFED] dark:border-[#2E2E2C] mb-2">
-                    <button
-                      type="button"
-                      onClick={() => setTargetLang(AUTO_TARGET)}
-                      className="w-full flex items-center justify-between text-left px-1.5 py-1 rounded-md hover:bg-[#F3F3F1] dark:hover:bg-[#2E2E2C] transition-colors"
-                    >
-                      <div>
-                        <div className="text-[12px] font-semibold text-[#191918] dark:text-[#ECECEB]">
-                          自动双向
-                        </div>
-                        <div className="text-[10.5px] text-[#787774]">
-                          识别原文语种后自动互译
-                        </div>
-                      </div>
-                      {targetLang === AUTO_TARGET && (
-                        <Check size={13} className="text-[#191918] dark:text-[#ECECEB] shrink-0" />
-                      )}
-                    </button>
-                    {targetLang === AUTO_TARGET && (
-                      <div className="mt-1.5 pt-1.5 border-t border-[#EFEFED] dark:border-[#2E2E2C] flex items-center justify-between gap-2 px-1.5">
-                        <span className="text-[11px] text-[#787774] shrink-0">我的母语</span>
-                        <div className="flex items-center gap-1">
-                          {(['zh', 'en', 'zh-TW'] as const).map((code) => (
-                            <button
-                              key={code}
-                              type="button"
-                              onClick={() => setPrimaryLang(code)}
-                              className={`h-6 px-2 rounded text-[11px] transition-colors ${primaryLang === code
-                                ? 'bg-[#1C1C1C] text-white dark:bg-[#ECECEB] dark:text-[#191918] font-medium'
-                                : 'text-[#787774] hover:bg-[#EAEAE7] dark:hover:bg-[#30302E]'
-                                }`}
-                            >
-                              {code === 'zh' ? '简中' : code === 'zh-TW' ? '繁中' : '英文'}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="px-2 py-1 text-[10.5px] font-medium text-[#787774]">常用目标语言</div>
-                  <div className="flex flex-wrap gap-1 px-1 pb-2">
-                    {TARGET_QUICK.map((code) => {
-                      const active = targetLang === code
-                      return (
-                        <button
-                          key={code}
-                          type="button"
-                          onClick={() => {
-                            setTargetLang(code)
-                            setTargetMenuOpen(false)
-                          }}
-                          className={`h-7 px-2.5 rounded-md text-[12px] transition-colors ${active
-                            ? 'bg-[#1C1C1C] text-white dark:bg-[#ECECEB] dark:text-[#191918] font-medium'
-                            : 'bg-[#F3F3F1] text-[#191918] hover:bg-[#EAEAE7] dark:bg-[#262625] dark:text-[#ECECEB] dark:hover:bg-[#30302E]'
-                            }`}
-                        >
-                          {langName(code)}
-                        </button>
-                      )
-                    })}
-                  </div>
-                  <div className="h-px bg-[#EFEFED] dark:bg-[#2E2E2C] my-1" />
-                  <div className="px-2 py-1 text-[10.5px] font-medium text-[#787774]">全部语言</div>
-                  <div className="max-h-44 overflow-y-auto grid grid-cols-2 gap-0.5">
-                    {TARGET_OPTIONS.filter((item) => !TARGET_QUICK.includes(item.value)).map((item) => {
-                      const active = targetLang === item.value
-                      return (
-                        <button
-                          key={item.value}
-                          type="button"
-                          onClick={() => {
-                            setTargetLang(item.value)
-                            setTargetMenuOpen(false)
-                          }}
-                          className={`h-7 px-2 rounded-md text-left text-[12px] truncate flex items-center justify-between transition-colors ${active
-                            ? 'bg-[#F3F3F1] dark:bg-[#2E2E2C] font-semibold text-[#191918] dark:text-[#ECECEB]'
-                            : 'text-[#686764] dark:text-[#A1A09C] hover:bg-[#F3F3F1] dark:hover:bg-[#262625] hover:text-[#191918] dark:hover:text-[#ECECEB]'
-                            }`}
-                        >
-                          <span className="truncate">{item.label}</span>
-                          {active && <Check size={12} className="shrink-0" />}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </PopoverContent>
-              </Popover>
-
-              {/* 竖向微分隔线 + 引擎状态切换 */}
-              <span className="hidden sm:inline-block w-px h-4 bg-[#E6E6E3] dark:bg-[#353533] mx-1 shrink-0" />
-
-              <Popover open={engineMenuOpen} onOpenChange={setEngineMenuOpen}>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    className="hidden sm:inline-flex flex-1 min-w-0 justify-center h-7 px-2.5 rounded-full text-[11.5px] font-medium text-[#686764] dark:text-[#A1A09C] hover:text-[#191918] dark:hover:text-[#ECECEB] hover:bg-white dark:hover:bg-[#1B1B1A] items-center gap-1.5 transition-colors whitespace-nowrap"
-                    title={engineSummary}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${needsConfig
-                        ? 'bg-amber-500'
-                        : isTranslating
-                          ? 'bg-[#1C1C1C] dark:bg-[#ECECEB] animate-pulse'
-                          : 'bg-emerald-500'
-                        }`}
-                    />
-                    <span>{currentApiLabel}</span>
-                    {needsConfig && (
-                      <span className="text-[10.5px] text-amber-600 dark:text-amber-400">未配置</span>
-                    )}
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="w-[240px] p-1.5">
-                  <div className="px-2 py-1 text-[10.5px] font-medium text-[#787774]">翻译引擎</div>
-                  {API_OPTIONS.map((opt) => {
-                    const active = api === opt.value
-                    const sub =
-                      opt.value === 'gtx'
-                        ? '免费免配置 · 响应快'
-                        : opt.value === 'openai'
-                          ? '流式输出 · 长文语境更自然'
-                          : opt.value === 'mymemory'
-                            ? '免费接口 · 需指定源语言'
-                            : '自托管开源接口'
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-[260px] p-2">
+                <div className="px-2 py-1 text-[10.5px] font-medium text-notion-muted">常用源语言</div>
+                <div className="flex flex-wrap gap-1 px-1 pb-2">
+                  {SOURCE_QUICK.map((code) => {
+                    const active = sourceLang === code
                     return (
                       <button
-                        key={opt.value}
+                        key={code}
                         type="button"
                         onClick={() => {
-                          setApi(opt.value)
-                          setEngineMenuOpen(false)
+                          handleSourceChange(code)
+                          setSourceMenuOpen(false)
                         }}
-                        className="w-full px-2 py-1.5 rounded-md flex items-center justify-between gap-2 text-left hover:bg-[#F3F3F1] dark:hover:bg-[#262625] transition-colors"
+                        className={`h-7 px-2.5 rounded-md text-[12px] transition-colors ${active
+                          ? 'bg-notion-char text-white dark:bg-[#ECECEB] dark:text-notion-ink font-medium'
+                          : 'bg-notion-150 text-notion-ink hover:bg-notion-200 dark:bg-[#262625] dark:text-[#ECECEB] dark:hover:bg-[#30302E]'
+                          }`}
                       >
-                        <div className="min-w-0">
-                          <div className="text-[12px] font-medium text-[#191918] dark:text-[#ECECEB]">
-                            {opt.label}
-                          </div>
-                          <div className="text-[10.5px] text-[#787774] truncate">{sub}</div>
-                        </div>
-                        {active && <Check size={13} className="shrink-0 text-[#191918] dark:text-[#ECECEB]" />}
+                        {code === AUTO_LANG ? '自动检测' : langName(code)}
                       </button>
                     )
                   })}
-                  <div className="h-px bg-[#EFEFED] dark:bg-[#2E2E2C] my-1" />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEngineMenuOpen(false)
-                      openAppSettings('translate-api')
-                    }}
-                    className="w-full px-2 py-1.5 rounded-md flex items-center justify-between text-[12px] text-[#787774] hover:text-[#191918] dark:hover:text-[#ECECEB] hover:bg-[#F3F3F1] dark:hover:bg-[#262625] transition-colors"
-                  >
-                    <span className="inline-flex items-center gap-1.5">
-                      <Settings2 size={12.5} />
-                      <span>配置自定义翻译接口…</span>
-                    </span>
-                  </button>
-                </PopoverContent>
-              </Popover>
-            </div>
+                </div>
+                <div className="h-px bg-[#EFEFED] dark:bg-[#2E2E2C] my-1" />
+                <div className="px-2 py-1 text-[10.5px] font-medium text-notion-muted">全部语言</div>
+                <div className="max-h-48 overflow-y-auto grid grid-cols-2 gap-0.5">
+                  {SOURCE_OPTIONS.filter((item) => !SOURCE_QUICK.includes(item.value)).map((item) => {
+                    const active = sourceLang === item.value
+                    return (
+                      <button
+                        key={item.value}
+                        type="button"
+                        onClick={() => {
+                          handleSourceChange(item.value)
+                          setSourceMenuOpen(false)
+                        }}
+                        className={`h-7 px-2 rounded-md text-left text-[12px] truncate flex items-center justify-between transition-colors ${active
+                          ? 'bg-notion-150 dark:bg-[#2E2E2C] font-semibold text-notion-ink dark:text-[#ECECEB]'
+                          : 'text-[#686764] dark:text-[#A1A09C] hover:bg-notion-150 dark:hover:bg-[#262625] hover:text-notion-ink dark:hover:text-[#ECECEB]'
+                          }`}
+                      >
+                        <span className="truncate">{item.label}</span>
+                        {active && <Check size={12} className="shrink-0" />}
+                      </button>
+                    )
+                  })}
+                </div>
+              </PopoverContent>
+            </Popover>
 
-            {/* 右上角极简辅助操作（朗读设置 + 轻量历史弹层），不另起顶栏 */}
-            <div className="flex items-center gap-1 absolute right-4 md:right-5 top-1/2 -translate-y-1/2 pt-2">
-              <Tooltip content="朗读设置（音色、语速、音调）">
+            {/* 居中语言互换按钮：自动双向下方向随输入自动判定，转为轻虚线态 */}
+            <Tooltip
+              content={
+                targetLang === AUTO_TARGET
+                  ? '自动双向模式下方向随输入自动切换'
+                  : '互换源语言与目标语言'
+              }
+            >
+              <button
+                type="button"
+                onClick={handleSwap}
+                disabled={targetLang === AUTO_TARGET}
+                className={`h-7 w-7 rounded-full border inline-flex items-center justify-center shrink-0 transition-all duration-200 ${targetLang === AUTO_TARGET
+                  ? 'border-dashed border-[#D4D4D0] dark:border-[#3A3A38] text-notion-faint cursor-default'
+                  : 'bg-white dark:bg-[#1B1B1A] border-notion-300 dark:border-[#2E2E2C] text-notion-muted hover:text-notion-ink dark:hover:text-[#ECECEB] hover:rotate-180'
+                  }`}
+              >
+                <ArrowRightLeft size={12.5} />
+              </button>
+            </Tooltip>
+
+            {/* 目标语言选择 Popover（内含自动双向与「我的主语言」设置） */}
+            <Popover open={targetMenuOpen} onOpenChange={setTargetMenuOpen}>
+              <PopoverTrigger asChild>
                 <button
                   type="button"
-                  onClick={() => openAppSettings('speech')}
-                  className="h-8 w-8 rounded-full inline-flex items-center justify-center text-[#787774] hover:text-[#191918] hover:bg-[#F3F3F1] dark:hover:text-[#ECECEB] dark:hover:bg-[#262625] transition-colors"
+                  className="h-7 px-3 sm:w-[144px] justify-center rounded-full text-[12.5px] font-medium text-notion-ink dark:text-[#ECECEB] hover:bg-white dark:hover:bg-[#1B1B1A] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                  title="选择目标语言"
                 >
-                  <Volume2 size={15} />
-                </button>
-              </Tooltip>
-              <TranslateHistoryPopover
-                open={showHistory}
-                onOpenChange={setShowHistory}
-                items={history}
-                onPick={(item) => {
-                  setInput(item.data)
-                  setShowHistory(false)
-                }}
-                onDelete={removeHistoryItem}
-                onClear={clearHistory}
-                onItemContextMenu={openHistoryMenu}
-              />
-            </div>
-          </div>
-
-          {/* 错误与引擎限制提示：居中限宽，不破坏编辑台通透感 */}
-          {(mymemoryAutoBlocked || error) && (
-            <div className="w-full max-w-[1160px] mx-auto px-5 md:px-10 pt-1 flex flex-col gap-2 shrink-0">
-              {mymemoryAutoBlocked && (
-                <ToolNotice tone="warn" icon={TriangleAlert}>
-                  <span>MyMemory 不支持自动检测源语言，请指定源语言或改用 GTX。</span>
-                </ToolNotice>
-              )}
-              {error && (
-                <ToolNotice tone="error" icon={TriangleAlert}>
-                  <p className="whitespace-pre-line">{error}</p>
-                </ToolNotice>
-              )}
-            </div>
-          )}
-
-          {/* ================= 2. 无边界双页摊开编辑台 ================= */}
-          <div
-            ref={splitContainerRef}
-            className={`flex-1 min-h-0 w-full max-w-[1280px] mx-auto px-4 md:px-6 pt-4 pb-20 flex flex-col md:flex-row gap-4 md:gap-0 overflow-hidden ${isDraggingSplit ? 'select-none cursor-col-resize' : ''
-              }`}
-          >
-            {/* 左页：原文输入 */}
-            <div
-              className="flex-1 md:flex-initial min-h-0 min-w-0 flex flex-col md:pr-3.5 group/source"
-              style={isDesktop ? { flex: `${splitRatio} 1 0px` } : undefined}
-            >
-              <div className="flex items-center justify-between mb-3 shrink-0">
-                <span className="text-[11px] font-semibold tracking-[0.06em] uppercase text-[#787774] select-none">
-                  SOURCE · {sourceLabel}
-                </span>
-                <div className="flex items-center gap-0.5">
-                  <Tooltip content="朗读原文" disabled={!input.trim()}>
-                    <button
-                      type="button"
-                      onClick={() => speakText(input, sourceSpeakLang)}
-                      disabled={!input.trim()}
-                      className="h-6 w-6 rounded-md inline-flex items-center justify-center text-[#787774] hover:text-[#191918] hover:bg-[#F3F3F1] dark:hover:text-[#ECECEB] dark:hover:bg-[#262625] transition-colors disabled:opacity-30 disabled:pointer-events-none"
-                    >
-                      <Volume2 size={14} />
-                    </button>
-                  </Tooltip>
-                  {input && (
-                    <Tooltip content="清空原文与译文">
-                      <button
-                        type="button"
-                        onClick={clearAll}
-                        className="h-6 w-6 rounded-md inline-flex items-center justify-center text-[#787774] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                      >
-                        <X size={14} />
-                      </button>
-                    </Tooltip>
-                  )}
-                </div>
-              </div>
-
-              <textarea
-                ref={inputRef}
-                value={input}
-                onChange={(e) => {
-                  // 打字先同步作废旧请求，别等 effect —— 晚一帧旧译文还会闪一下
-                  cancelTranslation()
-                  setInput(e.target.value)
-                  if (error) setError('')
-                }}
-                onCompositionStart={() => {
-                  cancelTranslation()
-                  setIsComposing(true)
-                }}
-                onCompositionEnd={() => setIsComposing(false)}
-                onKeyDown={(e) => {
-                  // 回车即翻译，Shift + 回车换行；翻不了的时候把回车让给默认的换行行为
-                  if (e.key !== 'Enter' || e.shiftKey || !canTranslate) return
-                  // 中文/日文输入法用回车确认候选词，这一下不能算「提交」
-                  if (e.nativeEvent.isComposing) return
-                  e.preventDefault()
-                  void handleTranslate()
-                }}
-                placeholder="输入或粘贴文本，回车立即翻译（Shift + Enter 换行）…"
-                className="w-full flex-1 bg-transparent resize-none outline-none break-words text-[16px] leading-[1.85] tracking-[-0.01em] text-[#191918] dark:text-[#ECECEB] placeholder:text-[#9A9996] dark:placeholder:text-[#6B6A67]"
-              />
-            </div>
-
-            {/* 渐隐极细中缝分栏条：桌面端可拖动调比例，双击复原 1:1 */}
-            <div
-              role="separator"
-              aria-orientation="vertical"
-              aria-valuenow={Math.round(splitRatio * 100)}
-              aria-label="拖动调整左右分栏比例，双击复原"
-              title="拖动调整左右比例 · 双击复原 1:1"
-              onPointerDown={handleSplitPointerDown}
-              onPointerMove={handleSplitPointerMove}
-              onPointerUp={handleSplitPointerUp}
-              onPointerCancel={handleSplitPointerUp}
-              onDoubleClick={handleSplitDoubleClick}
-              className="hidden md:flex items-center justify-center w-3 shrink-0 relative select-none cursor-col-resize z-10 group touch-none"
-            >
-              <div
-                className={`w-px h-full transition-colors ${isDraggingSplit
-                  ? 'bg-[#1C1C1C] dark:bg-[#ECECEB]'
-                  : 'bg-gradient-to-b from-transparent via-[#E6E6E3] dark:via-[#2E2E2C] to-transparent group-hover:via-[#9A9996]'
-                  }`}
-              />
-              <div
-                className={`absolute top-1/2 -translate-y-1/2 w-[3px] rounded-full transition-all duration-150 ${isDraggingSplit
-                  ? 'h-12 bg-[#1C1C1C] dark:bg-[#ECECEB]'
-                  : 'h-8 bg-transparent group-hover:bg-[#9A9996]'
-                  }`}
-              />
-              {isDraggingSplit && (
-                <div className="absolute top-0 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#1C1C1C] dark:bg-[#ECECEB] text-white dark:text-[#191918] text-[10px] font-mono tracking-tight shadow-md pointer-events-none whitespace-nowrap z-20">
-                  {Math.round(splitRatio * 100)}% : {Math.round((1 - splitRatio) * 100)}%
-                </div>
-              )}
-            </div>
-
-            {/* 移动端横向微分隔线 */}
-            <div className="md:hidden h-px w-full bg-[#EFEFED] dark:bg-[#2E2E2C] shrink-0" />
-
-            {/* 右页：译文呈现 */}
-            <div
-              className="flex-1 md:flex-initial min-h-0 min-w-0 flex flex-col md:pl-3.5 group/target"
-              style={isDesktop ? { flex: `${1 - splitRatio} 1 0px` } : undefined}
-            >
-              <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-[11px] font-semibold tracking-[0.06em] uppercase text-[#787774] select-none truncate">
-                    TRANSLATION · {langName(effectiveTarget)}
-                  </span>
-                  {isTranslating && (
-                    <Loader2 size={12} className="animate-spin text-[#787774] shrink-0" />
-                  )}
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <LiveTranslateTimer
-                    variant="full"
-                    isTranslating={isTranslating}
-                    elapsed={elapsed}
-                    ocrTiming={ocrTiming}
-                  />
-                  <TranslationSpeakButton lang={effectiveTarget} />
-                </div>
-              </div>
-
-              <TranslationOutput isTranslating={isTranslating} progress={progress} />
-            </div>
-          </div>
-
-          {/* ================= 3. 底部居中「悬浮操作 Dock」（内置 OCR 滚翻槽位） ================= */}
-          <div className="absolute inset-x-0 bottom-4 md:bottom-5 px-4 flex justify-center pointer-events-none z-20">
-            <div className="pointer-events-auto w-fit max-w-full rounded-full border border-[#E6E6E3] dark:border-[#2E2E2C] bg-white/95 dark:bg-[#20201F]/95 backdrop-blur-md shadow-[0_12px_36px_rgba(25,25,24,0.08),0_2px_6px_rgba(25,25,24,0.04)] px-2 py-1.5">
-              <OcrProgressBar run={ocrSnapshot.run}>
-                <div className="flex items-center gap-1">
-                  {/* 截图取字 + OCR 语言小触发器 */}
-                  <div className="inline-flex items-center rounded-full hover:bg-[#F3F3F1] dark:hover:bg-[#2A2A29] transition-colors">
-                    <Tooltip content="框选屏幕区域，识别其中的文字">
-                      <button
-                        type="button"
-                        onClick={() => void platform.native.startCapture()}
-                        disabled={!platform.native.startCapture}
-                        className="h-7 pl-2.5 pr-1.5 rounded-l-full text-[12px] font-medium text-[#686764] dark:text-[#A1A09C] hover:text-[#191918] dark:hover:text-[#ECECEB] inline-flex items-center gap-1.5 transition-colors disabled:opacity-40 whitespace-nowrap"
-                      >
-                        <ScanText size={13.5} />
-                        <span className="hidden sm:inline">截图取字</span>
-                      </button>
-                    </Tooltip>
-                    <Popover open={ocrLangMenuOpen} onOpenChange={setOcrLangMenuOpen}>
-                      <PopoverTrigger asChild>
-                        <button
-                          type="button"
-                          className="h-7 w-[46px] justify-center rounded-r-full text-[11px] text-[#787774] hover:text-[#191918] dark:hover:text-[#ECECEB] inline-flex items-center gap-0.5 transition-colors whitespace-nowrap"
-                          title="选择截图识别语言 (OCR)"
-                        >
-                          <span>{ocrShort}</span>
-                          <ChevronDown size={11} />
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent side="top" align="start" className="w-[172px] p-1.5">
-                        <div className="px-2 py-1 text-[10.5px] font-medium text-[#787774]">
-                          截图识别语言 (OCR)
-                        </div>
-                        {OCR_LANGUAGES.map((opt) => {
-                          const active = ocrLang === opt.value
-                          return (
-                            <button
-                              key={opt.value}
-                              type="button"
-                              onClick={() => {
-                                setOcrLang(opt.value)
-                                setOcrLangMenuOpen(false)
-                              }}
-                              className="w-full px-2 py-1.5 rounded-md text-[12px] flex items-center justify-between text-left hover:bg-[#F3F3F1] dark:hover:bg-[#262625] transition-colors"
-                            >
-                              <span className={active ? 'font-medium text-[#191918] dark:text-[#ECECEB]' : 'text-[#686764] dark:text-[#A1A09C]'}>
-                                {opt.label}
-                              </span>
-                              {active && <Check size={12.5} />}
-                            </button>
-                          )
-                        })}
-                      </PopoverContent>
-                    </Popover>
-                  </div>
-
-                  {/* 合并断行开关芯片 */}
-                  <Tooltip content="清理从 PDF 或代码复制来的多余硬换行">
-                    <button
-                      type="button"
-                      onClick={() => setUnwrapLines(!unwrapLines)}
-                    className={`h-7 w-[84px] justify-center rounded-full text-[12px] font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${unwrapLines
-                        ? 'bg-[#F3F3F1] dark:bg-[#2E2E2C] text-[#191918] dark:text-[#ECECEB]'
-                        : 'text-[#686764] dark:text-[#A1A09C] hover:bg-[#F3F3F1] dark:hover:bg-[#2A2A29] hover:text-[#191918]'
-                        }`}
-                    >
-                      {unwrapLines && <Check size={12} strokeWidth={2.5} />}
-                      <span>合并断行</span>
-                    </button>
-                  </Tooltip>
-
-                  {/* 实时自动翻译开关芯片 */}
-                  <Tooltip content={`输入停顿 ${AUTO_DEBOUNCE_MS}ms 后自动翻译`}>
-                    <button
-                      type="button"
-                      onClick={() => setAutoTranslate(!autoTranslate)}
-                    className={`h-7 w-[72px] justify-center rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${autoTranslate
-                        ? 'bg-[#F3F3F1] dark:bg-[#2E2E2C] text-[#191918] dark:text-[#ECECEB]'
-                        : 'text-[#686764] dark:text-[#A1A09C] hover:bg-[#F3F3F1] dark:hover:bg-[#2A2A29] hover:text-[#191918]'
-                        }`}
-                    >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${autoTranslate ? 'bg-emerald-500' : 'bg-[#C8C8C4] dark:bg-[#555553]'
-                          }`}
-                      />
-                      <span>实时译</span>
-                    </button>
-                  </Tooltip>
-
-                  <span className="w-px h-4 bg-[#E6E6E3] dark:bg-[#353533] mx-1 shrink-0" />
-
-                    <span className="hidden sm:inline-block w-[58px] text-right font-mono text-[11px] text-[#787774] tabular-nums pr-1.5 whitespace-nowrap shrink-0">
-                      {input.length} 字
+                  <span>{targetLabel}</span>
+                  {targetLang === AUTO_TARGET && (
+                    <span className="text-[11px] font-normal text-notion-muted">
+                      → {langName(effectiveTarget)}
                     </span>
-
-                    {/* 关闭实时译或正在翻译时，主动作按钮为「立即翻译」；开启实时译时主动作直接给「复制译文」 */}
-                    {!autoTranslate || isTranslating ? (
-                      <button
-                        type="button"
-                        onClick={() => void handleTranslate()}
-                        disabled={!canTranslate}
-                        className="h-7 w-[92px] justify-center rounded-full bg-[#1C1C1C] text-white hover:bg-[#2E2E2E] dark:bg-[#ECECEB] dark:text-[#191918] dark:hover:bg-white text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors shrink-0 disabled:opacity-35 disabled:pointer-events-none"
-                      >
-                        {isTranslating ? (
-                          <>
-                            <Loader2 size={12.5} className="animate-spin" />
-                            <span>翻译中</span>
-                          </>
-                        ) : (
-                          <>
-                            <span>立即翻译</span>
-                            <ArrowRight size={12.5} />
-                          </>
-                        )}
-                      </button>
-                    ) : (
-                      <DockCopyButton />
+                  )}
+                  <ChevronDown size={12} className="text-notion-faint" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="center" className="w-[272px] p-2">
+                {/* 自动双向模式卡片 */}
+                <div className="p-1.5 rounded-lg bg-notion-50 dark:bg-[#252524] border border-[#EFEFED] dark:border-[#2E2E2C] mb-2">
+                  <button
+                    type="button"
+                    onClick={() => setTargetLang(AUTO_TARGET)}
+                    className="w-full flex items-center justify-between text-left px-1.5 py-1 rounded-md hover:bg-notion-150 dark:hover:bg-[#2E2E2C] transition-colors"
+                  >
+                    <div>
+                      <div className="text-[12px] font-semibold text-notion-ink dark:text-[#ECECEB]">
+                        自动双向
+                      </div>
+                      <div className="text-[10.5px] text-notion-muted">
+                        识别原文语种后自动互译
+                      </div>
+                    </div>
+                    {targetLang === AUTO_TARGET && (
+                      <Check size={13} className="text-notion-ink dark:text-[#ECECEB] shrink-0" />
                     )}
+                  </button>
+                  {targetLang === AUTO_TARGET && (
+                    <div className="mt-1.5 pt-1.5 border-t border-[#EFEFED] dark:border-[#2E2E2C] flex items-center justify-between gap-2 px-1.5">
+                      <span className="text-[11px] text-notion-muted shrink-0">我的母语</span>
+                      <div className="flex items-center gap-1">
+                        {(['zh', 'en', 'zh-TW'] as const).map((code) => (
+                          <button
+                            key={code}
+                            type="button"
+                            onClick={() => setPrimaryLang(code)}
+                            className={`h-6 px-2 rounded text-[11px] transition-colors ${primaryLang === code
+                              ? 'bg-notion-char text-white dark:bg-[#ECECEB] dark:text-notion-ink font-medium'
+                              : 'text-notion-muted hover:bg-notion-200 dark:hover:bg-[#30302E]'
+                              }`}
+                          >
+                            {code === 'zh' ? '简中' : code === 'zh-TW' ? '繁中' : '英文'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </OcrProgressBar>
-            </div>
+
+                <div className="px-2 py-1 text-[10.5px] font-medium text-notion-muted">常用目标语言</div>
+                <div className="flex flex-wrap gap-1 px-1 pb-2">
+                  {TARGET_QUICK.map((code) => {
+                    const active = targetLang === code
+                    return (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() => {
+                          setTargetLang(code)
+                          setTargetMenuOpen(false)
+                        }}
+                        className={`h-7 px-2.5 rounded-md text-[12px] transition-colors ${active
+                          ? 'bg-notion-char text-white dark:bg-[#ECECEB] dark:text-notion-ink font-medium'
+                          : 'bg-notion-150 text-notion-ink hover:bg-notion-200 dark:bg-[#262625] dark:text-[#ECECEB] dark:hover:bg-[#30302E]'
+                          }`}
+                      >
+                        {langName(code)}
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="h-px bg-[#EFEFED] dark:bg-[#2E2E2C] my-1" />
+                <div className="px-2 py-1 text-[10.5px] font-medium text-notion-muted">全部语言</div>
+                <div className="max-h-44 overflow-y-auto grid grid-cols-2 gap-0.5">
+                  {TARGET_OPTIONS.filter((item) => !TARGET_QUICK.includes(item.value)).map((item) => {
+                    const active = targetLang === item.value
+                    return (
+                      <button
+                        key={item.value}
+                        type="button"
+                        onClick={() => {
+                          setTargetLang(item.value)
+                          setTargetMenuOpen(false)
+                        }}
+                        className={`h-7 px-2 rounded-md text-left text-[12px] truncate flex items-center justify-between transition-colors ${active
+                          ? 'bg-notion-150 dark:bg-[#2E2E2C] font-semibold text-notion-ink dark:text-[#ECECEB]'
+                          : 'text-[#686764] dark:text-[#A1A09C] hover:bg-notion-150 dark:hover:bg-[#262625] hover:text-notion-ink dark:hover:text-[#ECECEB]'
+                          }`}
+                      >
+                        <span className="truncate">{item.label}</span>
+                        {active && <Check size={12} className="shrink-0" />}
+                      </button>
+                    )
+                  })}
+                </div>
+              </PopoverContent>
+            </Popover>
+
+            {/* 竖向微分隔线 + 引擎状态切换 */}
+            <span className="hidden sm:inline-block w-px h-4 bg-notion-300 dark:bg-[#353533] mx-1 shrink-0" />
+
+            <Popover open={engineMenuOpen} onOpenChange={setEngineMenuOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  className="hidden sm:inline-flex flex-1 min-w-0 justify-center h-7 px-2.5 rounded-full text-[11.5px] font-medium text-[#686764] dark:text-[#A1A09C] hover:text-notion-ink dark:hover:text-[#ECECEB] hover:bg-white dark:hover:bg-[#1B1B1A] items-center gap-1.5 transition-colors whitespace-nowrap"
+                  title={engineSummary}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${needsConfig
+                      ? 'bg-amber-500'
+                      : isTranslating
+                        ? 'bg-notion-char dark:bg-[#ECECEB] animate-pulse'
+                        : 'bg-emerald-500'
+                      }`}
+                  />
+                  <span>{currentApiLabel}</span>
+                  {needsConfig && (
+                    <span className="text-[10.5px] text-amber-600 dark:text-amber-400">未配置</span>
+                  )}
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-[240px] p-1.5">
+                <div className="px-2 py-1 text-[10.5px] font-medium text-notion-muted">翻译引擎</div>
+                {API_OPTIONS.map((opt) => {
+                  const active = api === opt.value
+                  const sub =
+                    opt.value === 'gtx'
+                      ? '免费免配置 · 响应快'
+                      : opt.value === 'openai'
+                        ? '流式输出 · 长文语境更自然'
+                        : opt.value === 'mymemory'
+                          ? '免费接口 · 需指定源语言'
+                          : '自托管开源接口'
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        setApi(opt.value)
+                        setEngineMenuOpen(false)
+                      }}
+                      className="w-full px-2 py-1.5 rounded-md flex items-center justify-between gap-2 text-left hover:bg-notion-150 dark:hover:bg-[#262625] transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[12px] font-medium text-notion-ink dark:text-[#ECECEB]">
+                          {opt.label}
+                        </div>
+                        <div className="text-[10.5px] text-notion-muted truncate">{sub}</div>
+                      </div>
+                      {active && <Check size={13} className="shrink-0 text-notion-ink dark:text-[#ECECEB]" />}
+                    </button>
+                  )
+                })}
+                <div className="h-px bg-[#EFEFED] dark:bg-[#2E2E2C] my-1" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEngineMenuOpen(false)
+                    openAppSettings('translate-api')
+                  }}
+                  className="w-full px-2 py-1.5 rounded-md flex items-center justify-between text-[12px] text-notion-muted hover:text-notion-ink dark:hover:text-[#ECECEB] hover:bg-notion-150 dark:hover:bg-[#262625] transition-colors"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Settings2 size={12.5} />
+                    <span>配置自定义翻译接口…</span>
+                  </span>
+                </button>
+              </PopoverContent>
+            </Popover>
+          </div>
+
+          {/* 右上角极简辅助操作（朗读设置 + 轻量历史弹层），不另起顶栏 */}
+          <div className="flex items-center gap-1 absolute right-4 md:right-5 top-1/2 -translate-y-1/2 pt-2">
+            <Tooltip content="朗读设置（音色、语速、音调）">
+              <button
+                type="button"
+                onClick={() => openAppSettings('speech')}
+                className="h-8 w-8 rounded-full inline-flex items-center justify-center text-notion-muted hover:text-notion-ink hover:bg-notion-150 dark:hover:text-[#ECECEB] dark:hover:bg-[#262625] transition-colors"
+              >
+                <Volume2 size={15} />
+              </button>
+            </Tooltip>
+            <TranslateHistoryPopover
+              open={showHistory}
+              onOpenChange={setShowHistory}
+              items={history}
+              onPick={(item) => {
+                setInput(item.data)
+                setShowHistory(false)
+              }}
+              onDelete={removeHistoryItem}
+              onClear={clearHistory}
+              onItemContextMenu={openHistoryMenu}
+            />
           </div>
         </div>
+
+        {/* 错误与引擎限制提示：居中限宽，不破坏编辑台通透感 */}
+        {(mymemoryAutoBlocked || error) && (
+          <div className="w-full max-w-[1160px] mx-auto px-5 md:px-10 pt-1 flex flex-col gap-2 shrink-0">
+            {mymemoryAutoBlocked && (
+              <ToolNotice tone="warn" icon={TriangleAlert}>
+                <span>MyMemory 不支持自动检测源语言，请指定源语言或改用 GTX。</span>
+              </ToolNotice>
+            )}
+            {error && (
+              <ToolNotice tone="error" icon={TriangleAlert}>
+                <p className="whitespace-pre-line">{error}</p>
+              </ToolNotice>
+            )}
+          </div>
+        )}
+
+        {/* ================= 2. 无边界双页摊开编辑台 ================= */}
+        <div
+          ref={splitContainerRef}
+          className={`flex-1 min-h-0 w-full max-w-[1280px] mx-auto px-4 md:px-6 pt-4 pb-20 flex flex-col md:flex-row gap-4 md:gap-0 overflow-hidden ${isDraggingSplit ? 'select-none cursor-col-resize' : ''
+            }`}
+        >
+          {/* 左页：原文输入 */}
+          <div
+            className="flex-1 md:flex-initial min-h-0 min-w-0 flex flex-col md:pr-3.5 group/source"
+            style={isDesktop ? { flex: `${splitRatio} 1 0px` } : undefined}
+          >
+            <div className="flex items-center justify-between mb-3 shrink-0">
+              <span className="text-[11px] font-semibold tracking-[0.06em] uppercase text-notion-muted select-none">
+                SOURCE · {sourceLabel}
+              </span>
+              <div className="flex items-center gap-0.5">
+                <Tooltip content="朗读原文" disabled={!input.trim()}>
+                  <button
+                    type="button"
+                    onClick={() => speakText(input, sourceSpeakLang)}
+                    disabled={!input.trim()}
+                    className="h-6 w-6 rounded-md inline-flex items-center justify-center text-notion-muted hover:text-notion-ink hover:bg-notion-150 dark:hover:text-[#ECECEB] dark:hover:bg-[#262625] transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                  >
+                    <Volume2 size={14} />
+                  </button>
+                </Tooltip>
+                {input && (
+                  <Tooltip content="清空原文与译文">
+                    <button
+                      type="button"
+                      onClick={clearAll}
+                      className="h-6 w-6 rounded-md inline-flex items-center justify-center text-notion-muted hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                    >
+                      <X size={14} />
+                    </button>
+                  </Tooltip>
+                )}
+              </div>
+            </div>
+
+            <textarea
+              ref={inputRef}
+              value={input}
+              onChange={(e) => {
+                // 打字先同步作废旧请求，别等 effect —— 晚一帧旧译文还会闪一下
+                cancelTranslation()
+                setInput(e.target.value)
+                if (error) setError('')
+              }}
+              onCompositionStart={() => {
+                cancelTranslation()
+                setIsComposing(true)
+              }}
+              onCompositionEnd={() => setIsComposing(false)}
+              onKeyDown={(e) => {
+                // 回车即翻译，Shift + 回车换行；翻不了的时候把回车让给默认的换行行为
+                if (e.key !== 'Enter' || e.shiftKey || !canTranslate) return
+                // 中文/日文输入法用回车确认候选词，这一下不能算「提交」
+                if (e.nativeEvent.isComposing) return
+                e.preventDefault()
+                void handleTranslate()
+              }}
+              placeholder="输入或粘贴文本，回车立即翻译（Shift + Enter 换行）…"
+              className="w-full flex-1 bg-transparent resize-none outline-none break-words text-[16px] leading-[1.85] tracking-[-0.01em] text-notion-ink dark:text-[#ECECEB] placeholder:text-notion-faint dark:placeholder:text-[#6B6A67]"
+            />
+          </div>
+
+          {/* 渐隐极细中缝分栏条：桌面端可拖动调比例，双击复原 1:1 */}
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-valuenow={Math.round(splitRatio * 100)}
+            aria-label="拖动调整左右分栏比例，双击复原"
+            title="拖动调整左右比例 · 双击复原 1:1"
+            onPointerDown={handleSplitPointerDown}
+            onPointerMove={handleSplitPointerMove}
+            onPointerUp={handleSplitPointerUp}
+            onPointerCancel={handleSplitPointerUp}
+            onDoubleClick={handleSplitDoubleClick}
+            className="hidden md:flex items-center justify-center w-3 shrink-0 relative select-none cursor-col-resize z-10 group touch-none"
+          >
+            <div
+              className={`w-px h-full transition-colors ${isDraggingSplit
+                ? 'bg-notion-char dark:bg-[#ECECEB]'
+                : 'bg-gradient-to-b from-transparent via-notion-300 dark:via-[#2E2E2C] to-transparent group-hover:via-notion-faint'
+                }`}
+            />
+            <div
+              className={`absolute top-1/2 -translate-y-1/2 w-[3px] rounded-full transition-all duration-150 ${isDraggingSplit
+                ? 'h-12 bg-notion-char dark:bg-[#ECECEB]'
+                : 'h-8 bg-transparent group-hover:bg-notion-faint'
+                }`}
+            />
+            {isDraggingSplit && (
+              <div className="absolute top-0 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-notion-char dark:bg-[#ECECEB] text-white dark:text-notion-ink text-[10px] font-mono tracking-tight shadow-md pointer-events-none whitespace-nowrap z-20">
+                {Math.round(splitRatio * 100)}% : {Math.round((1 - splitRatio) * 100)}%
+              </div>
+            )}
+          </div>
+
+          {/* 移动端横向微分隔线 */}
+          <div className="md:hidden h-px w-full bg-[#EFEFED] dark:bg-[#2E2E2C] shrink-0" />
+
+          {/* 右页：译文呈现 */}
+          <div
+            className="flex-1 md:flex-initial min-h-0 min-w-0 flex flex-col md:pl-3.5 group/target"
+            style={isDesktop ? { flex: `${1 - splitRatio} 1 0px` } : undefined}
+          >
+            <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-[11px] font-semibold tracking-[0.06em] uppercase text-notion-muted select-none truncate">
+                  TRANSLATION · {langName(effectiveTarget)}
+                </span>
+                {isTranslating && (
+                  <Loader2 size={12} className="animate-spin text-notion-muted shrink-0" />
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <LiveTranslateTimer
+                  variant="full"
+                  isTranslating={isTranslating}
+                  elapsed={elapsed}
+                  ocrTiming={ocrTiming}
+                />
+                <TranslationSpeakButton lang={effectiveTarget} />
+              </div>
+            </div>
+
+            <TranslationOutput isTranslating={isTranslating} progress={progress} />
+          </div>
+        </div>
+
+        {/* ================= 3. 底部居中「悬浮操作 Dock」（内置 OCR 滚翻槽位） ================= */}
+        <div className="absolute inset-x-0 bottom-4 md:bottom-5 px-4 flex justify-center pointer-events-none z-20">
+          <div className="pointer-events-auto w-fit max-w-full rounded-full border border-notion-300 dark:border-[#2E2E2C] bg-white/95 dark:bg-[#20201F]/95 backdrop-blur-md shadow-[0_12px_36px_rgba(25,25,24,0.08),0_2px_6px_rgba(25,25,24,0.04)] px-2 py-1.5">
+            <OcrProgressBar run={ocrSnapshot.run}>
+              <div className="flex items-center gap-1">
+                {/* 截图取字 + OCR 语言小触发器 */}
+                <div className="inline-flex items-center rounded-full hover:bg-notion-150 dark:hover:bg-[#2A2A29] transition-colors">
+                  <Tooltip content="框选屏幕区域，识别其中的文字">
+                    <button
+                      type="button"
+                      onClick={() => void platform.native.startCapture()}
+                      disabled={!platform.native.startCapture}
+                      className="h-7 pl-2.5 pr-1.5 rounded-l-full text-[12px] font-medium text-[#686764] dark:text-[#A1A09C] hover:text-notion-ink dark:hover:text-[#ECECEB] inline-flex items-center gap-1.5 transition-colors disabled:opacity-40 whitespace-nowrap"
+                    >
+                      <ScanText size={13.5} />
+                      <span className="hidden sm:inline">截图取字</span>
+                    </button>
+                  </Tooltip>
+                  <Popover open={ocrLangMenuOpen} onOpenChange={setOcrLangMenuOpen}>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        className="h-7 w-[46px] justify-center rounded-r-full text-[11px] text-notion-muted hover:text-notion-ink dark:hover:text-[#ECECEB] inline-flex items-center gap-0.5 transition-colors whitespace-nowrap"
+                        title="选择截图识别语言 (OCR)"
+                      >
+                        <span>{ocrShort}</span>
+                        <ChevronDown size={11} />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent side="top" align="start" className="w-[172px] p-1.5">
+                      <div className="px-2 py-1 text-[10.5px] font-medium text-notion-muted">
+                        截图识别语言 (OCR)
+                      </div>
+                      {OCR_LANGUAGES.map((opt) => {
+                        const active = ocrLang === opt.value
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => {
+                              setOcrLang(opt.value)
+                              setOcrLangMenuOpen(false)
+                            }}
+                            className="w-full px-2 py-1.5 rounded-md text-[12px] flex items-center justify-between text-left hover:bg-notion-150 dark:hover:bg-[#262625] transition-colors"
+                          >
+                            <span className={active ? 'font-medium text-notion-ink dark:text-[#ECECEB]' : 'text-[#686764] dark:text-[#A1A09C]'}>
+                              {opt.label}
+                            </span>
+                            {active && <Check size={12.5} />}
+                          </button>
+                        )
+                      })}
+                    </PopoverContent>
+                  </Popover>
+                </div>
+
+                {/* 合并断行开关芯片 */}
+                <Tooltip content="清理从 PDF 或代码复制来的多余硬换行">
+                  <button
+                    type="button"
+                    onClick={() => setUnwrapLines(!unwrapLines)}
+                    className={`h-7 w-[84px] justify-center rounded-full text-[12px] font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${unwrapLines
+                      ? 'bg-notion-150 dark:bg-[#2E2E2C] text-notion-ink dark:text-[#ECECEB]'
+                      : 'text-[#686764] dark:text-[#A1A09C] hover:bg-notion-150 dark:hover:bg-[#2A2A29] hover:text-notion-ink'
+                      }`}
+                  >
+                    {unwrapLines && <Check size={12} strokeWidth={2.5} />}
+                    <span>合并断行</span>
+                  </button>
+                </Tooltip>
+
+                {/* 实时自动翻译开关芯片 */}
+                <Tooltip content={`输入停顿 ${AUTO_DEBOUNCE_MS}ms 后自动翻译`}>
+                  <button
+                    type="button"
+                    onClick={() => setAutoTranslate(!autoTranslate)}
+                    className={`h-7 w-[72px] justify-center rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${autoTranslate
+                      ? 'bg-notion-150 dark:bg-[#2E2E2C] text-notion-ink dark:text-[#ECECEB]'
+                      : 'text-[#686764] dark:text-[#A1A09C] hover:bg-notion-150 dark:hover:bg-[#2A2A29] hover:text-notion-ink'
+                      }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${autoTranslate ? 'bg-emerald-500' : 'bg-[#C8C8C4] dark:bg-[#555553]'
+                        }`}
+                    />
+                    <span>实时译</span>
+                  </button>
+                </Tooltip>
+
+                <span className="w-px h-4 bg-notion-300 dark:bg-[#353533] mx-1 shrink-0" />
+
+                <span className="hidden sm:inline-block w-[58px] text-right font-mono text-[11px] text-notion-muted tabular-nums pr-1.5 whitespace-nowrap shrink-0">
+                  {input.length} 字
+                </span>
+
+                {/* 关闭实时译或正在翻译时，主动作按钮为「立即翻译」；开启实时译时主动作直接给「复制译文」 */}
+                {!autoTranslate || isTranslating ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleTranslate()}
+                    disabled={!canTranslate}
+                    className="h-7 w-[92px] justify-center rounded-full bg-notion-char text-white hover:bg-[#2E2E2E] dark:bg-[#ECECEB] dark:text-notion-ink dark:hover:bg-white text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors shrink-0 disabled:opacity-35 disabled:pointer-events-none"
+                  >
+                    {isTranslating ? (
+                      <>
+                        <Loader2 size={12.5} className="animate-spin" />
+                        <span>翻译中</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>立即翻译</span>
+                        <ArrowRight size={12.5} />
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <DockCopyButton />
+                )}
+              </div>
+            </OcrProgressBar>
+          </div>
+        </div>
+      </div>
     </ToolShell>
   )
 }

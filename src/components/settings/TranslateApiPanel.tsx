@@ -240,8 +240,8 @@ export default function TranslateApiPanel() {
   const presetChipClass = (active: boolean) =>
     `h-7 px-2.5 rounded-[7px] border text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
       active
-        ? "bg-[var(--cf-accent)] border-[var(--cf-accent)] text-white"
-        : "bg-white border-[var(--cf-line)] text-[var(--cf-ink-2)] hover:border-[var(--cf-accent)] hover:text-[var(--cf-ink)]"
+        ? "bg-cobalt border-cobalt text-white"
+        : "bg-white border-line text-ink-2 hover:border-cobalt hover:text-ink"
     }`;
 
   return (
@@ -316,7 +316,7 @@ export default function TranslateApiPanel() {
               </button>
             </div>
             {activePreset?.note && (
-              <p className="text-[11.5px] leading-relaxed text-[var(--cf-ochre)]">
+              <p className="text-[11.5px] leading-relaxed text-ochre">
                 {activePreset.note}
               </p>
             )}
@@ -394,9 +394,9 @@ export default function TranslateApiPanel() {
               </SettingButton>
             </div>
             {fetchModelsError ? (
-              <p className="text-[11.5px] text-[var(--cf-danger)]">{fetchModelsError}</p>
+              <p className="text-[11.5px] text-danger">{fetchModelsError}</p>
             ) : formConfig.openai.model ? (
-              <p className="text-[11.5px] text-[var(--cf-muted)]">
+              <p className="text-[11.5px] text-ink-muted">
                 当前：
                 <span className="font-mono">{formConfig.openai.model}</span>
               </p>
@@ -468,7 +468,7 @@ export default function TranslateApiPanel() {
         <SettingRow
           label={
             <span className="inline-flex items-center gap-2">
-              <KeyRound size={13} className="text-[var(--cf-ochre)]" />
+              <KeyRound size={13} className="text-ochre" />
               密钥以明文保存在本机配置文件
             </span>
           }
@@ -483,7 +483,7 @@ export default function TranslateApiPanel() {
             {testSummary && (
               <span
                 className={`truncate ${
-                  testSummary.ok ? "text-[var(--cf-jade)]" : "text-[var(--cf-danger)]"
+                  testSummary.ok ? "text-jade" : "text-danger"
                 }`}
                 title={testSummary.text}
               >

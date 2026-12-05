@@ -145,8 +145,8 @@ export default function BackupPanel() {
     <div className="flex flex-col gap-4">
       {/* 旧凭据泄漏提醒：只提示一次，用户确认后收起 */}
       {syncSecretsInfo.legacyDropped.length > 0 && (
-        <div className="p-3.5 rounded-[10px] border border-[#FDE68A] bg-[var(--cf-ochre-wash)] flex items-start gap-2.5">
-          <AlertTriangle className="w-4 h-4 text-[var(--cf-ochre)] shrink-0 mt-0.5" />
+        <div className="p-3.5 rounded-[10px] border border-[#FDE68A] bg-ochre-wash flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-ochre shrink-0 mt-0.5" />
           <div className="min-w-0 flex-1 text-[12px] leading-relaxed text-[#92400E]">
             <div className="font-semibold text-[13px]">
               已清理旧版明文保存的 Cloudflare 凭据
@@ -198,10 +198,10 @@ export default function BackupPanel() {
         >
           <div className="flex items-center gap-2">
             <span className="hidden sm:flex flex-col items-end leading-tight mr-1">
-              <span className="text-[13.5px] font-semibold font-mono text-[var(--cf-ink)]">
+              <span className="text-[13.5px] font-semibold font-mono text-ink">
                 {aliveCount}
               </span>
-              <span className="text-[11px] text-[var(--cf-muted)]">篇本地文档</span>
+              <span className="text-[11px] text-ink-muted">篇本地文档</span>
             </span>
             <SettingButton
               disabled={isOperating || !isConfigured}
@@ -227,7 +227,7 @@ export default function BackupPanel() {
         <SettingRow
           label={
             <span className="inline-flex items-center gap-2">
-              <RotateCcw size={13} className="text-[var(--cf-danger)]" />
+              <RotateCcw size={13} className="text-danger" />
               以云端覆盖本地
             </span>
           }
@@ -314,7 +314,7 @@ export default function BackupPanel() {
           stack
           label="同步口令"
           badge={
-            <span className="text-[11.5px] font-normal text-[var(--cf-muted)]">
+            <span className="text-[11.5px] font-normal text-ink-muted">
               Worker 的 SYNC_TOKEN
             </span>
           }
@@ -442,20 +442,20 @@ export default function BackupPanel() {
       {/* ================= 部署指引 ================= */}
       <SettingGroup title="部署自己的 Worker" meta="整个过程约 3 分钟">
         <details className="group" data-setting-id="backup-deploy">
-          <summary className="px-4 py-3 flex items-center gap-2 text-[13px] font-medium text-[var(--cf-ink)] cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden hover:bg-[var(--cf-wash)] transition-colors">
+          <summary className="px-4 py-3 flex items-center gap-2 text-[13px] font-medium text-ink cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden hover:bg-wash transition-colors">
             <ChevronRight
               size={14}
-              className="text-[var(--cf-muted)] transition-transform group-open:rotate-90 shrink-0"
+              className="text-ink-muted transition-transform group-open:rotate-90 shrink-0"
             />
-            <Server size={14} className="text-[var(--cf-muted)] shrink-0" />
+            <Server size={14} className="text-ink-muted shrink-0" />
             <span className="flex-1 min-w-0">为什么这套方案不会再泄漏</span>
             <SettingPill>展开步骤</SettingPill>
           </summary>
 
-          <div className="px-4 pb-4 pt-1 flex flex-col gap-3.5 border-t border-[var(--cf-line-soft)]">
-            <p className="text-[12px] leading-relaxed text-[var(--cf-muted)] mt-3">
+          <div className="px-4 pb-4 pt-1 flex flex-col gap-3.5 border-t border-line-soft">
+            <p className="text-[12px] leading-relaxed text-ink-muted mt-3">
               客户端只保存「Worker 地址 + 同步口令」，
-              <strong className="text-[var(--cf-ink)]">
+              <strong className="text-ink">
                 不再保存 Cloudflare API Token
               </strong>
               ； 笔记在本地加密后上传，Worker 与 KV
@@ -463,7 +463,7 @@ export default function BackupPanel() {
               抓到的密文没有口令也解不开。
             </p>
 
-            <ol className="text-[12px] text-[var(--cf-ink-2)] leading-relaxed space-y-2 list-decimal list-inside marker:text-[var(--cf-faint)]">
+            <ol className="text-[12px] text-ink-2 leading-relaxed space-y-2 list-decimal list-inside marker:text-faint">
               <li>
                 Workers &amp; Pages → Create application → Start with Hello
                 World，命名如 <span className="font-mono">devnotes-sync</span>
@@ -498,7 +498,7 @@ export default function BackupPanel() {
 
             <div className="relative">
               <div className="flex items-center justify-between gap-3 pb-1.5">
-                <span className="text-[11.5px] text-[var(--cf-muted)]">
+                <span className="text-[11.5px] text-ink-muted">
                   Worker 网关脚本（与仓库 cloudflare/sync-worker 同源）
                 </span>
                 <SettingButton
@@ -507,8 +507,8 @@ export default function BackupPanel() {
                 >
                   {copied ? (
                     <>
-                      <Check size={13} className="text-[var(--cf-jade)]" />
-                      <span className="text-[var(--cf-jade)] font-semibold">
+                      <Check size={13} className="text-jade" />
+                      <span className="text-jade font-semibold">
                         已复制
                       </span>
                     </>
@@ -520,13 +520,13 @@ export default function BackupPanel() {
                   )}
                 </SettingButton>
               </div>
-              <pre className="p-3.5 bg-white/[0.04] text-[var(--cf-line)] rounded-[8px] font-mono text-[11px] leading-5 max-h-56 overflow-y-auto overscroll-contain select-text">
+              <pre className="p-3.5 bg-white/[0.04] text-line rounded-[8px] font-mono text-[11px] leading-5 max-h-56 overflow-y-auto overscroll-contain select-text">
                 {CLOUDFLARE_WORKER_SCRIPT}
               </pre>
             </div>
 
             {DEFAULT_SERVER_URL ? null : (
-              <p className="text-[11.5px] text-[var(--cf-muted)]">
+              <p className="text-[11.5px] text-ink-muted">
                 说明：旧版预置的第三方服务器地址已移除，必须填写你自己部署的
                 Worker。
               </p>
@@ -541,8 +541,8 @@ export default function BackupPanel() {
             className={`truncate ${
               testResult
                 ? testResult.ok
-                  ? "text-[var(--cf-jade)]"
-                  : "text-[var(--cf-danger)]"
+                  ? "text-jade"
+                  : "text-danger"
                 : ""
             }`}
           >

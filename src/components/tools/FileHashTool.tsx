@@ -164,23 +164,23 @@ export default function FileHashTool() {
               }}
               className={`m-3.5 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-7 text-center transition-colors ${
                 dragging
-                  ? 'border-[#1C1C1C] bg-[#F3F3F1]'
-                  : 'border-[#E6E6E3]'
+                  ? 'border-notion-char bg-notion-150'
+                  : 'border-notion-300'
               }`}
             >
-              <Upload size={18} className="text-[#787774]" />
-              <p className="text-[12.5px] font-semibold text-[#191918]">把文件拖到这里</p>
-              <button type="button" onClick={() => void pick()} className="text-[11.5px] font-semibold text-[#191918] underline decoration-[#D4D4D0] hover:decoration-[#1C1C1C]">
+              <Upload size={18} className="text-notion-muted" />
+              <p className="text-[12.5px] font-semibold text-notion-ink">把文件拖到这里</p>
+              <button type="button" onClick={() => void pick()} className="text-[11.5px] font-semibold text-notion-ink underline decoration-[#D4D4D0] hover:decoration-notion-char">
                 或点击选择文件
               </button>
               <p className={META}>大文件在后台流式计算，不会卡住界面</p>
             </div>
 
             {files.length > 0 && (
-              <ul className="divide-y divide-[#EAEAE7] border-t border-[#E6E6E3]">
+              <ul className="divide-y divide-notion-200 border-t border-notion-300">
                 {files.map((path) => (
                   <li key={path} className="flex items-center gap-2 px-3.5 py-2">
-                    <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-[#191918]" title={path}>
+                    <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-notion-ink" title={path}>
                       {path.split(/[\\/]/).pop()}
                     </span>
                     <button
@@ -189,7 +189,7 @@ export default function FileHashTool() {
                         setFiles((prev) => prev.filter((p) => p !== path))
                         setResults([])
                       }}
-                      className="text-[#787774] hover:text-rose-500"
+                      className="text-notion-muted hover:text-rose-500"
                     >
                       <X size={13} />
                     </button>
@@ -228,15 +228,15 @@ export default function FileHashTool() {
               </button>
               {progress && (
                 <div className="flex flex-col gap-1">
-                  <div className="flex items-center justify-between text-[10.5px] text-[#787774]">
+                  <div className="flex items-center justify-between text-[10.5px] text-notion-muted">
                     <span className="truncate">{progress.path.split(/[\\/]/).pop()}</span>
                     <span className="font-mono tabular-nums">
                       {Math.round((progress.readBytes / Math.max(1, progress.totalBytes)) * 100)}%
                     </span>
                   </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-[#F3F3F1]">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-notion-150">
                     <div
-                      className="h-full bg-[#1C1C1C] transition-[width] duration-150"
+                      className="h-full bg-notion-char transition-[width] duration-150"
                       style={{ width: `${Math.round((progress.readBytes / Math.max(1, progress.totalBytes)) * 100)}%` }}
                     />
                   </div>
@@ -322,7 +322,7 @@ export default function FileHashTool() {
                         algos.map((algo) => (
                           <div key={algo} className="flex items-center gap-2.5">
                             <span className={`${SECTION_LABEL} w-14 shrink-0`}>{algo.toUpperCase()}</span>
-                            <span className="min-w-0 flex-1 break-all font-mono text-[11.5px] text-[#191918]">
+                            <span className="min-w-0 flex-1 break-all font-mono text-[11.5px] text-notion-ink">
                               {item.digests[algo]}
                             </span>
                             {item.digests[algo] && <CopyButton value={item.digests[algo] as string} label={`复制 ${algo.toUpperCase()}`} size={13} />}

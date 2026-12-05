@@ -658,7 +658,7 @@ export default function CherryMarkdownEditor({
 
   return (
     <div
-      className={`cherry-notes-editor flex h-full min-h-0 flex-col ${className}`}
+      className={`cherry-notes-editor relative box-border bg-transparent flex h-full min-h-0 flex-col ${className}`}
       onContextMenu={handleContextMenu}
     >
       {/* 预览态是只读的，工具栏上每一颗按钮都点不出效果，连同视图切换一起收掉。
@@ -681,7 +681,7 @@ export default function CherryMarkdownEditor({
 
         {/* 右侧悬浮操作胶囊 */}
         <div className="absolute inset-y-0 right-4 z-20 flex flex-col items-end justify-center py-3 select-none pointer-events-none">
-          <div className="w-[34px] flex flex-col items-center gap-0.5 p-1.5 rounded-full border border-[var(--cf-glass-line)] bg-[var(--cf-glass-strong)] shadow-[var(--cf-shadow-float)] backdrop-blur-md pointer-events-auto">
+          <div className="w-[34px] flex flex-col items-center gap-0.5 p-1.5 rounded-full border border-glass-line bg-glass-strong shadow-float backdrop-blur-md pointer-events-auto">
             {/* 返回顶部 */}
             {backToTop && (
               <>
@@ -692,14 +692,14 @@ export default function CherryMarkdownEditor({
                     onClick={backToTop.onClick}
                     className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors cursor-pointer ${
                       backToTop.visible
-                        ? 'text-[var(--cf-accent)] bg-[var(--cf-accent-wash)] hover:bg-[var(--cf-accent-wash)]'
-                        : 'text-[var(--cf-faint)]/60 hover:bg-[rgba(17,21,28,0.05)] hover:text-[var(--cf-ink)]'
+                        ? 'text-cobalt bg-cobalt-wash hover:bg-cobalt-wash'
+                        : 'text-faint/60 hover:bg-[rgba(17,21,28,0.05)] hover:text-ink'
                     }`}
                   >
                     <ArrowUpToLine className="h-3.5 w-3.5" />
                   </button>
                 </Tooltip>
-                <span className="w-4 h-px bg-[var(--cf-line)] my-0.5" />
+                <span className="w-4 h-px bg-line my-0.5" />
               </>
             )}
 
@@ -709,13 +709,13 @@ export default function CherryMarkdownEditor({
                 type="button"
                 aria-label="目录大纲"
                 onClick={toggleOutline}
-                className="flex h-6 w-6 items-center justify-center rounded-lg text-[var(--cf-muted)] hover:bg-[rgba(17,21,28,0.05)] hover:text-[var(--cf-ink)] transition-colors cursor-pointer"
+                className="flex h-6 w-6 items-center justify-center rounded-lg text-ink-muted hover:bg-[rgba(17,21,28,0.05)] hover:text-ink transition-colors cursor-pointer"
               >
                 <ListTree className="h-3.5 w-3.5" />
               </button>
             </Tooltip>
 
-            <span className="w-4 h-px bg-[var(--cf-line)] my-0.5" />
+            <span className="w-4 h-px bg-line my-0.5" />
 
             {/* 搜索 */}
             {onOpenSearch && (
@@ -724,7 +724,7 @@ export default function CherryMarkdownEditor({
                   type="button"
                   aria-label="搜索替换"
                   onClick={onOpenSearch}
-                  className="flex h-6 w-6 items-center justify-center rounded-lg text-[var(--cf-muted)] hover:bg-[rgba(17,21,28,0.05)] hover:text-[var(--cf-ink)] transition-colors cursor-pointer"
+                  className="flex h-6 w-6 items-center justify-center rounded-lg text-ink-muted hover:bg-[rgba(17,21,28,0.05)] hover:text-ink transition-colors cursor-pointer"
                 >
                   <Search className="h-3.5 w-3.5" />
                 </button>
@@ -738,7 +738,7 @@ export default function CherryMarkdownEditor({
                   type="button"
                   aria-label="全屏"
                   onClick={onToggleFullscreen}
-                  className="flex h-6 w-6 items-center justify-center rounded-lg text-[var(--cf-muted)] hover:bg-[rgba(17,21,28,0.05)] hover:text-[var(--cf-ink)] transition-colors cursor-pointer"
+                  className="flex h-6 w-6 items-center justify-center rounded-lg text-ink-muted hover:bg-[rgba(17,21,28,0.05)] hover:text-ink transition-colors cursor-pointer"
                 >
                   <Maximize2 className="h-3.5 w-3.5" />
                 </button>
@@ -753,7 +753,7 @@ export default function CherryMarkdownEditor({
                   aria-label="预览阅读"
                   onClick={onTogglePreview}
                   className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors cursor-pointer ${
-                    preview ? "bg-[var(--cf-accent-wash)] text-[var(--cf-accent)]" : "text-[var(--cf-muted)] hover:bg-[rgba(17,21,28,0.05)] hover:text-[var(--cf-ink)]"
+                    preview ? "bg-cobalt-wash text-cobalt" : "text-ink-muted hover:bg-[rgba(17,21,28,0.05)] hover:text-ink"
                   }`}
                 >
                   <Presentation className="h-3.5 w-3.5" />
@@ -762,13 +762,13 @@ export default function CherryMarkdownEditor({
             )}
 
             {/* 导出 */}
-            <span className="w-4 h-px bg-[var(--cf-line)] my-0.5" />
+            <span className="w-4 h-px bg-line my-0.5" />
             <Tooltip content="导出" placement="right">
               <button
                 type="button"
                 aria-label="导出"
                 onClick={() => handleCommand({ id: 'export', label: '导出', icon: Download, group: 6 }, document.body)}
-                className="flex h-6 w-6 items-center justify-center rounded-lg text-[var(--cf-muted)] hover:bg-[rgba(17,21,28,0.05)] hover:text-[var(--cf-ink)] transition-colors cursor-pointer"
+                className="flex h-6 w-6 items-center justify-center rounded-lg text-ink-muted hover:bg-[rgba(17,21,28,0.05)] hover:text-ink transition-colors cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
               </button>

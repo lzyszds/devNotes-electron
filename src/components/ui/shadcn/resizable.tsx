@@ -71,19 +71,19 @@ const ResizableHandle = ({
           className="relative flex h-full w-full items-center justify-center"
         >
           {/* 中轴引导线 */}
-          <div className="h-full w-[1px] rounded-full bg-transparent transition-colors group-hover:bg-[var(--cf-line)] group-data-[resize-handle-state=drag]:bg-[var(--cf-accent)]/40" />
+          <div className="h-full w-[1px] rounded-full bg-transparent transition-colors group-hover:bg-line group-data-[resize-handle-state=drag]:bg-cobalt/40" />
           {/* 居中胶囊把手：默认 --cf-faint，hover / 拖拽亮成靛蓝，提示“可拖”但不抢视觉 */}
           {withHandle && (
             <div className="
               absolute top-1/2 -translate-y-1/2 w-[4px] rounded-full transition-all duration-150 shadow-2xs
-              h-8 bg-[var(--cf-faint)]/35
-              group-hover:h-11 group-hover:bg-[var(--cf-faint)]
-              group-data-[resize-handle-state=drag]:h-12 group-data-[resize-handle-state=drag]:bg-[var(--cf-accent)] group-data-[resize-handle-state=drag]:scale-105
+              h-8 bg-faint/35
+              group-hover:h-11 group-hover:bg-faint
+              group-data-[resize-handle-state=drag]:h-12 group-data-[resize-handle-state=drag]:bg-cobalt group-data-[resize-handle-state=drag]:scale-105
             " />
           )}
           {/* 拖拽百分比微提示 */}
           {badge && (
-            <div className="pointer-events-none absolute top-2 left-1/2 z-20 hidden -translate-x-1/2 whitespace-nowrap rounded-full border border-white/10 bg-[var(--cf-ink)]/92 px-2 py-0.5 font-mono text-[10px] tracking-tight text-white shadow-md group-data-[resize-handle-state=drag]:block">
+            <div className="pointer-events-none absolute top-2 left-1/2 z-20 hidden -translate-x-1/2 whitespace-nowrap rounded-full border border-white/10 bg-ink/92 px-2 py-0.5 font-mono text-[10px] tracking-tight text-white shadow-md group-data-[resize-handle-state=drag]:block">
               {badge}
             </div>
           )}
@@ -95,7 +95,7 @@ const ResizableHandle = ({
   return (
     <ResizablePrimitive.PanelResizeHandle
       className={cn(
-        "group relative z-20 flex w-px shrink-0 select-none items-center justify-center bg-[var(--cf-line)] transition-colors cursor-col-resize touch-none hover:bg-[var(--cf-accent)]/35 data-[resize-handle-state=drag]:bg-[var(--cf-accent)]/60 focus-visible:outline-none data-[panel-group-direction=vertical]:h-px data-[panel-group-direction=vertical]:w-full data-[panel-group-direction=vertical]:cursor-row-resize",
+        "group relative z-20 flex w-px shrink-0 select-none items-center justify-center bg-line transition-colors cursor-col-resize touch-none hover:bg-cobalt/35 data-[resize-handle-state=drag]:bg-cobalt/60 focus-visible:outline-none data-[panel-group-direction=vertical]:h-px data-[panel-group-direction=vertical]:w-full data-[panel-group-direction=vertical]:cursor-row-resize",
         /* 左右各扩 4px 隐形热区，保证 1px 细线好抓不丢手 */
         "after:absolute after:inset-y-0 after:left-1/2 after:w-2.5 after:-translate-x-1/2 data-[panel-group-direction=vertical]:after:left-0 data-[panel-group-direction=vertical]:after:h-2.5 data-[panel-group-direction=vertical]:after:w-full data-[panel-group-direction=vertical]:after:-translate-y-1/2 data-[panel-group-direction=vertical]:after:translate-x-0",
         className
@@ -110,12 +110,12 @@ const ResizableHandle = ({
         {withHandle && (
           <div className="
             pointer-events-none z-10 h-7 w-[3px] rounded-full bg-transparent opacity-0 transition-all duration-150
-            group-hover:bg-[var(--cf-faint)] group-hover:opacity-100
-            group-data-[resize-handle-state=drag]:h-10 group-data-[resize-handle-state=drag]:bg-[var(--cf-accent)] group-data-[resize-handle-state=drag]:opacity-100
+            group-hover:bg-faint group-hover:opacity-100
+            group-data-[resize-handle-state=drag]:h-10 group-data-[resize-handle-state=drag]:bg-cobalt group-data-[resize-handle-state=drag]:opacity-100
           " />
         )}
         {badge && (
-          <div className="pointer-events-none absolute top-2 left-1/2 z-30 hidden -translate-x-1/2 whitespace-nowrap rounded-full border border-white/10 bg-[var(--cf-ink)]/92 px-2 py-0.5 font-mono text-[10px] tracking-tight text-white shadow-md group-data-[resize-handle-state=drag]:block">
+          <div className="pointer-events-none absolute top-2 left-1/2 z-30 hidden -translate-x-1/2 whitespace-nowrap rounded-full border border-white/10 bg-ink/92 px-2 py-0.5 font-mono text-[10px] tracking-tight text-white shadow-md group-data-[resize-handle-state=drag]:block">
             {badge}
           </div>
         )}

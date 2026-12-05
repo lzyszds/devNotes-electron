@@ -104,10 +104,10 @@ export default function TimestampTool({ isActive = true }: { isActive?: boolean 
               <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
             </span>
             <div className="min-w-0">
-              <div className="font-mono text-[28px] font-semibold tracking-tight leading-none text-[#191918] tabular-nums">
+              <div className="font-mono text-[28px] font-semibold tracking-tight leading-none text-notion-ink tabular-nums">
                 {currentTime.toLocaleTimeString('zh-CN', { hour12: false })}
               </div>
-              <p className="text-[11px] text-[#787774] mt-1.5">
+              <p className="text-[11px] text-notion-muted mt-1.5">
                 {currentTime.toLocaleDateString('zh-CN', {
                   year: 'numeric',
                   month: 'long',
@@ -119,15 +119,15 @@ export default function TimestampTool({ isActive = true }: { isActive?: boolean 
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
-            <div className="rounded-xl border border-[#E6E6E3] bg-[#FBFBFA] px-3.5 py-2">
-              <p className="text-[11px] text-[#787774] mb-1">秒 (Epoch)</p>
-              <p className="font-mono text-[13px] font-semibold text-[#191918] tabular-nums">
+            <div className="rounded-xl border border-notion-300 bg-notion-50 px-3.5 py-2">
+              <p className="text-[11px] text-notion-muted mb-1">秒 (Epoch)</p>
+              <p className="font-mono text-[13px] font-semibold text-notion-ink tabular-nums">
                 {Math.floor(currentTime.getTime() / 1000)}
               </p>
             </div>
-            <div className="rounded-xl border border-[#E6E6E3] bg-[#FBFBFA] px-3.5 py-2">
-              <p className="text-[11px] text-[#787774] mb-1">毫秒 (Millis)</p>
-              <p className="font-mono text-[13px] font-semibold text-[#191918] tabular-nums">
+            <div className="rounded-xl border border-notion-300 bg-notion-50 px-3.5 py-2">
+              <p className="text-[11px] text-notion-muted mb-1">毫秒 (Millis)</p>
+              <p className="font-mono text-[13px] font-semibold text-notion-ink tabular-nums">
                 {currentTime.getTime()}
               </p>
             </div>
@@ -163,12 +163,12 @@ export default function TimestampTool({ isActive = true }: { isActive?: boolean 
 
             <div className="mt-auto">
               {timestampResult ? (
-                <div className="p-3 rounded-xl bg-[#FBFBFA] border border-[#E6E6E3] flex items-center justify-between gap-3">
+                <div className="p-3 rounded-xl bg-notion-50 border border-notion-300 flex items-center justify-between gap-3">
                   <div className="flex flex-col min-w-0">
-                    <span className="text-[11px] text-[#787774] mb-0.5">
+                    <span className="text-[11px] text-notion-muted mb-0.5">
                       本地时间
                     </span>
-                    <span className="text-[13px] font-semibold text-[#191918] truncate">
+                    <span className="text-[13px] font-semibold text-notion-ink truncate">
                       {timestampResult}
                     </span>
                   </div>
@@ -178,7 +178,7 @@ export default function TimestampTool({ isActive = true }: { isActive?: boolean 
                   </div>
                 </div>
               ) : (
-                <div className="h-[58px] border border-dashed border-[#E6E6E3] rounded-xl flex items-center justify-center text-[11px] text-[#9A9996]">
+                <div className="h-[58px] border border-dashed border-notion-300 rounded-xl flex items-center justify-center text-[11px] text-notion-faint">
                   等待输入…
                 </div>
               )}
@@ -207,12 +207,12 @@ export default function TimestampTool({ isActive = true }: { isActive?: boolean 
 
             <div className="mt-auto">
               {dateResult ? (
-                <div className="p-3 rounded-xl bg-[#FBFBFA] border border-[#E6E6E3] flex items-center justify-between gap-3">
+                <div className="p-3 rounded-xl bg-notion-50 border border-notion-300 flex items-center justify-between gap-3">
                   <div className="flex flex-col min-w-0">
-                    <span className="text-[11px] text-[#787774] mb-0.5">
+                    <span className="text-[11px] text-notion-muted mb-0.5">
                       UNIX 时间戳
                     </span>
-                    <span className="text-[13px] font-semibold text-[#191918] truncate">
+                    <span className="text-[13px] font-semibold text-notion-ink truncate">
                       {dateResult}
                     </span>
                   </div>
@@ -222,7 +222,7 @@ export default function TimestampTool({ isActive = true }: { isActive?: boolean 
                   </div>
                 </div>
               ) : (
-                <div className="h-[58px] border border-dashed border-[#E6E6E3] rounded-xl flex items-center justify-center text-[11px] text-[#9A9996]">
+                <div className="h-[58px] border border-dashed border-notion-300 rounded-xl flex items-center justify-center text-[11px] text-notion-faint">
                   等待选择日期…
                 </div>
               )}

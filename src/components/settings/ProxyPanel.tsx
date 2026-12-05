@@ -109,22 +109,22 @@ const ROUTE_MODES: Array<{
   title: string;
   description: string;
 }> = [
-  {
-    id: "rule",
-    title: "规则",
-    description: "国内直连，境外流量走当前节点",
-  },
-  {
-    id: "global",
-    title: "全局",
-    description: "所有系统流量均通过当前节点转发",
-  },
-  {
-    id: "direct",
-    title: "直连",
-    description: "暂停代理转发，系统网络恢复直连",
-  },
-];
+    {
+      id: "rule",
+      title: "规则",
+      description: "国内直连，境外流量走当前节点",
+    },
+    {
+      id: "global",
+      title: "全局",
+      description: "所有系统流量均通过当前节点转发",
+    },
+    {
+      id: "direct",
+      title: "直连",
+      description: "暂停代理转发，系统网络恢复直连",
+    },
+  ];
 
 function readStored(key: string): string {
   try {
@@ -183,7 +183,7 @@ function latencyMeta(latency?: Latency): {
   if (latency.state === "testing") {
     return {
       text: "测速中",
-      textTone: "text-[var(--cf-muted)]",
+      textTone: "text-ink-muted",
       barTone: "bg-[#E4E4E7]",
       level: 0,
     };
@@ -208,7 +208,7 @@ function latencyMeta(latency?: Latency): {
   if (ms <= 180) {
     return {
       text: `${ms} ms`,
-      textTone: "text-[var(--cf-ochre)]",
+      textTone: "text-ochre",
       barTone: "bg-amber-500",
       level: 3,
     };
@@ -347,9 +347,9 @@ export default function ProxyPanel() {
       const target = event.target as HTMLElement | null;
       const typing = Boolean(
         target &&
-          (target.tagName === "INPUT" ||
-            target.tagName === "TEXTAREA" ||
-            target.isContentEditable),
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable),
       );
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -756,7 +756,7 @@ export default function ProxyPanel() {
               "inline-flex h-6 max-w-full shrink cursor-pointer items-center gap-1.5 rounded-full border px-2.5 font-mono text-[11px] tabular-nums transition-colors",
               proxyOn
                 ? "border-emerald-500/20 bg-emerald-50/90 text-emerald-700 hover:bg-emerald-100/80"
-                : "border-black/5 bg-[#F4F4F5] text-[var(--cf-muted)] hover:bg-[#E4E4E7]",
+                : "border-black/5 bg-[#F4F4F5] text-ink-muted hover:bg-[#E4E4E7]",
             )}
           >
             <span
@@ -783,7 +783,7 @@ export default function ProxyPanel() {
               <Terminal size={13} />
               复制终端代理
             </Button>
-            <span className="hidden h-7 items-center rounded-lg border border-black/6 bg-[#FAFAFA] px-2 font-mono text-[11px] text-[var(--cf-muted)] md:inline-flex">
+            <span className="hidden h-7 items-center rounded-lg border border-black/6  px-2 font-mono text-[11px] text-ink-muted md:inline-flex">
               sing-box
             </span>
             <Tooltip content="核心与订阅设置">
@@ -801,23 +801,15 @@ export default function ProxyPanel() {
         }
         scroll={false}
       >
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#FAFAFA] lg:flex-row">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
           {/* ============ 左侧控制柱：电源核心、分流滑块、订阅 ============ */}
-          <aside className="flex w-full shrink-0 flex-col justify-between gap-4 overflow-y-auto border-b border-black/6 bg-[#FAFAFA] p-4 lg:w-[296px] lg:border-r lg:border-b-0">
+          <aside className="flex w-full shrink-0 flex-col justify-between gap-4 overflow-y-auto border-b border-black/6  p-4 lg:w-[296px] lg:border-r lg:border-b-0">
             <div className="flex flex-col gap-4">
               <section
                 aria-label="代理开关"
-                className="relative flex flex-col items-center overflow-hidden rounded-2xl border border-black/6 bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+                className="relative flex flex-col items-center overflow-hidden rounded-2xl"
               >
-                <div
-                  aria-hidden
-                  className={cn(
-                    "pointer-events-none absolute -top-12 left-1/2 h-32 w-56 -translate-x-1/2 rounded-full blur-2xl transition-all duration-700",
-                    proxyOn
-                      ? "h-36 w-60 bg-gradient-to-r from-emerald-400/20 via-blue-400/15 to-emerald-300/20"
-                      : "bg-[#D4D4D8]/25",
-                  )}
-                />
+
                 <div className="relative mt-2 mb-1 flex items-center justify-center">
                   <div
                     className={cn(
@@ -830,13 +822,13 @@ export default function ProxyPanel() {
                         "relative flex h-[90px] w-[90px] items-center justify-center rounded-full border transition-colors duration-500",
                         proxyOn
                           ? "border-emerald-500/25 bg-emerald-50/40"
-                          : "border-[#E4E4E7]/70 bg-[#FAFAFA]/60",
+                          : "border-[#E4E4E7]/70 /60",
                       )}
                     >
                       {proxyOn && !prefersReducedMotion && (
                         <span
                           aria-hidden
-                          className="proxy-core-pulse pointer-events-none absolute inset-0 rounded-full border-2 border-[var(--cf-jade)]/45"
+                          className="proxy-core-pulse pointer-events-none absolute inset-0 rounded-full border-2 border-jade/45"
                         />
                       )}
                       <button
@@ -896,21 +888,21 @@ export default function ProxyPanel() {
                   <span className="text-[12px] font-medium text-[#3F3F46]">
                     路由分流
                   </span>
-                  <span className="rounded bg-[#E4E4E7]/60 px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--cf-muted)]">
+                  <span className="rounded bg-[#E4E4E7]/60 px-1.5 py-0.5 font-mono text-[10.5px] text-ink-muted">
                     sing-box
                   </span>
                 </div>
                 <div
                   role="radiogroup"
                   aria-label="分流模式"
-                  className="relative grid grid-cols-3 rounded-xl border border-black/4 bg-[#EFEFF1] p-1 text-[12px] font-medium"
+                  className="relative grid grid-cols-3 rounded-2xl bg-[#EFEFF1] p-1 text-[12px] font-medium"
                 >
                   <span
                     aria-hidden
                     className={cn(
                       "pointer-events-none absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/3)] rounded-[9px] border border-black/5 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.06),0_1px_1px_rgba(0,0,0,0.03)]",
                       !prefersReducedMotion &&
-                        "transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                      "transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
                     )}
                     style={{ transform: `translateX(${modeIndex * 100}%)` }}
                   />
@@ -928,7 +920,7 @@ export default function ProxyPanel() {
                           "relative z-10 cursor-pointer py-1.5 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-60",
                           selected
                             ? "font-semibold text-[#18181B]"
-                            : "font-medium text-[var(--cf-muted)] hover:text-[#3F3F46]",
+                            : "font-medium text-ink-muted hover:text-[#3F3F46]",
                         )}
                       >
                         {mode.title}
@@ -936,7 +928,7 @@ export default function ProxyPanel() {
                     );
                   })}
                 </div>
-                <p className="mt-2 px-1 text-[11.5px] leading-snug text-[var(--cf-muted)]">
+                <p className="mt-2 px-1 text-[11.5px] leading-snug text-ink-muted">
                   {modeCopy.description}
                 </p>
               </section>
@@ -975,7 +967,7 @@ export default function ProxyPanel() {
           </aside>
 
           {/* ============ 右侧：当前链路 + 节点矩阵 ============ */}
-          <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-white">
+          <section className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="shrink-0 border-b border-black/5 px-5 pt-4 pb-3">
               <ActiveTunnel
                 running={proxyOn}
@@ -1000,7 +992,7 @@ export default function ProxyPanel() {
                 <button
                   type="button"
                   onClick={() => setLogOpen(true)}
-                  className="mt-2 inline-flex cursor-pointer items-center gap-1 text-[11.5px] font-medium text-[var(--cf-muted)] hover:text-[#18181B]"
+                  className="mt-2 inline-flex cursor-pointer items-center gap-1 text-[11.5px] font-medium text-ink-muted hover:text-[#18181B]"
                 >
                   <Terminal size={12} />
                   内核日志
@@ -1008,13 +1000,13 @@ export default function ProxyPanel() {
               )}
             </div>
 
-            <div className="flex shrink-0 flex-col gap-2.5 border-b border-black/4 bg-white px-5 py-3">
+            <div className="flex shrink-0 flex-col gap-2.5 border-b border-black/4 px-5 py-3">
               <div
                 role="toolbar"
                 aria-label="节点筛选"
                 className="flex flex-wrap items-center gap-2"
               >
-                <div className="flex h-8 min-w-[180px] flex-1 items-center gap-2 rounded-lg border border-transparent bg-[#F4F4F5] px-2.5 transition-all focus-within:border-black/12 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#18181B]/10">
+                <div className="flex h-8 min-w-[180px] flex-1 items-center gap-2 rounded-lg border border-transparent bg-white px-2.5 transition-all ">
                   <Search size={14} className="shrink-0 text-[#A1A1AA]" />
                   <input
                     ref={searchRef}
@@ -1050,7 +1042,7 @@ export default function ProxyPanel() {
                   className="h-8 shrink-0 px-3 text-[12px] font-medium shadow-[0_1px_1px_rgba(0,0,0,0.02)]"
                 >
                   {testingAll ? (
-                    <Loader2 size={14} className="animate-spin text-[var(--cf-accent)]" />
+                    <Loader2 size={14} className="animate-spin text-cobalt" />
                   ) : (
                     <Zap size={14} />
                   )}
@@ -1068,8 +1060,8 @@ export default function ProxyPanel() {
                   className={cn(
                     "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[12px] font-medium transition-colors",
                     sortOrder !== "none"
-                      ? "border-[#2563EB]/25 bg-[var(--cf-accent-wash)] text-[#1D4ED8]"
-                      : "border-black/9 bg-white text-[#52525B] shadow-[0_1px_1px_rgba(0,0,0,0.02)] hover:bg-[#FAFAFA]",
+                      ? "border-[#2563EB]/25 bg-cobalt-wash text-[#1D4ED8]"
+                      : "border-black/9 bg-white text-[#52525B] shadow-[0_1px_1px_rgba(0,0,0,0.02)] hover:",
                   )}
                 >
                   <ArrowUpDown size={14} />
@@ -1133,10 +1125,10 @@ export default function ProxyPanel() {
                       onClick={() => setRegion(item.code)}
                       aria-pressed={selected}
                       className={cn(
-                        "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors",
+                        "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-[12px] font-medium transition-colors",
                         selected
                           ? "bg-[#18181B] text-white shadow-sm"
-                          : "bg-transparent text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#18181B]",
+                          : "bg-transparent text-[#52525B] hover:bg-white hover:text-[#18181B]",
                       )}
                     >
                       <span>{item.label}</span>
@@ -1156,7 +1148,7 @@ export default function ProxyPanel() {
 
             <div
               ref={matrixRef}
-              className="min-h-0 flex-1 overflow-y-auto bg-[#FAFAFA]/70 px-5 py-4"
+              className="min-h-0 flex-1 overflow-y-auto /70 px-5 py-4"
             >
               {filteredNodes.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-16 text-center">
@@ -1237,7 +1229,7 @@ export default function ProxyPanel() {
         title="内核日志"
         description="sing-box 最近一次启动或报错时写到的输出，方便排查内核起不来的原因。"
         icon={
-          <span className="flex h-6 w-6 items-center justify-center rounded-md border border-[var(--cf-line)] bg-[rgba(255,255,255,0.7)] text-[var(--cf-ink)]">
+          <span className="flex h-6 w-6 items-center justify-center rounded-md border border-line bg-[rgba(255,255,255,0.7)] text-ink">
             <Terminal size={13} />
           </span>
         }
@@ -1252,7 +1244,7 @@ export default function ProxyPanel() {
           </Button>
         }
       >
-        <pre className="mt-3.5 mb-2 max-h-[min(360px,calc(100vh-16rem))] overflow-y-auto overscroll-contain rounded-lg border border-[var(--cf-line)] bg-[rgba(255,255,255,0.7)] px-3 py-2 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap text-[var(--cf-muted)]">
+        <pre className="mt-3.5 mb-2 max-h-[min(360px,calc(100vh-16rem))] overflow-y-auto overscroll-contain rounded-lg border border-line bg-[rgba(255,255,255,0.7)] px-3 py-2 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap text-ink-muted">
           {state.log || "暂无内核日志"}
         </pre>
       </FormDialog>
@@ -1263,7 +1255,7 @@ export default function ProxyPanel() {
         title="导入代理节点"
         description="订阅地址会保存在本机，下次可直接点左侧「更新订阅」。"
         icon={
-          <span className="flex h-6 w-6 items-center justify-center rounded-md border border-[var(--cf-line)] bg-[rgba(255,255,255,0.7)] text-[var(--cf-ink)]">
+          <span className="flex h-6 w-6 items-center justify-center rounded-md border border-line bg-[rgba(255,255,255,0.7)] text-ink">
             <Plus size={13} />
           </span>
         }
@@ -1303,16 +1295,16 @@ export default function ProxyPanel() {
             value={importTab}
             onValueChange={(value) => setImportTab(value as ImportTab)}
           >
-            <TabsList className="mb-3 grid h-8 w-full grid-cols-2 items-stretch rounded-lg border border-[var(--cf-line)] bg-[var(--cf-wash)] p-0.5">
+            <TabsList className="mb-3 grid h-8 w-full grid-cols-2 items-stretch rounded-lg border border-line bg-wash p-0.5">
               <TabsTrigger
                 value="sub"
-                className="rounded-md text-[12px] font-medium text-[var(--cf-muted)] transition data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-[var(--cf-ink)] data-[state=active]:shadow-2xs"
+                className="rounded-md text-[12px] font-medium text-ink-muted transition data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-ink data-[state=active]:shadow-2xs"
               >
                 订阅链接
               </TabsTrigger>
               <TabsTrigger
                 value="manual"
-                className="rounded-md text-[12px] font-medium text-[var(--cf-muted)] transition data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-[var(--cf-ink)] data-[state=active]:shadow-2xs"
+                className="rounded-md text-[12px] font-medium text-ink-muted transition data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-ink data-[state=active]:shadow-2xs"
               >
                 手动粘贴
               </TabsTrigger>
@@ -1321,7 +1313,7 @@ export default function ProxyPanel() {
             <TabsContent value="sub" className="mt-0 space-y-2">
               <label
                 htmlFor="proxy-sub-url"
-                className="block text-[12px] font-medium text-[var(--cf-ink)]"
+                className="block text-[12px] font-medium text-ink"
               >
                 订阅地址
               </label>
@@ -1344,7 +1336,7 @@ export default function ProxyPanel() {
               />
               <div
                 id="proxy-sub-meta"
-                className="flex items-center justify-between font-mono text-[11px] text-[var(--cf-muted)]"
+                className="flex items-center justify-between font-mono text-[11px] text-ink-muted"
               >
                 <span>
                   {syncedAt
@@ -1358,7 +1350,7 @@ export default function ProxyPanel() {
             <TabsContent value="manual" className="mt-0 space-y-2">
               <label
                 htmlFor="proxy-manual-links"
-                className="block text-[12px] font-medium text-[var(--cf-ink)]"
+                className="block text-[12px] font-medium text-ink"
               >
                 节点分享链接
               </label>
@@ -1376,7 +1368,7 @@ ss://YWVzLTI1Ni1nY206cGFzc3dvcmQ=@jp1.example.com:8388#日本 东京 01`}
               />
               <p
                 id="proxy-manual-hint"
-                className="text-[11px] leading-relaxed text-[var(--cf-muted)]"
+                className="text-[11px] leading-relaxed text-ink-muted"
               >
                 每行一个链接，支持
                 socks5://、http://、ss://、trojan://、vless://。
@@ -1392,7 +1384,7 @@ ss://YWVzLTI1Ni1nY206cGFzc3dvcmQ=@jp1.example.com:8388#日本 东京 01`}
         title="本地代理端口"
         description="SOCKS5 和 HTTP 共用这一个端口。修改后如果代理正在运行，会自动重启核心。"
         icon={
-          <span className="flex h-6 w-6 items-center justify-center rounded-md border border-[var(--cf-line)] bg-[rgba(255,255,255,0.7)] text-[var(--cf-ink)]">
+          <span className="flex h-6 w-6 items-center justify-center rounded-md border border-line bg-[rgba(255,255,255,0.7)] text-ink">
             <SlidersHorizontal size={13} />
           </span>
         }
@@ -1419,7 +1411,7 @@ ss://YWVzLTI1Ni1nY206cGFzc3dvcmQ=@jp1.example.com:8388#日本 东京 01`}
           <div className="space-y-1.5">
             <label
               htmlFor="proxy-local-port"
-              className="block text-[12px] font-medium text-[var(--cf-ink)]"
+              className="block text-[12px] font-medium text-ink"
             >
               端口号
             </label>
@@ -1440,13 +1432,13 @@ ss://YWVzLTI1Ni1nY206cGFzc3dvcmQ=@jp1.example.com:8388#日本 东京 01`}
           </div>
           <p
             id="proxy-port-hint"
-            className="text-[11px] leading-relaxed text-[var(--cf-muted)]"
+            className="text-[11px] leading-relaxed text-ink-muted"
           >
             可用范围 1024~65535。默认
             7890；若被其他代理工具占用，可切换为下方常用端口。
           </p>
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            <span className="mr-0.5 text-[11px] text-[var(--cf-muted)]">常用端口</span>
+            <span className="mr-0.5 text-[11px] text-ink-muted">常用端口</span>
             {[7890, 7891, 1080, 20171].map((preset) => (
               <button
                 key={preset}
@@ -1455,8 +1447,8 @@ ss://YWVzLTI1Ni1nY206cGFzc3dvcmQ=@jp1.example.com:8388#日本 东京 01`}
                 className={cn(
                   "h-6 cursor-pointer rounded-md border px-2 font-mono text-[11px] transition-colors",
                   portDraft === String(preset)
-                    ? "border-[var(--cf-accent)] bg-[var(--cf-accent)] text-white"
-                    : "border-[var(--cf-line)] bg-white text-[var(--cf-muted)] hover:bg-[var(--cf-wash)] hover:text-[var(--cf-ink)]",
+                    ? "border-cobalt bg-cobalt text-white"
+                    : "border-line bg-white text-ink-muted hover:bg-wash hover:text-ink",
                 )}
               >
                 {preset}
@@ -1503,7 +1495,7 @@ function SubscriptionCard({
   return (
     <section
       aria-label="订阅流量"
-      className="rounded-2xl border border-black/6 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+      className=""
     >
       <div className="flex items-center justify-between">
         <span className="text-[12px] font-medium text-[#52525B]">订阅流量</span>
@@ -1517,7 +1509,7 @@ function SubscriptionCard({
               "rounded-full px-2 py-0.5 text-[10.5px] font-medium",
               nodeCount > 0
                 ? "bg-emerald-50 text-emerald-700"
-                : "bg-[#F4F4F5] text-[var(--cf-muted)]",
+                : "bg-[#F4F4F5] text-ink-muted",
             )}
           >
             {nodeCount > 0 ? "已导入" : "未导入"}
@@ -1555,14 +1547,14 @@ function SubscriptionCard({
         </p>
       )}
 
-      <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-[#F4F4F5]">
+      <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-white">
         <div
-          className="h-full rounded-full bg-gradient-to-r from-[var(--cf-ink-2)] to-[var(--cf-accent)] transition-all duration-500"
+          className="h-full rounded-full bg-gradient-to-r from-ink-2 to-cobalt transition-all duration-500"
           style={{ width: `${percent ?? 0}%` }}
         />
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2 border-t border-black/5 pt-3 font-mono text-[11px] text-[var(--cf-muted)] tabular-nums">
+      <div className="mt-3 grid grid-cols-2 gap-2 border-t border-black/5 pt-3 font-mono text-[11px] text-ink-muted tabular-nums">
         <div className="truncate">
           {expireLabel ?? (syncedAt ? formatSyncedAt(syncedAt) : "尚未同步")}
         </div>
@@ -1589,7 +1581,7 @@ function SubscriptionCard({
         >
           <RefreshCw
             size={14}
-            className={importing ? "animate-spin text-[var(--cf-accent)]" : undefined}
+            className={importing ? "animate-spin text-cobalt" : undefined}
           />
           更新订阅
         </Button>
@@ -1634,10 +1626,8 @@ function ActiveTunnel({
   const region = node ? regionOf(node.name) : null;
   const coreLive = running && !direct;
   return (
-    <div className="proxy-route-grid flex items-center justify-between gap-3 overflow-x-auto rounded-xl border border-black/6 bg-[#FAFAFA] px-4 py-2.5 scrollbar-hide">
-      <span className="shrink-0 text-[11px] font-medium tracking-wide text-[#A1A1AA]">
-        当前链路
-      </span>
+    <div className="proxy-route-grid flex items-center justify-between gap-3 overflow-x-auto rounded-xl border border-black/6  px-4 py-2.5 scrollbar-hide">
+
       <div className="flex min-w-110 flex-1 items-center justify-between gap-2">
         <button
           type="button"
@@ -1645,7 +1635,7 @@ function ActiveTunnel({
           title="点击复制本地端口"
           className="group flex shrink-0 w-40 cursor-pointer items-center gap-2 rounded-lg border border-black/6 bg-white/90 px-2.5 py-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)] transition-all hover:bg-white"
         >
-          <span className="flex h-5 w-5 items-center justify-center rounded-md bg-[#F4F4F5] text-[var(--cf-muted)] transition-colors group-hover:text-[#27272A]">
+          <span className="flex h-5 w-5 items-center justify-center rounded-md bg-[#F4F4F5] text-ink-muted transition-colors group-hover:text-[#27272A]">
             <Laptop size={14} />
           </span>
           <span className="text-left leading-tight">
@@ -1697,10 +1687,10 @@ function ActiveTunnel({
             type="button"
             onClick={onLocate}
             title="点击定位到当前选中节点"
-            className="flex shrink-0 w-40 cursor-pointer items-center gap-2.5 rounded-lg border border-black/9 bg-white px-2.5 py-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.06)] transition-all hover:bg-[#FAFAFA]"
+            className="flex shrink-0 w-40 cursor-pointer items-center gap-2.5 rounded-lg border border-black/9 bg-white px-2.5 py-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.06)] transition-all hover:"
           >
             {!hasLeadingFlag(node.name) && (
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[var(--cf-accent)]/20 bg-[var(--cf-accent-wash)] font-mono text-[10.5px] font-semibold text-[var(--cf-accent)]">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-cobalt/20 bg-cobalt-wash font-mono text-[10.5px] font-semibold text-cobalt">
                 {region?.code}
               </span>
             )}
@@ -1788,8 +1778,8 @@ function NodeCard({
         compact ? "px-3.5 py-2.5" : "px-3.5 py-3",
         flashing && "proxy-node-flash",
         active
-          ? "border-[#2563EB]/40 bg-[var(--cf-accent-wash)]/25 shadow-[0_1px_3px_rgba(37,99,235,0.08)]"
-          : "border-black/[0.065] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.02)] hover:border-black/12",
+          ? "border-[#2563EB]/40 bg-cobalt-wash/25 shadow-[0_1px_3px_rgba(37,99,235,0.08)]"
+          : "border-black/[0.065] backdrop-blur-3xl shadow-[0_1px_2px_rgba(0,0,0,0.02)] hover:border-black/12",
       )}
     >
       <button
@@ -1803,7 +1793,7 @@ function NodeCard({
             className={cn(
               "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border font-mono text-[11px] font-semibold transition-colors",
               active
-                ? "border-[#2563EB]/25 bg-[var(--cf-accent)]/10 text-[var(--cf-accent)]"
+                ? "border-[#2563EB]/25 bg-cobalt/10 text-cobalt"
                 : "border-black/4 bg-[#F4F4F5] text-[#52525B]",
             )}
           >
@@ -1821,13 +1811,13 @@ function NodeCard({
               {node.name}
             </span>
             {active && (
-              <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-[var(--cf-accent)] text-white">
+              <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-cobalt text-white">
                 <Check size={10} strokeWidth={2.6} />
               </span>
             )}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-[#A1A1AA]">
-            <span className="rounded border border-black/4 bg-[#F4F4F5] px-1.5 py-px font-mono text-[10px] text-[var(--cf-muted)]">
+            <span className="rounded border border-black/4 bg-[#F4F4F5] px-1.5 py-px font-mono text-[10px] text-ink-muted">
               {protocolLabel(node.type)}
             </span>
             <span className="truncate font-mono text-[10.5px] text-[#A1A1AA]/90">
@@ -1838,10 +1828,10 @@ function NodeCard({
       </button>
 
       <div className="relative z-10 flex shrink-0 items-center justify-end">
-        <div className="flex items-center gap-2 transition-opacity duration-150 group-hover:opacity-0 group-focus-within:opacity-0">
+        <div className="flex items-center gap-2 transition-opacity duration-150 ">
           {testing ? (
             <span className="flex items-center gap-1.5 font-mono text-[11.5px] text-[#A1A1AA] tabular-nums">
-              <Loader2 size={12} className="animate-spin text-[var(--cf-accent)]" />
+              <Loader2 size={12} className="animate-spin text-cobalt" />
               <span>测速中</span>
             </span>
           ) : meta ? (
@@ -1849,7 +1839,7 @@ function NodeCard({
               <SignalBars level={meta.level} tone={meta.barTone} />
               <span
                 className={cn(
-                  "min-w-[46px] text-right font-mono text-[12px] font-medium tabular-nums",
+                  "min-w-[46px] text-left font-mono text-[12px] font-medium tabular-nums",
                   meta.textTone,
                 )}
               >
@@ -1857,12 +1847,12 @@ function NodeCard({
               </span>
             </>
           ) : (
-            <span className="min-w-[46px] text-right font-mono text-[12px] text-[#D4D4D8]">
+            <span className="min-w-[26px] text-left font-mono text-[12px] text-[#D4D4D8]">
               —
             </span>
           )}
         </div>
-        <div className="proxy-node-actions pointer-events-none absolute top-1/2 right-0 flex -translate-y-1/2 items-center gap-0.5 rounded-lg border border-black/8 bg-white/95 px-1 py-0.5 opacity-0 shadow-[0_1px_2px_rgba(0,0,0,0.06)] backdrop-blur-md transition-all duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
+        <div className="proxy-node-actions flex items-center gap-0.5 rounded-lg border border-black/8 bg-white/95 px-1 py-0.5 transition-all duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
           <Tooltip content="单节点测速">
             <button
               type="button"
@@ -1872,7 +1862,7 @@ function NodeCard({
                 event.stopPropagation();
                 onTest();
               }}
-              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-[var(--cf-muted)] transition-colors hover:bg-[var(--cf-accent-wash)] hover:text-[var(--cf-accent)] disabled:opacity-40"
+              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-cobalt-wash hover:text-cobalt disabled:opacity-40"
             >
               <Zap size={14} />
             </button>
@@ -1885,7 +1875,7 @@ function NodeCard({
                 event.stopPropagation();
                 onCopy();
               }}
-              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-[var(--cf-muted)] transition-colors hover:bg-[#F4F4F5] hover:text-[#18181B]"
+              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-[#F4F4F5] hover:text-[#18181B]"
             >
               <Copy size={14} />
             </button>

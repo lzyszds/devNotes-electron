@@ -23,21 +23,21 @@ import { cn } from "@/lib/utils"
  * - icon-sm: h-7 w-7 rounded-lg
  */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-accent)]/45 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt/45 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
           "text-white bg-[linear-gradient(150deg,#5B7BF0_0%,#3B5BD9_58%,#2F49C4_100%)] shadow-[0_1px_0_rgba(255,255,255,.28)_inset,0_8px_18px_-10px_rgba(59,91,217,.75)] hover:brightness-[1.06]",
         destructive:
-          "border border-[var(--cf-danger)]/25 bg-white text-[var(--cf-danger)] hover:bg-[var(--cf-danger-wash)]",
+          "border border-danger/25 bg-white text-danger hover:bg-danger-wash",
         outline:
-          "border border-[var(--cf-line)] bg-white text-[var(--cf-ink)] shadow-[0_1px_2px_rgba(17,21,28,.04)] hover:bg-[var(--cf-wash)]",
+          "border border-line bg-white text-ink shadow-[0_1px_2px_rgba(17,21,28,.04)] hover:bg-wash",
         secondary:
-          "bg-[var(--cf-wash)] text-[var(--cf-ink)] hover:bg-[var(--cf-wash-strong)]",
+          "bg-wash text-ink hover:bg-wash-strong",
         ghost:
-          "text-[var(--cf-muted)] hover:bg-[var(--cf-wash)] hover:text-[var(--cf-ink)]",
-        link: "text-[var(--cf-accent)] underline-offset-4 hover:underline",
+          "text-ink-muted hover:bg-wash hover:text-ink",
+        link: "text-cobalt underline-offset-4 hover:underline",
       },
       size: {
         default: "h-8 rounded-[7px] px-3.5 text-xs",

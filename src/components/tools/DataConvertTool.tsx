@@ -89,7 +89,7 @@ export default function DataConvertTool() {
           type="button"
           onClick={autoDetect}
           disabled={!input.trim()}
-          className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--cf-line)] bg-white px-2.5 text-xs font-semibold text-[var(--cf-ink)] hover:bg-[var(--cf-wash)] disabled:opacity-40 cursor-pointer"
+          className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-white px-2.5 text-xs font-semibold text-ink hover:bg-wash disabled:opacity-40 cursor-pointer"
         >
           <Sparkles size={12} />
           自动识别输入格式
@@ -98,8 +98,8 @@ export default function DataConvertTool() {
     >
       <div className="flex flex-col gap-3.5 h-full">
         {/* 格式选择 */}
-        <div className="flex flex-wrap items-center justify-around gap-3 rounded-xl border border-[var(--cf-line)] bg-white px-3.5 py-2.5">
-          <span className="text-[11px] font-semibold text-[var(--cf-muted)]">
+        <div className="flex flex-wrap items-center justify-around gap-3 rounded-xl border border-line bg-white px-3.5 py-2.5">
+          <span className="text-[11px] font-semibold text-ink-muted">
             从
           </span>
           <Segmented value={from} options={FORMAT_OPTIONS} onChange={setFrom} />
@@ -107,13 +107,13 @@ export default function DataConvertTool() {
             type="button"
             onClick={swap}
             disabled={!!result.error || !result.output}
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--cf-line)] bg-[var(--cf-wash)] px-2.5 text-xs font-semibold text-[var(--cf-ink)] hover:bg-[var(--cf-line)] disabled:opacity-40 cursor-pointer"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-wash px-2.5 text-xs font-semibold text-ink hover:bg-line disabled:opacity-40 cursor-pointer"
             title="把输出换到左边继续编辑"
           >
             <ArrowLeftRight size={12} />
             交换
           </button>
-          <span className="text-[11px] font-semibold text-[var(--cf-muted)]">
+          <span className="text-[11px] font-semibold text-ink-muted">
             转为
           </span>
           <Segmented value={to} options={FORMAT_OPTIONS} onChange={setTo} />

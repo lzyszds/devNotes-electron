@@ -15,7 +15,6 @@ import {
   Plus,
   Check,
   Trash2,
-  X,
   Monitor,
   Heart,
   FileText,
@@ -70,7 +69,8 @@ import {
 import { useToast } from '../../ui/Toast'
 import { useContextMenu, type ContextMenuItem } from '../../ui/ContextMenu'
 import { Button } from '../../ui'
-import { Dialog, DialogContent, DialogTitle } from '../../ui/shadcn/dialog'
+import AppDialog from '../../ui/AppDialog'
+import { DatePicker, TimePicker } from '../../ui/DatePicker'
 
 /*
  * 日历 · 时间面板（设计稿：design/calendar-redesign.html）
@@ -206,24 +206,24 @@ function WeatherGlyph({ code, isNight, size = 16, className = '' }: { code: numb
   const s = { width: size, height: size }
   switch (kind) {
     case 'night':
-      return <Moon style={s} className={`${className} text-[var(--cf-accent)] fill-[var(--cf-accent)]`} />
+      return <Moon style={s} className={`${className} text-cobalt fill-cobalt`} />
     case 'sun':
-      return <Sun style={s} className={`${className} text-[var(--cf-ochre)] fill-[var(--cf-ochre)]`} />
+      return <Sun style={s} className={`${className} text-ochre fill-ochre`} />
     case 'partly':
       return (
         <span className={`relative inline-flex ${className}`} style={s}>
-          <Sun style={{ width: size * 0.72, height: size * 0.72 }} className="absolute -top-0.5 -left-0.5 text-[var(--cf-ochre)] fill-[var(--cf-ochre)]" />
-          <Cloud style={{ width: size * 0.84, height: size * 0.84 }} className="relative translate-x-0.5 translate-y-0.5 text-[var(--cf-accent)] fill-[var(--cf-accent)]" />
+          <Sun style={{ width: size * 0.72, height: size * 0.72 }} className="absolute -top-0.5 -left-0.5 text-ochre fill-ochre" />
+          <Cloud style={{ width: size * 0.84, height: size * 0.84 }} className="relative translate-x-0.5 translate-y-0.5 text-cobalt fill-cobalt" />
         </span>
       )
     case 'rain':
-      return <CloudRain style={s} className={`${className} text-[var(--cf-accent)]`} />
+      return <CloudRain style={s} className={`${className} text-cobalt`} />
     case 'snow':
-      return <CloudSnow style={s} className={`${className} text-[var(--cf-accent)]`} />
+      return <CloudSnow style={s} className={`${className} text-cobalt`} />
     case 'storm':
-      return <CloudLightning style={s} className={`${className} text-[var(--cf-plum)] fill-[var(--cf-plum)]`} />
+      return <CloudLightning style={s} className={`${className} text-plum fill-plum`} />
     default:
-      return <Cloud style={s} className={`${className} text-[var(--cf-muted)]`} />
+      return <Cloud style={s} className={`${className} text-ink-muted`} />
   }
 }
 
@@ -436,15 +436,15 @@ function layoutDayEvents(list: CalendarEventItem[]): DayLayoutItem[] {
 /* ---------------- 弹窗外壳 ---------------- */
 
 /**
- * 日历内的统一弹浮层：Radix Dialog 负责焦点捕获、Esc、点遮罩关闭。
- * 单列卡片（24px 圆角、标题 + 正文 + 可选底栏）。
+ * 日历各弹窗统一走 AppDialog（与设置弹窗同一套几何与顶栏）：
+ * eyebrow 收进顶栏说明行，底栏动作走 footerActions，左右两个槽位拼在同一条底栏里。
  */
 function CalDialog({
   open,
   onClose,
   eyebrow,
   title,
-  width = 540,
+  width,
   headExtra,
   footer,
   children,
@@ -458,49 +458,31 @@ function CalDialog({
   footer?: React.ReactNode
   children: React.ReactNode
 }) {
+  /*
+   * 日历的 width 原先按 px 卡最大宽度（540/680/720），这里换算成百分比封顶：
+   * AppDialog 宽度统一 min(width, 视口 - 2rem)，高度统一跟视口，不再各写各的。
+   */
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent
-        showClose={false}
-        className="flex flex-col gap-0 p-0 w-[calc(100vw-28px)] max-h-[min(88dvh,900px)] overflow-hidden rounded-[24px] border-[var(--cf-glass-line)] bg-white/95 shadow-[0_40px_100px_-30px_rgba(17,21,28,0.5),0_2px_10px_rgba(17,21,28,0.08)]"
-        style={{ maxWidth: width }}
-      >
-        <div className="flex flex-none items-start justify-between gap-4 border-b border-[var(--cf-line-soft)] px-[22px] pt-[18px] pb-3.5">
-          <div className="min-w-0">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[var(--cf-faint)]">{eyebrow}</p>
-            <DialogTitle className="mt-0.5 text-[23px] font-semibold leading-tight tracking-[-0.03em] text-[var(--cf-ink)]">
-              {title}
-            </DialogTitle>
-          </div>
-          <div className="flex flex-none items-center gap-2">
-            {headExtra}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="关闭"
-              className="cal-icon-btn h-[30px] w-[30px]"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-[22px] pt-[18px] pb-[22px]">{children}</div>
-        {footer && (
-          <div className="flex flex-none items-center justify-between gap-3 border-t border-[var(--cf-line-soft)] bg-[rgba(247,249,253,0.66)] px-[22px] py-3">
-            {footer}
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+    <AppDialog
+      open={open}
+      onClose={onClose}
+      title={title}
+      subtitle={eyebrow}
+      width={width}
+      headerExtra={headExtra}
+      footerActions={footer}
+    >
+      {children}
+    </AppDialog>
   )
 }
 
 function Field({ label, children, optional }: { label: string; children: React.ReactNode; optional?: boolean }) {
   return (
     <div className="mb-[13px] min-w-0">
-      <span className="mb-1.5 block text-[10.5px] font-semibold tracking-[0.02em] text-[var(--cf-muted)]">
+      <span className="mb-1.5 block text-[10.5px] font-semibold tracking-[0.02em] text-ink-muted">
         {label}
-        {optional && <span className="ml-1 font-normal text-[var(--cf-faint)]">可选</span>}
+        {optional && <span className="ml-1 font-normal text-faint">可选</span>}
       </span>
       {children}
     </div>
@@ -530,11 +512,10 @@ function SegRadio<T extends string>({
             name={name}
             aria-checked={active}
             onClick={() => onChange(o.value)}
-            className={`flex h-7 min-w-0 flex-1 items-center justify-center rounded-[9px] px-1.5 text-[10.5px] whitespace-nowrap transition-all ${
-              active
-                ? 'bg-white font-semibold text-[var(--cf-ink)] shadow-[0_1px_2px_rgba(17,21,28,0.1),0_6px_14px_-9px_rgba(17,21,28,0.45)]'
-                : 'text-[var(--cf-muted)] hover:text-[var(--cf-ink)]'
-            }`}
+            className={`flex h-7 min-w-0 flex-1 items-center justify-center rounded-[9px] px-1.5 text-[10.5px] whitespace-nowrap transition-all ${active
+              ? 'bg-white font-semibold text-ink shadow-[0_1px_2px_rgba(17,21,28,0.1),0_6px_14px_-9px_rgba(17,21,28,0.45)]'
+              : 'text-ink-muted hover:text-ink'
+              }`}
           >
             {o.label}
           </button>
@@ -546,7 +527,7 @@ function SegRadio<T extends string>({
 
 /** 表单控件统一外观：38px 高、11px 圆角、靛蓝聚焦环 */
 const INPUT_CLS =
-  'h-[38px] w-full rounded-[11px] border border-[rgba(17,21,28,0.1)] bg-white px-3 text-[12.5px] text-[var(--cf-ink)] outline-none transition-colors placeholder:text-[var(--cf-faint)] hover:border-[rgba(17,21,28,0.2)] focus-visible:border-[var(--cf-accent)] focus-visible:ring-2 focus-visible:ring-[var(--cf-accent)]/22'
+  'h-[38px] w-full rounded-[11px] border border-[rgba(17,21,28,0.1)] bg-white px-3 text-[12.5px] text-ink outline-none transition-colors placeholder:text-faint hover:border-[rgba(17,21,28,0.2)] focus-visible:border-cobalt focus-visible:ring-2 focus-visible:ring-cobalt/22'
 
 /* ---------------- 主组件 ---------------- */
 
@@ -606,7 +587,6 @@ export default function CalendarTool() {
   const [nowTick, setNowTick] = useState<number>(() => Date.now())
 
   /* 月格实测高度：能塞几行事项由它算，布局完才知道 */
-  const [cellHeight, setCellHeight] = useState(120)
   const [cellWidth, setCellWidth] = useState(0)
   const firstCellRef = useRef<HTMLDivElement | null>(null)
 
@@ -902,19 +882,6 @@ export default function CalendarTool() {
     }
   }
 
-  // 月格高度变化后重算「能塞几行」；忽略 2px 内的抖动，避免反复重渲染
-  useEffect(() => {
-    if (viewMode !== 'month') return
-    const el = firstCellRef.current
-    if (!el) return
-    const ro = new ResizeObserver(() => {
-      const h = Math.round(el.getBoundingClientRect().height)
-      if (Math.abs(h - cellHeight) > 2) setCellHeight(h)
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [viewMode, monthWeeks.length, cellHeight])
-
   const timeLabel = viewMode === 'month' ? '月' : viewMode === 'week' ? '周' : '日'
 
   /* ---------------- 右栏要用的公共数据 ---------------- */
@@ -976,194 +943,192 @@ export default function CalendarTool() {
 
   return (
     <div
-      className="cal-root relative flex h-full w-full flex-col gap-3 overflow-hidden p-2 text-[var(--cf-ink)] select-none md:p-3"
+      className="cal-root relative flex h-full w-full flex-col gap-3 overflow-hidden text-ink select-none"
       data-rail-mode={railMode}
     >
-      <div className="cal-box flex min-h-0 w-full flex-1 flex-row gap-[18px]">
+      <div className="cal-box flex min-h-0 w-full flex-1 flex-row">
         {/* ================= 主瓷片：标题 + 筛选 + 视图 ================= */}
         <main className="cal-sheet flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* 标题与视图切换很少同时挤满：容器窄了标题缩字号、按钮换行，不再让长文案被压成一字一列 */}
-        <div className="cal-head flex flex-none flex-wrap items-end justify-between gap-x-5 gap-y-2 px-[22px] pt-[18px] pb-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              <h1 className="cal-title">{headerInfo.title}</h1>
-              <span className="cal-seal" aria-hidden="true">{headerInfo.seal}</span>
-              <div className="ml-0.5 inline-flex items-center gap-px" role="group" aria-label="切换时间">
-                <button type="button" onClick={() => stepPeriod(-1)} className="cal-icon-btn" title={`上一${timeLabel}`} aria-label={`上一${timeLabel}`}>
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <Button variant="outline" size="xs" onClick={goToday} className="h-7 rounded-full px-2.5 text-[11.5px]">
-                  今天
-                </Button>
-                <button type="button" onClick={() => stepPeriod(1)} className="cal-icon-btn" title={`下一${timeLabel}`} aria-label={`下一${timeLabel}`}>
-                  <ChevronRight className="h-4 w-4" />
-                </button>
+          {/* 标题与视图切换很少同时挤满：容器窄了标题缩字号、按钮换行，不再让长文案被压成一字一列 */}
+          <div className="cal-head flex flex-none flex-wrap items-end justify-between gap-x-5 gap-y-2 px-[22px] pt-[18px] pb-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <h1 className="cal-title">{headerInfo.title}</h1>
+                <span className="cal-seal" aria-hidden="true">{headerInfo.seal}</span>
+                <div className="ml-0.5 inline-flex items-center gap-px" role="group" aria-label="切换时间">
+                  <button type="button" onClick={() => stepPeriod(-1)} className="cal-icon-btn" title={`上一${timeLabel}`} aria-label={`上一${timeLabel}`}>
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <Button variant="outline" size="xs" onClick={goToday} className="h-7 rounded-full px-2.5 text-[11.5px]">
+                    今天
+                  </Button>
+                  <button type="button" onClick={() => stepPeriod(1)} className="cal-icon-btn" title={`下一${timeLabel}`} aria-label={`下一${timeLabel}`}>
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
-            </div>
-            {/* 副标题只留真正有用的部分（本周/已览信息 + 本月日程数）；
+              {/* 副标题只留真正有用的部分（本周/已览信息 + 本月日程数）；
                 「2026 · 丙午 · 第 N 周」跟标题里的月份重复，窄窗口下直接省掉，省出一行高度给月格 */}
-            <p className="cal-sub mt-1.5">
-              <span className="cal-sub-eyebrow">{headerInfo.eyebrow} · </span>
-              {headerInfo.sub}
-            </p>
-          </div>
-
-          <div className="cal-head-actions flex flex-none items-center justify-end gap-2.5 pb-0.5">
-            <div className="cal-segmented" role="group" aria-label="日历视图">
-              {([
-                { id: 'month', label: '月', Icon: Grid2x2 },
-                { id: 'week', label: '周', Icon: Columns3 },
-                { id: 'day', label: '日', Icon: Rows3 },
-              ] as const).map(({ id, label, Icon }) => (
-                <button key={id} type="button" aria-pressed={viewMode === id} onClick={() => setViewAndKeepFocus(id)} title={`${label}视图`}>
-                  <Icon className="h-[13px] w-[13px]" />
-                  {label}
-                </button>
-              ))}
+              <p className="cal-sub mt-1.5">
+                <span className="cal-sub-eyebrow">{headerInfo.eyebrow} · </span>
+                {headerInfo.sub}
+              </p>
             </div>
-            {railMode === 'hidden' && (
-              <Button
-                variant="outline"
-                onClick={() => setRailSheetOpen(true)}
-                aria-haspopup="dialog"
-                className="h-[34px] flex-none rounded-full px-3 text-xs"
-                title="展开当日简报"
-              >
-                <FileText className="h-3.5 w-3.5" />
-                简报
-                {activeDayEvents.length > 0 && (
-                  <span className="cal-brief-count">{activeDayEvents.length}</span>
-                )}
-              </Button>
-            )}
-            <Button onClick={() => openAddEventForDate(selectedDateKey)} className="h-[34px] flex-none rounded-full px-3.5 text-xs">
-              <Plus />
-              记事项
-            </Button>
-          </div>
-        </div>
 
-        {/* 工具行：分类筛选和定时提醒共用一行；窄了自动换行，但各自保持完整的胶囊，不被压扁 */}
-        <div className="cal-toolbar flex flex-none flex-wrap items-center justify-between gap-2 px-[22px] pb-2.5">
-          <div className="cal-filter-row min-w-0" role="group" aria-label="按分类筛选">
-            <button
-              type="button"
-              className="cal-filter-btn"
-              aria-pressed={categoryFilter === 'all'}
-              onClick={() => setCategoryFilter('all')}
-            >
-              <span className="cal-filter-dot" style={{ background: 'var(--cf-ink)' }} />
-              全部
-              <span className="cal-filter-count">{categoryCounts.all}</span>
-            </button>
-            {CATEGORY_ORDER.map((cat) => {
-              const meta = CATEGORY_META[cat]
-              const active = categoryFilter === cat
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  className="cal-filter-btn"
-                  aria-pressed={active}
-                  title={active ? '再点一次取消筛选' : `只看${meta.label}`}
-                  onClick={() => setCategoryFilter(active ? 'all' : cat)}
+            <div className="cal-head-actions flex flex-none items-center justify-end gap-2.5 pb-0.5">
+              <div className="cal-segmented" role="group" aria-label="日历视图">
+                {([
+                  { id: 'month', label: '月', Icon: Grid2x2 },
+                  { id: 'week', label: '周', Icon: Columns3 },
+                  { id: 'day', label: '日', Icon: Rows3 },
+                ] as const).map(({ id, label, Icon }) => (
+                  <button key={id} type="button" aria-pressed={viewMode === id} onClick={() => setViewAndKeepFocus(id)} title={`${label}视图`}>
+                    <Icon className="h-[13px] w-[13px]" />
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {railMode === 'hidden' && (
+                <Button
+                  variant="outline"
+                  onClick={() => setRailSheetOpen(true)}
+                  aria-haspopup="dialog"
+                  className="h-[34px] flex-none rounded-full px-3 text-xs"
+                  title="展开当日简报"
                 >
-                  <span className="cal-filter-dot" style={{ background: meta.css }} />
-                  {meta.label}
-                  <span className="cal-filter-count">{categoryCounts[cat]}</span>
-                </button>
-              )
-            })}
+                  <FileText className="h-3.5 w-3.5" />
+                  简报
+                  {activeDayEvents.length > 0 && (
+                    <span className="cal-brief-count">{activeDayEvents.length}</span>
+                  )}
+                </Button>
+              )}
+              <Button onClick={() => openAddEventForDate(selectedDateKey)} className="h-[34px] flex-none rounded-full px-3.5 text-xs">
+                <Plus />
+                记事项
+              </Button>
+            </div>
           </div>
-          <div className="flex flex-none items-center gap-2">
-            <Button variant="outline" size="xs" onClick={() => setTimedTaskModalOpen(true)} title="打开定时节律" className="cal-countdown-btn h-7 rounded-full px-2.5 text-[11px]">
-              <Timer className="h-3.5 w-3.5 text-[var(--cf-jade)]" />
-              <span>
-                {activeIntervalTask
-                  ? `${activeIntervalTask.title} ${intervalCountdownText ?? `${activeIntervalTask.intervalMinutes}m`}`
-                  : '定时提醒'}
+
+          {/* 工具行：分类筛选和定时提醒共用一行；窄了自动换行，但各自保持完整的胶囊，不被压扁 */}
+          <div className="cal-toolbar flex flex-none flex-wrap items-center justify-between gap-2 px-[22px] pb-2.5">
+            <div className="cal-filter-row min-w-0" role="group" aria-label="按分类筛选">
+              <button
+                type="button"
+                className="cal-filter-btn"
+                aria-pressed={categoryFilter === 'all'}
+                onClick={() => setCategoryFilter('all')}
+              >
+                <span className="cal-filter-dot" style={{ background: 'var(--cf-ink)' }} />
+                全部
+                <span className="cal-filter-count">{categoryCounts.all}</span>
+              </button>
+              {CATEGORY_ORDER.map((cat) => {
+                const meta = CATEGORY_META[cat]
+                const active = categoryFilter === cat
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    className="cal-filter-btn"
+                    aria-pressed={active}
+                    title={active ? '再点一次取消筛选' : `只看${meta.label}`}
+                    onClick={() => setCategoryFilter(active ? 'all' : cat)}
+                  >
+                    <span className="cal-filter-dot" style={{ background: meta.css }} />
+                    {meta.label}
+                    <span className="cal-filter-count">{categoryCounts[cat]}</span>
+                  </button>
+                )
+              })}
+            </div>
+            <div className="flex flex-none items-center gap-2">
+              <Button variant="outline" size="xs" onClick={() => setTimedTaskModalOpen(true)} title="打开定时节律" className="cal-countdown-btn h-7 rounded-full px-2.5 text-[11px]">
+                <Timer className="h-3.5 w-3.5 text-jade" />
+                <span>
+                  {activeIntervalTask
+                    ? `${activeIntervalTask.title} ${intervalCountdownText ?? `${activeIntervalTask.intervalMinutes}m`}`
+                    : '定时提醒'}
+                </span>
+              </Button>
+            </div>
+          </div>
+
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {viewMode === 'month' && (
+              <MonthView
+                weeks={monthWeeks}
+                todayKey={todayKey}
+                selectedDateKey={selectedDateKey}
+                eventsByDate={eventsByDate}
+                filterEvents={filterEvents}
+                weather={weather}
+                workSchedule={workSchedule}
+                cellWidth={cellWidth}
+                onCellWidth={setCellWidth}
+                firstCellRef={firstCellRef}
+                onSelect={selectDate}
+                onAdd={openAddEventForDate}
+                onOpenMenu={openCellMenu}
+              />
+            )}
+            {viewMode === 'week' && (
+              <WeekView
+                selectedDateKey={selectedDateKey}
+                todayKey={todayKey}
+                eventsByDate={eventsByDate}
+                filterEvents={filterEvents}
+                weather={weather}
+                workSchedule={workSchedule}
+                onSelect={selectDate}
+                onEdit={openEditEvent}
+                onAdd={openAddEventForDate}
+              />
+            )}
+            {viewMode === 'day' && (
+              <DayView
+                dateKey={selectedDateKey}
+                todayKey={todayKey}
+                nowTick={nowTick}
+                layout={timelineLayout}
+                lunar={selectedLunar}
+                work={selectedWork}
+                weather={selectedWeather}
+                onStep={(dir) => stepPeriod(dir)}
+                onToday={goToday}
+                onAdd={() => openAddEventForDate(selectedDateKey)}
+                onEdit={openEditEvent}
+              />
+            )}
+          </div>
+
+          <div className="flex min-h-[33px] flex-none items-center justify-between gap-3.5 border-t border-line-soft px-[22px] pb-2 pt-1.5 text-[9.5px] text-faint">
+            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="h-1.5 w-1.5 rounded-full bg-cobalt" />今天
               </span>
-            </Button>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="cal-flag-work">班</span>周末上班
+              </span>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--cf-cat-important)' }} />重要
+              </span>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--cf-cat-reminder)' }} />提醒
+              </span>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="cal-legend-ring" />选中
+              </span>
+            </div>
+            <span className="hidden whitespace-nowrap lg:inline">点日期选中 · 双击或右键新建事项</span>
           </div>
-        </div>
 
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          {viewMode === 'month' && (
-            <MonthView
-              weeks={monthWeeks}
-              todayKey={todayKey}
-              selectedDateKey={selectedDateKey}
-              eventsByDate={eventsByDate}
-              filterEvents={filterEvents}
-              weather={weather}
-              workSchedule={workSchedule}
-              cellHeight={cellHeight}
-              cellWidth={cellWidth}
-              onCellWidth={setCellWidth}
-              firstCellRef={firstCellRef}
-              onSelect={selectDate}
-              onEdit={openEditEvent}
-              onAdd={openAddEventForDate}
-              onOpenMenu={openCellMenu}
-            />
+          {/* 窄条档下三块延伸信息在主瓷片里面（沿页面高度自然排列），跟着日历一起占满整屏 */}
+          {railMode === 'narrow' && (
+            <div className="cal-extra" aria-label="当日简报延伸信息">
+              {extraSections}
+            </div>
           )}
-          {viewMode === 'week' && (
-            <WeekView
-              selectedDateKey={selectedDateKey}
-              todayKey={todayKey}
-              eventsByDate={eventsByDate}
-              filterEvents={filterEvents}
-              weather={weather}
-              workSchedule={workSchedule}
-              onSelect={selectDate}
-              onEdit={openEditEvent}
-              onAdd={openAddEventForDate}
-            />
-          )}
-          {viewMode === 'day' && (
-            <DayView
-              dateKey={selectedDateKey}
-              todayKey={todayKey}
-              nowTick={nowTick}
-              layout={timelineLayout}
-              lunar={selectedLunar}
-              work={selectedWork}
-              weather={selectedWeather}
-              onStep={(dir) => stepPeriod(dir)}
-              onToday={goToday}
-              onAdd={() => openAddEventForDate(selectedDateKey)}
-              onEdit={openEditEvent}
-            />
-          )}
-        </div>
-
-        <div className="flex min-h-[33px] flex-none items-center justify-between gap-3.5 border-t border-[var(--cf-line-soft)] px-[22px] pb-2 pt-1.5 text-[9.5px] text-[var(--cf-faint)]">
-          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-              <span className="h-1.5 w-1.5 rounded-full bg-[var(--cf-accent)]" />今天
-            </span>
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-              <span className="cal-flag-work">班</span>周末上班
-            </span>
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-              <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--cf-cat-important)' }} />重要
-            </span>
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-              <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--cf-cat-reminder)' }} />提醒
-            </span>
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-              <span className="cal-legend-ring" />选中
-            </span>
-          </div>
-          <span className="hidden whitespace-nowrap lg:inline">点日期选中 · 双击或右键新建事项</span>
-        </div>
-
-        {/* 窄条档下三块延伸信息在主瓷片里面（沿页面高度自然排列），跟着日历一起占满整屏 */}
-        {railMode === 'narrow' && (
-          <div className="cal-extra" aria-label="当日简报延伸信息">
-            {extraSections}
-          </div>
-        )}
         </main>
 
         {/* ================= 右栏：当日简报（宽 / 窄条两档；收起档由顶部「简报」按钮展开成浮层） ================= */}
@@ -1210,10 +1175,10 @@ export default function CalendarTool() {
         onDelete={
           editingEvent
             ? () => {
-                deleteEvent(editingEvent.id)
-                showToast('已删除该事项', 'default')
-                setEventModalOpen(false)
-              }
+              deleteEvent(editingEvent.id)
+              showToast('已删除该事项', 'default')
+              setEventModalOpen(false)
+            }
             : undefined
         }
       />
@@ -1299,12 +1264,10 @@ function MonthView({
   filterEvents,
   weather,
   workSchedule,
-  cellHeight,
   cellWidth,
   onCellWidth,
   firstCellRef,
   onSelect,
-  onEdit,
   onAdd,
   onOpenMenu,
 }: {
@@ -1315,12 +1278,10 @@ function MonthView({
   filterEvents: (list: CalendarEventItem[]) => CalendarEventItem[]
   weather: CalendarDetailedWeatherResult | null
   workSchedule: WorkSchedule
-  cellHeight: number
   cellWidth: number
   onCellWidth: (width: number) => void
   firstCellRef: React.MutableRefObject<HTMLDivElement | null>
   onSelect: (key: string) => void
-  onEdit: (ev: CalendarEventItem) => void
   onAdd: (key: string) => void
   onOpenMenu: (e: React.MouseEvent, key: string) => void
 }) {
@@ -1337,16 +1298,11 @@ function MonthView({
     return () => ro.disconnect()
   }, [cellWidth, onCellWidth, firstCellRef])
   /*
-   * 能塞几条按格子真实高度算，而不是写死：格内可用 = 格高 − 头部 − 农历行 − 内边距。
-   * 「+N 项」自己占一行，溢出时先扣掉它；最少只留「+N 项」，不硬塞被裁半截的行。
-   *
-   * 再加上一条宽度门槛：窗口没全屏时，格子只有 90px 上下，事件标题会被切成「供应…」，
-   * 读不出内容反而更乱。此时退回「分类色点」表示这天有几件事，详情由右栏/展开浮层承担。
-   * 84px 是实测线：扣掉左缘色条（8px）和右内边距（10px）后还剩约 66px，10.5px 字号能放 6 个汉字；
-   * 再窄就只剩「供应…」这种碎片。完整标题在悬停时给出（title），窄格里读不全也不骗人。
+   * 格子够宽时显示重复日程标记。原先这里还兼作「显示事件标题行 / 退回色点」的开关，
+   * 现在事项一律只用色点表达，这个门槛只留给标记用：
+   * 窗口没全屏时格子只有 90px 上下，再塞一枚小标记会把日期行挤散。
    */
   const showEvents = cellWidth === 0 || cellWidth >= 84
-  const rows = Math.max(1, Math.floor((cellHeight - 54 - 18 - 24) / 19))
 
   return (
     <>
@@ -1372,11 +1328,6 @@ function MonthView({
                 const isSelected = dateKey === selectedDateKey
                 const list = filterEvents(eventsByDate[dateKey] ?? [])
                 const repeated = list.filter((e) => e.repeat && e.repeat !== 'none').length
-                const oneOff = list.length - repeated
-                const overflows = oneOff > rows
-                const room = overflows ? rows - 1 : rows
-                const shown = showEvents && room > 0 ? list.slice(0, room) : []
-                const more = list.length - shown.length
                 const work = workInfoOf(date, workSchedule)
                 const wx = dailyWeatherOf(weather, dateKey)
                 const sub = subTextOf(detail)
@@ -1430,51 +1381,41 @@ function MonthView({
                     </div>
                     <div className="cell-sub flex min-h-[14px] min-w-0 items-center justify-between gap-1.5">
                       <span
-                        className={`cal-lunar truncate ${
-                          sub.type === 'festival' ? 'festival' : sub.type === 'solarTerm' ? 'term' : ''
-                        }`}
+                        className={`cal-lunar truncate ${sub.type === 'festival' ? 'festival' : sub.type === 'solarTerm' ? 'term' : ''
+                          }`}
                       >
                         {sub.text}
                       </span>
                       {wx && inMonth && (
-                        <span className="weather-mini inline-flex flex-none items-center gap-0.5 font-mono text-[9px] tabular-nums text-[var(--cf-faint)]" title={`${wx.label} ${wx.lo}–${wx.hi}°`}>
+                        <span className="weather-mini inline-flex flex-none items-center gap-0.5 font-mono text-[9px] tabular-nums text-faint" title={`${wx.label} ${wx.lo}–${wx.hi}°`}>
                           <WeatherGlyph code={wx.code} size={11} className="shrink-0" />
-                          <span className="text-[var(--cf-ink-2)]">{wx.hi}°</span>
+                          <span className="text-ink-2">{wx.hi}°</span>
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 flex min-h-0 flex-col gap-0.5 overflow-hidden pr-0.5">
-                      {shown.map((ev) => {
-                        const meta = CATEGORY_META[ev.category]
-                        const done = !!ev.done
-                        return (
-                          <button
-                            key={ev.id}
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              onSelect(dateKey)
-                              onEdit(ev)
-                            }}
-                            title={`${ev.time} · ${ev.title}${ev.note ? ` · ${ev.note}` : ''}`}
-                            style={{ ['--cat' as string]: meta.css }}
-                            className={`event-line${done ? ' done' : ''}`}
-                          >
-                            <span className="dot" />
-                            <span className="title">{ev.title}</span>
-                          </button>
-                        )
-                      })}
-                      {more > 0 && <span className="cal-cell-more">+{more} 项</span>}
-                    </div>
-                    {/* 事件行收起时（格子窄 / 手机），用分类色点表示当天有几件事；数量用弱化数字放在旁边 */}
-                    {!showEvents && list.length > 0 && (
-                      <span className="cell-dots" aria-hidden="true">
-                        {list.slice(0, 4).map((ev) => (
-                          <span key={ev.id} className="cell-dot" style={{ ['--cat' as string]: CATEGORY_META[ev.category].css }} />
-                        ))}
-                        {list.length > 4 && <span className="cell-dots-more">+{list.length - 4}</span>}
-                      </span>
+                    {/*
+                     * 事项只用分类色点表达数量，不写标题：格子在窗口不全屏时只有 90px 上下，
+                     * 标题会被裁成「供应…」这种碎片；全景看日历本来也只需要知道「这天有没有安排、有几件」。
+                     * 超过 4 件时只留 4 个点 + 计数，避免点铺满整格。详情走悬停 title 或点开的浮层。
+                     */}
+                    {list.length > 0 && (
+                      <div
+                        className="mt-auto flex min-h-[10px] items-center gap-1 overflow-hidden pt-1"
+                        title={list.map((ev) => `${ev.time} ${ev.title}`).join('\n')}
+                      >
+                        <span className="flex flex-none items-center gap-[3px]" aria-hidden="true">
+                          {list.slice(0, 4).map((ev) => (
+                            <span
+                              key={ev.id}
+                              className={`cell-dot${ev.done ? ' done' : ''}`}
+                              style={{ ['--cat' as string]: CATEGORY_META[ev.category].css }}
+                            />
+                          ))}
+                        </span>
+                        <span className="cell-count truncate font-mono text-[9.5px] leading-none tabular-nums text-faint">
+                          {list.length > 4 ? `+${list.length}` : `${list.length} 件`}
+                        </span>
+                      </div>
                     )}
                   </div>
                 )
@@ -1523,86 +1464,86 @@ function WeekView({
   return (
     <div className="cal-week-list flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden px-3.5 pb-3.5">
       <div className="cal-week-row-mobile flex flex-none items-start gap-2">
-      {cols.map(({ key, date, detail, work }, i) => {
-        const list = filterEvents(eventsByDate[key] ?? [])
-        const wx = dailyWeatherOf(weather, key)
-        const sub = subTextOf(detail)
-        const cls = ['week-col']
-        if (i > 4) cls.push('weekend')
-        if (key === todayKey) cls.push('today')
-        if (key === selectedDateKey) cls.push('selected')
-        return (
-          <section key={key} className={cls.join(' ')} aria-label={`${date.getMonth() + 1}月${date.getDate()}日 ${detail.weekdayCN}`}>
-            <button
-              type="button"
-              onClick={() => onSelect(key)}
-              className="week-col-head"
-              aria-label={`选择 ${date.getMonth() + 1}月${date.getDate()}日`}
-            >
-              <span className="flex w-full items-baseline gap-1.5">
-                <span className={`week-col-weekday${i > 4 ? ' weekend' : ''}`}>{detail.weekdayCN}</span>
-                {work.label === '班' && <span className="cal-week-badge work">班</span>}
-                {work.holiday && <span className="cal-week-badge">休</span>}
-              </span>
-              <span className="week-col-day">
-                {date.getDate()}
-                {key === todayKey && <span className="cal-today-pill">今天</span>}
-              </span>
-              <span className={`week-col-lunar ${sub.type === 'festival' ? 'festival' : sub.type === 'solarTerm' ? 'term' : ''}`}>
-                {sub.text}
-              </span>
-            </button>
-            {wx && (
-              <div className="flex flex-none items-center justify-between gap-1 border-b border-[var(--cf-line-soft)] px-2.5 py-1.5 text-[10px] text-[var(--cf-muted)]">
-                <span className="inline-flex items-center gap-1">
-                  <WeatherGlyph code={wx.code} size={13} />
-                  {wx.label}
+        {cols.map(({ key, date, detail, work }, i) => {
+          const list = filterEvents(eventsByDate[key] ?? [])
+          const wx = dailyWeatherOf(weather, key)
+          const sub = subTextOf(detail)
+          const cls = ['week-col']
+          if (i > 4) cls.push('weekend')
+          if (key === todayKey) cls.push('today')
+          if (key === selectedDateKey) cls.push('selected')
+          return (
+            <section key={key} className={cls.join(' ')} aria-label={`${date.getMonth() + 1}月${date.getDate()}日 ${detail.weekdayCN}`}>
+              <button
+                type="button"
+                onClick={() => onSelect(key)}
+                className="week-col-head"
+                aria-label={`选择 ${date.getMonth() + 1}月${date.getDate()}日`}
+              >
+                <span className="flex w-full items-baseline gap-1.5">
+                  <span className={`week-col-weekday${i > 4 ? ' weekend' : ''}`}>{detail.weekdayCN}</span>
+                  {work.label === '班' && <span className="cal-week-badge work">班</span>}
+                  {work.holiday && <span className="cal-week-badge">休</span>}
                 </span>
-                <span className="font-mono text-[9px] tabular-nums">{wx.hi}°</span>
-              </div>
-            )}
-            <div className="flex flex-none flex-col gap-1 p-[7px]">
-              {list.length ? (
-                list.map((ev) => {
-                  const meta = CATEGORY_META[ev.category]
-                  return (
-                    <button
-                      key={ev.id}
-                      type="button"
-                      onClick={() => {
-                        onSelect(key)
-                        onEdit(ev)
-                      }}
-                      style={{ ['--cat' as string]: meta.css, ['--wash' as string]: meta.wash }}
-                      title={`${ev.title}${ev.note ? ` · ${ev.note}` : ''}`}
-                      className={`week-event${ev.done ? ' done' : ''}`}
-                    >
-                      <span className="flex items-center justify-between gap-1 text-[8.5px] text-[var(--cf-muted)]">
-                        <span className="font-mono tracking-[-0.04em]">{ev.time}</span>
-                        <span className="h-1 w-1 rounded-full" style={{ background: meta.css }} />
-                      </span>
-                      <span className="mt-0.5 flex min-w-0 items-start gap-1">
-                        <EventIcon type={ev.iconType} className="mt-px h-[11px] w-[11px] shrink-0" />
-                        <span className="week-event-title">{ev.title}</span>
-                      </span>
-                    </button>
-                  )
-                })
-              ) : (
-                <p className="week-empty">
-                  没有安排
-                  <br />
-                  留白也很好
-                </p>
+                <span className="week-col-day">
+                  {date.getDate()}
+                  {key === todayKey && <span className="cal-today-pill">今天</span>}
+                </span>
+                <span className={`week-col-lunar ${sub.type === 'festival' ? 'festival' : sub.type === 'solarTerm' ? 'term' : ''}`}>
+                  {sub.text}
+                </span>
+              </button>
+              {wx && (
+                <div className="flex flex-none items-center justify-between gap-1 border-b border-line-soft px-2.5 py-1.5 text-[10px] text-ink-muted">
+                  <span className="inline-flex items-center gap-1">
+                    <WeatherGlyph code={wx.code} size={13} />
+                    {wx.label}
+                  </span>
+                  <span className="font-mono text-[9px] tabular-nums">{wx.hi}°</span>
+                </div>
               )}
-            </div>
-            <button type="button" onClick={() => onAdd(key)} className="week-add">
-              <Plus className="h-[11px] w-[11px]" />
-              记一项
-            </button>
-          </section>
-        )
-      })}
+              <div className="flex flex-none flex-col gap-1 p-[7px]">
+                {list.length ? (
+                  list.map((ev) => {
+                    const meta = CATEGORY_META[ev.category]
+                    return (
+                      <button
+                        key={ev.id}
+                        type="button"
+                        onClick={() => {
+                          onSelect(key)
+                          onEdit(ev)
+                        }}
+                        style={{ ['--cat' as string]: meta.css, ['--wash' as string]: meta.wash }}
+                        title={`${ev.title}${ev.note ? ` · ${ev.note}` : ''}`}
+                        className={`week-event${ev.done ? ' done' : ''}`}
+                      >
+                        <span className="flex items-center justify-between gap-1 text-[8.5px] text-ink-muted">
+                          <span className="font-mono tracking-[-0.04em]">{ev.time}</span>
+                          <span className="h-1 w-1 rounded-full" style={{ background: meta.css }} />
+                        </span>
+                        <span className="mt-0.5 flex min-w-0 items-start gap-1">
+                          <EventIcon type={ev.iconType} className="mt-px h-[11px] w-[11px] shrink-0" />
+                          <span className="week-event-title">{ev.title}</span>
+                        </span>
+                      </button>
+                    )
+                  })
+                ) : (
+                  <p className="week-empty">
+                    没有安排
+                    <br />
+                    留白也很好
+                  </p>
+                )}
+              </div>
+              <button type="button" onClick={() => onAdd(key)} className="week-add">
+                <Plus className="h-[11px] w-[11px]" />
+                记一项
+              </button>
+            </section>
+          )
+        })}
       </div>
     </div>
   )
@@ -1647,35 +1588,35 @@ function DayView({
   return (
     <div className="day-view flex min-h-0 flex-1 flex-col overflow-hidden px-3.5 pb-3.5">
       <div className="day-view-main flex flex-1 flex-col overflow-hidden">
-        <div className="flex flex-none flex-wrap items-center justify-between gap-4 border-b border-[var(--cf-line-soft)] px-[18px] py-3.5">
+        <div className="flex flex-none flex-wrap items-center justify-between gap-4 border-b border-line-soft px-[18px] py-3.5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-baseline gap-2.5">
               <span className="day-summary-num">{String(d.getDate()).padStart(2, '0')}</span>
               <span className="text-xs font-semibold">{lunar.weekdayCN}</span>
-              <span className="text-[10.5px] text-[var(--cf-muted)]">
+              <span className="text-[10.5px] text-ink-muted">
                 农历{lunar.lunarFullText}
                 {sub.type === 'festival' ? ` · ${sub.text}` : sub.type === 'solarTerm' ? ` · ${sub.text}` : ''}
               </span>
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
               {isToday && <span className="cal-today-pill">今天</span>}
-              <span className="inline-flex h-4 items-center rounded border border-[var(--cf-line)] bg-[var(--cf-wash)] px-1.5 text-[8.5px] font-medium text-[var(--cf-muted)]">
+              <span className="inline-flex h-4 items-center rounded border border-line bg-wash px-1.5 text-[8.5px] font-medium text-ink-muted">
                 {lunar.zhiShen} · {lunar.zhiShenLuck}
               </span>
-              <span className="inline-flex h-4 items-center rounded border border-[var(--cf-line)] bg-[var(--cf-wash)] px-1.5 text-[8.5px] font-medium text-[var(--cf-muted)]">
+              <span className="inline-flex h-4 items-center rounded border border-line bg-wash px-1.5 text-[8.5px] font-medium text-ink-muted">
                 {layout.length} 项日程
               </span>
               {work.holiday ? (
-                <span className="inline-flex h-4 items-center rounded border border-[var(--cf-line)] bg-[var(--cf-wash)] px-1.5 text-[8.5px] font-medium text-[var(--cf-muted)]">
+                <span className="inline-flex h-4 items-center rounded border border-line bg-wash px-1.5 text-[8.5px] font-medium text-ink-muted">
                   {work.holiday}假期
                 </span>
               ) : work.label === '班' ? (
-                <span className="inline-flex h-4 items-center rounded border border-[#EAD9B8] bg-[var(--cf-ochre-wash)] px-1.5 text-[8.5px] font-medium text-[var(--cf-ochre)]">
+                <span className="inline-flex h-4 items-center rounded border border-[#EAD9B8] bg-ochre-wash px-1.5 text-[8.5px] font-medium text-ochre">
                   周末上班
                 </span>
               ) : null}
               {weather && (
-                <span className="inline-flex h-4 items-center gap-1 rounded border border-[#C5E3D9] bg-[var(--cf-jade-wash)] px-1.5 text-[8.5px] font-medium text-[var(--cf-jade)]">
+                <span className="inline-flex h-4 items-center gap-1 rounded border border-[#C5E3D9] bg-jade-wash px-1.5 text-[8.5px] font-medium text-jade">
                   <WeatherGlyph code={weather.code} size={10} />
                   {weather.label} {weather.hi}°
                 </span>
@@ -1817,7 +1758,7 @@ function DayRail({ variant = 'wide', ...props }: DayRailProps & { variant?: 'wid
     <>
       {/* ---------- 当日简报 ---------- */}
       <div className={`rail-hero${wide ? '' : ' rail-hero--narrow'}`}>
-        <div className="flex items-center justify-between gap-2 text-[9px] font-semibold uppercase tracking-[0.13em] text-[var(--cf-faint)]">
+        <div className="flex items-center justify-between gap-2 text-[9px] font-semibold uppercase tracking-[0.13em] text-faint">
           <span>当日简报</span>
           <span>周{lunar.weekdayCN} · 第 {getIsoWeek(d)} 周</span>
         </div>
@@ -1836,11 +1777,11 @@ function DayRail({ variant = 'wide', ...props }: DayRailProps & { variant?: 'wid
                   </button>
                 )}
               </div>
-              <div className="mt-0.5 text-[11px] leading-snug text-[var(--cf-muted)]">
+              <div className="mt-0.5 text-[11px] leading-snug text-ink-muted">
                 农历{lunar.lunarFullText}
                 {sub.type === 'festival' ? ` · ${sub.text}` : sub.type === 'solarTerm' ? ` · ${sub.text}` : ''}
               </div>
-              <div className="mt-px whitespace-nowrap font-mono text-[9.5px] tracking-[-0.03em] text-[var(--cf-faint)]">
+              <div className="mt-px whitespace-nowrap font-mono text-[9.5px] tracking-[-0.03em] text-faint">
                 {lunar.ganZhiDay}日 · {lunar.chongSha}
               </div>
             </div>
@@ -1863,42 +1804,42 @@ function DayRail({ variant = 'wide', ...props }: DayRailProps & { variant?: 'wid
 
         {wide && cur && (
           <>
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--cf-muted)]">
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10px] text-ink-muted">
               {cur.aqi > 0 && (
-                <span className="inline-flex items-center gap-0.5 font-semibold text-[var(--cf-jade)]">
+                <span className="inline-flex items-center gap-0.5 font-semibold text-jade">
                   <Leaf className="h-[11px] w-[11px]" />
                   {cur.aqiLevel || '空气'} {cur.aqi}
                 </span>
               )}
-              <span className="text-[var(--cf-line-strong)]">|</span>
+              <span className="text-line-strong">|</span>
               <span>体感 {cur.feelsLike}°</span>
-              <span className="text-[var(--cf-line-strong)]">|</span>
+              <span className="text-line-strong">|</span>
               <span>降雨 {cur.precipProb}%</span>
             </div>
-            <div className="mt-2.5 grid grid-cols-3 gap-px border-y border-dashed border-[var(--cf-line)]">
+            <div className="mt-2.5 grid grid-cols-3 gap-px border-y border-dashed border-line">
               <dl className="flex min-w-0 items-center gap-1 py-1.5">
-                <Sun className="h-[13px] w-[13px] shrink-0 text-[var(--cf-muted)]" />
+                <Sun className="h-[13px] w-[13px] shrink-0 text-ink-muted" />
                 <div className="min-w-0">
-                  <dt className="whitespace-nowrap text-[8.5px] leading-tight text-[var(--cf-faint)]">紫外线</dt>
+                  <dt className="whitespace-nowrap text-[8.5px] leading-tight text-faint">紫外线</dt>
                   <dd className="whitespace-nowrap text-[10.5px] font-semibold tabular-nums">
                     {cur.uvIndex} {cur.uvIndex <= 2 ? '弱' : cur.uvIndex <= 5 ? '中等' : '强'}
                   </dd>
                 </div>
               </dl>
-              <dl className="flex min-w-0 items-center gap-1 border-l border-dashed border-[var(--cf-line)] py-1.5 pl-2">
-                <Wind className="h-[13px] w-[13px] shrink-0 text-[var(--cf-muted)]" />
+              <dl className="flex min-w-0 items-center gap-1 border-l border-dashed border-line py-1.5 pl-2">
+                <Wind className="h-[13px] w-[13px] shrink-0 text-ink-muted" />
                 <div className="min-w-0">
-                  <dt className="whitespace-nowrap text-[8.5px] leading-tight text-[var(--cf-faint)]">风</dt>
+                  <dt className="whitespace-nowrap text-[8.5px] leading-tight text-faint">风</dt>
                   <dd className="whitespace-nowrap text-[10.5px] font-semibold tabular-nums">
                     {cur.windDirection}
                     {cur.windSpeed}
                   </dd>
                 </div>
               </dl>
-              <dl className="flex min-w-0 items-center gap-1 border-l border-dashed border-[var(--cf-line)] py-1.5 pl-2">
-                <Droplets className="h-[13px] w-[13px] shrink-0 text-[var(--cf-muted)]" />
+              <dl className="flex min-w-0 items-center gap-1 border-l border-dashed border-line py-1.5 pl-2">
+                <Droplets className="h-[13px] w-[13px] shrink-0 text-ink-muted" />
                 <div className="min-w-0">
-                  <dt className="whitespace-nowrap text-[8.5px] leading-tight text-[var(--cf-faint)]">湿度</dt>
+                  <dt className="whitespace-nowrap text-[8.5px] leading-tight text-faint">湿度</dt>
                   <dd className="whitespace-nowrap text-[10.5px] font-semibold tabular-nums">{cur.humidity}%</dd>
                 </div>
               </dl>
@@ -1910,7 +1851,7 @@ function DayRail({ variant = 'wide', ...props }: DayRailProps & { variant?: 'wid
           <div className="mt-2 grid gap-0.5" style={{ gridTemplateColumns: `repeat(${hourly.length}, minmax(0, 1fr))` }}>
             {hourly.map((h, i) => (
               <div key={`${h.time}-${i}`} className="flex flex-col items-center gap-0.5 py-0.5">
-                <span className="whitespace-nowrap text-[8.5px] text-[var(--cf-faint)]">{h.hourLabel}</span>
+                <span className="whitespace-nowrap text-[8.5px] text-faint">{h.hourLabel}</span>
                 <WeatherGlyph code={h.weatherCode} isNight={h.isNight} size={15} />
                 <span className="font-mono text-[10px] font-semibold tabular-nums">{h.temp}°</span>
               </div>
@@ -1923,9 +1864,9 @@ function DayRail({ variant = 'wide', ...props }: DayRailProps & { variant?: 'wid
       <section className="rail-section" aria-labelledby={`railAgendaTitle${wide ? '' : 'Narrow'}`}>
         <div className="mb-2 flex items-center justify-between gap-2.5">
           <h2 className="flex items-center gap-1.5 text-[11px] font-bold" id={`railAgendaTitle${wide ? '' : 'Narrow'}`}>
-            <List className="h-[13px] w-[13px] text-[var(--cf-muted)]" />
+            <List className="h-[13px] w-[13px] text-ink-muted" />
             这一日
-            <span className="ml-0.5 text-[9.5px] font-normal text-[var(--cf-faint)]">
+            <span className="ml-0.5 text-[9.5px] font-normal text-faint">
               {events.length} 项{doneCount ? ` · ${doneCount} 完成` : ''}
             </span>
           </h2>
@@ -1951,21 +1892,21 @@ function DayRail({ variant = 'wide', ...props }: DayRailProps & { variant?: 'wid
                   </button>
                   <button type="button" className="agenda-body" onClick={() => onEdit(ev)}>
                     <span className="block truncate text-[11.5px] font-semibold leading-snug">{ev.title}</span>
-                    <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[9px] text-[var(--cf-muted)]">
+                    <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[9px] text-ink-muted">
                       <span className="flex-none font-mono tracking-[-0.04em]">{ev.time}</span>
                       <span className="h-1 w-1 flex-none rounded-full" style={{ background: meta.css }} />
                       <span className="flex-none">{meta.label}</span>
                       {ev.repeat && ev.repeat !== 'none' && (
-                        <span className="inline-flex flex-none items-center gap-0.5 text-[var(--cf-jade)]">
+                        <span className="inline-flex flex-none items-center gap-0.5 text-jade">
                           <RotateCcw className="h-[9px] w-[9px]" />
                           {REPEAT_LABEL[ev.repeat]}
                         </span>
                       )}
-                      {ev.note && <span className="truncate text-[var(--cf-faint)]">· {ev.note}</span>}
+                      {ev.note && <span className="truncate text-faint">· {ev.note}</span>}
                     </span>
                   </button>
                   {ev.remindEnabled && (
-                    <span className="mt-0.5 flex-none text-[var(--cf-ochre)]" title="已开启到点提醒" aria-label="已开启到点提醒">
+                    <span className="mt-0.5 flex-none text-ochre" title="已开启到点提醒" aria-label="已开启到点提醒">
                       <Bell className="h-[11px] w-[11px]" />
                     </span>
                   )}
@@ -1973,7 +1914,7 @@ function DayRail({ variant = 'wide', ...props }: DayRailProps & { variant?: 'wid
               )
             })
           ) : (
-            <div className="rounded-[7px] border border-dashed border-[var(--cf-line-strong)] px-3 py-4 text-center text-[10.5px] leading-relaxed text-[var(--cf-faint)]">
+            <div className="rounded-[7px] border border-dashed border-line-strong px-3 py-4 text-center text-[10.5px] leading-relaxed text-faint">
               这一天还空着。
               <br />
               留白也是安排。
@@ -2035,9 +1976,9 @@ function DayRailExtraSections({
       <section className="rail-section" aria-labelledby={`${prefix}-rhythm`}>
         <div className="mb-2 flex items-center justify-between gap-2.5">
           <h2 className="flex items-center gap-1.5 text-[11px] font-bold" id={`${prefix}-rhythm`}>
-            <Timer className="h-[13px] w-[13px] text-[var(--cf-muted)]" />
+            <Timer className="h-[13px] w-[13px] text-ink-muted" />
             定时节律
-            <span className="ml-0.5 text-[9.5px] font-normal text-[var(--cf-faint)]">{runningTasks} 条运行中</span>
+            <span className="ml-0.5 text-[9.5px] font-normal text-faint">{runningTasks} 条运行中</span>
           </h2>
           <button type="button" className="cal-link-btn" onClick={onOpenTasks}>
             管理 <ArrowRight className="h-3 w-3" />
@@ -2051,28 +1992,27 @@ function DayRailExtraSections({
                 <button key={t.id} type="button" className="rhythm-item" onClick={onOpenTasks} title="管理定时节律">
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span
-                      className={`grid h-[22px] w-[22px] flex-none place-items-center rounded-full ${
-                        isDigest ? 'bg-[var(--cf-ochre-wash)] text-[var(--cf-ochre)]' : 'bg-[var(--cf-jade-wash)] text-[var(--cf-jade)]'
-                      }`}
+                      className={`grid h-[22px] w-[22px] flex-none place-items-center rounded-full ${isDigest ? 'bg-ochre-wash text-ochre' : 'bg-jade-wash text-jade'
+                        }`}
                     >
                       {isDigest ? <Compass className="h-3 w-3" /> : <Timer className="h-3 w-3" />}
                     </span>
                     <span className="min-w-0">
                       <span className="block truncate text-[10.5px] font-semibold">{t.title}</span>
-                      <span className="block truncate text-[8.5px] text-[var(--cf-faint)]">
+                      <span className="block truncate text-[8.5px] text-faint">
                         {isDigest ? '行情巡检' : t.mode === 'interval' ? `每 ${t.intervalMinutes} 分钟` : `每天 ${t.dailyTime}`}
                         {t.workdaysOnly ? ' · 仅上班日' : ''}
                       </span>
                     </span>
                   </span>
-                  <span className={`flex-none font-mono text-[11px] font-semibold tracking-[-0.04em] ${t.enabled ? 'text-[var(--cf-jade)]' : 'font-sans text-[9px] font-normal text-[var(--cf-faint)]'}`}>
+                  <span className={`flex-none font-mono text-[11px] font-semibold tracking-[-0.04em] ${t.enabled ? 'text-jade' : 'font-sans text-[9px] font-normal text-faint'}`}>
                     {countdownOf(t)}
                   </span>
                 </button>
               )
             })
           ) : (
-            <p className="text-[9.5px] text-[var(--cf-faint)]">还没有定时节律。</p>
+            <p className="text-[9.5px] text-faint">还没有定时节律。</p>
           )}
         </div>
       </section>
@@ -2081,21 +2021,21 @@ function DayRailExtraSections({
       <section className="rail-section" aria-labelledby={`${prefix}-work`}>
         <div className="mb-2 flex items-center justify-between gap-2.5">
           <h2 className="flex items-center gap-1.5 text-[11px] font-bold" id={`${prefix}-work`}>
-            <Briefcase className="h-[13px] w-[13px] text-[var(--cf-muted)]" />
+            <Briefcase className="h-[13px] w-[13px] text-ink-muted" />
             工作安排
-            <span className="ml-0.5 text-[9.5px] font-normal text-[var(--cf-faint)]">{weekLabel}</span>
+            <span className="ml-0.5 text-[9.5px] font-normal text-faint">{weekLabel}</span>
           </h2>
           <button type="button" className="cal-link-btn" onClick={onFlipWork}>
             翻转 <RotateCcw className="h-3 w-3" />
           </button>
         </div>
         <div className="flex items-center justify-between gap-2 pb-2.5">
-          <div className="text-[10.5px] leading-snug text-[var(--cf-ink-2)]">
+          <div className="text-[10.5px] leading-snug text-ink-2">
             <strong className="font-semibold">
               第 {getIsoWeek(week.monday)} 周 · {week.name}
             </strong>
             <br />
-            <span className="text-[9.5px] text-[var(--cf-faint)]">
+            <span className="text-[9.5px] text-faint">
               {week.desc} · 本周休 {week.restCount} 天
             </span>
           </div>
@@ -2133,9 +2073,9 @@ function DayRailExtraSections({
       <section className="rail-section" aria-labelledby={`${prefix}-almanac`}>
         <div className="mb-2 flex items-center justify-between gap-2.5">
           <h2 className="flex items-center gap-1.5 text-[11px] font-bold" id={`${prefix}-almanac`}>
-            <Compass className="h-[13px] w-[13px] text-[var(--cf-muted)]" />
+            <Compass className="h-[13px] w-[13px] text-ink-muted" />
             {isToday ? '今日黄历' : '当日黄历'}
-            <span className="ml-0.5 text-[9.5px] font-normal text-[var(--cf-faint)]">
+            <span className="ml-0.5 text-[9.5px] font-normal text-faint">
               {lunar.solarTerm || lunar.festival || '平日'}
             </span>
           </h2>
@@ -2146,18 +2086,18 @@ function DayRailExtraSections({
         <div className="flex flex-col gap-1.5">
           <div className="flex items-start gap-1.5">
             <span className="cal-seal-yi">宜</span>
-            <span className="min-w-0 text-[10.5px] leading-normal text-[var(--cf-ink-2)]">{lunar.yi.slice(0, 4).join(' · ')}</span>
+            <span className="min-w-0 text-[10.5px] leading-normal text-ink-2">{lunar.yi.slice(0, 4).join(' · ')}</span>
           </div>
           <div className="flex items-start gap-1.5">
             <span className="cal-seal-ji">忌</span>
-            <span className="min-w-0 text-[10.5px] leading-normal text-[var(--cf-ink-2)]">{lunar.ji.slice(0, 3).join(' · ')}</span>
+            <span className="min-w-0 text-[10.5px] leading-normal text-ink-2">{lunar.ji.slice(0, 3).join(' · ')}</span>
           </div>
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[9px] text-[var(--cf-faint)]">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[9px] text-faint">
           <span>
             值神 {lunar.zhiShen}（{lunar.zhiShenLuck}）
           </span>
-          <span className="text-[var(--cf-line-strong)]">·</span>
+          <span className="text-line-strong">·</span>
           <span>{lunar.naYin}</span>
         </div>
       </section>
@@ -2271,10 +2211,10 @@ function EventFormModal({
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="日期">
-            <input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} className={INPUT_CLS} />
+            <DatePicker value={targetDate} onChange={setTargetDate} />
           </Field>
           <Field label="时间">
-            <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={INPUT_CLS} />
+            <TimePicker value={time} onChange={setTime} />
           </Field>
         </div>
 
@@ -2289,11 +2229,10 @@ function EventFormModal({
                   type="button"
                   aria-pressed={active}
                   onClick={() => setCategory(cat)}
-                  className={`flex h-[34px] items-center justify-center gap-1.5 rounded-[11px] border text-[10.5px] transition-colors ${
-                    active
-                      ? 'border-[var(--cf-accent)]/55 bg-[var(--cf-accent-wash)] font-semibold text-[var(--cf-accent-deep)] shadow-[inset_0_0_0_1px_rgba(59,91,217,0.35)]'
-                      : 'border-[rgba(17,21,28,0.08)] bg-white text-[var(--cf-muted)] hover:text-[var(--cf-ink)]'
-                  }`}
+                  className={`flex h-[34px] items-center justify-center gap-1.5 rounded-[11px] border text-[10.5px] transition-colors ${active
+                    ? 'border-cobalt/55 bg-cobalt-wash font-semibold text-cobalt-deep shadow-[inset_0_0_0_1px_rgba(59,91,217,0.35)]'
+                    : 'border-[rgba(17,21,28,0.08)] bg-white text-ink-muted hover:text-ink'
+                    }`}
                 >
                   <span className="h-[5px] w-[5px] flex-none rounded-full" style={{ background: meta.css }} />
                   {meta.label}
@@ -2313,11 +2252,10 @@ function EventFormModal({
                   type="button"
                   aria-pressed={active}
                   onClick={() => setIconType(opt.id)}
-                  className={`flex h-8 items-center gap-1.5 overflow-hidden rounded-[10px] border px-2 text-[10px] whitespace-nowrap transition-colors ${
-                    active
-                      ? 'border-[var(--cf-accent)]/55 bg-[var(--cf-accent-wash)] font-semibold text-[var(--cf-accent-deep)] shadow-[inset_0_0_0_1px_rgba(59,91,217,0.35)]'
-                      : 'border-[rgba(17,21,28,0.08)] bg-white text-[var(--cf-muted)] hover:text-[var(--cf-ink)]'
-                  }`}
+                  className={`flex h-8 items-center gap-1.5 overflow-hidden rounded-[10px] border px-2 text-[10px] whitespace-nowrap transition-colors ${active
+                    ? 'border-cobalt/55 bg-cobalt-wash font-semibold text-cobalt-deep shadow-[inset_0_0_0_1px_rgba(59,91,217,0.35)]'
+                    : 'border-[rgba(17,21,28,0.08)] bg-white text-ink-muted hover:text-ink'
+                    }`}
                 >
                   <EventIcon type={opt.id} className="h-[13px] w-[13px] shrink-0" />
                   {opt.label}
@@ -2341,15 +2279,15 @@ function EventFormModal({
             />
           </Field>
           <div className="pb-[13px]">
-            <span className="mb-1.5 block text-[10.5px] font-semibold tracking-[0.02em] text-[var(--cf-muted)]">到点提醒</span>
+            <span className="mb-1.5 block text-[10.5px] font-semibold tracking-[0.02em] text-ink-muted">到点提醒</span>
             <label className="flex h-8 cursor-pointer items-center gap-2">
               <input
                 type="checkbox"
                 checked={remindEnabled}
                 onChange={(e) => setRemindEnabled(e.target.checked)}
-                className="h-3.5 w-3.5 accent-[var(--cf-accent)]"
+                className="h-3.5 w-3.5 accent-cobalt"
               />
-              <span className="text-[10.5px] text-[var(--cf-muted)]">发送桌面通知</span>
+              <span className="text-[10.5px] text-ink-muted">发送桌面通知</span>
             </label>
           </div>
         </div>
@@ -2366,7 +2304,7 @@ function EventFormModal({
         </Field>
 
         {error && (
-          <p role="alert" className="mt-1 rounded-md border border-[#F3C9C4] bg-[var(--cf-danger-wash)] px-2.5 py-1.5 text-[11px] leading-snug text-[#A8332A]">
+          <p role="alert" className="mt-1 rounded-md border border-[#F3C9C4] bg-danger-wash px-2.5 py-1.5 text-[11px] leading-snug text-[#A8332A]">
             {error}
           </p>
         )}
@@ -2439,7 +2377,7 @@ function TimedTasksModal({
   return (
     <CalDialog open={open} onClose={onClose} eyebrow="节律与通知" title="定时节律" width={680}>
       <div className="mb-5 flex flex-col gap-[7px]">
-        {tasks.length === 0 && <p className="text-[10.5px] text-[var(--cf-faint)]">还没有节律。在下面加一条。</p>}
+        {tasks.length === 0 && <p className="text-[10.5px] text-faint">还没有节律。在下面加一条。</p>}
         {tasks.map((task) => {
           const enabled = task.enabled
           const remainSec = enabled && task.mode === 'interval' && task.nextFireAt ? Math.max(0, Math.floor((task.nextFireAt - nowTick) / 1000)) : null
@@ -2451,23 +2389,22 @@ function TimedTasksModal({
           return (
             <div
               key={task.id}
-              className={`flex items-start justify-between gap-3 rounded-[8px] border px-[11px] py-2.5 ${
-                enabled ? 'border-[var(--cf-line)] bg-white' : 'border-dashed border-[var(--cf-line)] bg-[#F7F8FB]'
-              }`}
+              className={`flex items-start justify-between gap-3 rounded-[8px] border px-[11px] py-2.5 ${enabled ? 'border-line bg-white' : 'border-dashed border-line bg-[#F7F8FB]'
+                }`}
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
                   {task.title}
-                  <span className="inline-flex h-4 items-center rounded-[3px] border border-[var(--cf-line)] bg-[#F7F8FB] px-1.5 text-[8.5px] font-medium text-[var(--cf-muted)]">
+                  <span className="inline-flex h-4 items-center rounded-[3px] border border-line bg-[#F7F8FB] px-1.5 text-[8.5px] font-medium text-ink-muted">
                     {modeLabel}
                   </span>
                   {(task.action ?? 'remind') === 'market_digest' && (
-                    <span className="inline-flex h-4 items-center rounded-[3px] border border-[#EAD9B8] bg-[var(--cf-ochre-wash)] px-1.5 text-[8.5px] font-medium text-[var(--cf-ochre)]">
+                    <span className="inline-flex h-4 items-center rounded-[3px] border border-[#EAD9B8] bg-ochre-wash px-1.5 text-[8.5px] font-medium text-ochre">
                       行情巡检 {task.digestChangeThreshold ? `≥${task.digestChangeThreshold}%` : ''}
                     </span>
                   )}
                   {task.workdaysOnly && (
-                    <span className="inline-flex h-4 items-center rounded-[3px] border border-[#C5E3D9] bg-[var(--cf-jade-wash)] px-1.5 text-[8.5px] font-medium text-[var(--cf-jade)]">
+                    <span className="inline-flex h-4 items-center rounded-[3px] border border-[#C5E3D9] bg-jade-wash px-1.5 text-[8.5px] font-medium text-jade">
                       仅上班日
                     </span>
                   )}
@@ -2479,17 +2416,17 @@ function TimedTasksModal({
                           (task.notifyMode ?? 'both') === 'both' ? 'system' : task.notifyMode === 'system' ? 'in-app' : 'both'
                         onNotifyModeChange(task.id, next)
                       }}
-                      className="text-[9px] text-[var(--cf-muted)] underline decoration-[var(--cf-line-strong)] underline-offset-2 hover:text-[var(--cf-ink)]"
+                      className="text-[9px] text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
                       title="点击切换：应用内 + 系统通知 → 仅系统 → 仅应用内"
                     >
                       {NOTIFY_LABEL[task.notifyMode ?? 'both']}
                     </button>
                   )}
                 </div>
-                <p className="mt-0.5 truncate text-[10px] text-[var(--cf-muted)]">{task.description}</p>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[9px] text-[var(--cf-faint)]">
-                  {cd && <span className="font-mono font-semibold tracking-[-0.04em] text-[var(--cf-jade)]">{cd}</span>}
-                  {cd && <span className="text-[var(--cf-line-strong)]">·</span>}
+                <p className="mt-0.5 truncate text-[10px] text-ink-muted">{task.description}</p>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[9px] text-faint">
+                  {cd && <span className="font-mono font-semibold tracking-[-0.04em] text-jade">{cd}</span>}
+                  {cd && <span className="text-line-strong">·</span>}
                   <span>今日已触发 {task.todayTriggeredCount ?? 0} 次</span>
                 </div>
               </div>
@@ -2505,13 +2442,13 @@ function TimedTasksModal({
                 <button
                   type="button"
                   onClick={() => onToggle(task.id)}
-                  className={`cal-icon-btn h-[26px] w-[26px] ${enabled ? 'text-[var(--cf-jade)]' : ''}`}
+                  className={`cal-icon-btn h-[26px] w-[26px] ${enabled ? 'text-jade' : ''}`}
                   title={enabled ? '暂停任务' : '开启任务'}
                   aria-pressed={enabled}
                 >
                   {enabled ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                 </button>
-                <button type="button" onClick={() => onDelete(task.id)} className="cal-icon-btn h-[26px] w-[26px] hover:text-[var(--cf-danger)]" title="删除任务">
+                <button type="button" onClick={() => onDelete(task.id)} className="cal-icon-btn h-[26px] w-[26px] hover:text-danger" title="删除任务">
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -2520,10 +2457,10 @@ function TimedTasksModal({
         })}
       </div>
 
-      <section className="border-t border-[var(--cf-line)] pt-3.5">
+      <section className="border-t border-line pt-3.5">
         <div className="mb-2.5 flex items-baseline justify-between gap-3">
           <h3 className="text-xs font-bold">新增节律</h3>
-          <span className="text-right text-[9.5px] leading-snug text-[var(--cf-faint)]">
+          <span className="text-right text-[9.5px] leading-snug text-faint">
             到点后按选择的出口提醒，可跟随上班日暂停。
           </span>
         </div>
@@ -2584,7 +2521,7 @@ function TimedTasksModal({
               </Field>
             ) : (
               <Field label="每天时刻">
-                <input type="time" value={dailyTime} onChange={(e) => setDailyTime(e.target.value)} className={INPUT_CLS} />
+                <TimePicker value={dailyTime} onChange={setDailyTime} />
               </Field>
             )}
             {action === 'market_digest' && (
@@ -2602,8 +2539,8 @@ function TimedTasksModal({
             )}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10.5px] text-[var(--cf-muted)]">
-              <input type="checkbox" checked={workdaysOnly} onChange={(e) => setWorkdaysOnly(e.target.checked)} className="h-3.5 w-3.5 accent-[var(--cf-ink)]" />
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10.5px] text-ink-muted">
+              <input type="checkbox" checked={workdaysOnly} onChange={(e) => setWorkdaysOnly(e.target.checked)} className="h-3.5 w-3.5 accent-ink" />
               仅上班日生效，跟随大小周
             </label>
             <Button type="submit">
@@ -2667,13 +2604,13 @@ function CitySelectorModal({
 
   return (
     <CalDialog open={open} onClose={onClose} eyebrow="天气位置" title="城市与定位">
-      <section className="mb-[15px] flex items-start justify-between gap-3.5 rounded-[9px] border border-[var(--cf-line)] bg-[#F7F8FB] p-3">
+      <section className="mb-[15px] flex items-start justify-between gap-3.5 rounded-[9px] border border-line bg-[#F7F8FB] p-3">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[11.5px] font-bold">
-            <ShieldCheck className="h-3.5 w-3.5 text-[var(--cf-jade)]" />
+            <ShieldCheck className="h-3.5 w-3.5 text-jade" />
             DNS 泄漏探测 · 绕过代理
           </div>
-          <p className="mt-1 text-[10px] leading-relaxed text-[var(--cf-muted)]">
+          <p className="mt-1 text-[10px] leading-relaxed text-ink-muted">
             通过物理网卡向国内递归 DNS 发起 ECS 探测，开启 VPN 时也能识别真实所在城市。
           </p>
           <div className="mt-1.5 text-[10px] font-semibold leading-snug">
@@ -2681,7 +2618,7 @@ function CitySelectorModal({
             {currentCity.ip ? ` · ${currentCity.ip}` : ''}
             {currentCity.isp ? `（${currentCity.isp}）` : ''}
           </div>
-          <div className="mt-px font-mono text-[9px] tracking-[-0.03em] text-[var(--cf-faint)]">
+          <div className="mt-px font-mono text-[9px] tracking-[-0.03em] text-faint">
             通道：{currentCity.via || (cityMode === 'auto' ? '自动定位' : '手动选择')}
             {currentCity.dnsServer ? ` · ${currentCity.dnsServer}` : ''}
           </div>
@@ -2694,7 +2631,7 @@ function CitySelectorModal({
 
       <Field label="手动选择城市">
         <div className="relative flex items-center">
-          <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--cf-faint)]" />
+          <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-faint" />
           <input
             type="search"
             value={query}
@@ -2715,26 +2652,25 @@ function CitySelectorModal({
               type="button"
               aria-pressed={active}
               onClick={() => onSelectManual(c)}
-              className={`flex flex-col items-start gap-1 rounded-[12px] border px-2.5 py-2 text-left text-[11.5px] font-semibold leading-tight transition-colors ${
-                active
-                  ? 'border-[var(--cf-accent)]/50 bg-[var(--cf-accent-wash)] text-[var(--cf-accent-deep)] shadow-[inset_0_0_0_1px_rgba(59,91,217,0.28)]'
-                  : 'border-[rgba(17,21,28,0.07)] bg-white text-[var(--cf-ink-2)] hover:border-[var(--cf-accent)]/30 hover:bg-[var(--cf-accent)]/[0.04]'
-              }`}
+              className={`flex flex-col items-start gap-1 rounded-[12px] border px-2.5 py-2 text-left text-[11.5px] font-semibold leading-tight transition-colors ${active
+                ? 'border-cobalt/50 bg-cobalt-wash text-cobalt-deep shadow-[inset_0_0_0_1px_rgba(59,91,217,0.28)]'
+                : 'border-[rgba(17,21,28,0.07)] bg-white text-ink-2 hover:border-cobalt/30 hover:bg-cobalt/[0.04]'
+                }`}
             >
               {c.name}
-              <small className={`text-[9px] font-medium tabular-nums ${active ? 'text-[var(--cf-accent)]' : 'text-[var(--cf-faint)]'}`}>
+              <small className={`text-[9px] font-medium tabular-nums ${active ? 'text-cobalt' : 'text-faint'}`}>
                 {c.province || `北纬 ${c.lat.toFixed(1)}°`}
               </small>
             </button>
           )
         })}
         {results.length === 0 && (
-          <p className="col-span-4 rounded-[8px] border border-dashed border-[var(--cf-line-strong)] px-3 py-5 text-center text-[10.5px] text-[var(--cf-faint)]">
+          <p className="col-span-4 rounded-[8px] border border-dashed border-line-strong px-3 py-5 text-center text-[10.5px] text-faint">
             {query ? '没有匹配的城市' : '输入城市名开始搜索'}
           </p>
         )}
       </div>
-      <p className="mt-2.5 text-[9.5px] leading-relaxed text-[var(--cf-faint)]">当前为{cityMode === 'auto' ? '自动定位' : '手动城市'}，手动选择后会切换为手动城市。</p>
+      <p className="mt-2.5 text-[9.5px] leading-relaxed text-faint">当前为{cityMode === 'auto' ? '自动定位' : '手动城市'}，手动选择后会切换为手动城市。</p>
     </CalDialog>
   )
 }
@@ -2796,19 +2732,19 @@ function AlmanacModal({
         <>
           <div className="almanac-hero mb-3 flex items-start justify-between gap-3.5">
             <div className="min-w-0">
-              <div className="text-[10px] font-semibold tracking-[0.02em] text-[var(--cf-accent-deep)]">
+              <div className="text-[10px] font-semibold tracking-[0.02em] text-cobalt-deep">
                 {selectedDetail.solarYear}年{selectedDetail.solarMonth}月{selectedDetail.solarDay}日 · {selectedDetail.weekdayCN}
               </div>
-              <div className="mt-0.5 text-[30px] leading-tight tracking-[-0.04em] text-[var(--cf-accent)]">农历{selectedDetail.lunarFullText}</div>
-              <div className="mt-1 text-[10px] leading-relaxed text-[var(--cf-muted)]">
+              <div className="mt-0.5 text-[30px] leading-tight tracking-[-0.04em] text-cobalt">农历{selectedDetail.lunarFullText}</div>
+              <div className="mt-1 text-[10px] leading-relaxed text-ink-muted">
                 {selectedDetail.ganZhiYear}年 {selectedDetail.ganZhiMonth}月 {selectedDetail.ganZhiDay}日 · {selectedDetail.zodiac}年 · 纳音{selectedDetail.naYin}
               </div>
             </div>
             <div className="flex flex-none flex-col items-end gap-1.5 text-right">
-              <span className="inline-flex h-[22px] items-center rounded-full bg-[var(--cf-accent)] px-2 text-[9.5px] font-semibold text-white">
+              <span className="inline-flex h-[22px] items-center rounded-full bg-cobalt px-2 text-[9.5px] font-semibold text-white">
                 {selectedDetail.zhiShen} · {selectedDetail.zhiShenLuck}
               </span>
-              <span className="text-[10px] leading-snug text-[var(--cf-muted)]">
+              <span className="text-[10px] leading-snug text-ink-muted">
                 建除：{selectedDetail.jianChu}日
                 <br />
                 {selectedDetail.chongSha}
@@ -2819,20 +2755,20 @@ function AlmanacModal({
           </div>
 
           <div className="mb-2.5 grid grid-cols-2 gap-2.5">
-            <div className="rounded-[14px] border border-[#C5E3D9] bg-[var(--cf-jade-wash)] px-3 py-3">
+            <div className="rounded-[14px] border border-[#C5E3D9] bg-jade-wash px-3 py-3">
               <div className="mb-1.5 flex items-center gap-1.5">
                 <span className="cal-seal-yi h-[22px] w-[22px] text-[11px]">宜</span>
-                <strong className="text-[10.5px] text-[var(--cf-jade)]">宜</strong>
+                <strong className="text-[10.5px] text-jade">宜</strong>
               </div>
               <div className="flex flex-wrap gap-1">
                 {selectedDetail.yi.map((y) => (
-                  <span key={y} className="inline-flex h-6 items-center rounded-full border border-[#CBE7DE] bg-white px-2 text-[10.5px] text-[var(--cf-jade)]">
+                  <span key={y} className="inline-flex h-6 items-center rounded-full border border-[#CBE7DE] bg-white px-2 text-[10.5px] text-jade">
                     {y}
                   </span>
                 ))}
               </div>
             </div>
-            <div className="rounded-[14px] border border-[#F3C9C4] bg-[var(--cf-danger-wash)] px-3 py-3">
+            <div className="rounded-[14px] border border-[#F3C9C4] bg-danger-wash px-3 py-3">
               <div className="mb-1.5 flex items-center gap-1.5">
                 <span className="cal-seal-ji h-[22px] w-[22px] text-[11px]">忌</span>
                 <strong className="text-[10.5px] text-[var(--cf-cat-important)]">忌</strong>
@@ -2855,7 +2791,7 @@ function AlmanacModal({
               ['彭祖百忌', selectedDetail.pengZu],
             ].map(([k, v]) => (
               <dl key={k} className="rounded-[12px] border border-[rgba(17,21,28,0.06)] bg-white/70 px-3 py-2.5">
-                <dt className="mb-0.5 text-[9px] text-[var(--cf-faint)]">{k}</dt>
+                <dt className="mb-0.5 text-[9px] text-faint">{k}</dt>
                 <dd className="text-[11px] font-semibold leading-relaxed">{v}</dd>
               </dl>
             ))}
@@ -2863,19 +2799,18 @@ function AlmanacModal({
 
           <div className="mb-1.5 flex items-center justify-between">
             <h3 className="text-[11.5px] font-bold">十二时辰吉凶</h3>
-            <span className="text-[9.5px] text-[var(--cf-faint)]">{selectedDetail.shiChen.filter((s) => s.isLucky).length} 个吉时</span>
+            <span className="text-[9.5px] text-faint">{selectedDetail.shiChen.filter((s) => s.isLucky).length} 个吉时</span>
           </div>
           <div className="grid grid-cols-4 gap-1.5">
             {selectedDetail.shiChen.map((sc) => (
               <div key={sc.zhi} className="flex items-center justify-between gap-1 rounded-[9px] border border-[rgba(255,255,255,0.9)] bg-white/60 px-1.5 py-1.5">
                 <span className="min-w-0">
                   <span className="block truncate text-[9.5px] font-semibold leading-tight">{sc.ganZhi}时</span>
-                  <span className="block font-mono text-[7.5px] text-[var(--cf-faint)]">{sc.timeRange}</span>
+                  <span className="block font-mono text-[7.5px] text-faint">{sc.timeRange}</span>
                 </span>
                 <span
-                  className={`grid h-4 w-4 flex-none place-items-center rounded-full text-[8px] font-bold ${
-                    sc.isLucky ? 'bg-[var(--cf-jade-wash)] text-[var(--cf-jade)]' : 'bg-[var(--cf-danger-wash)] text-[var(--cf-cat-important)]'
-                  }`}
+                  className={`grid h-4 w-4 flex-none place-items-center rounded-full text-[8px] font-bold ${sc.isLucky ? 'bg-jade-wash text-jade' : 'bg-danger-wash text-[var(--cf-cat-important)]'
+                    }`}
                 >
                   {sc.isLucky ? '吉' : '凶'}
                 </span>
@@ -2892,18 +2827,17 @@ function AlmanacModal({
                 type="button"
                 aria-pressed={topic === t.id}
                 onClick={() => setTopic(t.id)}
-                className={`flex flex-col items-start gap-px rounded-[7px] border px-2 py-2 text-left transition-colors ${
-                  topic === t.id ? 'border-[var(--cf-accent)] bg-[var(--cf-accent-wash)] shadow-[inset_0_0_0_1px_var(--cf-accent)]' : 'border-[var(--cf-line)] bg-white hover:border-[var(--cf-line-strong)]'
-                }`}
+                className={`flex flex-col items-start gap-px rounded-[7px] border px-2 py-2 text-left transition-colors ${topic === t.id ? 'border-cobalt bg-cobalt-wash shadow-[inset_0_0_0_1px_var(--cf-accent)]' : 'border-line bg-white hover:border-line-strong'
+                  }`}
               >
                 <span className="text-[11px] font-semibold">{t.label}</span>
-                <span className="max-w-full truncate text-[8.5px] text-[var(--cf-faint)]">{t.desc}</span>
+                <span className="max-w-full truncate text-[8.5px] text-faint">{t.desc}</span>
               </button>
             ))}
           </div>
 
-          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--cf-line)] bg-[#F7F8FB] px-2.5 py-2">
-            <div className="flex items-center gap-1.5 text-[10px] text-[var(--cf-muted)]">
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-line bg-[#F7F8FB] px-2.5 py-2">
+            <div className="flex items-center gap-1.5 text-[10px] text-ink-muted">
               <Check className="h-3 w-3" />
               未来
               {[15, 30, 60].map((n) => (
@@ -2912,43 +2846,42 @@ function AlmanacModal({
                   type="button"
                   aria-pressed={rangeDays === n}
                   onClick={() => setRangeDays(n)}
-                  className={`h-[25px] rounded-[5px] border px-2 text-[9.5px] ${
-                    rangeDays === n ? 'border-[var(--cf-ink)] bg-[var(--cf-ink)] text-white' : 'border-[var(--cf-line)] bg-white text-[var(--cf-muted)]'
-                  }`}
+                  className={`h-[25px] rounded-[5px] border px-2 text-[9.5px] ${rangeDays === n ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink-muted'
+                    }`}
                 >
                   {n} 天
                 </button>
               ))}
             </div>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10.5px] text-[var(--cf-muted)]">
-              <input type="checkbox" checked={weekendOnly} onChange={(e) => setWeekendOnly(e.target.checked)} className="h-3.5 w-3.5 accent-[var(--cf-ink)]" />
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10.5px] text-ink-muted">
+              <input type="checkbox" checked={weekendOnly} onChange={(e) => setWeekendOnly(e.target.checked)} className="h-3.5 w-3.5 accent-ink" />
               只看周末 / 假日
             </label>
           </div>
 
-          <div className="mb-2 flex items-center justify-between text-[10px] text-[var(--cf-muted)]">
+          <div className="mb-2 flex items-center justify-between text-[10px] text-ink-muted">
             <span>
-              宜 <strong className="text-[var(--cf-ink)]">{AUSPICIOUS_TOPICS.find((t) => t.id === topic)?.label ?? topic}</strong> 的吉日
+              宜 <strong className="text-ink">{AUSPICIOUS_TOPICS.find((t) => t.id === topic)?.label ?? topic}</strong> 的吉日
             </span>
             <span>{matches.length} 个结果</span>
           </div>
 
           <div className="flex max-h-[320px] flex-col gap-1.5 overflow-y-auto overscroll-contain pr-0.5">
             {matches.map(({ detail, daysFromNow, isWeekend }) => (
-              <div key={detail.dateKey} className="flex items-center justify-between gap-3 rounded-[7px] border border-[var(--cf-line)] bg-white px-2.5 py-2">
+              <div key={detail.dateKey} className="flex items-center justify-between gap-3 rounded-[7px] border border-line bg-white px-2.5 py-2">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold">
                     {detail.solarMonth}月{detail.solarDay}日 · {detail.weekdayCN}
-                    <span className="text-[9.5px] font-semibold text-[var(--cf-ochre)]">农历{detail.lunarFullText}</span>
-                    {isWeekend && <span className="rounded border border-[var(--cf-line)] bg-[#F7F8FB] px-1 text-[8.5px] font-medium text-[var(--cf-muted)]">周末</span>}
-                    {detail.statutory?.type === 'rest' && <span className="rounded border border-[var(--cf-line)] bg-[#F7F8FB] px-1 text-[8.5px] font-medium text-[var(--cf-muted)]">{detail.statutory.label}</span>}
+                    <span className="text-[9.5px] font-semibold text-ochre">农历{detail.lunarFullText}</span>
+                    {isWeekend && <span className="rounded border border-line bg-[#F7F8FB] px-1 text-[8.5px] font-medium text-ink-muted">周末</span>}
+                    {detail.statutory?.type === 'rest' && <span className="rounded border border-line bg-[#F7F8FB] px-1 text-[8.5px] font-medium text-ink-muted">{detail.statutory.label}</span>}
                   </div>
-                  <div className="mt-0.5 text-[9px] leading-relaxed text-[var(--cf-muted)]">
+                  <div className="mt-0.5 text-[9px] leading-relaxed text-ink-muted">
                     宜：{detail.yi.slice(0, 5).join(' · ')}
                   </div>
                 </div>
                 <div className="flex flex-none items-center gap-1.5">
-                  <span className="text-[9px] text-[var(--cf-faint)]">{daysFromNow === 0 ? '今天' : `${daysFromNow} 天后`}</span>
+                  <span className="text-[9px] text-faint">{daysFromNow === 0 ? '今天' : `${daysFromNow} 天后`}</span>
                   <Button variant="ghost" size="xs" onClick={() => onJumpToDate(detail.dateKey)} className="h-[25px] px-2 text-[9.5px]">
                     查看
                   </Button>
@@ -2959,7 +2892,7 @@ function AlmanacModal({
               </div>
             ))}
             {matches.length === 0 && (
-              <p className="rounded-[8px] border border-dashed border-[var(--cf-line-strong)] px-3 py-6 text-center text-[10.5px] text-[var(--cf-faint)]">
+              <p className="rounded-[8px] border border-dashed border-line-strong px-3 py-6 text-center text-[10.5px] text-faint">
                 这段时间没有合适的日子，换个事项或放宽筛选再看看。
               </p>
             )}
@@ -3030,7 +2963,7 @@ function AllEventsModal({
     >
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <div className="relative flex min-w-[220px] flex-1 items-center">
-          <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--cf-faint)]" />
+          <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-faint" />
           <input
             type="search"
             value={query}
@@ -3055,10 +2988,10 @@ function AllEventsModal({
         </div>
       </div>
 
-      {groups.length === 0 && <p className="rounded-[8px] border border-dashed border-[var(--cf-line-strong)] px-3 py-8 text-center text-[10.5px] text-[var(--cf-faint)]">没有匹配的事项。</p>}
+      {groups.length === 0 && <p className="rounded-[8px] border border-dashed border-line-strong px-3 py-8 text-center text-[10.5px] text-faint">没有匹配的事项。</p>}
       {groups.map(({ key, list }) => (
         <div key={key} className="mb-3.5">
-          <div className="mb-1 flex items-center gap-1.5 border-b border-[var(--cf-line)] pb-1 text-[9.5px] font-semibold tracking-[0.04em] text-[var(--cf-faint)]">
+          <div className="mb-1 flex items-center gap-1.5 border-b border-line pb-1 text-[9.5px] font-semibold tracking-[0.04em] text-faint">
             {key}
             <span className="font-mono text-[8.5px] font-normal">{list.length}</span>
           </div>
@@ -3068,9 +3001,8 @@ function AllEventsModal({
             return (
               <div
                 key={ev.id}
-                className={`group flex items-center justify-between gap-2.5 rounded-[6px] px-2 py-1.5 hover:bg-[var(--cf-wash)] ${
-                  done ? 'opacity-70' : ''
-                } ${ev.dateKey < formatDateKey(new Date()) ? 'opacity-65' : ''}`}
+                className={`group flex items-center justify-between gap-2.5 rounded-[6px] px-2 py-1.5 hover:bg-wash ${done ? 'opacity-70' : ''
+                  } ${ev.dateKey < formatDateKey(new Date()) ? 'opacity-65' : ''}`}
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   <button
@@ -3088,14 +3020,14 @@ function AllEventsModal({
                     <Check className={`h-2.5 w-2.5 text-white ${done ? '' : 'opacity-0'}`} strokeWidth={2.2} />
                   </button>
                   <div className="flex min-w-0 flex-col gap-px">
-                    <span className={`truncate text-[11px] font-semibold ${done ? 'text-[var(--cf-faint)] line-through' : ''}`}>{ev.title}</span>
-                    <span className="flex items-center gap-1.5 text-[8.5px] text-[var(--cf-muted)]">
+                    <span className={`truncate text-[11px] font-semibold ${done ? 'text-faint line-through' : ''}`}>{ev.title}</span>
+                    <span className="flex items-center gap-1.5 text-[8.5px] text-ink-muted">
                       <span className="font-mono">{ev.time}</span>
                       <span className="inline-flex items-center gap-1">
                         <span className="h-1 w-1 rounded-full" style={{ background: meta.css }} />
                         {meta.label}
                       </span>
-                      {ev.repeat && ev.repeat !== 'none' && <span className="text-[var(--cf-jade)]">{REPEAT_LABEL[ev.repeat]}</span>}
+                      {ev.repeat && ev.repeat !== 'none' && <span className="text-jade">{REPEAT_LABEL[ev.repeat]}</span>}
                       {ev.note && <span className="truncate">· {ev.note}</span>}
                     </span>
                   </div>
@@ -3104,7 +3036,7 @@ function AllEventsModal({
                   <button type="button" onClick={() => onEdit(ev)} className="cal-icon-btn h-[25px] w-[25px]" title="编辑">
                     <Pencil className="h-3 w-3" />
                   </button>
-                  <button type="button" onClick={() => onDelete(ev.id)} className="cal-icon-btn h-[25px] w-[25px] hover:text-[var(--cf-danger)]" title="删除">
+                  <button type="button" onClick={() => onDelete(ev.id)} className="cal-icon-btn h-[25px] w-[25px] hover:text-danger" title="删除">
                     <Trash2 className="h-3 w-3" />
                   </button>
                 </div>
