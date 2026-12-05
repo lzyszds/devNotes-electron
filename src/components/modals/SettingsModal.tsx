@@ -283,7 +283,7 @@ export default function SettingsModal({
             {/* 左侧轻分组导航栏 */}
             <aside
               aria-label="设置分类"
-              className="w-full md:w-[224px] flex-shrink-0 bg-[rgba(17,21,28,0.025)] border-b md:border-b-0 md:border-r border-line flex flex-col min-h-0"
+              className="w-full md:w-[224px] flex-shrink-0 bg-white/45 border-b md:border-b-0 md:border-r border-line flex flex-col min-h-0"
             >
               {/* 顶部跨分区搜索框 */}
               <div className="px-3 pt-3.5 pb-2.5">

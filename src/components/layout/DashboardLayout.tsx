@@ -1468,10 +1468,6 @@ export default function DashboardLayout({
          * 侧边栏宽度本来就按百分比折算，这一列不吃画布宽度。
          */}
         <aside className="w-[168px] flex flex-col py-2 px-2.5 justify-between gap-3 flex-shrink-0 z-30 select-none">
-          <div className="flex items-center gap-2 h-8 px-1 flex-shrink-0">
-            <span className="w-5 h-5 rounded-md bg-notion-char text-white grid place-items-center text-[10px] font-bold">d</span>
-            <span className="text-xs font-semibold text-ink tracking-tight">devNotes</span>
-          </div>
           <nav className="flex-1 min-h-0 w-full flex flex-col gap-0.5 overflow-y-auto no-scrollbar">
             {RAIL_ITEMS.map((item) => {
               const isActive =
@@ -1711,7 +1707,7 @@ export default function DashboardLayout({
                     {groupedToolList.map((group) => (
                       <div key={group.id} className="mb-1.5">
                         {/* 粘性分组头：滚动时钉在列表顶部，扫到哪组一目了然 */}
-                        <div className="z-10 px-2.5 py-1 flex items-center justify-between bg-notion-150 rounded-md mb-1.5">
+                        <div className="z-10 px-2.5 py-1 flex items-center justify-between rounded-md mb-1.5">
                           <span className="text-[11px] font-extrabold text-notion-ink tracking-wider">
                             {group.name}
                           </span>
@@ -1816,7 +1812,7 @@ export default function DashboardLayout({
                     {/* 网络代理独立页面：首次进入才挂载，挂载后常驻保活 */}
                     {proxyVisited && (
                       <div
-                        className="absolute inset-0 flex flex-col bg-[#FBFBFA]/95 "
+                        className="absolute inset-0 flex flex-col bg-white/45 "
                         style={{ display: isProxyActive ? "flex" : "none" }}
                       >
                         <div className="min-h-0 flex-1">

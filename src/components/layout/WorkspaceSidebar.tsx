@@ -52,7 +52,7 @@ export function WorkspaceTreePanel({
     <aside
       style={{ width: open ? 208 : 0 }}
       className={cn(
-        "bg-[rgba(17,21,28,0.025)] border-r border-line flex flex-col h-full flex-shrink-0 overflow-hidden",
+        "bg-white/45 border-r border-line flex flex-col h-full flex-shrink-0 overflow-hidden",
         open ? "opacity-100" : "w-0 opacity-0 border-r-0",
         className
       )}

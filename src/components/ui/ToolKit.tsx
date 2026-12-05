@@ -124,7 +124,7 @@ export function Segmented<T extends string>({
             type="button"
             onClick={() => onChange(option.value)}
             aria-pressed={active}
-            className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[11px] transition-all cursor-pointer ${active
+            className={`inline-flex items-center justify-center gap-1.5 h-6 px-2.5 rounded-full text-[11px] transition-all cursor-pointer ${active
               ? 'bg-white text-ink font-semibold shadow-[0_1px_2px_rgba(17,21,28,.08),inset_0_0_0_1px_rgba(255,255,255,.7)]'
               : 'text-ink-muted font-medium hover:text-ink'
               }`}

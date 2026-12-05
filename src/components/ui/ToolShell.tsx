@@ -200,7 +200,7 @@ export default function ToolShell({
           </div>
 
           {actions && (
-            <div className="tool-topbar-actions flex items-center gap-1.5 flex-shrink-0 overflow-x-auto no-scrollbar">
+            <div className="tool-topbar-actions pr-50 flex items-center gap-1.5 flex-shrink-0 overflow-x-auto no-scrollbar">
               {actions}
             </div>
           )}

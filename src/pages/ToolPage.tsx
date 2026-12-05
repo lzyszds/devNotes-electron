@@ -327,7 +327,7 @@ export default function ToolPage({ toolId }: { toolId: string }) {
    * 顶栏/弹窗/浮层的毛玻璃保持不动。
    */
   return (
-    <div className="h-full w-full rounded-[inherit] bg-[#FBFBFA]/95 flex flex-col overflow-hidden relative">
+    <div className="h-full w-full rounded-[inherit] bg-white/45 flex flex-col overflow-hidden relative">
       {visited.map((id) => {
         const ToolComponent = toolComponents[id]
         if (!ToolComponent) return null
