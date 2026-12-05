@@ -186,7 +186,7 @@ export default function PortKillerTool() {
         </ToolBadge>
       }
       actions={
-        <>
+        <div className="flex items-center gap-1.5">
           <Tooltip content="重新扫描全部端口">
             <button
               onClick={() => void scan(ports)}
@@ -197,7 +197,7 @@ export default function PortKillerTool() {
               <span>重新扫描</span>
             </button>
           </Tooltip>
-        </>
+        </div>
       }
     >
       <div className="tool-cascade flex flex-col gap-3.5">

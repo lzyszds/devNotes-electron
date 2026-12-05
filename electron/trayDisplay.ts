@@ -25,6 +25,15 @@ const SCALE = 2
 const HEIGHT_PT = 22
 /** 与 createTray 里 resize(22) 一致，别再缩成 16 显得比旁边系统图标矮一截 */
 const ICON_PT = 22
+/*
+ * 两行读数在 @2x 里的排版尺寸。之前按 9pt 字号 + 10.5 行高写，两行正好吃掉 44px
+ * 缓冲，溢出部分被离屏窗口裁掉 —— 菜单栏上只剩上面一行 RAM，CPU 看不见。
+ * 现在字号收小、行间留 2px，加上下 1px 余量，总高约 30px，稳落在 HEIGHT_PT 内。
+ */
+const FONT_SIZE = 8.5
+const LINE_HEIGHT = 10
+/** 离屏窗的固定画布宽度（@2x CSS 像素），比任何托盘读数都宽；捕获时只取左侧内容区 */
+const CANVAS_W = 320 * SCALE
 
 let painter: BrowserWindow | null = null
 let painterReady: Promise<BrowserWindow> | null = null
@@ -36,7 +45,7 @@ function ensurePainter(): Promise<BrowserWindow> {
   painterReady = (async () => {
     const win = new BrowserWindow({
       show: false,
-      width: 320 * SCALE,
+      width: CANVAS_W,
       height: HEIGHT_PT * SCALE,
       useContentSize: true,
       frame: false,
@@ -119,27 +128,6 @@ export async function renderTrayDual(
   baseIcon?: NativeImage | null,
 ): Promise<NativeImage | null> {
   if (columns.length === 0) return null
-
-  const win = await ensurePainter()
-  if (win.isDestroyed()) return null
-
-  /*
-   * 用原图缩到 22pt @2x = 44px 再画，避免拿已经缩过的 22 逻辑像素去拉伸。
-   */
-  let iconDataUrl = ''
-  if (baseIcon && !baseIcon.isEmpty()) {
-    const paintIcon = baseIcon.resize({
-      width: ICON_PT * SCALE,
-      height: ICON_PT * SCALE,
-      quality: 'best',
-    })
-    iconDataUrl = paintIcon.toDataURL()
-  }
-
-  /*
-   * 显式按「列」包一层，避免 grid-auto-flow 在不同 Chromium 版本上表现不一致；
-   * 列内标签左齐、数值右齐，上下两行个位对齐。
-   */
   const columnsHtml = columns
     .map((col) => {
       const labelW = Math.max(col[0].label.length, col[1].label.length)
@@ -158,6 +146,54 @@ export async function renderTrayDual(
       return `<div class="col">${lines}</div>`
     })
     .join('')
+  return paintTrayText(columnsHtml, '<div class="grid">', '</div>', baseIcon)
+}
+
+/**
+ * 单列、上下两行的写法（RAM 在上、CPU 在下）。
+ * 直接复用双列渲染的栅格化与裁剪，只是外层不套 .grid —— 单列不需要列间距。
+ */
+export async function renderTrayStack(
+  cells: TrayCell[],
+  baseIcon?: NativeImage | null,
+): Promise<NativeImage | null> {
+  if (cells.length === 0) return null
+  const labelW = Math.max(...cells.map((c) => c.label.length))
+  const valueW = Math.max(...cells.map((c) => c.value.length))
+  const lines = cells
+    .map((cell) => {
+      const value = escapeHtml(pad(cell.value, valueW, true))
+      if (!cell.label || labelW === 0) {
+        return `<div class="cell"><span class="value">${value}</span></div>`
+      }
+      const label = escapeHtml(pad(cell.label, labelW, false))
+      return `<div class="cell"><span class="label">${label}</span><span class="value">${value}</span></div>`
+    })
+    .join('')
+  return paintTrayText(`<div class="col">${lines}</div>`, '', '', baseIcon)
+}
+
+async function paintTrayText(
+  columnsHtml: string,
+  openWrapper: string,
+  closeWrapper: string,
+  baseIcon?: NativeImage | null,
+): Promise<NativeImage | null> {
+  const win = await ensurePainter()
+  if (win.isDestroyed()) return null
+
+  /*
+   * 用原图缩到 22pt @2x = 44px 再画，避免拿已经缩过的 22 逻辑像素去拉伸。
+   */
+  let iconDataUrl = ''
+  if (baseIcon && !baseIcon.isEmpty()) {
+    const paintIcon = baseIcon.resize({
+      width: ICON_PT * SCALE,
+      height: ICON_PT * SCALE,
+      quality: 'best',
+    })
+    iconDataUrl = paintIcon.toDataURL()
+  }
 
   /*
    * 在 @2x 缓冲里用「逻辑 pt × SCALE」的 CSS 像素画，capture 后按 scaleFactor:2
@@ -192,23 +228,28 @@ export async function renderTrayDual(
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: ${1 * SCALE}px;
+    gap: ${2 * SCALE}px;
   }
   .cell {
     display: flex; align-items: baseline; gap: ${3 * SCALE}px;
-    font: 400 ${9 * SCALE}px/${10.5 * SCALE}px ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+    font: 400 ${FONT_SIZE * SCALE}px/${LINE_HEIGHT * SCALE}px -apple-system, 'PingFang SC', 'Helvetica Neue', sans-serif;
     white-space: pre;
-    font-variant-numeric: tabular-nums;
+    height: ${LINE_HEIGHT * SCALE}px; line-height: ${LINE_HEIGHT * SCALE}px;
     /* 纯黑、无描边无阴影：跟右边系统 setTitle 一个观感，不再糊一圈光晕 */
     color: #111;
     -webkit-font-smoothing: antialiased;
   }
-  .label { opacity: 0.55; font-weight: 400; }
-  .value { font-weight: 400; }
+  /* 标签（RAM/CPU/净值/浮盈）用系统无衬线：等宽字体里的中文又宽又吵，数字才对齐 */
+  .label { opacity: 0.55; font-weight: 400; font-size: ${7.5 * SCALE}px; }
+  /* 数值走等宽 + tabular-nums，刷新时宽度不变、不抖 */
+  .value {
+    font: 400 ${FONT_SIZE * SCALE}px/${LINE_HEIGHT * SCALE}px ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+    font-variant-numeric: tabular-nums;
+  }
 </style></head><body>
   <div class="row" id="row">
     ${iconDataUrl ? `<img class="icon" src="${iconDataUrl}" alt="" />` : ''}
-    <div class="grid">${columnsHtml}</div>
+    ${openWrapper}${columnsHtml}${closeWrapper}
   </div>
 </body></html>`
 
@@ -228,18 +269,33 @@ export async function renderTrayDual(
 
   if (!contentWidth || contentWidth < 8) return null
 
-  const pixelW = Math.ceil(contentWidth)
+  /*
+   * 离屏窗口内容一变尺寸，合成器就要重分配 surface；紧跟着 capturePage 会偶尔抛
+   * UnknownVizError（实测窗口预分配 640px 宽、再收到几十像素宽时几乎必现，
+   * 「内存+CPU」两行模式就因此一张图都出不来，托盘只剩空图标）。
+   * 现在每次先把窗口放到固定的大画布上，再等离屏合成真正画出一帧（paint 事件）
+   * 才捕获，失败再重试一次。宁可在极少数情况下晚一帧，也不让托盘空着。
+   */
+  const pixelW = Math.min(Math.ceil(contentWidth), CANVAS_W)
   const pixelH = HEIGHT_PT * SCALE
-  win.setContentSize(pixelW, pixelH)
-  await new Promise((r) => setTimeout(r, 24))
-
-  const shot = await win.webContents.capturePage({
-    x: 0,
-    y: 0,
-    width: pixelW,
-    height: pixelH,
-  })
-  if (shot.isEmpty()) return null
+  let shot: NativeImage | null = null
+  for (let attempt = 0; attempt < 2 && !shot; attempt++) {
+    try {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 60)
+        win.webContents.once('paint', () => {
+          clearTimeout(timer)
+          setTimeout(resolve, 16)
+        })
+        win.setContentSize(CANVAS_W, pixelH)
+      })
+      const cap = await win.webContents.capturePage({ x: 0, y: 0, width: pixelW, height: pixelH })
+      if (!cap.isEmpty()) shot = cap
+    } catch {
+      // 合成器还没准备好：下一轮重新等 paint 再试
+    }
+  }
+  if (!shot) return null
 
   return finalizeImage(shot, pixelW)
 }

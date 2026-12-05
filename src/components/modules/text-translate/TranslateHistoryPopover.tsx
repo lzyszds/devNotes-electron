@@ -139,7 +139,7 @@ const TranslateHistoryPopover = memo(function TranslateHistoryPopover({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={`搜索最近翻译 (${items.length})`}
-              className="w-full h-7 pl-7 pr-6 rounded-lg bg-[#F3F3F1] dark:bg-[#282827] text-[12px] text-[#191918] dark:text-[#ECECEB] placeholder:text-[#9A9996] outline-none focus:ring-1 focus:ring-[#1C1C1C]/20 dark:focus:ring-white/20"
+              className="w-full h-7 pl-7 pr-6 rounded-lg bg-[#F3F3F1] dark:bg-[#282827] text-[12px] text-[#191918] dark:text-[#ECECEB] placeholder:text-[#9A9996] outline-none focus:ring-2 focus:ring-[var(--cf-accent)]/20"
             />
             {query && (
               <button

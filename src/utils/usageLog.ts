@@ -106,13 +106,19 @@ function readJSON<T extends Record<string, number>>(key: string, fallback: T): T
   if (!storeHydrateStarted.has(key)) {
     storeHydrateStarted.add(key)
     const api = platform.native
-    if (api?.storeGet) {
+    /*
+     * 不能只判 api?.storeGet 是否存在：Web 目标的 native 是非抛错 Proxy，
+     * 取到的永远是函数，调用即抛。用 try 包住真实调用，无原生存储时静默停在内存层。
+     */
+    try {
       void api.storeGet(key).then((stored) => {
         if (!stored || typeof stored !== 'object') return
         // 用户已在内存里开始累计时以内存为准，避免异步回填盖掉刚记的一笔
         if (isPending(key) && memoryFor(key)) return
         setMemory(key, { ...(stored as Record<string, number>) })
       })
+    } catch {
+      /* 平台没有原生存储：保留同步首读的内存副本即可 */
     }
   }
 
@@ -121,10 +127,12 @@ function readJSON<T extends Record<string, number>>(key: string, fallback: T): T
 
 function writeJSON(key: string, value: unknown): void {
   const api = platform.native
-  if (api?.storeSet) {
+  try {
     void api.storeSet(key, value).catch(() => {
       /* 磁盘已满或受限时静默跳过，避免影响应用主功能 */
     })
+  } catch {
+    /* 同上：无原生存储时不落盘 */
   }
 }
 

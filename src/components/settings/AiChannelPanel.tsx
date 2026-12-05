@@ -431,12 +431,12 @@ export default function AiChannelPanel() {
   const chipClass = (active: boolean) =>
     `h-7 px-2.5 rounded-[7px] border text-[12px] font-medium inline-flex items-center gap-1.5 max-w-[180px] transition-colors cursor-pointer ${
       active
-        ? "bg-[#1C1C1C] border-[#1C1C1C] text-white"
-        : "bg-white border-[#E6E6E3] text-[#454542] hover:border-[#9F9E99] hover:text-[#191918]"
+        ? "bg-[var(--cf-accent)] border-[var(--cf-accent)] text-white"
+        : "bg-white border-[var(--cf-line)] text-[var(--cf-ink-2)] hover:border-[var(--cf-accent)] hover:text-[var(--cf-ink)]"
     }`;
 
   return (
-    <div className="flex flex-col gap-6" ref={panelRef}>
+    <div className="flex flex-col gap-4" ref={panelRef}>
       <SettingGroup
         title="服务商渠道"
         meta="各渠道拥有独立 Key 与模型，切换不丢失"
@@ -468,7 +468,7 @@ export default function AiChannelPanel() {
                     className={`text-[10px] font-semibold ${
                       activeChannelId === preset.id
                         ? "text-white/70"
-                        : "text-[#15803D]"
+                        : "text-[var(--cf-jade)]"
                     }`}
                   >
                     推荐
@@ -511,7 +511,7 @@ export default function AiChannelPanel() {
           </div>
 
           {activePreset?.note && (
-            <p className="text-[11.5px] leading-relaxed text-[#B45309]">
+            <p className="text-[11.5px] leading-relaxed text-[var(--cf-ochre)]">
               {activePreset.note}
             </p>
           )}
@@ -580,7 +580,7 @@ export default function AiChannelPanel() {
           description="对话页默认用它的下拉值；打开对话时可以直接换"
           badge={
             modelOptions.length > 0 ? (
-              <span className="text-[11.5px] font-normal text-[#5F5E5B]">
+              <span className="text-[11.5px] font-normal text-[var(--cf-muted)]">
                 候选 {modelOptions.length} 个
               </span>
             ) : undefined
@@ -620,10 +620,10 @@ export default function AiChannelPanel() {
           </div>
 
           {fetchModelsError ? (
-            <p className="text-[11.5px] text-[#B91C1C]">{fetchModelsError}</p>
+            <p className="text-[11.5px] text-[var(--cf-danger)]">{fetchModelsError}</p>
           ) : (activePreset?.models.length ?? 0) > 0 &&
             modelOptions.length === 0 ? (
-            <p className="text-[11.5px] text-[#5F5E5B] select-text">
+            <p className="text-[11.5px] text-[var(--cf-muted)] select-text">
               推荐：{activePreset!.models.join("、")}
             </p>
           ) : null}
@@ -644,7 +644,7 @@ export default function AiChannelPanel() {
           description="对话页模型选择器只列出这里勾选的模型。填好 Base URL 与 Key 后会自动拉取候选列表，下次进来直接用本地缓存。"
         >
           {checklist.length > 0 ? (
-            <div className="max-h-52 overflow-y-auto overscroll-contain rounded-[8px] border border-[#EFECE6] p-1">
+            <div className="max-h-52 overflow-y-auto overscroll-contain rounded-[8px] border border-[var(--cf-line-soft)] p-1">
               {checklist.map((model) => (
                 <Checkbox
                   key={model}
@@ -656,19 +656,19 @@ export default function AiChannelPanel() {
                       {model}
                     </span>
                   }
-                  wrapperClassName="w-full px-2 py-1 rounded-[5px] hover:bg-[#F7F7F5] cursor-pointer"
+                  wrapperClassName="w-full px-2 py-1 rounded-[5px] hover:bg-[var(--cf-wash)] cursor-pointer"
                 />
               ))}
             </div>
           ) : (
-            <p className="text-[12px] text-[#5F5E5B]">
+            <p className="text-[12px] text-[var(--cf-muted)]">
               填好 Base URL 与 API Key
               后会自动拉取候选列表，也可以在下面手动添加模型名。
             </p>
           )}
 
           <div className="flex items-center justify-between gap-3 flex-wrap">
-            <span className="text-[11.5px] text-[#5F5E5B] truncate">
+            <span className="text-[11.5px] text-[var(--cf-muted)] truncate">
               {activeItem?.modelsFetchedAt
                 ? `缓存更新于 ${new Date(
                     activeItem.modelsFetchedAt
@@ -718,7 +718,7 @@ export default function AiChannelPanel() {
         <SettingRow
           label={
             <span className="inline-flex items-center gap-2">
-              <KeyRound size={13} className="text-[#B45309]" />
+              <KeyRound size={13} className="text-[var(--cf-ochre)]" />
               密钥以明文保存在本机配置文件
             </span>
           }

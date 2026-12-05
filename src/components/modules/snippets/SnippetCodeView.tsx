@@ -105,11 +105,17 @@ export default function SnippetCodeView({
   return (
     <div
       data-snippet-code
-      className={`max-w-full h-[calc(100%-24px)] overflow-auto rounded-xl border ${className}`}
+      /*
+       * 深色代码主题有自己的底色，不跟卡片圆角走的话，它会像一块贴上去的直角黑砖：
+       * 让背景圆角与描边圆角一致，并内缩 1px，黑底才不会在圆角外侧露出直角。
+       */
+      className={`max-w-full h-[calc(100%-24px)] overflow-auto rounded-[12px] border ${className}`}
       style={{
-        backgroundColor: ready?.bg ?? '#FBFBFA',
-        color: ready?.fg ?? '#191918',
+        backgroundColor: ready?.bg ?? 'var(--cf-glass-fill)',
+        color: ready?.fg ?? 'var(--cf-ink)',
         borderColor: 'rgb(0 0 0 / 0.09)',
+        borderRadius: 12,
+        backgroundClip: 'padding-box',
       }}
     >
       <table className="w-max min-w-full border-collapse font-mono text-[13px]">

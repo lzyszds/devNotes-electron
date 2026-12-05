@@ -201,6 +201,16 @@ export function createUnsupportedNative(): NativeBridge {
     {
       get(_target, prop) {
         if (prop === 'preloadedStore') return {}
+        /*
+         * `onXxx` 是订阅入口，约定返回取消订阅函数。Web 目标下若也抛错，
+         * App / 布局的 effect 会把异常抛穿渲染，整棵树被卸载成白屏；
+         * 返回一个空取消函数，让浏览器里能正常预览（能力调用本身照常抛）。
+         */
+        // 订阅入口返回取消函数；无返回值的通知入口（notifyXxx）返回 undefined 即可
+        if (typeof prop === 'string' && prop.startsWith('on')) return () => () => {}
+        if (typeof prop === 'string' && prop.startsWith('notify')) return () => undefined
+        // 纯查询方法（getXxx）约定返回 Promise：给 null 比抛错更接近「此平台没有该状态」
+        if (typeof prop === 'string' && /^get[A-Z]/.test(prop)) return () => Promise.resolve(null)
         return () => {
           throw new NotSupportedError(`electronAPI.${String(prop)}`)
         }

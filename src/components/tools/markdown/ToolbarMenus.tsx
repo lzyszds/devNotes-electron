@@ -30,9 +30,9 @@ function MenuItem({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-[#787774] transition-colors hover:bg-[#F3F3F1] hover:text-[#191918]   "
+      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-[var(--cf-muted)] transition-colors hover:bg-[var(--cf-wash)] hover:text-[var(--cf-ink)]   "
     >
-      <Icon className="h-3.5 w-3.5 flex-shrink-0 text-[#9A9996] " />
+      <Icon className="h-3.5 w-3.5 flex-shrink-0 text-[var(--cf-faint)] " />
       <span className="truncate">{label}</span>
     </button>
   )
@@ -41,7 +41,7 @@ function MenuItem({
 /** 菜单里的一段小标题 */
 function SectionLabel({ children }: { children: string }) {
   return (
-    <div className="px-2 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#9A9996] ">
+    <div className="px-2 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--cf-faint)] ">
       {children}
     </div>
   )
@@ -49,7 +49,7 @@ function SectionLabel({ children }: { children: string }) {
 
 /** 分组之间的细线 */
 function MenuDivider() {
-  return <div className="my-1 h-px bg-[#F3F3F1] " />
+  return <div className="my-1 h-px bg-[var(--cf-wash)] " />
 }
 
 /**
@@ -121,12 +121,12 @@ function FormatMenuContent({ engine, onCommand, close }: ToolbarMenuContentProps
               onCommand('font-size', size.px)
               close()
             }}
-            className="flex items-center gap-2 rounded-lg px-2 py-1 text-left text-xs text-[#787774] transition-colors hover:bg-[#F3F3F1] hover:text-[#191918]   "
+            className="flex items-center gap-2 rounded-lg px-2 py-1 text-left text-xs text-[var(--cf-muted)] transition-colors hover:bg-[var(--cf-wash)] hover:text-[var(--cf-ink)]   "
           >
             <span className="w-8 flex-shrink-0 font-semibold tabular-nums" style={{ fontSize: `${Math.min(size.px, 16)}px` }}>
               {size.px}
             </span>
-            <span className="text-[#9A9996] ">{size.label}</span>
+            <span className="text-[var(--cf-faint)] ">{size.label}</span>
           </button>
         ))}
       </div>
@@ -198,7 +198,7 @@ function InsertMenuContent({ engine, onCommand, close }: ToolbarMenuContentProps
               onCommand('md-emoji', emoji)
               close()
             }}
-            className="flex h-6 w-6 items-center justify-center rounded text-sm transition-colors hover:bg-[#F3F3F1] "
+            className="flex h-6 w-6 items-center justify-center rounded text-sm transition-colors hover:bg-[var(--cf-wash)] "
           >
             {emoji}
           </button>

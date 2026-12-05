@@ -26,14 +26,14 @@ export default function EditorZoom() {
   const atMax = zoom >= ZOOM_MAX
 
   return (
-    <div className="flex flex-shrink-0 items-center gap-0.5 rounded-lg border border-[#E6E6E3]/70 bg-[#F3F3F1]/80 p-0.5  ">
+    <div className="flex flex-shrink-0 items-center gap-0.5 rounded-full bg-[rgba(17,21,28,0.045)] p-0.5  ">
       <Tooltip content={`缩小 (⌘-)`}>
         <button
           type="button"
           onClick={() => stepZoom(-ZOOM_STEP)}
           disabled={atMin}
           aria-label="缩小"
-          className="flex h-5 w-5 items-center justify-center rounded-md text-[#9A9996] transition-colors hover:bg-[#F3F3F1] hover:text-[#2F2F2E] disabled:pointer-events-none disabled:opacity-35  "
+          className="flex h-5 w-5 items-center justify-center rounded-md text-[var(--cf-faint)] transition-colors hover:bg-[var(--cf-wash)] hover:text-[var(--cf-ink)] disabled:pointer-events-none disabled:opacity-35  "
         >
           <Minus className="h-3 w-3" />
         </button>
@@ -44,10 +44,10 @@ export default function EditorZoom() {
           type="button"
           onClick={resetZoom}
           aria-label={`当前缩放 ${zoom}%，点击恢复 100%`}
-          className={`w-7 rounded-md py-0.5 text-center font-mono text-[10.5px] tabular-nums transition-colors hover:bg-[#F3F3F1]  ${
+          className={`w-7 rounded-md py-0.5 text-center font-mono text-[10.5px] tabular-nums transition-colors hover:bg-[var(--cf-wash)]  ${
             zoom === 100
-              ? 'text-[#9A9996] '
-              : 'font-semibold text-brand-600 '
+              ? 'text-[var(--cf-faint)] '
+              : 'font-semibold text-[var(--cf-accent)] '
           }`}
         >
           {zoom}%
@@ -60,7 +60,7 @@ export default function EditorZoom() {
           onClick={() => stepZoom(ZOOM_STEP)}
           disabled={atMax}
           aria-label="放大"
-          className="flex h-5 w-5 items-center justify-center rounded-md text-[#9A9996] transition-colors hover:bg-[#F3F3F1] hover:text-[#2F2F2E] disabled:pointer-events-none disabled:opacity-35  "
+          className="flex h-5 w-5 items-center justify-center rounded-md text-[var(--cf-faint)] transition-colors hover:bg-[var(--cf-wash)] hover:text-[var(--cf-ink)] disabled:pointer-events-none disabled:opacity-35  "
         >
           <Plus className="h-3 w-3" />
         </button>

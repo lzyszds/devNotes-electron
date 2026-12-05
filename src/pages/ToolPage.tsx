@@ -42,27 +42,27 @@ type ToolChunkName = keyof typeof loaders
  * 所有工具按需加载（lazy）：用户打开哪个工具才渲染那个模块，
  * 不再在启动时把全部工具的 JS 一次性解析执行完。
  */
-const NotesTool          = lazy(loaders.NotesTool)
-const JsonToolbox        = lazy(loaders.JsonToolbox)
-const QrCodeTool         = lazy(loaders.QrCodeTool)
-const LanTransferTool    = lazy(loaders.LanTransferTool)
-const FileHashTool       = lazy(loaders.FileHashTool)
-const DataConvertTool    = lazy(loaders.DataConvertTool)
-const ImageConvertTool   = lazy(loaders.ImageConvertTool)
-const EncodeTool         = lazy(loaders.EncodeTool)
-const TimestampTool      = lazy(loaders.TimestampTool)
-const RegexpTool         = lazy(loaders.RegexpTool)
-const PasswordTool       = lazy(loaders.PasswordTool)
-const SignatureTool      = lazy(loaders.SignatureTool)
-const WebsocketTool      = lazy(loaders.WebsocketTool)
-const TextTranslateTool  = lazy(loaders.TextTranslateTool)
-const SnippetsTool       = lazy(loaders.SnippetsTool)
+const NotesTool = lazy(loaders.NotesTool)
+const JsonToolbox = lazy(loaders.JsonToolbox)
+const QrCodeTool = lazy(loaders.QrCodeTool)
+const LanTransferTool = lazy(loaders.LanTransferTool)
+const FileHashTool = lazy(loaders.FileHashTool)
+const DataConvertTool = lazy(loaders.DataConvertTool)
+const ImageConvertTool = lazy(loaders.ImageConvertTool)
+const EncodeTool = lazy(loaders.EncodeTool)
+const TimestampTool = lazy(loaders.TimestampTool)
+const RegexpTool = lazy(loaders.RegexpTool)
+const PasswordTool = lazy(loaders.PasswordTool)
+const SignatureTool = lazy(loaders.SignatureTool)
+const WebsocketTool = lazy(loaders.WebsocketTool)
+const TextTranslateTool = lazy(loaders.TextTranslateTool)
+const SnippetsTool = lazy(loaders.SnippetsTool)
 const TextScratchpadTool = lazy(loaders.TextScratchpadTool)
-const BitwiseTool        = lazy(loaders.BitwiseTool)
-const ColorPaletteTool   = lazy(loaders.ColorPaletteTool)
-const IpGeoTool          = lazy(loaders.IpGeoTool)
-const AiChatTool         = lazy(loaders.AiChatTool)
-const CalendarTool       = lazy(loaders.CalendarTool)
+const BitwiseTool = lazy(loaders.BitwiseTool)
+const ColorPaletteTool = lazy(loaders.ColorPaletteTool)
+const IpGeoTool = lazy(loaders.IpGeoTool)
+const AiChatTool = lazy(loaders.AiChatTool)
+const CalendarTool = lazy(loaders.CalendarTool)
 
 /**
  * 编码类工具的入口（编码转换、URL 编码共用同一个编码页面）。
@@ -87,28 +87,28 @@ const UrlTool = (props: any) => <EncodeToolEntry toolId="url" initialType="url" 
 
 const toolComponents: Record<string, React.ComponentType<any>> = {
   'markdown-notes': NotesTool,
-  'json-toolbox':   JsonToolbox,
-  'lan-transfer':   LanTransferTool,
-  'file-hash':      FileHashTool,
-  'data-convert':   DataConvertTool,
+  'json-toolbox': JsonToolbox,
+  'lan-transfer': LanTransferTool,
+  'file-hash': FileHashTool,
+  'data-convert': DataConvertTool,
   'text-translate': TextTranslateTool,
-  'qr-code':        QrCodeTool,
-  'image-convert':  ImageConvertTool,
-  'en-decode':      EnDecodeTool,
-  'timestamp':      TimestampTool,
-  'regexp':         RegexpTool,
-  'password':       PasswordTool,
-  'base64':         Base64Tool,
-  'url':            UrlTool,
-  'websocket':      WebsocketTool,
-  'bitwise':        BitwiseTool,
-  'snippets':       SnippetsTool,
-  'scratchpad':     TextScratchpadTool,
-  'signature':      SignatureTool,
-  'color-palette':  ColorPaletteTool,
-  'ip-geo':         IpGeoTool,
-  'ai-chat':        AiChatTool,
-  'calendar':       CalendarTool,
+  'qr-code': QrCodeTool,
+  'image-convert': ImageConvertTool,
+  'en-decode': EnDecodeTool,
+  'timestamp': TimestampTool,
+  'regexp': RegexpTool,
+  'password': PasswordTool,
+  'base64': Base64Tool,
+  'url': UrlTool,
+  'websocket': WebsocketTool,
+  'bitwise': BitwiseTool,
+  'snippets': SnippetsTool,
+  'scratchpad': TextScratchpadTool,
+  'signature': SignatureTool,
+  'color-palette': ColorPaletteTool,
+  'ip-geo': IpGeoTool,
+  'ai-chat': AiChatTool,
+  'calendar': CalendarTool,
 }
 
 /*
@@ -131,7 +131,7 @@ function ToolLoading() {
     return () => clearTimeout(timer)
   }, [])
 
-  if (!showLoader) return <div className="h-full w-full bg-white" />
+  if (!showLoader) return <div className="h-full w-full rounded-[inherit] bg-white" />
 
   return (
     <div className="flex h-full items-center justify-center">
@@ -169,14 +169,14 @@ const KeepAliveItem = React.memo(
     dlog('[keepalive] 渲染', Component.displayName || Component.name, 'isActive =', isActive)
     return (
       <div
-        className={`absolute inset-0 flex flex-col overflow-hidden ${
+        className={`absolute inset-0 flex flex-col overflow-hidden rounded-[inherit] ${
           /* 关闭态用 display:none（hidden）而不是 visibility：visibility 可被
              后代自己的 visible 类反写穿透 —— 快速切换 / lazy chunk 加载窗口期
              曾出现过「上一页工具透出来」的残影（后果是一个页面叠出两套 UI）。
              display:none 对后代无条件生效，且隐藏期间不参与绘制与命中；
              组件状态（编辑器实例、输入草稿）依旧完整保留在内存里。 */
           isActive ? 'visible z-10' : 'hidden'
-        }`}
+          }`}
         aria-hidden={!isActive}
       >
         <Suspense fallback={<ToolLoading />}>
@@ -259,7 +259,7 @@ export default function ToolPage({ toolId }: { toolId: string }) {
       const name = pending[cursor]
       cursor += 1
       // 失败（离线 / 文件被删）就跳过，真到点进去时 Suspense 会自己报错
-      if (name) void loaders[name]().catch(() => {})
+      if (name) void loaders[name]().catch(() => { })
       if (cursor < pending.length) schedule(step)
     }
 
@@ -274,8 +274,9 @@ export default function ToolPage({ toolId }: { toolId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // rounded-[inherit]：内容层顶到边缘，不继承 cf-sheet 的 22px 圆角会把外壳四角切成直角白块
   return (
-    <div className="h-full w-full bg-white flex flex-col overflow-hidden relative">
+    <div className="h-full w-full rounded-[inherit] backdrop-blur-2xl bg-white/45 flex flex-col overflow-hidden relative">
       {visited.map((id) => {
         const ToolComponent = toolComponents[id]
         if (!ToolComponent) return null

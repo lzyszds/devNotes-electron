@@ -214,34 +214,34 @@ function ProgressPane({ run }: { run: OcrRunState | null }) {
   const label = done ? '识别完成' : OCR_STAGE_LABELS[state.stage] ?? '识别文字'
 
   return (
-    <div className="fe-ocr-pane flex w-full items-center gap-2.5 px-3.5 text-[10px] font-medium text-[#787774]">
+    <div className="fe-ocr-pane flex w-full items-center gap-2.5 px-3.5 text-[10px] font-medium text-[var(--cf-muted)]">
       <span className="flex shrink-0 items-center">
         {done ? (
           <Check size={13} className="text-emerald-600" />
         ) : (
-          <Loader2 size={13} className="animate-spin text-[#191918]" />
+          <Loader2 size={13} className="animate-spin text-[var(--cf-ink)]" />
         )}
       </span>
 
       <span
-        className={`shrink-0 text-[11px] ${done ? 'text-emerald-600' : 'text-[#191918]'}`}
+        className={`shrink-0 text-[11px] ${done ? 'text-emerald-600' : 'text-[var(--cf-ink)]'}`}
       >
         {label}
       </span>
 
       {/* 实测耗时：识别中一直往上走，完成时定格成总耗时 */}
-      <span className="w-11 shrink-0 font-mono tabular-nums text-[#787774]" title="本次识别已用时间">
+      <span className="w-11 shrink-0 font-mono tabular-nums text-[var(--cf-muted)]" title="本次识别已用时间">
         {formatMs(elapsed)}
       </span>
 
-      <div className="h-1 min-w-10 flex-1 overflow-hidden rounded-full bg-[#E6E6E3]">
+      <div className="h-1 min-w-10 flex-1 overflow-hidden rounded-full bg-[var(--cf-line)]">
         <div
-          className={`fe-ocr-fill h-full rounded-full ${done ? 'bg-emerald-500' : 'bg-[#1C1C1C]'}`}
+          className={`fe-ocr-fill h-full rounded-full ${done ? 'bg-emerald-500' : 'bg-[var(--cf-accent)]'}`}
           style={{ width: `${shown * 100}%` }}
         />
       </div>
 
-      <span className="w-8 shrink-0 text-right font-mono tabular-nums text-[#787774]">
+      <span className="w-8 shrink-0 text-right font-mono tabular-nums text-[var(--cf-muted)]">
         {percent}%
       </span>
     </div>

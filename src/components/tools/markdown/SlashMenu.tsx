@@ -187,7 +187,7 @@ export default function SlashMenu({ editor, onReady }: SlashMenuProps) {
         createPortal(
           <div
             data-state={state}
-            className="fe-pop pointer-events-auto w-56 overflow-hidden rounded-xl border border-[#E6E6E3]/80 bg-white py-1 shadow-lg  "
+            className="fe-pop pointer-events-auto w-56 overflow-hidden rounded-xl border border-[var(--cf-line)]/80 bg-white py-1 shadow-lg  "
             // 菜单在 portal 里，点它不该让编辑区失焦
             onMouseDown={(event) => event.preventDefault()}
           >
@@ -201,13 +201,13 @@ export default function SlashMenu({ editor, onReady }: SlashMenuProps) {
                   onMouseEnter={() => setActiveIndex(index)}
                   className={`flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs transition-colors ${
                     index === activeIndex
-                      ? 'bg-brand-50 text-brand-600  '
-                      : 'text-[#787774] '
+                      ? 'bg-[var(--cf-accent-wash)] text-[var(--cf-accent)]  '
+                      : 'text-[var(--cf-muted)] '
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5 flex-shrink-0" />
                   <span className="flex-1 truncate">{item.label}</span>
-                  <span className="flex-shrink-0 font-mono text-[10px] text-[#9A9996] ">
+                  <span className="flex-shrink-0 font-mono text-[10px] text-[var(--cf-faint)] ">
                     {item.hint}
                   </span>
                 </button>

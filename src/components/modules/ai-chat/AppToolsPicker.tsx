@@ -6,7 +6,7 @@
  */
 
 import { useMemo, useState, type FC } from 'react'
-import { Check, ChevronDown, Wrench } from 'lucide-react'
+import { ChevronDown, Wrench } from 'lucide-react'
 import { Checkbox } from '../../ui/Checkbox'
 import {
   Popover,
@@ -75,26 +75,26 @@ export const AppToolsPicker: FC = () => {
         sideOffset={8}
         className="flex max-h-[min(420px,70vh)] w-80 flex-col overflow-hidden p-0"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-[#E6E6E3] bg-[#FBFBFA] px-3 py-2">
-          <div className="text-xs font-semibold text-[#191918]">勾选可用工具</div>
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--cf-line)] bg-[var(--cf-glass-fill)] px-3 py-2">
+          <div className="text-xs font-semibold text-[var(--cf-ink)]">勾选可用工具</div>
           <div className="flex items-center gap-2 text-[11px]">
             <button
               type="button"
-              className="text-[#787774] hover:text-[#191918] cursor-pointer"
+              className="text-[var(--cf-muted)] hover:text-[var(--cf-ink)] cursor-pointer"
               onClick={() => setEnabled([...DEFAULT_ENABLED_APP_TOOLS])}
             >
               恢复默认
             </button>
             <button
               type="button"
-              className="text-[#787774] hover:text-[#191918] cursor-pointer"
+              className="text-[var(--cf-muted)] hover:text-[var(--cf-ink)] cursor-pointer"
               onClick={() => setEnabled([...allNames])}
             >
               全选
             </button>
             <button
               type="button"
-              className="text-[#787774] hover:text-[#191918] cursor-pointer"
+              className="text-[var(--cf-muted)] hover:text-[var(--cf-ink)] cursor-pointer"
               onClick={() => setEnabled([])}
             >
               清空
@@ -105,7 +105,7 @@ export const AppToolsPicker: FC = () => {
         <div className="flex-1 overflow-y-auto px-2 py-2">
           {groups.map((group) => (
             <div key={group.id} className="mb-2 last:mb-0">
-              <div className="px-1.5 py-1 text-[10px] font-semibold tracking-wider text-[#787774] uppercase">
+              <div className="px-1.5 py-1 text-[10px] font-semibold tracking-wider text-[var(--cf-muted)] uppercase">
                 {group.label}
               </div>
               <div className="flex flex-col gap-0.5">
@@ -114,7 +114,7 @@ export const AppToolsPicker: FC = () => {
                   return (
                     <div
                       key={item.name}
-                      className="rounded-lg px-1.5 py-1 hover:bg-[#F3F3F1]/70"
+                      className="rounded-lg px-1.5 py-1 hover:bg-[var(--cf-wash)]/70"
                       title={item.description}
                     >
                       <Checkbox
@@ -123,10 +123,10 @@ export const AppToolsPicker: FC = () => {
                         onChange={(on) => toggle(item.name, on)}
                         label={
                           <span className="flex min-w-0 flex-col gap-0.5 cursor-pointer">
-                            <span className="flex items-center gap-1.5 text-xs font-medium text-[#191918]">
+                            <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--cf-ink)]">
                               {item.label}
                             </span>
-                            <span className="line-clamp-2 text-[10.5px] leading-snug font-normal text-[#787774]">
+                            <span className="line-clamp-2 text-[10.5px] leading-snug font-normal text-[var(--cf-muted)]">
                               {item.description}
                             </span>
                           </span>
@@ -140,7 +140,7 @@ export const AppToolsPicker: FC = () => {
           ))}
         </div>
 
-        <div className="border-t border-[#E6E6E3] bg-[#FBFBFA] px-3 py-1.5 text-[10.5px] text-[#787774]">
+        <div className="border-t border-[var(--cf-line)] bg-[var(--cf-glass-fill)] px-3 py-1.5 text-[10.5px] text-[var(--cf-muted)]">
           未勾选的工具不会发给模型；持仓数据只读，不会下单。
         </div>
       </PopoverContent>

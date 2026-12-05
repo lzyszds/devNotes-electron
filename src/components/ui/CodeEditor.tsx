@@ -12,11 +12,12 @@ import { handleTextareaKeyDown } from '../../utils/textareaIndent'
  * 关键约定：pre 与 textarea 的字体、字号、行高、内边距必须完全一致。
  */
 
+// 语法着色走冷白体系的四色：键=靛蓝、字符串=玉青、数字=梅紫、字面量=赭黄
 const TOKEN_SPAN = {
-  key: 'text-sky-700  font-semibold',
-  string: 'text-emerald-700 ',
-  number: 'text-brand-600 ',
-  literal: 'text-amber-600  font-semibold',
+  key: 'text-[var(--cf-accent)] font-semibold',
+  string: 'text-[var(--cf-jade)]',
+  number: 'text-[var(--cf-plum)]',
+  literal: 'text-[var(--cf-ochre)] font-semibold',
 }
 
 const escapeHtml = (text: string) =>
@@ -94,7 +95,7 @@ export default function CodeEditor({
         <div className="flex w-max min-w-full min-h-full">
           {/* 行号槽：sticky 吸附左侧，横向滚动时保持可见 */}
           <div
-            className="sticky left-0 z-10 w-9 shrink-0 select-none rounded-[0_0_0_14px] overflow-hidden text-right font-mono text-[11px] pr-2 text-[#9A9996]  bg-[#FBFBFA] "
+            className="sticky left-0 z-10 w-9 shrink-0 select-none rounded-[0_0_0_14px] overflow-hidden text-right font-mono text-[11px] pr-2 text-[var(--cf-faint)] bg-[var(--cf-glass-fill)] "
             style={metrics}
           >
             <div style={{ ...metrics, paddingTop: 12 }}>
@@ -108,12 +109,12 @@ export default function CodeEditor({
           <div className="relative flex-1" style={{ minWidth: 0 }}>
             <pre
               aria-hidden
-              className="m-0 py-3 px-3.5 font-mono text-[13px] whitespace-pre pointer-events-none text-[#2F2F2E] "
+              className="m-0 py-3 px-3.5 font-mono text-[13px] whitespace-pre pointer-events-none text-[var(--cf-ink-2)] "
               style={metrics}
               dangerouslySetInnerHTML={{ __html: highlighted + '\n' }}
             />
             {placeholder && !value && (
-              <span className="absolute top-3 left-3.5 font-mono text-[13px] text-[#9A9996]  pointer-events-none" style={metrics}>
+              <span className="absolute top-3 left-3.5 font-mono text-[13px] text-[var(--cf-faint)] pointer-events-none" style={metrics}>
                 {placeholder}
               </span>
             )}
@@ -129,7 +130,7 @@ export default function CodeEditor({
               disabled={disabled}
               spellCheck={false}
               wrap="off"
-              className={`${textLayer} select-text overflow-hidden text-transparent caret-[#191918]  selection:bg-brand-500/20 selection:text-transparent ${disabled ? 'cursor-not-allowed' : ''
+              className={`${textLayer} select-text overflow-hidden text-transparent caret-[var(--cf-ink)]  selection:bg-brand-500/20 selection:text-transparent ${disabled ? 'cursor-not-allowed' : ''
                 }`}
               style={metrics}
             />

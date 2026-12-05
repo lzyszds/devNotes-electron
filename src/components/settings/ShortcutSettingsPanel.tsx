@@ -49,7 +49,7 @@ const ROW_FIELD_WIDTH = "w-[132px]";
  * 就会横向挪位，鼠标下的目标会跑掉。
  */
 const ROW_ICON_BTN =
-  "inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-[7px] text-[#5F5E5B] hover:bg-[#F3F3F1] hover:text-[#191918] transition-colors cursor-pointer disabled:opacity-30 disabled:pointer-events-none disabled:cursor-default";
+  "inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-[7px] text-[var(--cf-muted)] hover:bg-[var(--cf-wash)] hover:text-[var(--cf-ink)] transition-colors cursor-pointer disabled:opacity-30 disabled:pointer-events-none disabled:cursor-default";
 
 const isMac =
   typeof navigator !== "undefined" &&
@@ -237,8 +237,8 @@ export default function ShortcutSettingsPanel() {
                 onClick={() => startRecording(binding.id)}
                 className={`w-full h-8 px-3 rounded-[7px] border text-[12.5px] font-semibold transition-colors tabular-nums truncate cursor-pointer ${
                   accelerator
-                    ? "border-[#E6E6E3] bg-white text-[#191918] hover:border-[#9F9E99]"
-                    : "border-dashed border-[#D4D4D0] bg-white text-[#9B9A97] hover:border-[#9F9E99] hover:text-[#191918]"
+                    ? "border-[var(--cf-line)] bg-white text-[var(--cf-ink)] hover:border-[var(--cf-accent)]"
+                    : "border-dashed border-[var(--cf-wash-strong)] bg-white text-[var(--cf-faint)] hover:border-[var(--cf-accent)] hover:text-[var(--cf-ink)]"
                 }`}
               >
                 {accelerator ? formatAccelerator(accelerator, isMac) : "未设置"}
@@ -292,7 +292,7 @@ export default function ShortcutSettingsPanel() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <SettingsHeaderSlot>
         <SettingButton onClick={resetAll}>
           <RotateCcw size={13} />
@@ -321,7 +321,7 @@ export default function ShortcutSettingsPanel() {
         <div data-setting-id="shortcuts-app">{appBindings.map(renderRow)}</div>
       </SettingGroup>
 
-      <p className="px-0.5 text-[11.5px] leading-relaxed text-[#5F5E5B]">
+      <p className="px-0.5 text-[11.5px] leading-relaxed text-[var(--cf-muted)]">
         点键位框后直接按下想要的组合（必须带 ⌘ / Ctrl / ⌥ / ⇧ 之一），Esc
         取消录制； 改完点右上角「保存并生效」，未保存的改动只留在这张表里。
       </p>
@@ -463,8 +463,8 @@ function RecordingField({
       }
       className={`inline-flex items-center justify-center w-full h-8 rounded-[7px] border text-[12.5px] font-semibold outline-none ${
         hint
-          ? "border-[#F59E0B] bg-[#FFFBEB] text-[#B45309]"
-          : "border-[#1C1C1C] bg-[#F7F7F5] text-[#191918]"
+          ? "border-[var(--cf-ochre)] bg-[var(--cf-ochre-wash)] text-[var(--cf-ochre)]"
+          : "border-[var(--cf-accent)] bg-[var(--cf-wash)] text-[var(--cf-ink)]"
       }`}
     >
       <span className="truncate px-2">{hint || live || "按下组合键…"}</span>

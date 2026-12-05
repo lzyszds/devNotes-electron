@@ -136,13 +136,13 @@ export function DataTable<TData>({
         style={
           minWidth != null
             ? {
-                minWidth:
-                  typeof minWidth === "number" ? `${minWidth}px` : minWidth,
-              }
+              minWidth:
+                typeof minWidth === "number" ? `${minWidth}px` : minWidth,
+            }
             : undefined
         }
       >
-        <TableHeader className="sticky top-0 z-10 grid bg-background/95 backdrop-blur-sm [&_tr]:border-b-0">
+        <TableHeader className="sticky top-0 z-10 grid backdrop-blur-3xl [&_tr]:border-b-0">
           {table.getHeaderGroups().map((headerGroup) => (
             <TableRow
               key={headerGroup.id}
@@ -163,9 +163,9 @@ export function DataTable<TData>({
                     {header.isPlaceholder
                       ? null
                       : flexRender(
-                          header.column.columnDef.header,
-                          header.getContext(),
-                        )}
+                        header.column.columnDef.header,
+                        header.getContext(),
+                      )}
                   </TableHead>
                 )
               })}

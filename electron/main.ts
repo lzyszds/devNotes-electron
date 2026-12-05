@@ -68,7 +68,14 @@ import {
   checkDeveloperTools,
   type MemoryQuickStat,
 } from './systemInfo'
-import { renderTrayDual, formatTrayMoney, disposeTrayPainter, type TrayColumn } from './trayDisplay'
+import {
+  renderTrayDual,
+  renderTrayStack,
+  formatTrayMoney,
+  disposeTrayPainter,
+  type TrayCell,
+  type TrayColumn,
+} from './trayDisplay'
 import {
   sampleSystemLive,
   listLiveProcesses,
@@ -1468,7 +1475,11 @@ function createToolWindow(toolName: string) {
  */
 const TRAY_STATUS_KEY = 'tray-status'
 
-export type TrayTitleMode = 'dual' | 'pnl_mem' | 'pnl' | 'equity' | 'memory' | 'ticker' | 'none'
+/**
+ * 托盘状态栏显示模式。只保留五种：账户/内存信息都由「两行仪表」覆盖，
+ * 单独的「仅内存」「行情」和旧 pnl_mem 都已下线，读旧配置时归到最近的模式。
+ */
+export type TrayTitleMode = 'dual' | 'mem_cpu' | 'equity' | 'pnl' | 'none'
 
 export interface TrayStatusConfig {
   /** 是否在托盘显示状态 */
@@ -1477,8 +1488,6 @@ export interface TrayStatusConfig {
   intervalSec: 5 | 10 | 30
   /** 状态栏标题挂字模式 */
   titleMode: TrayTitleMode
-  /** 重点关注的行情标的代码 */
-  tickerSymbol?: string
   /** 是否在右键菜单中显示行情与收益 */
   showMarketInMenu: boolean
 }
@@ -1487,7 +1496,6 @@ const DEFAULT_TRAY_STATUS: TrayStatusConfig = {
   enabled: true,
   intervalSec: 5,
   titleMode: 'dual',
-  tickerSymbol: 'BTCUSDT',
   showMarketInMenu: true,
 }
 
@@ -1502,6 +1510,15 @@ let cachedTrayQuotes: MarketQuote[] = []
 let lastMarketFetchTime = 0
 let lastMemStat: MemoryQuickStat | null = null
 
+/** 旧配置迁移：pnl_mem / 行情 → 两行仪表，仅内存 → 内存+CPU（多一行 CPU，信息只增不减） */
+const normalizeTrayTitleMode = (mode: unknown): TrayTitleMode => {
+  if (mode === 'pnl_mem' || mode === 'ticker') return 'dual'
+  if (mode === 'memory') return 'mem_cpu'
+  return (['dual', 'pnl', 'equity', 'mem_cpu', 'none'] as const).includes(mode as any)
+    ? (mode as TrayTitleMode)
+    : 'dual'
+}
+
 /** 从 electron-store 读托盘配置，脏数据一律归位默认值，不往上抛 */
 function readTrayStatusConfig(): TrayStatusConfig {
   const raw = store.get(TRAY_STATUS_KEY) as Partial<TrayStatusConfig> | undefined
@@ -1509,13 +1526,7 @@ function readTrayStatusConfig(): TrayStatusConfig {
   return {
     enabled: raw.enabled !== false,
     intervalSec: raw.intervalSec === 10 || raw.intervalSec === 30 ? raw.intervalSec : 5,
-    // 旧默认 pnl_mem（单行「-$81 · 77%」）并入新的两行仪表：同样的信息，排得下也读得清
-    titleMode: raw.titleMode === 'pnl_mem'
-      ? 'dual'
-      : (['dual', 'pnl', 'equity', 'memory', 'ticker', 'none'] as const).includes(raw.titleMode as any)
-        ? (raw.titleMode as TrayTitleMode)
-        : 'dual',
-    tickerSymbol: typeof raw.tickerSymbol === 'string' && raw.tickerSymbol ? raw.tickerSymbol : 'BTCUSDT',
+    titleMode: normalizeTrayTitleMode(raw.titleMode),
     showMarketInMenu: raw.showMarketInMenu !== false,
   }
 }
@@ -1633,16 +1644,16 @@ function buildTrayMenuTemplate(cfg: TrayStatusConfig, memStat?: MemoryQuickStat 
       label: '托盘显示配置',
       submenu: [
         {
-          label: '状态栏: 两行仪表 (盈亏 / 净值 / 内存 / CPU)',
+          label: '状态栏: 两行仪表 (净值 / 浮盈 + 内存 / CPU)',
           type: 'radio',
           checked: cfg.titleMode === 'dual',
           click: () => saveAndApplyTrayConfig({ titleMode: 'dual' }),
         },
         {
-          label: '状态栏: 仅持仓浮盈 (如 -$106)',
+          label: '状态栏: 内存 + CPU (RAM / CPU 上下两行)',
           type: 'radio',
-          checked: cfg.titleMode === 'pnl',
-          click: () => saveAndApplyTrayConfig({ titleMode: 'pnl' }),
+          checked: cfg.titleMode === 'mem_cpu',
+          click: () => saveAndApplyTrayConfig({ titleMode: 'mem_cpu' }),
         },
         {
           label: '状态栏: 仅账户总净值 (如 $674)',
@@ -1651,16 +1662,10 @@ function buildTrayMenuTemplate(cfg: TrayStatusConfig, memStat?: MemoryQuickStat 
           click: () => saveAndApplyTrayConfig({ titleMode: 'equity' }),
         },
         {
-          label: '状态栏: 仅内存占用 (如 83%)',
+          label: '状态栏: 仅持仓浮盈 (如 -$106)',
           type: 'radio',
-          checked: cfg.titleMode === 'memory',
-          click: () => saveAndApplyTrayConfig({ titleMode: 'memory' }),
-        },
-        {
-          label: '状态栏: 仅自选行情 (如 BTC)',
-          type: 'radio',
-          checked: cfg.titleMode === 'ticker',
-          click: () => saveAndApplyTrayConfig({ titleMode: 'ticker' }),
+          checked: cfg.titleMode === 'pnl',
+          click: () => saveAndApplyTrayConfig({ titleMode: 'pnl' }),
         },
         {
           label: '状态栏: 仅显示图标 (不挂文字)',
@@ -1707,19 +1712,28 @@ let trayBaseIcon: Electron.NativeImage | null = null
 /** 未缩到 22px 的原图，两行仪表合成时要用，避免 22→32 二次放大发糊 */
 let traySourceIcon: Electron.NativeImage | null = null
 let trayShowsDualImage = false
+/**
+ * 上一次实际画到托盘上的模式。懒重置（只在文本变化时才还原图标）在切到
+ * 「仅图标 / 仅净值」时会漏掉：那些模式不挂标题，key 没变就一直留着上一层
+ * 的仪表位图，菜单栏上两种显示叠在一起。
+ */
+let lastTrayRenderedMode: TrayTitleMode | null = null
+/** 托盘上当前这张位图是否真的画成功过；失败时下次刷新要重试 */
+let trayImagePainted = false
 
 /**
  * 两行仪表的列数据：
- *   总资产估值 │ 内存 RAM
- *   浮动盈亏   │ 处理器 CPU
- * 账户没配置（或还没拿到快照）时只剩 RAM / CPU 一列，不显示一堆 --。
+ *   净值 658 │ RAM 80%
+ *   浮盈 +12 │ CPU 35%
+ * 账户没配置时只剩 RAM / CPU 一列；加载中/失败保留账户列并挂 --，位置不跳。
  */
 function buildDualColumns(stat?: MemoryQuickStat | null): TrayColumn[] | null {
   const columns: TrayColumn[] = []
   /*
-   * 账户列：上「总资产估值」= totalAsset + unrealisedPnl（与看板卡片同一口径），
-   * 下浮盈。别用合约 total —— 那是「资产」763，不是估值 658。
-   * 内存列仍标 RAM/CPU，否则两行百分数分不清谁是谁。
+   * 账户列：上「净值」= totalAsset + unrealisedPnl（与看板卡片同一口径），下「浮盈」。
+   * 别用合约 total —— 那是「资产」763，不是估值 658。
+   * 列内必须带标签：之前账户列没 label、排在 RAM 前面，菜单栏上成了「+0 RAM 80%」，
+   * 净值那行的数字还单独挂在图标左侧，读起来像两个模式叠在一起。
    */
   if (trayAccountState === 'ready' && cachedTrayAccount) {
     const acc = cachedTrayAccount
@@ -1728,13 +1742,13 @@ function buildDualColumns(stat?: MemoryQuickStat | null): TrayColumn[] | null {
         ? acc.totalAsset + acc.unrealisedPnl
         : null
     columns.push([
-      { label: '', value: valuation == null ? '--' : formatTrayMoney(valuation, false) },
-      { label: '', value: acc.unrealisedPnl == null ? '--' : formatTrayMoney(acc.unrealisedPnl, true) },
+      { label: '净值', value: valuation == null ? '--' : formatTrayMoney(valuation, false) },
+      { label: '浮盈', value: acc.unrealisedPnl == null ? '--' : formatTrayMoney(acc.unrealisedPnl, true) },
     ])
   } else if (trayAccountState === 'loading' || trayAccountState === 'error') {
     columns.push([
-      { label: '', value: '--' },
-      { label: '', value: '--' },
+      { label: '净值', value: '--' },
+      { label: '浮盈', value: '--' },
     ])
   }
   if (stat) {
@@ -1746,6 +1760,19 @@ function buildDualColumns(stat?: MemoryQuickStat | null): TrayColumn[] | null {
   return columns.length > 0 ? columns : null
 }
 
+/**
+ * 内存 + CPU 的上下两行读数。
+ * 不走 setTitle：菜单栏文字只能单行，横排一长串会把相邻菜单项挤走，
+ * 用户要的是 RAM 在上、CPU 在下，只能画成位图图标（同仪表模式）。
+ */
+function buildMemCpuCells(stat?: MemoryQuickStat | null): TrayCell[] | null {
+  if (!stat) return null
+  return [
+    { label: 'RAM', value: `${Math.round(stat.percent)}%` },
+    { label: 'CPU', value: `${Math.round(stat.cpuPercent)}%` },
+  ]
+}
+
 function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | null) {
   if (!tray) return
 
@@ -1753,37 +1780,64 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
   if (process.platform === 'darwin') {
     let title = ''
     /*
-     * 两行仪表模式：整块文字画成一张模板位图当托盘图标（见 trayDisplay.ts），
+     * 两行仪表模式 / 内存+CPU 模式：整块文字画成一张模板位图当托盘图标（见 trayDisplay.ts），
      * 此时不再用 setTitle。切回其他模式要把原图标换回来，否则会卡在文字位图上。
      */
     const dualColumns = cfg.enabled && cfg.titleMode === 'dual' ? buildDualColumns(stat) : null
-    if (dualColumns) {
-      const key = `dual:${JSON.stringify(dualColumns)}`
-      if (key !== lastTrayTitle) {
-        lastTrayTitle = key
-        // 离屏栅格化是异步的；用 key 防抖，过期结果丢弃，避免数字跳变时旧图盖新图
-        void renderTrayDual(dualColumns, traySourceIcon ?? trayBaseIcon).then((img) => {
-          if (!tray || lastTrayTitle !== key || !img) return
-          tray.setImage(img)
-          tray.setTitle('')
-          trayShowsDualImage = true
-        })
-      }
-    } else if (trayShowsDualImage && trayBaseIcon) {
-      tray.setImage(trayBaseIcon)
-      trayShowsDualImage = false
+    const memCpuCells =
+      cfg.enabled && !dualColumns && cfg.titleMode === 'mem_cpu' ? buildMemCpuCells(stat) : null
+    /*
+     * 模式一变就把托盘还原成基础图标 + 空标题，下面再按新模式重新画。
+     * 不能只靠「标题变了才 setTitle('')」：切到仅图标/仅净值时标题没变，
+     * 上一层的仪表位图会一直挂着。
+     */
+    if (cfg.titleMode !== lastTrayRenderedMode) {
+      lastTrayRenderedMode = cfg.titleMode
       lastTrayTitle = ''
+      trayImagePainted = false
+      if (trayShowsDualImage && trayBaseIcon) {
+        tray.setImage(trayBaseIcon)
+        trayShowsDualImage = false
+      }
+      tray.setTitle('')
     }
-    if (!dualColumns && cfg.enabled && cfg.titleMode === 'dual') {
-      // 仪表模式但还没有任何读数（内存也没拿到）：退回内存数字，别留空
-      title = stat ? `${Math.round(stat.percent)}%` : ''
-    } else if (cfg.enabled && !dualColumns) {
-      if (cfg.titleMode === 'memory') {
-        title = stat ? `${Math.round(stat.percent)}%` : ''
-      } else if (cfg.titleMode === 'pnl' || cfg.titleMode === 'pnl_mem' || cfg.titleMode === 'equity') {
+    /*
+     * 位图模式：数值任何变化都要重画；画失败（离屏合成偶发）也不能记下 key，
+     * 否则同一组读数永远不再尝试，托盘就一直空着。
+     */
+    const bitmapKey = dualColumns
+      ? `dual:${JSON.stringify(dualColumns)}`
+      : memCpuCells
+        ? `memcpu:${JSON.stringify(memCpuCells)}`
+        : null
+    if (bitmapKey && (bitmapKey !== lastTrayTitle || !trayImagePainted)) {
+      const pendingKey = bitmapKey
+      lastTrayTitle = pendingKey
+      // 离屏栅格化是异步的；用 key 防抖，过期结果丢弃，避免数字跳变时旧图盖新图
+      const render = dualColumns
+        ? renderTrayDual(dualColumns, traySourceIcon ?? trayBaseIcon)
+        : renderTrayStack(memCpuCells!, traySourceIcon ?? trayBaseIcon)
+      void render.then((img) => {
+        if (!tray || lastTrayTitle !== pendingKey) return
+        if (!img) {
+          lastTrayTitle = ''
+          return
+        }
+        tray.setImage(img)
+        tray.setTitle('')
+        trayShowsDualImage = true
+        trayImagePainted = true
+      })
+    }
+    /*
+     * 只有仪表模式和内存+CPU模式会自己画位图，其它模式的标题在这里生成。
+     * 别用 !dualColumns 兜底：读数没拿到时 dualColumns/memCpuCells 都是 null，
+     * 兜底分支会再 setTitle('85%')，和位图叠成「图标 + 85%」。
+     */
+    if (cfg.enabled && !dualColumns && !memCpuCells) {
+      if (cfg.titleMode === 'pnl' || cfg.titleMode === 'equity') {
         // 账户模式：未配置不挂字，加载中/失败挂 --，只有真实快照才挂数字
         const acc = trayAccountState === 'ready' ? cachedTrayAccount : null
-        const memStr = cfg.titleMode === 'pnl_mem' && stat ? `${Math.round(stat.percent)}%` : ''
         let accountStr = ''
         if (trayAccountState === 'loading' || trayAccountState === 'error') {
           accountStr = '--'
@@ -1797,20 +1851,17 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
             accountStr = `${p >= 0 ? '+' : '-'}$${Math.abs(Math.round(p))}`
           }
         }
-        title = [accountStr, memStr].filter(Boolean).join(' · ')
-      } else if (cfg.titleMode === 'ticker') {
-        const targetSym = (cfg.tickerSymbol || 'BTC').replace(/USDT$/i, '').toUpperCase()
-        const q = cachedTrayQuotes.find((x) => x.symbol.toUpperCase().includes(targetSym))
-        if (q) {
-          const p = q.price >= 1000 ? `${(q.price / 1000).toFixed(1)}k` : `${Math.round(q.price)}`
-          title = `${targetSym} $${p}`
-        } else if (stat) {
-          title = `${Math.round(stat.percent)}%`
-        }
+        title = accountStr
       }
     }
 
-    if (!dualColumns && title !== lastTrayTitle) {
+    /* 位图模式下标题必须为空（tray.setTitle 只挂不带图标的部分，会并排出现） */
+    if (cfg.enabled && (cfg.titleMode === 'dual' || cfg.titleMode === 'mem_cpu')) {
+      if (lastTrayTitle !== '') {
+        lastTrayTitle = ''
+        tray.setTitle('')
+      }
+    } else if (title !== lastTrayTitle) {
       lastTrayTitle = title
       tray.setTitle(title)
     }
@@ -1849,6 +1900,8 @@ function resetTrayStatus() {
   lastTrayTitle = ''
   lastTrayTip = ''
   lastTrayMenuSignature = ''
+  lastTrayRenderedMode = null
+  trayImagePainted = false
   if (!tray) return
   if (trayShowsDualImage && trayBaseIcon) {
     tray.setImage(trayBaseIcon)
@@ -1922,6 +1975,8 @@ function invalidateTrayMarket() {
   lastTrayTitle = ''
   lastTrayTip = ''
   lastTrayMenuSignature = ''
+  /* 模式可能在托盘创建前就存好；这里清空，首次渲染按配置走一遍还原+重画 */
+  lastTrayRenderedMode = null
   if (tray) renderTrayTitleAndMenu(readTrayStatusConfig(), lastMemStat)
 }
 
@@ -1972,7 +2027,7 @@ async function updateTrayStatus(cfg: TrayStatusConfig) {
     lastMemStat = stat
 
     // 后台定期获取账户收益与行情（每 10 秒至多拉取一次，防止请求过密）
-    if (cfg.showMarketInMenu || cfg.titleMode !== 'memory') {
+    if (cfg.showMarketInMenu || cfg.titleMode !== 'mem_cpu') {
       refreshTrayAccount()
       const now = Date.now()
       if (now - lastMarketFetchTime > 10_000) {
@@ -2810,8 +2865,7 @@ function setupIpc() {
     const next: TrayStatusConfig = {
       enabled: cfg?.enabled !== false,
       intervalSec: cfg?.intervalSec === 10 || cfg?.intervalSec === 30 ? cfg.intervalSec : 5,
-      titleMode: cfg?.titleMode ?? current.titleMode,
-      tickerSymbol: cfg?.tickerSymbol ?? current.tickerSymbol,
+      titleMode: cfg?.titleMode ? normalizeTrayTitleMode(cfg.titleMode) : current.titleMode,
       showMarketInMenu: cfg?.showMarketInMenu !== false,
     }
     store.set(TRAY_STATUS_KEY, next)

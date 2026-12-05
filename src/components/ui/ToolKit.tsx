@@ -2,46 +2,49 @@ import type { ComponentType, ReactNode } from 'react'
 import { buttonVariants } from './shadcn/button'
 
 /*
- * 工具页的公共零件：OpenNotas / Notion 极简暖灰阶规范。
+ * 工具页的公共零件：冷白 · 玻璃 · 靛蓝（设计稿见 .oil-ui/cold-glass）。
  * 全站工具共用同一套表面、标题条、按钮和状态样式。
+ *
+ * 卡片不再「白底 + 灰框」：在玻璃瓷片里再套白卡会显得一层层叠框（lint 的
+ * 「用边框分组过多」）。改成浅白玻璃填充 + 发丝线，靠色差和圆角分组。
  */
 
 type IconComponent = ComponentType<{ size?: number | string; className?: string }>
 
 /* ---------------- 表面与文本 ---------------- */
 
-/** 卡片容器：纯白底 + 1px #E6E6E3 细边框 + 极简微投影 */
+/** 卡片容器：半透明白玻璃 + 发丝线 + 柔和浮起阴影 */
 export const CARD =
-  'bg-white rounded-xl border border-[#E6E6E3] shadow-xs flex flex-col'
+  'bg-[var(--cf-glass)] rounded-2xl border border-[var(--cf-line)] shadow-[var(--cf-shadow-tile)] flex flex-col'
 
-/** 卡片标题条：浅米灰工作条，左侧粗体标题 + 标签，右侧操作 */
+/** 卡片标题条：更白一层的玻璃工作条，左侧粗体标题 + 标签，右侧操作 */
 const CARD_HEAD =
-  'flex items-center justify-between gap-2 px-3.5 h-[40px] rounded-t-xl shrink-0 border-b border-[#E6E6E3] bg-[#FBFBFA]'
+  'relative flex items-center justify-between gap-2 px-3.5 h-[40px] rounded-t-[12px] shrink-0 border-b border-[var(--cf-line-soft)] bg-[var(--cf-glass-fill)]'
 
 /** 卡片底栏 */
 const CARD_FOOT =
-  'flex items-center justify-between gap-3 px-3.5 h-8 rounded-b-xl shrink-0 border-t border-[#E6E6E3] bg-[#FBFBFA] text-[10px] font-medium text-[#787774] tabular-nums'
+  'relative flex items-center justify-between gap-3 px-3.5 h-8 rounded-b-[12px] shrink-0 border-t border-[var(--cf-line-soft)] bg-[var(--cf-glass-fill)] text-[10px] font-medium text-[var(--cf-faint)] tabular-nums'
 
 /** 卡片正文区的内边距 */
-export const CARD_BODY = 'flex-1 min-h-0 p-4 flex flex-col bg-white'
+export const CARD_BODY = 'flex-1 min-h-0 p-4 flex flex-col bg-white/40'
 
 /** 正文文本域：卡片内部直接铺满的无边框输入 */
 export const BODY_TEXTAREA =
-  'w-full flex-1 bg-transparent resize-none outline-none font-mono text-[13px] leading-6 text-[#191918] placeholder:text-[#787774]/50 disabled:cursor-not-allowed'
+  'w-full flex-1 bg-transparent resize-none outline-none font-mono text-[13px] leading-6 text-[var(--cf-ink)] placeholder:text-[var(--cf-faint)]/70 disabled:cursor-not-allowed'
 
 /** 只读结果区 */
 export const BODY_OUTPUT =
-  'flex-1 min-h-0 overflow-y-auto select-text whitespace-pre-wrap break-words font-mono text-[13px] leading-6 text-[#191918]'
+  'flex-1 min-h-0 overflow-y-auto select-text whitespace-pre-wrap break-words font-mono text-[13px] leading-6 text-[var(--cf-ink)]'
 
 /** 卡片内的次要说明文字 */
-export const META = 'text-[11px] text-[#787774]'
+export const META = 'text-[11px] text-[var(--cf-muted)]'
 
 /** 等宽数值（字符数、计数等） */
-export const META_MONO = 'font-mono text-[11px] text-[#787774]'
+export const META_MONO = 'font-mono text-[11px] text-[var(--cf-muted)]'
 
 /** 卡内小标题（分组用） */
 export const SECTION_LABEL =
-  'text-[11px] font-semibold text-[#787774]'
+  'text-[11px] font-semibold text-[var(--cf-muted)]'
 
 /* ---------------- 按钮（底层复用 shadcn Button 唯一规范） ---------------- */
 
@@ -58,21 +61,21 @@ export function buttonClass(variant: ButtonVariant, extra = '') {
   return `${BTN[variant]} ${extra}`
 }
 
-/** 顶栏「当前正在查看」类按钮的选中态 */
+/** 顶栏「当前正在查看」类按钮的选中态：浅靛蓝底 + 靛蓝字，比实心按钮轻，不抢主操作 */
 export const BTN_ACTIVE =
-  'border-[#1C1C1C] bg-[#1C1C1C] text-white'
+  'border-[var(--cf-accent)]/25 bg-[var(--cf-accent-wash)] text-[var(--cf-accent)] hover:bg-[var(--cf-accent-wash)]'
 
 /* ---------------- 图标按钮 ---------------- */
 
 const ICON_TONES = {
   neutral:
-    'text-[#787774] hover:bg-[#F3F3F1] hover:text-[#191918]',
+    'text-[var(--cf-muted)] hover:bg-[var(--cf-wash)] hover:text-[var(--cf-ink)]',
   brand:
-    'text-[#191918] hover:bg-[#F3F3F1] hover:text-[#1C1C1C]',
+    'text-[var(--cf-ink)] hover:bg-[var(--cf-wash)] hover:text-[var(--cf-accent)]',
   danger:
-    'text-rose-500 hover:bg-rose-50 hover:text-rose-600',
+    'text-[var(--cf-danger)] hover:bg-[var(--cf-danger-wash)] hover:text-[var(--cf-danger)]',
   emerald:
-    'text-[#22C55E] bg-emerald-50 hover:bg-emerald-100',
+    'text-[var(--cf-jade)] bg-[var(--cf-jade-wash)] hover:brightness-[0.97]',
 } as const
 
 export type IconTone = keyof typeof ICON_TONES
@@ -97,7 +100,11 @@ interface SegmentedProps<T extends string> {
   className?: string
 }
 
-/** 分段控件：白底与炭黑选中胶囊 */
+/**
+ * 分段控件：下沉轨道 + 白色浮起选中段。
+ * 选中段不再是炭黑实心 —— 页面上的高饱和色只留给主按钮，分段切换用「白片浮起」
+ * 表达状态，和顶栏导航的当前项是同一种语法。
+ */
 export function Segmented<T extends string>({
   value,
   options,
@@ -106,7 +113,7 @@ export function Segmented<T extends string>({
 }: SegmentedProps<T>) {
   return (
     <div
-      className={`inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[#F3F3F1] border border-[#E6E6E3] ${className}`}
+      className={`inline-flex items-center gap-0.5 p-0.5 rounded-full bg-[rgba(17,21,28,0.045)] ${className}`}
     >
       {options.map((option) => {
         const active = option.value === value
@@ -116,12 +123,13 @@ export function Segmented<T extends string>({
             key={option.value}
             type="button"
             onClick={() => onChange(option.value)}
-            className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${active
-              ? 'bg-[#1C1C1C] text-white shadow-2xs'
-              : 'text-[#787774] hover:text-[#191918]'
+            aria-pressed={active}
+            className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[11px] transition-all cursor-pointer ${active
+              ? 'bg-white text-[var(--cf-ink)] font-semibold shadow-[0_1px_2px_rgba(17,21,28,.08),inset_0_0_0_1px_rgba(255,255,255,.7)]'
+              : 'text-[var(--cf-muted)] font-medium hover:text-[var(--cf-ink)]'
               }`}
           >
-            {Icon && <Icon size={12} />}
+            {Icon && <Icon size={12} className={active ? 'text-[var(--cf-accent)]' : ''} />}
             {option.label}
           </button>
         )
@@ -135,18 +143,18 @@ export function Segmented<T extends string>({
 export function pillClass(active: boolean, extra = '') {
   // 胶囊形：全站筛选类按钮统一走这一套，改圆角只改这里
   return `inline-flex items-center gap-1 h-7 px-3 rounded-full text-[11px] transition-colors shrink-0 cursor-pointer ${active
-    ? 'font-semibold bg-[#1C1C1C] text-white shadow-2xs'
-    : 'font-medium text-[#787774] hover:bg-[#F3F3F1] hover:text-[#191918]'
+    ? 'font-semibold bg-white text-[var(--cf-ink)] shadow-[0_1px_2px_rgba(17,21,28,.08),inset_0_0_0_1px_rgba(17,21,28,.06)]'
+    : 'font-medium text-[var(--cf-muted)] hover:bg-white/60 hover:text-[var(--cf-ink)]'
     } ${extra}`
 }
 
 /* ---------------- 小标签 ---------------- */
 
 const TAG_TONES = {
-  brand: 'bg-[#1C1C1C] text-white',
-  emerald: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
-  amber: 'bg-amber-50 text-amber-700 border border-amber-200',
-  slate: 'bg-[#F3F3F1] text-[#787774] border border-[#E6E6E3]',
+  brand: 'bg-[var(--cf-accent-wash)] text-[var(--cf-accent)]',
+  emerald: 'bg-[var(--cf-jade-wash)] text-[var(--cf-jade)]',
+  amber: 'bg-[var(--cf-ochre-wash)] text-[var(--cf-ochre)]',
+  slate: 'bg-[var(--cf-wash)] text-[var(--cf-muted)]',
 } as const
 
 export type TagTone = keyof typeof TAG_TONES
@@ -183,12 +191,12 @@ export function ToolEmpty({ icon: Icon, title, hint, className = '' }: ToolEmpty
     <div
       className={`flex flex-col items-center justify-center gap-3 px-6 py-10 text-center ${className}`}
     >
-      <span className="w-12 h-12 rounded-full border border-dashed border-[#E6E6E3] bg-[#F3F3F1] flex items-center justify-center text-[#787774]">
+      <span className="w-12 h-12 rounded-full border border-dashed border-[var(--cf-line)] bg-white/60 flex items-center justify-center text-[var(--cf-faint)]">
         <Icon size={20} />
       </span>
-      <p className="text-xs font-semibold text-[#191918]">{title}</p>
+      <p className="text-xs font-semibold text-[var(--cf-ink)]">{title}</p>
       {hint && (
-        <p className="text-[11px] text-[#787774] max-w-[280px] break-words">
+        <p className="text-[11px] text-[var(--cf-muted)] max-w-[280px] break-words">
           {hint}
         </p>
       )}
@@ -199,9 +207,9 @@ export function ToolEmpty({ icon: Icon, title, hint, className = '' }: ToolEmpty
 /* ---------------- 提示条 ---------------- */
 
 const NOTICE_TONES = {
-  error: 'border-rose-200 bg-rose-50 text-rose-700',
-  warn: 'border-amber-200 bg-amber-50 text-amber-700',
-  info: 'border-[#E6E6E3] bg-[#F3F3F1] text-[#191918]',
+  error: 'border-[var(--cf-danger)]/20 bg-[var(--cf-danger-wash)] text-[var(--cf-danger)]',
+  warn: 'border-[var(--cf-ochre)]/20 bg-[var(--cf-ochre-wash)] text-[var(--cf-ochre)]',
+  info: 'border-[var(--cf-line)] bg-[var(--cf-wash)] text-[var(--cf-ink)]',
 } as const
 
 export type NoticeTone = keyof typeof NOTICE_TONES
@@ -260,12 +268,12 @@ export function ToolCardHeader({
   return (
     <div className={`${CARD_HEAD} ${className}`}>
       <div className="flex items-center gap-2 min-w-0">
-        {Icon && <Icon size={14} className="text-[#787774] shrink-0" />}
-        <span className="text-xs font-bold text-[#191918] truncate flex items-center gap-1.5">
+        {Icon && <Icon size={14} className="text-[var(--cf-accent)] shrink-0" />}
+        <span className="text-xs font-bold text-[var(--cf-ink)] truncate flex items-center gap-1.5">
           {title}
-          {sublabel && <span className="text-[10px] text-[#787774] font-normal font-mono">{sublabel}</span>}
+          {sublabel && <span className="text-[10px] text-[var(--cf-faint)] font-normal font-mono">{sublabel}</span>}
         </span>
-        {meta && <span className="text-[11px] text-[#787774] font-normal truncate">{meta}</span>}
+        {meta && <span className="text-[11px] text-[var(--cf-muted)] font-normal truncate">{meta}</span>}
         {tag}
         {badge}
       </div>
@@ -294,10 +302,10 @@ interface ToolActionBarProps {
 export function ToolActionBar({ info, children, className = '' }: ToolActionBarProps) {
   return (
     <div
-      className={`bg-white rounded-xl border border-[#E6E6E3] shadow-xs px-4 py-2 min-h-[44px] flex items-center justify-between gap-x-3 gap-y-2 flex-wrap shrink-0 ${className}`}
+      className={`bg-[var(--cf-glass)] rounded-2xl border border-[var(--cf-line)] shadow-[var(--cf-shadow-tile)] px-4 py-2 min-h-[44px] flex items-center justify-between gap-x-3 gap-y-2 flex-wrap shrink-0 ${className}`}
     >
       {info && (
-        <div className="text-[11px] text-[#787774] min-w-0 flex items-center gap-2.5">
+        <div className="text-[11px] text-[var(--cf-muted)] min-w-0 flex items-center gap-2.5">
           {info}
         </div>
       )}
@@ -315,18 +323,18 @@ interface StatTileProps {
 }
 
 const STAT_TONES = {
-  neutral: 'text-[#787774]',
-  emerald: 'text-[#22C55E]',
-  rose: 'text-rose-600',
-  amber: 'text-amber-600',
-  brand: 'text-[#191918]',
+  neutral: 'text-[var(--cf-muted)]',
+  emerald: 'text-[var(--cf-jade)]',
+  rose: 'text-[var(--cf-danger)]',
+  amber: 'text-[var(--cf-ochre)]',
+  brand: 'text-[var(--cf-accent)]',
 } as const
 
 export function StatTile({ label, value, tone = 'neutral' }: StatTileProps) {
   return (
-    <div className="bg-white rounded-xl border border-[#E6E6E3] px-4 py-3 shadow-2xs">
+    <div className="bg-[var(--cf-glass)] rounded-2xl border border-[var(--cf-line)] px-4 py-3 shadow-[var(--cf-shadow-tile)]">
       <p className={`text-[11px] font-medium mb-0.5 ${STAT_TONES[tone]}`}>{label}</p>
-      <p className="text-xl font-bold text-[#191918] tabular-nums leading-tight">
+      <p className="text-xl font-bold text-[var(--cf-ink)] tabular-nums leading-tight">
         {value}
       </p>
     </div>

@@ -23,7 +23,50 @@ declare global {
   }
 }
 
-const MIN_SPLASH_MS = 380
+/*
+ * 启动页最短停留。首屏改成「引擎自检」后，视觉节奏是 0.5 秒起笔、六枚模块每 0.38 秒点亮一枚，
+ * 3 秒左右走完（最后一枚点亮约 2.6s）；本地冷启动往往在 400ms 内就绪，照旧 380ms 就撤只会看到一闪。
+ * 这里按第一次推进到真实进度时的状态给足时间，真实就绪晚于它时照常等就绪。
+ */
+const MIN_SPLASH_MS = 3100
+
+/*
+ * 退场汇合：编辑器内核（Cherry / Milkdown）或空库视图随时可能就绪，
+ * 但它们可能在概览页背后以隐藏状态初始化 —— 那一刻撤掉遮罩，用户根本看不到启动画面。
+ *
+ * 所以两边各管一件事：
+ * - 渲染层（NotesTool / 编辑器）只调 `markAppSplashReady()` 登记「内核好了」；
+ * - 本模块负责最短停留计时，到点若内核也已就绪就撤，内核晚到时由后者立刻收尾。
+ */
+let engineReady = false
+let leaveTimer: number | undefined
+
+function startedAt(): number {
+  return window.__DN_SPLASH_START__ ?? 0
+}
+
+/** 内核 ↔ 最短停留都满足时退场；两边任一先到都走这里判断一次 */
+function finishIfReady(): void {
+  if (dismissed || !engineReady) return
+  const remain = MIN_SPLASH_MS - (performance.now() - startedAt())
+  if (remain <= 0) {
+    dismissAppSplash()
+    return
+  }
+  if (leaveTimer === undefined) {
+    leaveTimer = window.setTimeout(() => {
+      leaveTimer = undefined
+      finishIfReady()
+    }, remain)
+  }
+}
+
+/** 编辑器内核（或空库视图）报告「可以退场了」 */
+export function markAppSplashReady(): void {
+  engineReady = true
+  finishIfReady()
+}
+
 let dismissed = false
 
 function removeSplashElement(el: HTMLElement) {

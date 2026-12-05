@@ -1,5 +1,6 @@
 import { platform } from './platform'
 import { useState, useEffect, useRef } from 'react'
+import { useUiPrefsStore } from './store/uiPrefsStore'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import DashboardLayout from './components/layout/DashboardLayout'
 import Stats from './pages/Stats'
@@ -10,15 +11,13 @@ import { ToastProvider } from './components/ui/Toast'
 import { pushTranslateRequest } from './utils/translateInbox'
 import { dlog } from './utils/debugLog'
 import { TranslateBridge } from './components/bridge/TranslateBridge'
-import { recordDailyUse, recordToolUse } from './utils/usageLog'
 import {
   computerSuiteId,
   computerSuiteLegacyIds,
   jsonToolboxAliases,
 } from './types'
 import { requestJsonToolboxMode } from './components/tools/JsonToolbox'
-import { useUiPrefsStore } from './store/uiPrefsStore'
-import { dismissAppSplash, setAppSplashProgress } from './utils/splash'
+import { setAppSplashProgress } from './utils/splash'
 
 // 桌面端将 IPC 查询缓存限制在应用会话内，持久化偏好仍由 Zustand 管理。
 const queryClient = new QueryClient({
@@ -31,8 +30,7 @@ const queryClient = new QueryClient({
   },
 })
 
-export type ViewMode = 'dashboard' | 'stats'
-
+/* 统计页按数字展示：存量里可能有旧版字符串，先把能转成数字的挑出来 */
 function normalizeUsageStats(raw: Record<string, unknown> | null | undefined): Record<string, number> {
   const saved: Record<string, number> = {}
   if (raw && typeof raw === 'object') {
@@ -41,32 +39,13 @@ function normalizeUsageStats(raw: Record<string, unknown> | null | undefined): R
       if (Number.isFinite(n) && n > 0) saved[key] = n
     }
   }
-  // 旧 json 三件套的计数合并进工具箱，排行里才不会凭空丢历史
-  let legacy = 0
-  for (const key of Object.keys(jsonToolboxAliases)) {
-    legacy += saved[key] ?? 0
-    delete saved[key]
-  }
-  if (legacy > 0) saved['json-toolbox'] = (saved['json-toolbox'] ?? 0) + legacy
-  // 原电脑配置四小工具已成 sys-suite 大模块的子工具：旧计数合并到套件名下
-  let sysLegacy = 0
-  for (const key of computerSuiteLegacyIds) {
-    sysLegacy += saved[key] ?? 0
-    delete saved[key]
-  }
-  if (sysLegacy > 0) {
-    saved[computerSuiteId] = (saved[computerSuiteId] ?? 0) + sysLegacy
-  }
   return saved
 }
 
 function App() {
-  const [viewMode, setViewMode] = useState<ViewMode>('dashboard')
-  const [activeTabId, setActiveTabId] = useState<string>('markdown-notes')
-
-  const usageStatsRaw = useUiPrefsStore((s) => s.usageStats)
-  const setUsageStatsStore = useUiPrefsStore((s) => s.setUsageStats)
-  const usageStats = normalizeUsageStats(usageStatsRaw)
+  const [viewMode, setViewMode] = useState<'dashboard' | 'stats'>('dashboard')
+  // 首屏落在「概览」而不是直接进笔记：打开应用先看到今天和最近在做什么，再决定去哪
+  const [activeTabId, setActiveTabId] = useState<string>('overview')
 
   // 固化全局唯一的 Notion 极简暖灰阶工作台，彻底移除 dark 与多主题切换。
   // fehelper-theme 旧 key 由 uiPrefsStore.adoptLegacy 统一 purge，这里不再单独 removeItem。
@@ -74,11 +53,10 @@ function App() {
     const root = document.documentElement
     root.classList.remove('dark')
     root.setAttribute('data-theme', 'notion-warm')
-    // 框架就绪后进入笔记模块懒加载阶段；非笔记首页则直接收起遮罩
+    // 普通页面用节点动画入场即可，不需要遮罩；概览首屏启动页由 index.html 的
+    // 引擎自检自己走完最短停留，别在这里强行撤掉它
     if (viewMode === 'dashboard' && activeTabId === 'markdown-notes') {
       setAppSplashProgress(0.36, '正在加载笔记引擎…', 0.68)
-    } else {
-      dismissAppSplash(true)
     }
   }, [viewMode, activeTabId])
 
@@ -122,17 +100,6 @@ function App() {
     return off
   }, [])
 
-  const tallyTool = (toolId: string) => {
-    const next = {
-      ...usageStats,
-      [toolId]: (usageStats[toolId] || 0) + 1,
-    }
-    setUsageStatsStore(next)
-    // 统计页的时效性内容（趋势 / 今日用量 / 连续天数 / 最近使用）靠这两笔日志
-    recordDailyUse()
-    recordToolUse(toolId)
-  }
-
   const openTool = (toolId: string) => {
     dlog('[app] 切页 →', toolId)
     // 旧 json 三件套的 id 解析成工具箱子模式：快捷键、⌘K、旧数据里的深链接都还能用
@@ -145,16 +112,22 @@ function App() {
     if (computerSuiteLegacyIds.includes(toolId)) {
       toolId = computerSuiteId
     }
-    tallyTool(toolId)
 
+    tallyTool(toolId)
     setActiveTabId(toolId)
     setViewMode('dashboard')
   }
 
   openToolRef.current = openTool
 
-  const navigateToDashboard = () => setViewMode('dashboard')
+  // 统计页入口仍在侧栏；用量记账沿用 uiPrefsStore，这里只负责切视图
   const navigateToStats = () => setViewMode('stats')
+  const navigateToDashboard = () => setViewMode('dashboard')
+  const usageStats = normalizeUsageStats(useUiPrefsStore((s) => s.usageStats))
+  const setUsageStatsStore = useUiPrefsStore((s) => s.setUsageStats)
+  const tallyTool = (toolId: string) => {
+    setUsageStatsStore({ ...usageStats, [toolId]: (usageStats[toolId] || 0) + 1 })
+  }
 
   const navigateToNotes = () => {
     setActiveTabId('markdown-notes')
@@ -184,7 +157,7 @@ function App() {
 
             {viewMode === 'dashboard' && (
               <DashboardLayout
-                activeTabId={activeTabId || 'markdown-notes'}
+                activeTabId={activeTabId || 'overview'}
                 onOpenTool={openTool}
                 onOpenStats={navigateToStats}
                 onTallyTool={tallyTool}

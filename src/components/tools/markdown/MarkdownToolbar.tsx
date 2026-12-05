@@ -92,7 +92,7 @@ export default function MarkdownToolbar({
   // 只在同侧、且跨组的地方放分隔线
   const divider = (previous: ToolbarEntry | undefined, entry: ToolbarEntry) =>
     previous !== undefined && previous.group !== entry.group ? (
-      <span className="mx-1 h-3.5 w-px flex-shrink-0 bg-black/[0.08]" />
+      <span className="mx-1 h-3.5 w-px flex-shrink-0 bg-[var(--cf-line)]" />
     ) : null
 
   const renderEntry = (entry: ToolbarEntry, previous: ToolbarEntry | undefined) => {
@@ -136,9 +136,9 @@ export default function MarkdownToolbar({
             aria-label={command.label}
             aria-pressed={active || undefined}
             onClick={(event) => onCommand(command, event.currentTarget)}
-            className={`flex-shrink-0 rounded-lg p-1.5 transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-35 ${active
-                ? 'bg-black/[0.08] text-[#191918] font-bold'
-                : 'text-[#787774] hover:bg-black/[0.04] hover:text-[#191918]'
+            className={`flex-shrink-0 rounded-full p-1.5 transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-35 ${active
+              ? 'bg-[var(--cf-accent-wash)] text-[var(--cf-accent)]'
+              : 'text-[var(--cf-muted)] hover:bg-[rgba(17,21,28,0.05)] hover:text-[var(--cf-ink)]'
               }`}
           >
             <Icon className="h-3.5 w-3.5" />
@@ -149,12 +149,12 @@ export default function MarkdownToolbar({
   }
 
   return (
-    <div className="relative z-40 flex flex-shrink-0 justify-center items-center overflow-x-auto scrollbar-hide px-3 md:px-12 py-2 select-none max-md:p-0 max-md:border-t max-md:border-black/[0.06] max-md:bg-white">
-      <div className="inline-flex items-center gap-0.5 px-2 py-1 rounded-xl bg-white/95 backdrop-blur-md border border-black/[0.08] shadow-[0_1px_3px_rgba(0,0,0,0.04),0_1px_1px_rgba(0,0,0,0.02)] max-md:w-full max-md:rounded-none max-md:border-0 max-md:shadow-none max-md:bg-transparent max-md:px-2 max-md:h-10">
+    <div className="relative z-40 flex flex-shrink-0 justify-center items-center overflow-x-auto scrollbar-hide px-3 pt-2 pb-1.5 select-none max-md:p-0 max-md:border-t max-md:border-[var(--cf-line-soft)]">
+      <div className="inline-flex items-center gap-0.5 px-2 py-1 rounded-full bg-[var(--cf-glass)] border border-[var(--cf-line)] shadow-[0_1px_0_rgba(255,255,255,.9)_inset,0_1px_2px_rgba(17,21,28,.04)] backdrop-blur-md max-md:w-full max-md:rounded-none max-md:border-0 max-md:shadow-none max-md:bg-transparent max-md:px-2 max-md:h-10">
         {leading && (
           <>
             <span className="mr-0.5 flex flex-shrink-0 items-center">{leading}</span>
-            <span className="mx-1 h-3.5 w-px flex-shrink-0 bg-black/[0.08]" />
+            <span className="mx-1 h-3.5 w-px flex-shrink-0 bg-[var(--cf-line)]" />
           </>
         )}
 
@@ -169,14 +169,14 @@ export default function MarkdownToolbar({
 
         {trailing && (
           <>
-            <span className="mx-1 h-3.5 w-px flex-shrink-0 bg-black/[0.08]" />
+            <span className="mx-1 h-3.5 w-px flex-shrink-0 bg-[var(--cf-line)]" />
             <span className="flex flex-shrink-0 items-center">{trailing}</span>
           </>
         )}
 
         {extra && (
           <>
-            <span className="mx-1 h-3.5 w-px flex-shrink-0 bg-black/[0.08]" />
+            <span className="mx-1 h-3.5 w-px flex-shrink-0 bg-[var(--cf-line)]" />
             <span className="flex flex-shrink-0 items-center gap-1.5">{extra}</span>
           </>
         )}

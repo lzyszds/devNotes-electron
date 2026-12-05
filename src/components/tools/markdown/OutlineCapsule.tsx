@@ -163,28 +163,28 @@ export default function OutlineCapsule({
         {expanded && (
           <div
             onClick={() => onExpandedChange(false)}
-            className="absolute inset-0 z-40 bg-[#1C1C1C]/50"
+            className="absolute inset-0 z-40 bg-[var(--cf-accent)]/50"
           />
         )}
 
         <div
-          className={`absolute inset-x-0 bottom-0 z-50 flex max-h-[75%] flex-col rounded-t-2xl border-t border-[#E6E6E3] bg-white shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]   ${
+          className={`absolute inset-x-0 bottom-0 z-50 flex max-h-[75%] flex-col rounded-t-2xl border-t border-[var(--cf-line)] bg-white shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]   ${
             expanded ? 'translate-y-0' : 'translate-y-full'
           }`}
         >
-          <div className="mx-auto my-2.5 h-1 w-10 flex-shrink-0 rounded-full bg-[#D4D4D0] " />
+          <div className="mx-auto my-2.5 h-1 w-10 flex-shrink-0 rounded-full bg-[var(--cf-line-strong)] " />
 
-          <div className="flex flex-shrink-0 items-center justify-between border-b border-[#EAEAE7] px-5 pb-3 ">
-            <h3 className="flex items-center gap-2 text-sm font-bold text-[#191918] ">
+          <div className="flex flex-shrink-0 items-center justify-between border-b border-[var(--cf-line-soft)] px-5 pb-3 ">
+            <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--cf-ink)] ">
               本文目录大纲
-              <span className="rounded-full bg-[#F3F3F1] px-1.5 py-0.5 text-[10px] font-normal text-[#787774]  ">
+              <span className="rounded-full bg-[var(--cf-wash)] px-1.5 py-0.5 text-[10px] font-normal text-[var(--cf-muted)]  ">
                 {items.length} 节
               </span>
             </h3>
             <button
               type="button"
               onClick={() => onExpandedChange(false)}
-              className="text-xs text-[#9A9996] active:text-[#787774] "
+              className="text-xs text-[var(--cf-faint)] active:text-[var(--cf-muted)] "
             >
               完成
             </button>
@@ -201,26 +201,26 @@ export default function OutlineCapsule({
                   onClick={() => onPick(index)}
                   className={`flex w-full items-center gap-2 rounded-lg p-2.5 text-left text-xs transition-colors ${
                     active
-                      ? 'bg-brand-500/10 font-semibold text-brand-600 '
-                      : 'text-[#2F2F2E] active:bg-[#F3F3F1]  '
+                      ? 'bg-[var(--cf-accent)]/10 font-semibold text-[var(--cf-accent)] '
+                      : 'text-[var(--cf-ink-2)] active:bg-[var(--cf-wash)]  '
                   }`}
                 >
                   {isTop ? (
                     <span
                       className={`flex h-4 w-4 flex-shrink-0 items-center justify-center rounded text-[10px] font-bold tabular-nums ${
                         active
-                          ? 'bg-brand-600 text-white'
-                          : 'bg-[#F3F3F1] text-[#9A9996]  '
+                          ? 'bg-[var(--cf-accent)] text-white'
+                          : 'bg-[var(--cf-wash)] text-[var(--cf-faint)]  '
                       }`}
                     >
                       {topLevelSeen[index] ? String(topLevelSeen[index]).padStart(2, '0') : ''}
                     </span>
                   ) : (
-                    <span className="ml-2 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[#D4D4D0] " />
+                    <span className="ml-2 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[var(--cf-line-strong)] " />
                   )}
                   <span className="truncate text-[13px] font-medium">{item.text}</span>
                   {bookmarkedHeadings.has(item.text.trim()) && (
-                    <Bookmark className="h-3 w-3 flex-shrink-0 fill-brand-500 text-brand-500" />
+                    <Bookmark className="h-3 w-3 flex-shrink-0 fill-brand-500 text-[var(--cf-accent)]" />
                   )}
                 </button>
               )
@@ -229,8 +229,8 @@ export default function OutlineCapsule({
 
           {/* 移动端同样列出书签。sheet 高度是自适应的，可以放心铺满 */}
           {bookmarks && bookmarks.length > 0 && (
-            <div className="flex flex-shrink-0 flex-col border-t border-[#EAEAE7] ">
-              <div className="flex items-center gap-1 px-5 pt-2 text-[10px] font-bold uppercase tracking-wider text-brand-600 ">
+            <div className="flex flex-shrink-0 flex-col border-t border-[var(--cf-line-soft)] ">
+              <div className="flex items-center gap-1 px-5 pt-2 text-[10px] font-bold uppercase tracking-wider text-[var(--cf-accent)] ">
                 <Bookmark className="h-2.5 w-2.5 fill-current" />
                 阅读书签
               </div>
@@ -243,24 +243,24 @@ export default function OutlineCapsule({
                         type="button"
                         disabled={stale}
                         onClick={() => onJumpBookmark?.(bookmark)}
-                        className="flex min-w-0 flex-1 flex-col items-start gap-px rounded-lg p-2 text-left active:bg-[#F3F3F1] "
+                        className="flex min-w-0 flex-1 flex-col items-start gap-px rounded-lg p-2 text-left active:bg-[var(--cf-wash)] "
                       >
                         <span
                           className={`w-full truncate text-[13px] font-medium ${
                             stale
-                              ? 'text-[#9A9996] line-through '
-                              : 'text-[#2F2F2E] '
+                              ? 'text-[var(--cf-faint)] line-through '
+                              : 'text-[var(--cf-ink-2)] '
                           }`}
                         >
                           {bookmark.heading}
                           {bookmark.percent > 0 && (
-                            <span className="ml-1 font-normal tabular-nums text-[#9A9996]">
+                            <span className="ml-1 font-normal tabular-nums text-[var(--cf-faint)]">
                               {bookmark.percent}%
                             </span>
                           )}
                         </span>
                         {bookmark.note && (
-                          <span className="w-full truncate text-[11px] text-[#9A9996] ">
+                          <span className="w-full truncate text-[11px] text-[var(--cf-faint)] ">
                             {bookmark.note}
                           </span>
                         )}
@@ -269,7 +269,7 @@ export default function OutlineCapsule({
                         type="button"
                         aria-label="删除书签"
                         onClick={() => onDeleteBookmark?.(bookmark)}
-                        className="flex-shrink-0 rounded p-1.5 text-[#9A9996] active:text-rose-500 "
+                        className="flex-shrink-0 rounded p-1.5 text-[var(--cf-faint)] active:text-rose-500 "
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -280,12 +280,12 @@ export default function OutlineCapsule({
             </div>
           )}
 
-          <div className="flex flex-shrink-0 items-center justify-between border-t border-[#EAEAE7] px-5 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] text-[11px] text-[#9A9996]  ">
+          <div className="flex flex-shrink-0 items-center justify-between border-t border-[var(--cf-line-soft)] px-5 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] text-[11px] text-[var(--cf-faint)]  ">
             <span>已读 {readPercent}%</span>
             <button
               type="button"
               onClick={onScrollTop}
-              className="flex items-center gap-1 active:text-brand-600 "
+              className="flex items-center gap-1 active:text-[var(--cf-accent)] "
             >
               <ArrowUpToLine className="h-3 w-3" />
               置顶
@@ -311,8 +311,8 @@ export default function OutlineCapsule({
           style={{ height: expanded ? undefined : capsuleHeight }}
           className={`relative overflow-hidden border border-black/[0.08] bg-white/95 backdrop-blur-xl transition-[width,height,box-shadow,border-color,border-radius] duration-300 ease-[cubic-bezier(0.34,1.25,0.64,1)] ${
             expanded
-              ? 'h-[340px] max-h-full w-[212px] rounded-xl shadow-2xl ring-1 ring-black/[0.06]'
-              : 'w-[30px] cursor-pointer rounded-xl shadow-sm hover:shadow-md'
+              ? 'h-[340px] max-h-full w-[212px] rounded-[14px] shadow-2xl ring-1 ring-black/[0.06]'
+              : 'w-[30px] cursor-pointer rounded-[12px] shadow-sm hover:shadow-md'
           }`}
         >
           {/* ------------------------------------------------ 折叠态：骨架细线 */}
@@ -342,14 +342,14 @@ export default function OutlineCapsule({
                       <span
                         className={`rounded-full transition-all duration-200 ease-[cubic-bezier(0.34,1.25,0.64,1)] ${
                           active
-                            ? 'h-[3px] w-5 bg-[#1C1C1C] shadow-sm'
+                            ? 'h-[3px] w-5 bg-[var(--cf-accent)] shadow-sm'
                             : isTop
                               ? 'h-[2px] w-3.5 bg-black/20 group-hover:w-4 group-hover:bg-black/40'
                               : 'h-[2px] w-2 bg-black/15 group-hover:w-3'
                         }`}
                       />
                       {marked && (
-                        <span className="pointer-events-none absolute left-1 top-1/2 h-1 w-1 -translate-y-1/2 rounded-full bg-amber-500" />
+                        <span className="pointer-events-none absolute left-1 top-1/2 h-1 w-1 -translate-y-1/2 rounded-full bg-[var(--cf-ochre)]" />
                       )}
                     </div>
                   </Tooltip>
@@ -366,8 +366,8 @@ export default function OutlineCapsule({
                   }}
                   className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
                     readPercent > 0
-                      ? 'text-[#191918] hover:bg-black/[0.08]'
-                      : 'text-[#787774]/50 hover:bg-black/[0.05] hover:text-[#191918]'
+                      ? 'text-[var(--cf-ink)] hover:bg-black/[0.08]'
+                      : 'text-[var(--cf-muted)]/50 hover:bg-black/[0.05] hover:text-[var(--cf-ink)]'
                   }`}
                 >
                   <ArrowUpToLine className="h-3.5 w-3.5" />
@@ -382,21 +382,21 @@ export default function OutlineCapsule({
               {/* 顶部能量条 */}
               <div className="absolute left-3 right-3 top-0 h-[2.5px] overflow-hidden rounded-full bg-black/[0.05]">
                 <div
-                  className="h-full rounded-full bg-[#1C1C1C] transition-[width] duration-150"
+                  className="h-full rounded-full bg-[var(--cf-accent)] transition-[width] duration-150"
                   style={{ width: `${readPercent}%` }}
                 />
               </div>
 
               <div className="mb-2 flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#191918]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#1C1C1C]" />
+                <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[var(--cf-ink)]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--cf-accent)]" />
                   目录脉络
                 </div>
                 <Tooltip content="收起大纲">
                   <button
                     type="button"
                     onClick={() => onExpandedChange(false)}
-                    className="rounded p-0.5 text-[#787774] transition-colors hover:bg-black/[0.05] hover:text-[#191918] cursor-pointer"
+                    className="rounded p-0.5 text-[var(--cf-muted)] transition-colors hover:bg-black/[0.05] hover:text-[var(--cf-ink)] cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -405,9 +405,9 @@ export default function OutlineCapsule({
 
               {items.length === 0 ? (
                 <div className="flex-1 flex flex-col items-center justify-center text-center p-4">
-                  <ListTree className="w-6 h-6 text-[#787774] opacity-40 mb-2" />
-                  <p className="text-xs text-[#787774]">当前正文暂无标题</p>
-                  <p className="text-[10px] text-[#787774]/70 mt-1">使用 # 标题自动生成脉络</p>
+                  <ListTree className="w-6 h-6 text-[var(--cf-muted)] opacity-40 mb-2" />
+                  <p className="text-xs text-[var(--cf-muted)]">当前正文暂无标题</p>
+                  <p className="text-[10px] text-[var(--cf-muted)]/70 mt-1">使用 # 标题自动生成脉络</p>
                 </div>
               ) : (
                 <nav
@@ -428,18 +428,18 @@ export default function OutlineCapsule({
                         onClick={() => onPick(index)}
                         className={`relative z-10 flex cursor-pointer items-center gap-2 rounded-lg p-1.5 transition-colors duration-150 hover:bg-black/[0.035] ${
                           active
-                            ? 'font-bold text-[#191918]'
+                            ? 'font-bold text-[var(--cf-ink)]'
                             : isTop
-                              ? 'text-[#191918]'
-                              : 'pl-5 text-[11.5px] text-[#787774]'
+                              ? 'text-[var(--cf-ink)]'
+                              : 'pl-5 text-[11.5px] text-[var(--cf-muted)]'
                         }`}
                       >
                         {isTop ? (
                           <span
                             className={`flex h-4 w-4 shrink-0 items-center justify-center rounded text-[10px] font-bold tabular-nums transition-all duration-150 ${
                               active
-                                ? 'bg-[#1C1C1C] text-white shadow-sm'
-                                : 'bg-black/[0.05] text-[#787774]'
+                                ? 'bg-[var(--cf-accent)] text-white shadow-sm'
+                                : 'bg-black/[0.05] text-[var(--cf-muted)]'
                             }`}
                           >
                             {topLevelSeen[index] ? String(topLevelSeen[index]).padStart(2, '0') : ''}
@@ -460,12 +460,12 @@ export default function OutlineCapsule({
               {/* 书签区 */}
               {bookmarks && bookmarks.length > 0 && (
                 <div className="mt-1.5 flex max-h-[40%] flex-shrink-0 flex-col border-t border-black/[0.06] pt-1.5">
-                  <div className="mb-1 flex items-center justify-between pr-[7px] text-[10px] font-bold uppercase tracking-wider text-[#191918]">
+                  <div className="mb-1 flex items-center justify-between pr-[7px] text-[10px] font-bold uppercase tracking-wider text-[var(--cf-ink)]">
                     <span className="flex items-center gap-1">
                       <Bookmark className="h-2.5 w-2.5 fill-current" />
                       阅读书签
                     </span>
-                    <span className="font-normal text-[#787774]">
+                    <span className="font-normal text-[var(--cf-muted)]">
                       {bookmarks.length}
                     </span>
                   </div>
@@ -494,19 +494,19 @@ export default function OutlineCapsule({
                             <span
                               className={`w-full truncate text-[11.5px] font-medium ${
                                 stale
-                                  ? 'text-[#787774]/50 line-through'
-                                  : 'text-[#191918]'
+                                  ? 'text-[var(--cf-muted)]/50 line-through'
+                                  : 'text-[var(--cf-ink)]'
                               }`}
                             >
                               {bookmark.heading}
                               {bookmark.percent > 0 && (
-                                <span className="ml-1 font-normal tabular-nums text-[#787774]">
+                                <span className="ml-1 font-normal tabular-nums text-[var(--cf-muted)]">
                                   {bookmark.percent}%
                                 </span>
                               )}
                             </span>
                             {bookmark.note && (
-                              <span className="w-full truncate text-[10.5px] text-[#787774]">
+                              <span className="w-full truncate text-[10.5px] text-[var(--cf-muted)]">
                                 {bookmark.note}
                               </span>
                             )}
@@ -516,7 +516,7 @@ export default function OutlineCapsule({
                               type="button"
                               aria-label="删除书签"
                               onClick={() => onDeleteBookmark?.(bookmark)}
-                              className="flex-shrink-0 rounded p-0.5 text-[#787774]/40 opacity-0 transition-all hover:bg-rose-50 hover:text-rose-600 group-hover:opacity-100 cursor-pointer"
+                              className="flex-shrink-0 rounded p-0.5 text-[var(--cf-muted)]/40 opacity-0 transition-all hover:bg-rose-50 hover:text-[var(--cf-danger)] group-hover:opacity-100 cursor-pointer"
                             >
                               <Trash2 className="h-3 w-3" />
                             </button>
@@ -529,12 +529,12 @@ export default function OutlineCapsule({
               )}
 
               {/* 右侧内边距与 nav 对齐：0.5 的自身留白 + 5px 的滚动条留槽 */}
-              <div className="mt-1.5 flex items-center justify-between border-t border-black/[0.06] pt-1.5 pr-[7px] text-[10.5px] text-[#787774]">
+              <div className="mt-1.5 flex items-center justify-between border-t border-black/[0.06] pt-1.5 pr-[7px] text-[10.5px] text-[var(--cf-muted)]">
                 <span>已读 {readPercent}%</span>
                 <button
                   type="button"
                   onClick={onScrollTop}
-                  className="flex items-center gap-1 transition-colors hover:text-[#191918] cursor-pointer"
+                  className="flex items-center gap-1 transition-colors hover:text-[var(--cf-ink)] cursor-pointer"
                 >
                   <ArrowUpToLine className="h-3 w-3" />
                   置顶
@@ -545,7 +545,7 @@ export default function OutlineCapsule({
         </div>
 
       {/* ---------------------------------------------------------------- 迷你悬浮功能操作胶囊 */}
-      <div className="w-[32px] flex flex-col items-center gap-1 p-1 rounded-xl border border-black/[0.08] bg-white/95 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-md select-none">
+      <div className="w-[32px] flex flex-col items-center gap-1 p-1 rounded-[12px] border border-black/[0.08] bg-white/95 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-md select-none">
         {/* 大纲开关始终显示，空目录也可展开 */}
         <Tooltip content={expanded ? "收起目录大纲" : "目录大纲"} placement="right">
               <button
@@ -554,8 +554,8 @@ export default function OutlineCapsule({
                 onClick={() => onExpandedChange(!expanded)}
                 className={`flex h-6 w-6 items-center justify-center rounded-lg transition-colors cursor-pointer ${
                   expanded
-                    ? "bg-[#1C1C1C] text-white"
-                    : "text-[#787774] hover:bg-black/[0.05] hover:text-[#191918]"
+                    ? "bg-[var(--cf-accent)] text-white"
+                    : "text-[var(--cf-muted)] hover:bg-black/[0.05] hover:text-[var(--cf-ink)]"
                 }`}
               >
                 <ListTree className="h-3.5 w-3.5" />
@@ -573,8 +573,8 @@ export default function OutlineCapsule({
               onClick={onToggleSearch}
               className={`flex h-6 w-6 items-center justify-center rounded-lg transition-colors cursor-pointer ${
                 searchOpen
-                  ? "bg-[#1C1C1C] text-white"
-                  : "text-[#787774] hover:bg-black/[0.05] hover:text-[#191918]"
+                  ? "bg-[var(--cf-accent)] text-white"
+                  : "text-[var(--cf-muted)] hover:bg-black/[0.05] hover:text-[var(--cf-ink)]"
               }`}
             >
               <Search className="h-3.5 w-3.5" />
@@ -591,8 +591,8 @@ export default function OutlineCapsule({
               onClick={onToggleFullscreen}
               className={`flex h-6 w-6 items-center justify-center rounded-lg transition-colors cursor-pointer ${
                 fullscreen
-                  ? "bg-[#1C1C1C] text-white"
-                  : "text-[#787774] hover:bg-black/[0.05] hover:text-[#191918]"
+                  ? "bg-[var(--cf-accent)] text-white"
+                  : "text-[var(--cf-muted)] hover:bg-black/[0.05] hover:text-[var(--cf-ink)]"
               }`}
             >
               {fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
@@ -609,8 +609,8 @@ export default function OutlineCapsule({
               onClick={onTogglePreview}
               className={`flex h-6 w-6 items-center justify-center rounded-lg transition-colors cursor-pointer ${
                 preview
-                  ? "bg-[#1C1C1C] text-white"
-                  : "text-[#787774] hover:bg-black/[0.05] hover:text-[#191918]"
+                  ? "bg-[var(--cf-accent)] text-white"
+                  : "text-[var(--cf-muted)] hover:bg-black/[0.05] hover:text-[var(--cf-ink)]"
               }`}
             >
               <Presentation className="h-3.5 w-3.5" />
@@ -627,7 +627,7 @@ export default function OutlineCapsule({
                 type="button"
                 aria-label="导出"
                 onClick={onExport}
-                className="flex h-6 w-6 items-center justify-center rounded-lg text-[#787774] hover:bg-black/[0.05] hover:text-[#191918] transition-colors cursor-pointer"
+                className="flex h-6 w-6 items-center justify-center rounded-lg text-[var(--cf-muted)] hover:bg-black/[0.05] hover:text-[var(--cf-ink)] transition-colors cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
               </button>

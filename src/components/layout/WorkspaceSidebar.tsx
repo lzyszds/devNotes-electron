@@ -5,10 +5,13 @@ import { cn } from "@/lib/utils"
 /*
  * 全站统一二级/三级侧栏骨架（WorkspaceSidebar）：
  *
- * 尺寸与色彩标尺（见 docs/UI_UNIFICATION_PLAN.md）：
- * - 二级分类树（可选展开）：宽 208px，底色 #F3F3F1，右边框 #E6E6E3，顶栏 h-11 (44px) px-2.5
- * - 三级记录列表：自适应填满 ResizablePanel（flex-1 min-w-0），底色 #F9F9F8，
- *   顶栏 h-11 (44px) px-2.5，列表区 p-1.5，可选底栏 h-9 (36px) px-3 border-t #E6E6E3
+ * 尺寸与色彩标尺（冷白 · 玻璃 · 靛蓝）：
+ * - 二级分类树（可选展开）：宽 208px，浅冷灰底，右侧 --cf-line 发丝线，顶栏 h-11 (44px) px-2.5
+ * - 三级记录列表：自适应填满 ResizablePanel（flex-1 min-w-0），透明底让主画布的玻璃透出来，
+ *   顶栏 h-11 (44px) px-2.5，列表区 p-1.5，可选底栏 h-9 (36px) px-3
+ *
+ * 这一层是「画布上的第二张纸」，不再自绘外框：它本来就贴在 .cf-sheet 玻璃瓷片内部，
+ * 再画一条外框 / 换一种底色会和外壳的圆角、光斑打架。
  */
 
 export function WorkspaceSidebar({
@@ -49,13 +52,13 @@ export function WorkspaceTreePanel({
     <aside
       style={{ width: open ? 208 : 0 }}
       className={cn(
-        "bg-[#F3F3F1] border-r border-[#E6E6E3] flex flex-col h-full flex-shrink-0 overflow-hidden",
+        "bg-[rgba(17,21,28,0.025)] border-r border-[var(--cf-line)] flex flex-col h-full flex-shrink-0 overflow-hidden",
         open ? "opacity-100" : "w-0 opacity-0 border-r-0",
         className
       )}
     >
-      <div className="h-11 px-2.5 border-b border-[#E6E6E3] flex items-center justify-between flex-shrink-0">
-        <span className="font-bold text-xs text-[#191918] tracking-tight truncate">
+      <div className="h-11 px-2.5 border-b border-[var(--cf-line-soft)] flex items-center justify-between flex-shrink-0">
+        <span className="font-bold text-xs text-[var(--cf-ink)] tracking-tight truncate">
           {title}
         </span>
         {action}
@@ -89,13 +92,18 @@ export function WorkspaceListPanel({
   return (
     <section
       className={cn(
-        "flex-1 min-w-0 bg-[#F9F9F8] flex flex-col h-full overflow-hidden",
+        "flex-1 min-w-0 bg-white/55 flex flex-col h-full overflow-hidden",
         className
       )}
     >
-      <div className="h-11 px-2.5 border-b border-[#E6E6E3] flex items-center gap-1.5 flex-shrink-0">
-        {header}
-      </div>
+
+      {/* 列表头由调用方组合传进来（搜索框 / 标题 + 计数），这里只管版式位置 */}
+      {header && (
+        <div className="h-11 px-2.5 flex items-center flex-shrink-0">
+          {header}
+        </div>
+      )}
+
       <div
         onDragOver={onDragOver}
         onDrop={onDrop}
@@ -104,7 +112,7 @@ export function WorkspaceListPanel({
         {children}
       </div>
       {footer && (
-        <div className="min-h-9 px-3 py-1.5 border-t border-[#E6E6E3] bg-[#F9F9F8] flex items-center justify-between flex-shrink-0 text-[11px] text-[#787774]">
+        <div className="min-h-9 px-3 py-1.5 border-t border-[var(--cf-line-soft)] flex items-center justify-between flex-shrink-0 text-[11px] text-[var(--cf-muted)] bg-white/45 backdrop-blur-md rounded-b-[inherit]">
           {footer}
         </div>
       )}
@@ -129,13 +137,13 @@ export function WorkspaceSearchInput({
 }: WorkspaceSearchInputProps) {
   return (
     <div className={cn("relative flex-1 flex items-center min-w-0", className)}>
-      <Search className="w-3 h-3 text-[#9A9996] absolute left-2 pointer-events-none" />
+      <Search className="w-3 h-3 text-[var(--cf-faint)] absolute left-2 pointer-events-none" />
       <input
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full pl-6 pr-5 h-7 text-xs bg-black/[0.035] hover:bg-black/[0.05] focus:bg-white rounded-md outline-none text-[#191918] placeholder-[#9A9996] focus:ring-1 focus:ring-black/[0.12] transition-all border-none"
+        className="w-full pl-6 pr-5 h-7 text-xs bg-white/70 hover:bg-white rounded-full outline-none text-[var(--cf-ink)] placeholder-[var(--cf-faint)] focus:ring-2 focus:ring-[var(--cf-accent)]/20 border border-[var(--cf-line)] transition-all"
       />
       {value && (
         <button
@@ -144,7 +152,7 @@ export function WorkspaceSearchInput({
             onChange("")
             onClear?.()
           }}
-          className="absolute right-1.5 text-[#9A9996] hover:text-[#191918] cursor-pointer"
+          className="absolute right-1.5 text-[var(--cf-faint)] hover:text-[var(--cf-ink)] cursor-pointer"
           title="清空"
         >
           <X className="w-3 h-3" />
@@ -171,7 +179,7 @@ export function WorkspaceNewButton({
       onClick={onClick}
       title={title}
       className={cn(
-        "h-7 px-2.5 bg-[#1C1C1C] hover:bg-neutral-800 text-white rounded-md text-xs font-medium flex items-center gap-1 flex-shrink-0 transition-colors cursor-pointer shadow-2xs",
+        "h-7 pl-2.5 pr-3 bg-[linear-gradient(150deg,#5B7BF0_0%,#3B5BD9_58%,#2F49C4_100%)] hover:brightness-[1.06] active:scale-[0.98] text-white rounded-full text-xs font-semibold flex items-center gap-1 flex-shrink-0 transition-all cursor-pointer shadow-[0_1px_0_rgba(255,255,255,.28)_inset,0_6px_14px_-8px_rgba(59,91,217,.8)]",
         className
       )}
     >

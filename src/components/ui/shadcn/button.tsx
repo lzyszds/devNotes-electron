@@ -5,12 +5,14 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 /*
- * 全站唯一 Button 标准（Notion 极简暖灰阶）：
- * - default:     #1C1C1C 炭黑实心主按钮
- * - outline:     #FFFFFF 白底 + #E6E6E3 描边次按钮
- * - secondary:   #F3F3F1 浅暖灰底次级按钮
- * - ghost:       透明底悬浮 #F3F3F1
- * - destructive: 危险操作（白底玫瑰红描边，悬浮浅玫瑰红底）
+ * 全站唯一 Button 标准（冷白 · 玻璃 · 靛蓝，设计稿见 .oil-ui/cold-glass）：
+ * - default:     靛蓝渐变实心主按钮（背后光斑透出，是页面上唯一的高饱和色）
+ * - outline:     白底 + 发丝线描边次按钮
+ * - secondary:   #F1F3F8 冷灰底次级按钮
+ * - ghost:       透明底悬浮冷灰
+ * - destructive: 白底红描边，悬浮浅红底
+ *
+ * 色彩只取 --cf-* 令牌（src/glass.css），不在组件里另写色值。
  *
  * 尺寸标尺：
  * - xs:      h-7 (28px) px-2.5 text-xs rounded-md (6px)
@@ -21,21 +23,21 @@ import { cn } from "@/lib/utils"
  * - icon-sm: h-7 w-7 rounded-lg
  */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#1C1C1C] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cf-accent)]/45 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "bg-[#1C1C1C] text-white shadow-2xs hover:bg-neutral-800",
+          "text-white bg-[linear-gradient(150deg,#5B7BF0_0%,#3B5BD9_58%,#2F49C4_100%)] shadow-[0_1px_0_rgba(255,255,255,.28)_inset,0_8px_18px_-10px_rgba(59,91,217,.75)] hover:brightness-[1.06]",
         destructive:
-          "border border-rose-200 bg-white text-rose-600 hover:bg-rose-50",
+          "border border-[var(--cf-danger)]/25 bg-white text-[var(--cf-danger)] hover:bg-[var(--cf-danger-wash)]",
         outline:
-          "border border-[#E6E6E3] bg-white text-[#191918] hover:bg-[#F3F3F1]",
+          "border border-[var(--cf-line)] bg-white text-[var(--cf-ink)] shadow-[0_1px_2px_rgba(17,21,28,.04)] hover:bg-[var(--cf-wash)]",
         secondary:
-          "border border-[#E6E6E3] bg-[#F3F3F1] text-[#191918] hover:bg-[#EAEAE7]",
+          "bg-[var(--cf-wash)] text-[var(--cf-ink)] hover:bg-[var(--cf-wash-strong)]",
         ghost:
-          "text-[#787774] hover:bg-[#F3F3F1] hover:text-[#191918]",
-        link: "text-[#191918] underline-offset-4 hover:underline",
+          "text-[var(--cf-muted)] hover:bg-[var(--cf-wash)] hover:text-[var(--cf-ink)]",
+        link: "text-[var(--cf-accent)] underline-offset-4 hover:underline",
       },
       size: {
         default: "h-8 rounded-[7px] px-3.5 text-xs",

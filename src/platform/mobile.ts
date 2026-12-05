@@ -165,7 +165,7 @@ export const mobilePlatform: Platform = {
 
   notifications: {
     // 移动端通知由系统/后续插件负责，先保证调用不报错
-    show: async () => {},
+    show: async () => ({ ok: false, reason: 'unsupported' }),
   },
 
   translate: {

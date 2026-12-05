@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import Select, { type SelectOption } from "../ui/Select";
 import Tooltip from "../ui/Tooltip";
@@ -41,7 +41,7 @@ function langLabel(tag: string): string {
  * 数值滑杆行。
  *
  * 用原生 range（项目里没有 Slider 组件）：轨道与滑块外观由 index.css 的
- * `.settings-range` 统一给暖灰底 + 炭黑滑块，与开关、按钮同色系。
+ * `.settings-range` 统一给靛蓝进度轨道 + 白芯靛蓝滑块，与开关、主按钮同色系。
  */
 function SliderRow({
   label,
@@ -68,16 +68,17 @@ function SliderRow({
       stack
       label={label}
       description={hint}
+      // 当前值紧贴滑杆右端、与最大值刻度共线，用户拖动时眼睛不用在标题行与刻度行之间来回跳
       badge={
-        <span className="font-mono text-[12px] font-normal text-[#5F5E5B] tabular-nums">
-          {value.toFixed(decimals)}
-          {unit}
+        <span className="font-mono text-[11px] font-normal text-[var(--cf-faint)] tabular-nums w-7 shrink-0">
+          {max.toFixed(decimals)}
         </span>
       }
     >
       <div className="flex items-center gap-3">
-        <span className="text-[11px] font-mono text-[#9B9A97] tabular-nums w-7 text-right shrink-0">
-          {min.toFixed(decimals)}
+        <span className="w-7 shrink-0 text-[12px] font-mono font-medium text-[var(--cf-ink-2)] tabular-nums">
+          {value.toFixed(decimals)}
+          {unit}
         </span>
         <input
           type="range"
@@ -87,11 +88,17 @@ function SliderRow({
           value={value}
           onChange={(e) => onChange(Number(e.target.value))}
           aria-label={label}
+          /* 进度用 CSS 变量喂给轨道渐变：滑杆本身画不出「已滑过」段 */
+          style={
+            {
+              "--range-pct": Math.min(
+                1,
+                Math.max(0, (value - min) / (max - min))
+              ),
+            } as CSSProperties
+          }
           className="settings-range flex-1 min-w-0"
         />
-        <span className="text-[11px] font-mono text-[#9B9A97] tabular-nums w-7 shrink-0">
-          {max.toFixed(decimals)}
-        </span>
       </div>
     </SettingRow>
   );
@@ -143,7 +150,7 @@ export default function SpeechPanel() {
         <SettingRow
           label={
             <span className="inline-flex items-center gap-2">
-              <VolumeX size={14} className="text-[#5F5E5B]" />
+              <VolumeX size={14} className="text-[var(--cf-muted)]" />
               当前环境不支持语音合成
             </span>
           }
@@ -169,7 +176,7 @@ export default function SpeechPanel() {
     settings.volume === SPEECH_DEFAULTS.volume;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <SettingGroup title="朗读音色" meta={`系统提供 ${voices.length} 个音色`}>
         <SettingRow
           settingId="speech-voice"
@@ -261,7 +268,7 @@ export default function SpeechPanel() {
         </div>
       </SettingGroup>
 
-      <p className="px-0.5 text-[11.5px] leading-relaxed text-[#5F5E5B] flex items-start gap-1.5">
+      <p className="px-0.5 text-[11.5px] leading-relaxed text-[var(--cf-muted)] flex items-start gap-1.5">
         <Volume2 size={13} className="mt-0.5 shrink-0" />
         朗读只影响译文与笔记的「朗读」按钮，不改变系统音效音量；调整后建议先点一次「试听」再离开。
       </p>

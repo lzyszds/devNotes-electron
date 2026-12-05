@@ -36,6 +36,9 @@ export default function PermissionsPanel() {
     setLoading(true);
     try {
       setState((await platform.native.permissionsGet()) ?? null);
+    } catch {
+      // Web / 移动端没有这项能力：当作「此平台没有该状态」展示，不要让面板抛穿成空屏
+      setState(null);
     } finally {
       setLoading(false);
     }
@@ -80,10 +83,10 @@ export default function PermissionsPanel() {
   );
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       {!state ? (
         <SettingGroup title="权限状态">
-          <div className="px-4 py-6 text-[12.5px] text-[#5F5E5B]">
+          <div className="px-4 py-6 text-[12.5px] text-[var(--cf-muted)]">
             {platform.native
               ? "正在读取权限状态…"
               : "浏览器环境无法读取桌面系统权限，桌面端打包运行后这里会列出实际授权情况。"}
@@ -113,7 +116,7 @@ export default function PermissionsPanel() {
               </div>
             )}
             {granted && (
-              <span className="inline-flex items-center gap-1.5 text-[12.5px] text-[#15803D]">
+              <span className="inline-flex items-center gap-1.5 text-[12.5px] text-[var(--cf-jade)]">
                 <Check size={14} />
                 已可用
               </span>
@@ -137,8 +140,8 @@ export default function PermissionsPanel() {
           settingId="perm-privacy"
           className={noteRowClass}
           label={
-            <span className="inline-flex items-center gap-2 text-[13px] text-[#454542]">
-              <Shield size={13} className="text-[#5F5E5B]" />
+            <span className="inline-flex items-center gap-2 text-[13px] text-[var(--cf-ink-2)]">
+              <Shield size={13} className="text-[var(--cf-muted)]" />
               只读、不扫描、不改系统设置
             </span>
           }
@@ -147,8 +150,8 @@ export default function PermissionsPanel() {
         <SettingRow
           className={noteRowClass}
           label={
-            <span className="inline-flex items-center gap-2 text-[13px] text-[#454542]">
-              <Accessibility size={13} className="text-[#5F5E5B]" />
+            <span className="inline-flex items-center gap-2 text-[13px] text-[var(--cf-ink-2)]">
+              <Accessibility size={13} className="text-[var(--cf-muted)]" />
               辅助功能是唯一敏感项
             </span>
           }

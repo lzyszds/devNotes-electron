@@ -39,6 +39,7 @@ import ProxyPanel from "../settings/ProxyPanel";
 import ToolPage from "../../pages/ToolPage";
 import ComputerSuite from "../modules/computer-suite/ComputerSuite";
 import MarketBoard from "../modules/market-board/MarketBoard";
+import WorkspaceOverview from "../modules/workspace/WorkspaceOverview";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -121,7 +122,7 @@ function getToolShortLabel(toolId: string): string {
  * 是否展开侧栏这几项，改一处样式要同步改七遍，漏改就出现「笔记的选中块比别的浅」。
  * 这里只描述差异，外壳交给 RailButton 统一渲染。
  *
- * - tooltip：悬浮提示；keepSidebar 的页面（笔记 / 代码 / 电脑配置 / 工具集）再点一次
+ * - tooltip：悬浮提示；keepSidebar 的页面（笔记 / 代码 / 工具集）再点一次
  *   不做任何事 —— 侧栏开关只归顶栏按钮和 ⌘B，路由点击不背这个职责。
  * - tool-collection 不是普通工具，点击与右键都走 collection 专属逻辑，单独一个 kind。
  */
@@ -199,7 +200,7 @@ const RAIL_ITEMS: RailItem[] = [
     id: computerSuiteId,
     label: "电脑",
     tooltip: "电脑配置（右键直达子工具）",
-    keepSidebar: true,
+    keepSidebar: false,
     hasRouteMenu: true,
   },
   {
@@ -384,6 +385,7 @@ export default function DashboardLayout({
     () => allModules.find((item) => item.id === activeTabId),
     [activeTabId],
   );
+  const isOverviewActive = activeTabId === "overview";
   const isMarkdownActive = activeTabId === "markdown-notes";
   const isCalendarActive = activeTabId === "calendar";
   const isSnippetsActive = activeTabId === "snippets";
@@ -396,6 +398,7 @@ export default function DashboardLayout({
   // 路由 id → 是否激活。窄导航按 RAIL_ITEMS 循环时靠它取高亮，省掉每个入口一份布尔量
   const activeRouteId = useMemo(() => {
     const flags: Record<string, boolean> = {
+      overview: isOverviewActive,
       "markdown-notes": isMarkdownActive,
       calendar: isCalendarActive,
       "ai-chat": isAiChatActive,
@@ -452,26 +455,32 @@ export default function DashboardLayout({
       type="button"
       onClick={onClick}
       onContextMenu={onContextMenu}
-      className={`relative w-full py-1.5 flex flex-col items-center justify-center gap-0.5 rounded-xl transition-all cursor-pointer ${
+      aria-label={label}
+      className={`relative w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs transition-colors cursor-pointer ${
         active
-          ? "text-[#1C1C1C] font-semibold bg-black/[0.05]"
-          : "text-[#787774] hover:text-[#191918] hover:bg-black/[0.03]"
+          ? "bg-white text-[var(--cf-ink)] font-semibold shadow-[0_1px_2px_rgba(17,21,28,0.08)]"
+          : "text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-white/60"
       }`}
     >
-      {active && (
-        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[6px] h-6 bg-[#1C1C1C] rounded-[0_12px_12px_0]" />
-      )}
-      {children}
-      {/* 标签单独占一行：图标上的 mb-1 会和文字挤在一起，72px 栏宽里两字标签会被裁掉 */}
-      <span className="max-w-full truncate px-0.5 text-[10px] leading-none tracking-tight">
-        {label}
+      {/* 图标统一 14px、固定宽，名字右对齐才不会一长一短地跳 */}
+      <span className="icon w-3.5 flex-shrink-0 grid place-items-center [&>svg]:w-3.5 [&>svg]:h-3.5">
+        {children}
       </span>
+      <span className="name">{label}</span>
     </button>
   ));
 
-  // 翻译、日历与行情看板页面不提供外层二级侧边栏，进入时默认收起外层侧边栏
+  // 概览、电脑配置、翻译、日历与行情看板页面不提供外层二级侧边栏，进入时默认收起外层侧边栏。
+  // 概览必须在这里：首屏默认落在概览，isSidebarOpen 的初始值 !isMobile 是 true，
+  // 不把它算进来就会一启动就空开 15% 宽的列表栏；
+  // 电脑配置的子工具切换已改成画布顶部悬浮胶囊，同样不再需要侧栏
   const hasOuterSidebar =
-    !isTranslateActive && !isCalendarActive && !isMarketBoardActive && !isProxyActive;
+    !isOverviewActive &&
+    !isSysSuiteActive &&
+    !isTranslateActive &&
+    !isCalendarActive &&
+    !isMarketBoardActive &&
+    !isProxyActive;
   const hasFolderTree =
     isMarkdownActive || isSnippetsActive || isToolCollectionActive;
 
@@ -511,6 +520,12 @@ export default function DashboardLayout({
   useEffect(() => {
     if (isMarketBoardActive) setMarketBoardVisited(true);
   }, [isMarketBoardActive]);
+
+  /* 概览从首屏就可能可见（默认路由），初值直接按当前激活算，避免首帧空一拍 */
+  const [overviewVisited, setOverviewVisited] = useState(() => isOverviewActive);
+  useEffect(() => {
+    if (isOverviewActive) setOverviewVisited(true);
+  }, [isOverviewActive]);
 
   const [proxyVisited, setProxyVisited] = useState(false);
   useEffect(() => {
@@ -1145,6 +1160,7 @@ export default function DashboardLayout({
 
   // 面包屑当前分类名称
   const currentCategoryName = useMemo(() => {
+    if (isOverviewActive) return "概览";
     if (isMarkdownActive) {
       if (scope.type === "trash") return "回收站";
       if (scope.type === "bookmarks") return "收藏标星";
@@ -1169,6 +1185,7 @@ export default function DashboardLayout({
     if (isMarketBoardActive) return "行情看板";
     return currentTool?.name || "工具箱";
   }, [
+    isOverviewActive,
     isMarkdownActive,
     isCalendarActive,
     isSnippetsActive,
@@ -1211,15 +1228,21 @@ export default function DashboardLayout({
   }, [resetSidebarWidthStore]);
 
   return (
-    <div className="route-view-enter h-screen w-screen overflow-hidden bg-[#FFFFFF] text-[#191918] font-sans flex flex-col antialiased select-none">
-      {/* ================= 整合的原生 Titlebar (h-11 = 44px) ================= */}
-      <header className="h-11 bg-[#F3F3F1] px-3 flex items-center justify-between flex-shrink-0 z-30 drag-region select-none">
-        {/* 左侧：macOS 红绿灯 + 侧栏折叠 + 二级目录展开 + 面包屑 */}
-        <div className="no-drag flex items-center gap-2 min-w-0">
-          <div className="flex items-center pl-1 pr-2">
-            <WindowControls />
-          </div>
-          <div className="h-3.5 w-px bg-black/[0.08] mx-1" />
+    // 内联 100dvh/100vw 而不是 h-screen/w-screen：移动端 WebView 里 100vh 不扣状态栏与地址栏
+    <div className="route-view-enter relative h-[100dvh] w-screen overflow-hidden bg-[var(--cf-desk)] text-[var(--cf-ink)] font-sans flex flex-col antialiased select-none">
+      {/* 台面光斑：玻璃顶栏和主画布背后得有颜色才“透”得出来 */}
+      <div className="cf-backdrop" aria-hidden="true">
+        <span className="cf-orb" />
+      </div>
+
+      {/* 顶栏：悬浮玻璃胶囊，整条可拖窗口 */}
+      <div className="relative z-30 flex-shrink-0 flex items-center gap-3 px-4 pt-3 pb-3 drag-region select-none">
+        <header className="cf-topbar h-11 px-2 flex items-center justify-between flex-1 min-w-0">
+          {/* 左侧：macOS 红绿灯 + 侧栏折叠 + 面包屑 */}
+          <div className="no-drag flex items-center gap-2 min-w-0">
+            <div className="flex items-center pl-1 pr-1">
+              <WindowControls />
+            </div>
 
           {/* 侧边栏折叠按钮 (⌘B) */}
           <button
@@ -1229,12 +1252,12 @@ export default function DashboardLayout({
               if (!hasOuterSidebar) return;
               setIsSidebarOpen((prev) => !prev);
             }}
-            className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${
+            className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
               !hasOuterSidebar
-                ? "text-black/20 cursor-not-allowed"
+                ? "text-[var(--cf-faint)]/60 cursor-not-allowed"
                 : isSidebarOpen
-                ? "bg-black/[0.06] text-[#191918] cursor-pointer"
-                : "text-[#787774] hover:text-[#191918] hover:bg-black/[0.04] cursor-pointer"
+                ? "bg-[var(--cf-accent-wash)] text-[var(--cf-accent)] cursor-pointer"
+                : "text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-[rgba(17,21,28,0.05)] cursor-pointer"
             }`}
             title={
               !hasOuterSidebar
@@ -1255,12 +1278,12 @@ export default function DashboardLayout({
               if (!hasFolderTree) return;
               toggleFolderTree();
             }}
-            className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${
+            className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
               !hasFolderTree
-                ? "text-black/20 cursor-not-allowed"
+                ? "text-[var(--cf-faint)]/60 cursor-not-allowed"
                 : isFolderTreeOpen
-                ? "bg-black/[0.06] text-[#191918] cursor-pointer"
-                : "text-[#787774] hover:text-[#191918] hover:bg-black/[0.04] cursor-pointer"
+                ? "bg-[var(--cf-accent-wash)] text-[var(--cf-accent)] cursor-pointer"
+                : "text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-[rgba(17,21,28,0.05)] cursor-pointer"
             }`}
             title={
               !hasFolderTree
@@ -1274,9 +1297,11 @@ export default function DashboardLayout({
           </button>
 
           {/* 面包屑导航与就地重命名 */}
-          <div className="flex items-center gap-1.5 text-xs text-[#787774] ml-2 min-w-0 truncate">
+          <div className="cf-crumb ml-2">
             <span>
-              {isMarkdownActive
+              {isOverviewActive
+                ? "工作区"
+                : isMarkdownActive
                 ? "知识库"
                 : isCalendarActive
                 ? "日历"
@@ -1338,28 +1363,61 @@ export default function DashboardLayout({
 
         {/* 右侧：集成全局搜索框 (⌘K) 与快捷操作 */}
         <div className="no-drag flex items-center gap-2 flex-shrink-0">
-          {/* 原生桌面级全局搜索框 */}
+          {/* 全局命令搜索（⌘K） */}
           <button
             type="button"
             onClick={() => setIsCmdOpen(true)}
-            className="w-32 flex items-center justify-center gap-2 h-7 px-2.5 text-xs bg-black/[0.075] hover:bg-black/[0.05] text-[#787774] hover:text-[#191918] rounded-md transition-colors cursor-pointer"
+            className="h-7 pl-2.5 pr-1.5 flex items-center gap-2 rounded-full bg-white/70 border border-[var(--cf-line)] text-[var(--cf-muted)] hover:text-[var(--cf-ink)] transition-colors cursor-pointer"
             title="全局命令搜索 (⌘K)"
           >
-            <Search className="w-3 h-3" />
-            <span className="hidden sm:inline">搜索...</span>
-            <kbd className="text-[10px] bg-white border border-black/[0.08] rounded px-1 py-0.5 text-[#787774] font-mono leading-none">
-              ⌘K
-            </kbd>
+            <Search className="w-3.5 h-3.5" />
+            <span className="text-xs">搜索工具、命令…</span>
+            <kbd className="cf-kbd">⌘K</kbd>
           </button>
+
+          {/* 同步 / 设置 / 头像：与左侧导航底部同排，顶栏右侧只留常用三枚 */}
+          <button
+            type="button"
+            onClick={() => openSettings("backup")}
+            className="relative w-7 h-7 grid place-items-center rounded-full text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-white/70 transition-colors cursor-pointer"
+            title="云端同步设置"
+            aria-label="云端同步设置"
+          >
+            <Cloud className="w-3.5 h-3.5" />
+            <span className="absolute right-1 top-1 w-1.5 h-1.5 rounded-full bg-[#22C55E]" />
+          </button>
+          <button
+            type="button"
+            onClick={() => openSettings("general")}
+            className="relative w-7 h-7 grid place-items-center rounded-full text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-white/70 transition-colors cursor-pointer"
+            title={isUpdateReady ? "新版本已就绪！点击设置立即安装" : "系统设置 (⌘,)"}
+            aria-label="设置"
+          >
+            <Settings className="w-3.5 h-3.5" />
+            {isUpdateReady && (
+              <span className="absolute right-0.5 top-0.5 w-1.5 h-1.5 rounded-full bg-emerald-500 ring-2 ring-white animate-pulse" />
+            )}
+          </button>
+          <span className="w-7 h-7 rounded-full bg-[#1C1C1C] text-white grid place-items-center text-[11px] font-semibold select-none">
+            本
+          </span>
         </div>
-      </header>
+        </header>
+      </div>
 
       {/* ================= 下方主体：左侧窄导航 + 侧边栏 + 主画布 ================= */}
-      <div className="flex-1 flex flex-row overflow-hidden min-h-0 bg-[#F3F3F1] ">
-        {/* ================= 1. 第 1 栏：最左侧窄导航 (w-16 = 64px) ================= */}
-        <aside className="w-[72px] flex flex-col items-center py-2 justify-between flex-shrink-0 z-30 select-none">
-          {/* 顶层核心入口：笔记、智聊、翻译、代码、工具（右键路由可切子内容） */}
-          <nav className="flex-1 min-h-0 w-full px-2 flex flex-col gap-1 overflow-y-auto no-scrollbar">
+      <div className="flex-1 flex flex-row overflow-hidden min-h-0">
+        {/*
+         * 窄导航：固定 152px 的一列名字（图标 + 文字同行、右对齐），不做折叠动画。
+         * 更窄的图标栏在窄窗口里认不出「代理 / 翻译 / 代码」，名字铺开更直接；
+         * 侧边栏宽度本来就按百分比折算，这一列不吃画布宽度。
+         */}
+        <aside className="w-[168px] flex flex-col py-2 px-2.5 justify-between gap-3 flex-shrink-0 z-30 select-none">
+          <div className="flex items-center gap-2 h-8 px-1 flex-shrink-0">
+            <span className="w-5 h-5 rounded-md bg-[#1C1C1C] text-white grid place-items-center text-[10px] font-bold">d</span>
+            <span className="text-xs font-semibold text-[var(--cf-ink)] tracking-tight">devNotes</span>
+          </div>
+          <nav className="flex-1 min-h-0 w-full flex flex-col gap-0.5 overflow-y-auto no-scrollbar">
             {RAIL_ITEMS.map((item) => {
               const isActive =
                 (item.kind === "collection" ? "tool-collection" : item.id) ===
@@ -1404,18 +1462,20 @@ export default function DashboardLayout({
             })}
           </nav>
 
-          {/* 底部：云同步 / 统计 / 设置 / 圆形黑底头像（flex-shrink-0：路由区再挤也永远显示） */}
-          <div className="flex flex-col items-center gap-2 w-full px-2 pt-2 flex-shrink-0">
+          {/* 底部：云同步 / 统计 / 设置（flex-shrink-0：路由区再挤也永远显示） */}
+          <div className="flex flex-col w-full pt-2 gap-0.5 border-t border-[var(--cf-line-soft)] flex-shrink-0">
             {/* 底部固定入口：云同步 / 统计 / 设置。三者都不参与路由高亮，差异只有运行时角标
                 （同步绿点常亮、设置的脉冲点跟更新状态走），逐个写比塞进表里加分支更直白 */}
             <Tooltip placement="right" content="云端同步设置">
               <button
                 type="button"
                 onClick={() => openSettings("backup")}
-                className="relative w-8 h-8 flex items-center justify-center rounded-lg text-[#787774] hover:text-[#191918] hover:bg-[#EAEAE7] transition-all cursor-pointer"
+                aria-label="云端同步设置"
+                className="relative w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-white/60 transition-colors cursor-pointer"
               >
-                <Cloud className="w-4 h-4" />
-                <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#22C55E]" />
+                <Cloud className="w-3.5 h-3.5" />
+                <span>同步</span>
+                <span className="absolute right-2 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-[#22C55E]" />
               </button>
             </Tooltip>
 
@@ -1423,9 +1483,11 @@ export default function DashboardLayout({
               <button
                 type="button"
                 onClick={onOpenStats}
-                className="w-8 h-8 flex items-center justify-center rounded-lg text-[#787774] hover:text-[#191918] hover:bg-[#EAEAE7] transition-all cursor-pointer"
+                aria-label="使用统计"
+                className="w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-white/60 transition-colors cursor-pointer"
               >
-                <BarChart3 className="w-4 h-4" />
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>统计</span>
               </button>
             </Tooltip>
 
@@ -1444,9 +1506,11 @@ export default function DashboardLayout({
               <button
                 type="button"
                 onClick={() => openSettings("general")}
-                className="relative w-8 h-8 flex items-center justify-center rounded-lg text-[#787774] hover:text-[#191918] hover:bg-[#EAEAE7] transition-all cursor-pointer"
+                aria-label="设置"
+                className="relative w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-white/60 transition-colors cursor-pointer"
               >
-                <Settings className="w-4 h-4" />
+                <Settings className="w-3.5 h-3.5" />
+                <span>设置</span>
                 {isUpdateReady && (
                   <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white animate-pulse" />
                 )}
@@ -1455,7 +1519,7 @@ export default function DashboardLayout({
           </div>
         </aside>
 
-        <div className="rounded-2xl mt-0 pb-2.5 pr-2.5 w-[calc(100%-72px)] flex flex-row overflow-hidden">
+        <main className="cf-sheet flex-1 flex flex-row overflow-hidden min-w-0 relative">
           <ResizablePanelGroup
             direction="horizontal"
             className="h-full w-full overflow-hidden rounded-2xl"
@@ -1522,75 +1586,6 @@ export default function DashboardLayout({
                   isFolderTreeOpen={isFolderTreeOpen}
                   onToggleFolderTree={toggleFolderTree}
                 />
-              </div>
-
-              {/* 电脑配置侧栏保活：子工具清单在此切换，模块页常驻不卸载 */}
-              <div
-                className="h-full w-full flex flex-row overflow-hidden"
-                style={{
-                  display: isSysSuiteActive ? "flex" : "none",
-                }}
-              >
-                <WorkspaceSidebar>
-                  <WorkspaceListPanel
-                    header={
-                      <div className="flex w-full items-center justify-between">
-                        <span className="font-bold text-xs text-[#191918] tracking-tight">
-                          电脑配置
-                        </span>
-                        <span className="text-[10px] font-mono text-[#9A9996]">
-                          {computerSuiteTools.length} 个子工具
-                        </span>
-                      </div>
-                    }
-                  >
-                    {computerSuiteTools.map((tool) => {
-                      const isSelected = suiteSubTool === tool.id;
-                      return (
-                        <div
-                          key={tool.id}
-                          onClick={() =>
-                            handleSelectSuiteTool(
-                              tool.id as ComputerSuiteToolId,
-                            )
-                          }
-                          className={`group relative px-2.5 py-2 rounded-lg transition-all cursor-pointer flex items-center gap-2.5 ${
-                            isSelected
-                              ? "bg-white shadow-[0_1px_3px_rgba(0,0,0,0.05),0_1px_1px_rgba(0,0,0,0.02)] ring-1 ring-black/[0.08]"
-                              : "bg-transparent hover:bg-black/[0.035] text-[#191918]"
-                          }`}
-                        >
-                          <div
-                            className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 transition-colors ${
-                              isSelected
-                                ? "bg-[#1C1C1C] text-white"
-                                : "bg-black/[0.04] text-[#787774] group-hover:text-[#191918]"
-                            }`}
-                          >
-                            <ToolIcon
-                              toolId={tool.id}
-                              className="w-3.5 h-3.5"
-                            />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <h4
-                              className={`text-xs truncate ${
-                                isSelected
-                                  ? "font-semibold text-[#191918]"
-                                  : "font-normal text-[#191918]"
-                              }`}
-                            >
-                              {tool.name}
-                            </h4>
-                            <p className="text-[11px] line-clamp-1 mt-0.5 text-[#787774]">
-                              {tool.description}
-                            </p>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </WorkspaceListPanel>
-                </WorkspaceSidebar>
               </div>
 
               {/* 常规工具箱视图：只在工具集合激活时渲染与展示 */}
@@ -1735,9 +1730,9 @@ export default function DashboardLayout({
               minSize={40}
               className="h-full min-w-0 overflow-hidden"
             >
-              <main
+              <div
                 data-tool-canvas
-                className="flex-1 flex flex-col bg-[#FFFFFF] overflow-hidden rounded-r-2xl min-w-0 relative h-full select-text"
+                className="flex-1 flex flex-col bg-transparent overflow-hidden min-w-0 relative h-full select-text"
               >
             {/* 中间内容画布：挂载工具主页面（标题栏已并入各工具 ToolShell 自己的底部状态栏） */}
             <div
@@ -1771,13 +1766,24 @@ export default function DashboardLayout({
                   </div>
                 )}
 
+                {/* 工作区概览：首屏。它就是一张普通的白瓷片，不套 cf-sheet —— 那层底部有一团偏左的靛蓝渐变…
+                    挂载后常驻保活，切回笔记再回来时滚动位置还在 */}
+                {overviewVisited && (
+                  <div
+                    className="absolute inset-0 overflow-hidden bg-white/0"
+                    style={{ display: isOverviewActive ? "block" : "none" }}
+                  >
+                    <WorkspaceOverview onOpenTool={onOpenTool} />
+                  </div>
+                )}
+
                 {/* 电脑配置大模块：首次进入才挂载（lazy），挂载后同样常驻保活 */}
                 {suiteVisited && (
                   <div
                     className="absolute inset-0"
                     style={{ display: isSysSuiteActive ? "block" : "none" }}
                   >
-                    <ComputerSuite subTool={suiteSubTool} />
+                    <ComputerSuite subTool={suiteSubTool} onSelect={handleSelectSuiteTool} />
                   </div>
                 )}
                 {marketBoardVisited && (
@@ -1829,10 +1835,10 @@ export default function DashboardLayout({
                 </div>
               </div>
             )}
-              </main>
+              </div>
             </ResizablePanel>
           </ResizablePanelGroup>
-        </div>
+        </main>
       </div>
 
       {/* ================= ⌘K 全局指令搜索弹窗 ================= */}

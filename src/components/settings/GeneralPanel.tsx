@@ -51,8 +51,8 @@ const CODE_THEME_OPTIONS = (["light", "dark"] as const).flatMap((tone) =>
  */
 function themeChipClass(tone: "dark" | "light"): string {
   return tone === "dark"
-    ? "bg-[#1C1C1C] text-white border-[#1C1C1C]"
-    : "bg-white text-[#191918] border-[#E6E6E3]";
+    ? "bg-[var(--cf-accent)] text-white border-[var(--cf-accent)]"
+    : "bg-white text-[var(--cf-ink)] border-[var(--cf-line)]";
 }
 
 export interface GeneralPanelProps {
@@ -113,10 +113,15 @@ export default function GeneralPanel({
   const [trayStatus, setTrayStatus] = useState<TrayStatusConfig | null>(null);
 
   useEffect(() => {
-    platform.native
-      ?.trayStatusGet?.()
-      .then(setTrayStatus)
-      .catch(() => setTrayStatus(null));
+    // 调用包 try：Web 目标的 native Proxy 访问即抛，`?.` 兜不住
+    try {
+      void platform.native
+        .trayStatusGet()
+        .then(setTrayStatus)
+        .catch(() => setTrayStatus(null));
+    } catch {
+      setTrayStatus(null);
+    }
   }, []);
 
   const updateTrayStatus = async (patch: Partial<TrayStatusConfig>) => {
@@ -138,8 +143,8 @@ export default function GeneralPanel({
   };
 
   useEffect(() => {
-    platform.native
-      ?.getAppVersion()
+    void platform.native
+      .getAppVersion()
       .then(setVersion)
       .catch(() => setVersion(""));
 
@@ -200,7 +205,7 @@ export default function GeneralPanel({
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       {/* ================= 笔记保存 ================= */}
       <SettingGroup title="笔记保存">
         <SettingRow
@@ -309,17 +314,12 @@ export default function GeneralPanel({
                 disabled={!trayStatus.enabled}
               >
                 <Select
-                  value={
-                    trayStatus.titleMode === "pnl_mem" || !trayStatus.titleMode
-                      ? "dual"
-                      : trayStatus.titleMode
-                  }
+                  value={trayStatus.titleMode ?? "dual"}
                   options={[
-                    { value: "dual", label: "两行仪表 (净值·盈亏 / 内存·CPU)" },
-                    { value: "pnl", label: "仅持仓浮盈 (如 -$106)" },
+                    { value: "dual", label: "两行仪表 (净值·浮盈 / RAM·CPU)" },
+                    { value: "mem_cpu", label: "内存 + CPU (上下两行: RAM 在上、CPU 在下)" },
                     { value: "equity", label: "仅账户净值 (如 $674)" },
-                    { value: "memory", label: "仅内存占用 (如 83%)" },
-                    { value: "ticker", label: "重点行情 (如 BTC $68.5k)" },
+                    { value: "pnl", label: "仅持仓浮盈 (如 -$106)" },
                     { value: "none", label: "仅图标 (不挂文字)" },
                   ]}
                   onChange={(value) =>
@@ -383,11 +383,11 @@ export default function GeneralPanel({
           settingId="app-update"
           label={
             <span className="flex items-center gap-2">
-              <span className="w-[26px] h-[26px] rounded-[7px] bg-[#1C1C1C] text-white font-bold text-[11px] grid place-items-center shrink-0">
+              <span className="w-[26px] h-[26px] rounded-[7px] bg-[var(--cf-accent)] text-white font-bold text-[11px] grid place-items-center shrink-0">
                 D
               </span>
               devNotes 桌面工作台
-              <span className="font-mono text-[11.5px] font-normal text-[#5F5E5B]">
+              <span className="font-mono text-[11.5px] font-normal text-[var(--cf-muted)]">
                 v{version || "2.0.1"}
               </span>
             </span>
@@ -418,12 +418,12 @@ export default function GeneralPanel({
         </SettingRow>
 
         {updateStatus && (
-          <div className="px-4 py-3">
+          <div className="px-4 py-3.5 bg-[var(--cf-glass-fill)]">
             {updateStatus.state === "not-available" && (
               <SettingFeedback
                 tone="ok"
                 right={
-                  <span className="text-[11.5px] text-[#166534]/80 tabular-nums">
+                  <span className="text-[11.5px] text-[var(--cf-jade)]/80 tabular-nums">
                     {updateStatus.checkedAt
                       ? new Date(updateStatus.checkedAt).toLocaleTimeString(
                           "zh-CN",
@@ -456,7 +456,7 @@ export default function GeneralPanel({
                   <button
                     type="button"
                     onClick={() => void handleCheckUpdate()}
-                    className="text-[#DC2626] font-semibold hover:underline cursor-pointer"
+                    className="text-[var(--cf-danger)] font-semibold hover:underline cursor-pointer"
                   >
                     重试
                   </button>
@@ -484,20 +484,20 @@ export default function GeneralPanel({
         {(updateStatus?.state === "downloading" ||
           updateStatus?.state === "available") &&
           updateStatus.percent !== undefined && (
-            <div className="px-4 py-3">
+            <div className="px-4 py-3.5 bg-[var(--cf-glass-fill)]">
               <div className="space-y-2">
-                <div className="flex justify-between text-[11.5px] text-[#5F5E5B]">
+                <div className="flex justify-between text-[11.5px] text-[var(--cf-muted)]">
                   <span>正在进行 Blockmap 差量更新下载…</span>
                   <span className="font-mono">{updateStatus.percent}%</span>
                 </div>
-                <div className="w-full h-1.5 rounded-full bg-[#F3F3F1] overflow-hidden">
+                <div className="w-full h-1.5 rounded-full bg-[var(--cf-wash)] overflow-hidden">
                   <div
-                    className="h-full bg-[#1C1C1C] transition-all duration-300"
+                    className="h-full bg-[var(--cf-accent)] transition-all duration-300"
                     style={{ width: `${updateStatus.percent}%` }}
                   />
                 </div>
                 {updateStatus.transferred && updateStatus.total ? (
-                  <div className="text-[11px] text-[#5F5E5B] font-mono text-right">
+                  <div className="text-[11px] text-[var(--cf-muted)] font-mono text-right">
                     {(updateStatus.transferred / 1024 / 1024).toFixed(1)} MB /{" "}
                     {(updateStatus.total / 1024 / 1024).toFixed(1)} MB
                   </div>
@@ -506,9 +506,9 @@ export default function GeneralPanel({
             </div>
           )}
 
-        <div className="px-4 py-3 text-[11.5px] leading-relaxed text-[#5F5E5B] flex items-start gap-2">
+        <div className="px-4 py-3.5 bg-[var(--cf-glass-fill)] text-[11.5px] leading-relaxed text-[var(--cf-muted)] flex items-start gap-2">
           <SettingPill tone="neutral" className="shrink-0 mt-px">
-            <Zap size={10} className="text-[#F59E0B]" />
+            <Zap size={10} className="text-[var(--cf-ochre)]" />
             差量更新
           </SettingPill>
           <span className="min-w-0">

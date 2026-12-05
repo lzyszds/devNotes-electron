@@ -53,7 +53,7 @@ export default function SnippetsSidebar({
         }
       >
         <div className="pb-1 px-1">
-          <span className="text-[10px] font-semibold text-[#787774] tracking-wider uppercase">
+          <span className="text-[10px] font-semibold text-[var(--cf-muted)] tracking-wider uppercase">
             标签分类
           </span>
         </div>
@@ -72,20 +72,20 @@ export default function SnippetsSidebar({
               type="button"
               onClick={() => setActiveTag(tag)}
               className={`w-full flex items-center justify-between px-2.5 py-1.5 transition-all text-xs font-medium cursor-pointer ${isSelected
-                ? 'bg-[#EAEAE7] text-[#191918] font-bold rounded-lg shadow-2xs'
-                : 'text-[#787774] hover:text-[#191918] hover:bg-[#EAEAE7]/60 rounded-lg'
+                ? 'bg-[var(--cf-line)] text-[var(--cf-ink)] font-bold rounded-[10px] shadow-2xs'
+                : 'text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-[var(--cf-line)]/60 rounded-[10px]'
                 }`}
             >
               <div className="flex items-center gap-2 min-w-0">
                 <span
-                  className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center flex-shrink-0 ${isSelected ? 'bg-[#1C1C1C] text-white' : 'bg-[#EAEAE7] text-[#191918]'
+                  className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center flex-shrink-0 ${isSelected ? 'bg-[var(--cf-accent)] text-white' : 'bg-[var(--cf-line)] text-[var(--cf-ink)]'
                     }`}
                 >
                   {initialBadge}
                 </span>
                 <span className="truncate">{tag}</span>
               </div>
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full text-[#787774]">
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full text-[var(--cf-muted)]">
                 {count}
               </span>
             </button>
@@ -118,7 +118,7 @@ export default function SnippetsSidebar({
             <DevToolboxLoader size={44} title="" subtitle="" />
           </div>
         ) : !filtered.length ? (
-          <div className="h-48 flex flex-col items-center justify-center text-center px-4 text-xs text-[#787774]">
+          <div className="h-48 flex flex-col items-center justify-center text-center px-4 text-xs text-[var(--cf-muted)]">
             <ToolEmpty
               icon={Tags}
               title={snippets.length ? '没有匹配的片段' : '还没有片段'}
@@ -168,14 +168,14 @@ function SnippetListRow({
           window.dispatchEvent(new CustomEvent('snippets:select', { detail: item.id }))
           onAfterSelect?.()
         }}
-        className={`group relative px-2.5 py-2 rounded-lg transition-all cursor-pointer ${isActive
+        className={`group relative px-2.5 py-2 rounded-[10px] transition-all cursor-pointer ${isActive
           ? 'bg-white shadow-[0_1px_3px_rgba(0,0,0,0.05),0_1px_1px_rgba(0,0,0,0.02)] ring-1 ring-black/[0.08]'
-          : 'bg-transparent hover:bg-black/[0.035] text-[#191918]'
+          : 'bg-transparent hover:bg-black/[0.035] text-[var(--cf-ink)]'
           }`}
       >
         <div className="flex items-center justify-between gap-1.5 min-w-0">
           <span
-            className={`text-xs truncate flex-1 min-w-0 ${isActive ? 'font-semibold text-[#191918]' : 'font-normal text-[#191918]'
+            className={`text-xs truncate flex-1 min-w-0 ${isActive ? 'font-semibold text-[var(--cf-ink)]' : 'font-normal text-[var(--cf-ink)]'
               }`}
           >
             {item.title || '未命名片段'}
@@ -185,7 +185,7 @@ function SnippetListRow({
           )}
         </div>
 
-        <p className="font-mono text-[11px] truncate leading-relaxed text-[#787774] mt-0.5">
+        <p className="font-mono text-[11px] truncate leading-relaxed text-[var(--cf-muted)] mt-0.5">
           {item.code.split('\n')[0] || '空代码片段'}
         </p>
 
@@ -194,7 +194,7 @@ function SnippetListRow({
             {item.tags.slice(0, 3).map((tag) => (
               <span
                 key={tag}
-                className="text-[10px] px-1.5 py-0.5 rounded-md bg-black/[0.04] text-[#787774]"
+                className="text-[10px] px-1.5 py-0.5 rounded-[8px] bg-black/[0.04] text-[var(--cf-muted)]"
               >
                 {tag}
               </span>

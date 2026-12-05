@@ -27,7 +27,7 @@ import { selectAll } from '@milkdown/kit/prose/commands'
 import { highlight, highlightPluginConfig } from '@milkdown/plugin-highlight'
 import { useNotes } from '../../context/NotesContext'
 import { confirmAction } from '../ui/ConfirmDialog'
-import { dismissAppSplash } from '../../utils/splash'
+import { dismissAppSplash, markAppSplashReady } from '../../utils/splash'
 import { subscribeCodeBlockTheme } from '../../utils/codeBlockTheme'
 import { refreshMilkdownHighlight, setShikiTheme, shikiParser } from '../../utils/milkdownShiki'
 import { createMilkdownAdapter } from '../../utils/milkdownAdapter'
@@ -627,7 +627,7 @@ export default function MilkdownMarkdownEditor({
 
       // 等 Milkdown 把第一帧正文节点渲染进 DOM 再收起启动遮罩
       requestAnimationFrame(() => {
-        if (!disposed) dismissAppSplash()
+        if (!disposed) markAppSplashReady()
       })
     })
     // 初始化失败原本没人接,表现成「编辑区能打字、工具栏却点不动」的静默故障,
@@ -1197,7 +1197,7 @@ export default function MilkdownMarkdownEditor({
             <div className="absolute left-1/2 top-3 z-30 w-[21rem] max-w-[calc(100%-2rem)] -translate-x-1/2">
               <div
                 data-state={popupState}
-                className="fe-pop rounded-xl border border-[#E6E6E3]/80 bg-white p-2 shadow-lg  "
+                className="fe-pop rounded-xl border border-[var(--cf-line)]/80 bg-white p-2 shadow-lg  "
               >
                 {shownPopup === 'heading' ? (
                   <div className="grid grid-cols-2 gap-0.5">
@@ -1208,8 +1208,8 @@ export default function MilkdownMarkdownEditor({
                         onClick={() => pickHeading(option.level)}
                         className={`rounded-md px-2 py-1.5 text-left text-xs transition-colors ${
                           option.level === headingLevel
-                            ? 'bg-brand-50 font-semibold text-brand-600  '
-                            : 'text-[#787774] hover:bg-[#F3F3F1]  '
+                            ? 'bg-[var(--cf-accent-wash)] font-semibold text-[var(--cf-accent)]  '
+                            : 'text-[var(--cf-muted)] hover:bg-[var(--cf-wash)]  '
                         }`}
                       >
                         {option.label}
@@ -1229,13 +1229,13 @@ export default function MilkdownMarkdownEditor({
                       placeholder={
                         shownPopup === 'link' ? '链接地址 https://…' : '图片地址 https://…'
                       }
-                      className="h-7 min-w-0 flex-1 rounded-md border border-[#E6E6E3]/80 bg-[#FBFBFA] px-2 text-xs text-[#191918] outline-none placeholder:text-[#9A9996] focus:border-brand-500   "
+                      className="h-7 min-w-0 flex-1 rounded-md border border-[var(--cf-line)]/80 bg-white/70 px-2 text-xs text-[var(--cf-ink)] outline-none placeholder:text-[var(--cf-faint)] focus:border-[var(--cf-accent)]   "
                     />
                     <button
                       type="button"
                       onClick={confirmPopup}
                       disabled={!popupText.trim()}
-                      className="h-7 flex-shrink-0 rounded-md bg-brand-600 px-2.5 text-xs font-medium text-white transition-colors hover:bg-brand-700 disabled:opacity-40"
+                      className="h-7 flex-shrink-0 rounded-md bg-[var(--cf-accent)] px-2.5 text-xs font-medium text-white transition-colors hover:bg-[var(--cf-accent-deep)] disabled:opacity-40"
                     >
                       确定
                     </button>

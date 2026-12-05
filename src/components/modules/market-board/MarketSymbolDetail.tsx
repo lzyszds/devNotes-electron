@@ -123,7 +123,7 @@ function SymbolIcon({
   }, [symbol]);
   return (
     <span
-      className="shrink-0 rounded-full border border-[#E6E6E3] bg-[#FBFBFA] overflow-hidden inline-flex items-center justify-center text-[10px] font-semibold text-[#787774] leading-none"
+      className="shrink-0 rounded-full border border-[var(--cf-line)] bg-[var(--cf-glass-fill)] overflow-hidden inline-flex items-center justify-center text-[10px] font-semibold text-[var(--cf-muted)] leading-none"
       style={{ width: size, height: size, minWidth: size, minHeight: size }}
       aria-hidden
     >
@@ -180,9 +180,9 @@ function Metric({
   value: string;
 }) {
   return (
-    <div className="rounded-xl bg-[#FBFBFA]/80 border border-[#EAEAE7] px-3 py-2.5">
-      <div className="text-[10px] text-[#9A9996]">{label}</div>
-      <div className="mt-0.5 text-xs font-mono font-semibold tabular-nums text-[#191918] truncate">
+    <div className="rounded-xl bg-[var(--cf-glass-fill)]/80 border border-[var(--cf-line)] px-3 py-2.5">
+      <div className="text-[10px] text-[var(--cf-faint)]">{label}</div>
+      <div className="mt-0.5 text-xs font-mono font-semibold tabular-nums text-[var(--cf-ink)] truncate">
         {value}
       </div>
     </div>
@@ -361,7 +361,7 @@ export default function MarketSymbolDetail({
           <button
             type="button"
             onClick={onBack}
-            className="shrink-0 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-[#E6E6E3] bg-white text-xs text-[#2F2F2E] hover:bg-[#FBFBFA]"
+            className="shrink-0 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-[var(--cf-line)] bg-white text-xs text-[var(--cf-ink-2)] hover:bg-[var(--cf-glass-fill)]"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             返回
@@ -371,11 +371,11 @@ export default function MarketSymbolDetail({
             onClick={() => void handleRefreshAll()}
             disabled={refreshingAll}
             title="刷新走势、资金流与资讯"
-            className="shrink-0 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-[#E6E6E3] bg-white text-xs text-[#2F2F2E] hover:bg-[#FBFBFA] disabled:opacity-50"
+            className="shrink-0 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-[var(--cf-line)] bg-white text-xs text-[var(--cf-ink-2)] hover:bg-[var(--cf-glass-fill)] disabled:opacity-50"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${
-                refreshingAll ? "animate-spin text-[#191918]" : "text-[#787774]"
+                refreshingAll ? "animate-spin text-[var(--cf-ink)]" : "text-[var(--cf-muted)]"
               }`}
             />
             刷新
@@ -386,7 +386,7 @@ export default function MarketSymbolDetail({
               type="button"
               onClick={onOpenResearch}
               title="查看这只股票的 AI 研判报告"
-              className="shrink-0 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-[#E6E6E3] bg-[#1C1C1C] text-white text-xs hover:bg-neutral-800"
+              className="shrink-0 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-[var(--cf-line)] bg-[var(--cf-accent)] text-white text-xs hover:bg-[var(--cf-accent)]"
             >
               <BrainCircuit className="w-3.5 h-3.5" />
               AI 研判
@@ -395,10 +395,10 @@ export default function MarketSymbolDetail({
           <SymbolIcon item={item} size={36} />
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-bold text-[#191918] truncate">
+              <h2 className="text-sm font-bold text-[var(--cf-ink)] truncate">
                 {item.name || baseSymbol(item.symbol)}
               </h2>
-              <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-[#F3F3F1] text-[#787774] font-medium">
+              <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-[var(--cf-wash)] text-[var(--cf-muted)] font-medium">
                 {isContract
                   ? "永续合约"
                   : isEquity
@@ -406,7 +406,7 @@ export default function MarketSymbolDetail({
                   : "现货"}
               </span>
             </div>
-            <div className="text-[11px] font-mono text-[#9A9996] mt-0.5">
+            <div className="text-[11px] font-mono text-[var(--cf-faint)] mt-0.5">
               {item.symbol}
             </div>
           </div>
@@ -414,14 +414,14 @@ export default function MarketSymbolDetail({
         <div className="text-right shrink-0">
           <div
             className={`text-xl font-bold font-mono tabular-nums ${
-              positive ? "text-emerald-600" : "text-rose-600"
+              positive ? "text-[var(--cf-jade)]" : "text-[var(--cf-danger)]"
             }`}
           >
             {money(quote?.price, currency)}
           </div>
           <div
             className={`mt-0.5 inline-flex items-center gap-1 text-xs font-mono ${
-              positive ? "text-emerald-600" : "text-rose-600"
+              positive ? "text-[var(--cf-jade)]" : "text-[var(--cf-danger)]"
             }`}
           >
             {positive ? (
@@ -440,10 +440,10 @@ export default function MarketSymbolDetail({
       </div>
 
       {/* 大走势图 */}
-      <section className="rounded-2xl border border-[#E6E6E3]/80 bg-white p-4 shadow-xs">
+      <section className="rounded-2xl border border-[var(--cf-line)]/80 bg-white p-4 shadow-xs">
         <div className="flex items-center justify-between gap-3 mb-3">
-          <div className="text-xs font-bold text-[#191918]">价格走势</div>
-          <div className="flex items-center gap-1 bg-[#F3F3F1]/90 p-0.5 rounded-lg">
+          <div className="text-xs font-bold text-[var(--cf-ink)]">价格走势</div>
+          <div className="flex items-center gap-1 bg-[var(--cf-wash)]/90 p-0.5 rounded-lg">
             {INTERVALS.map((opt) => (
               <button
                 key={opt.value}
@@ -451,8 +451,8 @@ export default function MarketSymbolDetail({
                 onClick={() => setCandleInterval(opt.value)}
                 className={`px-2.5 py-1 rounded-md text-[11px] transition-colors ${
                   candleInterval === opt.value
-                    ? "bg-[#1C1C1C] text-white"
-                    : "text-[#787774] hover:text-[#191918]"
+                    ? "bg-[var(--cf-accent)] text-white"
+                    : "text-[var(--cf-muted)] hover:text-[var(--cf-ink)]"
                 }`}
               >
                 {opt.label}
@@ -460,7 +460,7 @@ export default function MarketSymbolDetail({
             ))}
           </div>
         </div>
-        <div className="relative h-[200px] rounded-xl bg-gradient-to-b from-[#FBFBFA]/80 to-white border border-[#EAEAE7] overflow-hidden">
+        <div className="relative h-[200px] rounded-xl bg-gradient-to-b from-[var(--cf-glass-fill)]/80 to-white border border-[var(--cf-line)] overflow-hidden">
           {chart.line ? (
             <svg
               className="w-full h-full"
@@ -472,12 +472,12 @@ export default function MarketSymbolDetail({
                 <linearGradient id="detail-area" x1="0" y1="0" x2="0" y2="1">
                   <stop
                     offset="0%"
-                    stopColor={chart.positive ? "#10b981" : "#e11d48"}
+                    stopColor={chart.positive ? "var(--cf-jade)" : "var(--cf-danger)"}
                     stopOpacity="0.22"
                   />
                   <stop
                     offset="100%"
-                    stopColor={chart.positive ? "#10b981" : "#e11d48"}
+                    stopColor={chart.positive ? "var(--cf-jade)" : "var(--cf-danger)"}
                     stopOpacity="0"
                   />
                 </linearGradient>
@@ -486,20 +486,20 @@ export default function MarketSymbolDetail({
               <polyline
                 points={chart.line}
                 fill="none"
-                stroke={chart.positive ? "#10b981" : "#e11d48"}
+                stroke={chart.positive ? "var(--cf-jade)" : "var(--cf-danger)"}
                 strokeWidth="2.2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
             </svg>
           ) : (
-            <div className="absolute inset-0 flex items-center justify-center text-[11px] text-[#9A9996]">
+            <div className="absolute inset-0 flex items-center justify-center text-[11px] text-[var(--cf-faint)]">
               {chartLoading ? "走势加载中…" : "暂无该周期走势数据"}
             </div>
           )}
         </div>
         {series.length >= 2 && (
-          <div className="mt-2 flex items-center justify-between text-[10px] font-mono text-[#9A9996]">
+          <div className="mt-2 flex items-center justify-between text-[10px] font-mono text-[var(--cf-faint)]">
             <span>低 {money(Math.min(...series), currency)}</span>
             <span>
               {series.length} 点 ·{" "}
@@ -511,8 +511,8 @@ export default function MarketSymbolDetail({
       </section>
 
       {/* 盘口 */}
-      <section className="rounded-2xl border border-[#E6E6E3]/80 bg-white p-4 shadow-xs space-y-3">
-        <div className="text-xs font-bold text-[#191918]">盘口摘要</div>
+      <section className="rounded-2xl border border-[var(--cf-line)]/80 bg-white p-4 shadow-xs space-y-3">
+        <div className="text-xs font-bold text-[var(--cf-ink)]">盘口摘要</div>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
           {isEquity || !isContract ? (
             <>
@@ -596,8 +596,8 @@ export default function MarketSymbolDetail({
 
       {/* 基本面：仅股票 */}
       {isEquity && (
-        <section className="rounded-2xl border border-[#E6E6E3]/80 bg-white p-4 shadow-xs space-y-3">
-          <div className="text-xs font-bold text-[#191918]">基本面</div>
+        <section className="rounded-2xl border border-[var(--cf-line)]/80 bg-white p-4 shadow-xs space-y-3">
+          <div className="text-xs font-bold text-[var(--cf-ink)]">基本面</div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <Metric
               label="市盈率 PE"
@@ -616,27 +616,27 @@ export default function MarketSymbolDetail({
               value={formatYiCap(quote?.floatMarketCap, currency)}
             />
           </div>
-          <p className="text-[10px] text-[#9A9996]">
+          <p className="text-[10px] text-[var(--cf-faint)]">
             基本面取自腾讯行情字段，仅供参考；部分美股/港股可能暂无数据。
           </p>
         </section>
       )}
 
       {/* 实时资金流：公开成交记录按主动买卖方向聚合，口径不冒充大单或账户净流入 */}
-      <section className="rounded-2xl border border-[#E6E6E3]/80 bg-white p-4 shadow-xs space-y-3">
+      <section className="rounded-2xl border border-[var(--cf-line)]/80 bg-white p-4 shadow-xs space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <div className="text-xs font-bold text-[#191918] flex items-center gap-1.5">
-            <Activity className="w-3.5 h-3.5 text-[#787774]" />
+          <div className="text-xs font-bold text-[var(--cf-ink)] flex items-center gap-1.5">
+            <Activity className="w-3.5 h-3.5 text-[var(--cf-muted)]" />
             资金流向（近 500 笔成交）
           </div>
-          <span className="text-[10px] text-[#9A9996]">
+          <span className="text-[10px] text-[var(--cf-faint)]">
             {tradeFlow?.sampleCount
               ? `${tradeFlow.sampleCount} 笔 · ${new Date(tradeFlow.updatedAt).toLocaleTimeString()}`
               : "公开成交统计"}
           </span>
         </div>
         {tradeLoading ? (
-          <div className="text-[11px] text-[#9A9996] py-4 text-center">资金流加载中…</div>
+          <div className="text-[11px] text-[var(--cf-faint)] py-4 text-center">资金流加载中…</div>
         ) : tradeFlow?.sampleCount ? (
           <div className="grid grid-cols-2 gap-2">
             <Metric
@@ -665,65 +665,65 @@ export default function MarketSymbolDetail({
             />
           </div>
         ) : (
-          <div className="text-[11px] text-[#9A9996] py-4 text-center">
+          <div className="text-[11px] text-[var(--cf-faint)] py-4 text-center">
             暂时无法取得该标的公开成交数据
           </div>
         )}
-        <p className="text-[10px] text-[#9A9996]">
+        <p className="text-[10px] text-[var(--cf-faint)]">
           仅统计 Gate 最近成交样本，不等于全市场资金净流入或大单数据。
         </p>
       </section>
 
       {/* 时间线：最近成交按时间倒序，买卖方向用颜色区分 */}
-      <section className="rounded-2xl border border-[#E6E6E3]/80 bg-white p-4 shadow-xs space-y-3">
+      <section className="rounded-2xl border border-[var(--cf-line)]/80 bg-white p-4 shadow-xs space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <div className="text-xs font-bold text-[#191918]">时间线（最近成交）</div>
-          <span className="text-[10px] text-[#9A9996]">Gate 公开成交流</span>
+          <div className="text-xs font-bold text-[var(--cf-ink)]">时间线（最近成交）</div>
+          <span className="text-[10px] text-[var(--cf-faint)]">Gate 公开成交流</span>
         </div>
         {tradeLoading ? (
-          <div className="text-[11px] text-[#9A9996] py-4 text-center">成交加载中…</div>
+          <div className="text-[11px] text-[var(--cf-faint)] py-4 text-center">成交加载中…</div>
         ) : tradeFlow?.items?.length ? (
-          <ul className="divide-y divide-[#EAEAE7]">
+          <ul className="divide-y divide-[var(--cf-line)]">
             {tradeFlow.items.slice(0, 12).map((trade) => (
               <li
                 key={trade.id}
                 className="grid grid-cols-[4.5rem_2rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 sm:gap-3 py-1.5 text-[11px] font-mono tabular-nums"
               >
-                <span className="whitespace-nowrap text-[#9A9996]">
+                <span className="whitespace-nowrap text-[var(--cf-faint)]">
                   {new Date(trade.at).toLocaleTimeString()}
                 </span>
                 <span
                   className={`whitespace-nowrap text-center font-sans ${
-                    trade.side === "buy" ? "text-emerald-600" : "text-rose-600"
+                    trade.side === "buy" ? "text-[var(--cf-jade)]" : "text-[var(--cf-danger)]"
                   }`}
                 >
                   {trade.side === "buy" ? "买入" : "卖出"}
                 </span>
-                <span className="whitespace-nowrap text-right text-[#2F2F2E]">
+                <span className="whitespace-nowrap text-right text-[var(--cf-ink-2)]">
                   {money(trade.price, currency)}
                 </span>
-                <span className="whitespace-nowrap text-right text-[#787774]">
+                <span className="whitespace-nowrap text-right text-[var(--cf-muted)]">
                   {formatCompact(trade.notional, currency)}
                 </span>
               </li>
             ))}
           </ul>
         ) : (
-          <div className="text-[11px] text-[#9A9996] py-4 text-center">
+          <div className="text-[11px] text-[var(--cf-faint)] py-4 text-center">
             暂时无法取得该标的成交时间线
           </div>
         )}
       </section>
 
       {/* 相关资讯：股票标的聚合东财个股资讯与 Gate 快讯，加密货币走 Gate Moments */}
-      <section className="rounded-2xl border border-[#E6E6E3]/80 bg-white p-4 shadow-xs space-y-3">
+      <section className="rounded-2xl border border-[var(--cf-line)]/80 bg-white p-4 shadow-xs space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <div className="text-xs font-bold text-[#191918] flex items-center gap-1.5">
-            <Newspaper className="w-3.5 h-3.5 text-[#787774]" />
+          <div className="text-xs font-bold text-[var(--cf-ink)] flex items-center gap-1.5">
+            <Newspaper className="w-3.5 h-3.5 text-[var(--cf-muted)]" />
             相关资讯
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-[10px] text-[#9A9996]">
+            <span className="text-[10px] text-[var(--cf-faint)]">
               {isEquity ? "东财财经 · 权威资讯" : "Gate Moments · 快讯"}
             </span>
             <button
@@ -731,7 +731,7 @@ export default function MarketSymbolDetail({
               onClick={() => void fetchNews({ force: true, silent: false })}
               disabled={symbolNewsLoading}
               title="刷新相关资讯"
-              className="p-1 rounded-md text-[#9A9996] hover:text-[#2F2F2E] hover:bg-[#F3F3F1] disabled:opacity-40 transition-colors"
+              className="p-1 rounded-md text-[var(--cf-faint)] hover:text-[var(--cf-ink-2)] hover:bg-[var(--cf-wash)] disabled:opacity-40 transition-colors"
             >
               <RefreshCw
                 className={`w-3 h-3 ${symbolNewsLoading ? "animate-spin" : ""}`}
@@ -740,7 +740,7 @@ export default function MarketSymbolDetail({
           </div>
         </div>
         {symbolNewsLoading && symbolNews === null ? (
-          <div className="text-[11px] text-[#9A9996] py-6 text-center">资讯加载中…</div>
+          <div className="text-[11px] text-[var(--cf-faint)] py-6 text-center">资讯加载中…</div>
         ) : symbolNews?.length ? (
           <ul className="space-y-1.5">
             {symbolNews.map((news) => (
@@ -748,25 +748,25 @@ export default function MarketSymbolDetail({
                 key={news.id || `${news.title}-${news.publishedAt}`}
                 className={
                   news.url
-                    ? "rounded-xl px-2.5 py-2 transition-colors hover:bg-[#FBFBFA]/80 cursor-pointer group"
+                    ? "rounded-xl px-2.5 py-2 transition-colors hover:bg-[var(--cf-glass-fill)]/80 cursor-pointer group"
                     : "rounded-xl px-2.5 py-2"
                 }
                 onClick={() => news.url && handleOpenNews(news.url)}
               >
                 <div>
-                  <div className="text-xs font-medium text-[#191918] group-hover:text-blue-600 flex items-start justify-between gap-2">
+                  <div className="text-xs font-medium text-[var(--cf-ink)] group-hover:text-[var(--cf-accent)] flex items-start justify-between gap-2">
                     <span className="leading-snug">{news.title}</span>
                     {news.url && (
-                      <ExternalLink className="w-3 h-3 shrink-0 mt-0.5 text-[#9A9996] group-hover:text-blue-500 transition-colors" />
+                      <ExternalLink className="w-3 h-3 shrink-0 mt-0.5 text-[var(--cf-faint)] group-hover:text-[var(--cf-accent)] transition-colors" />
                     )}
                   </div>
                   {news.content && (
-                    <p className="mt-1 text-[11px] leading-relaxed text-[#787774] line-clamp-3">
+                    <p className="mt-1 text-[11px] leading-relaxed text-[var(--cf-muted)] line-clamp-3">
                       {news.content}
                     </p>
                   )}
-                  <div className="mt-1.5 text-[10px] text-[#9A9996] flex items-center gap-2">
-                    <span className="font-medium text-[#787774]">{news.source}</span>
+                  <div className="mt-1.5 text-[10px] text-[var(--cf-faint)] flex items-center gap-2">
+                    <span className="font-medium text-[var(--cf-muted)]">{news.source}</span>
                     <span className="font-mono">
                       {news.publishedAt
                         ? new Date(news.publishedAt).toLocaleString()
@@ -778,7 +778,7 @@ export default function MarketSymbolDetail({
             ))}
           </ul>
         ) : (
-          <div className="rounded-xl border border-dashed border-[#E6E6E3] bg-[#FBFBFA]/60 px-4 py-8 text-center text-[11px] text-[#9A9996]">
+          <div className="rounded-xl border border-dashed border-[var(--cf-line)] bg-[var(--cf-glass-fill)]/60 px-4 py-8 text-center text-[11px] text-[var(--cf-faint)]">
             {symbolNews === null
               ? "正在查询该标的资讯…"
               : `暂无与「${item.name || baseSymbol(item.symbol)}」相关的资讯`}
@@ -786,7 +786,7 @@ export default function MarketSymbolDetail({
         )}
       </section>
 
-      <p className="text-[10px] text-[#9A9996] pb-2">
+      <p className="text-[10px] text-[var(--cf-faint)] pb-2">
         行情与资讯仅供参考，不构成投资建议。价格预警请在右侧栏设置。
       </p>
     </div>

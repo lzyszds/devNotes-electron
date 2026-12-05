@@ -31,7 +31,7 @@ import {
 } from '../../utils/cherryOutline'
 import { uploadSyncImage } from '../../utils/cloudflareSync'
 import { useUiPrefsStore } from '../../store/uiPrefsStore'
-import { dismissAppSplash } from '../../utils/splash'
+import { markAppSplashReady } from '../../utils/splash'
 
 type CherryInstance = InstanceType<typeof Cherry>
 
@@ -360,7 +360,7 @@ export default function CherryMarkdownEditor({
 
     // Cherry 内核同步构建完成，等浏览器把这一帧编辑器 DOM 排好版再撤下启动遮罩
     const readyFrame = requestAnimationFrame(() => {
-      dismissAppSplash()
+      markAppSplashReady()
     })
 
     // 容器尺寸变化时刷新编辑区，避免 Tab 切换后高度异常
@@ -681,7 +681,7 @@ export default function CherryMarkdownEditor({
 
         {/* 右侧悬浮操作胶囊 */}
         <div className="absolute inset-y-0 right-4 z-20 flex flex-col items-end justify-center py-3 select-none pointer-events-none">
-          <div className="w-[32px] flex flex-col items-center gap-1 p-1 rounded-xl border border-black/[0.08] bg-white/95 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-md pointer-events-auto">
+          <div className="w-[34px] flex flex-col items-center gap-0.5 p-1.5 rounded-full border border-[var(--cf-glass-line)] bg-[var(--cf-glass-strong)] shadow-[var(--cf-shadow-float)] backdrop-blur-md pointer-events-auto">
             {/* 返回顶部 */}
             {backToTop && (
               <>
@@ -690,16 +690,16 @@ export default function CherryMarkdownEditor({
                     type="button"
                     aria-label="返回顶部"
                     onClick={backToTop.onClick}
-                    className={`flex h-6 w-6 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                    className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors cursor-pointer ${
                       backToTop.visible
-                        ? 'text-[#191918] hover:bg-black/[0.08]'
-                        : 'text-[#787774]/50 hover:bg-black/[0.05] hover:text-[#191918]'
+                        ? 'text-[var(--cf-accent)] bg-[var(--cf-accent-wash)] hover:bg-[var(--cf-accent-wash)]'
+                        : 'text-[var(--cf-faint)]/60 hover:bg-[rgba(17,21,28,0.05)] hover:text-[var(--cf-ink)]'
                     }`}
                   >
                     <ArrowUpToLine className="h-3.5 w-3.5" />
                   </button>
                 </Tooltip>
-                <span className="w-4 h-px bg-black/[0.06] my-0.5" />
+                <span className="w-4 h-px bg-[var(--cf-line)] my-0.5" />
               </>
             )}
 
@@ -709,13 +709,13 @@ export default function CherryMarkdownEditor({
                 type="button"
                 aria-label="目录大纲"
                 onClick={toggleOutline}
-                className="flex h-6 w-6 items-center justify-center rounded-lg text-[#787774] hover:bg-black/[0.05] hover:text-[#191918] transition-colors cursor-pointer"
+                className="flex h-6 w-6 items-center justify-center rounded-lg text-[var(--cf-muted)] hover:bg-[rgba(17,21,28,0.05)] hover:text-[var(--cf-ink)] transition-colors cursor-pointer"
               >
                 <ListTree className="h-3.5 w-3.5" />
               </button>
             </Tooltip>
 
-            <span className="w-4 h-px bg-black/[0.06] my-0.5" />
+            <span className="w-4 h-px bg-[var(--cf-line)] my-0.5" />
 
             {/* 搜索 */}
             {onOpenSearch && (
@@ -724,7 +724,7 @@ export default function CherryMarkdownEditor({
                   type="button"
                   aria-label="搜索替换"
                   onClick={onOpenSearch}
-                  className="flex h-6 w-6 items-center justify-center rounded-lg text-[#787774] hover:bg-black/[0.05] hover:text-[#191918] transition-colors cursor-pointer"
+                  className="flex h-6 w-6 items-center justify-center rounded-lg text-[var(--cf-muted)] hover:bg-[rgba(17,21,28,0.05)] hover:text-[var(--cf-ink)] transition-colors cursor-pointer"
                 >
                   <Search className="h-3.5 w-3.5" />
                 </button>
@@ -738,7 +738,7 @@ export default function CherryMarkdownEditor({
                   type="button"
                   aria-label="全屏"
                   onClick={onToggleFullscreen}
-                  className="flex h-6 w-6 items-center justify-center rounded-lg text-[#787774] hover:bg-black/[0.05] hover:text-[#191918] transition-colors cursor-pointer"
+                  className="flex h-6 w-6 items-center justify-center rounded-lg text-[var(--cf-muted)] hover:bg-[rgba(17,21,28,0.05)] hover:text-[var(--cf-ink)] transition-colors cursor-pointer"
                 >
                   <Maximize2 className="h-3.5 w-3.5" />
                 </button>
@@ -752,8 +752,8 @@ export default function CherryMarkdownEditor({
                   type="button"
                   aria-label="预览阅读"
                   onClick={onTogglePreview}
-                  className={`flex h-6 w-6 items-center justify-center rounded-lg transition-colors cursor-pointer ${
-                    preview ? "bg-[#1C1C1C] text-white" : "text-[#787774] hover:bg-black/[0.05] hover:text-[#191918]"
+                  className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors cursor-pointer ${
+                    preview ? "bg-[var(--cf-accent-wash)] text-[var(--cf-accent)]" : "text-[var(--cf-muted)] hover:bg-[rgba(17,21,28,0.05)] hover:text-[var(--cf-ink)]"
                   }`}
                 >
                   <Presentation className="h-3.5 w-3.5" />
@@ -762,13 +762,13 @@ export default function CherryMarkdownEditor({
             )}
 
             {/* 导出 */}
-            <span className="w-4 h-px bg-black/[0.06] my-0.5" />
+            <span className="w-4 h-px bg-[var(--cf-line)] my-0.5" />
             <Tooltip content="导出" placement="right">
               <button
                 type="button"
                 aria-label="导出"
                 onClick={() => handleCommand({ id: 'export', label: '导出', icon: Download, group: 6 }, document.body)}
-                className="flex h-6 w-6 items-center justify-center rounded-lg text-[#787774] hover:bg-black/[0.05] hover:text-[#191918] transition-colors cursor-pointer"
+                className="flex h-6 w-6 items-center justify-center rounded-lg text-[var(--cf-muted)] hover:bg-[rgba(17,21,28,0.05)] hover:text-[var(--cf-ink)] transition-colors cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
               </button>

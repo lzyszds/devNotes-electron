@@ -34,20 +34,20 @@ export type ToolBadgeTone = "brand" | "emerald" | "amber" | "rose";
  */
 const BADGE_TONES: Record<ToolBadgeTone, { box: string; dot: string }> = {
   brand: {
-    box: "border-[#E6E6E3] bg-[#F3F3F1] text-[#191918]",
-    dot: "bg-[#1C1C1C]",
+    box: "bg-[var(--cf-accent-wash)] text-[var(--cf-accent)]",
+    dot: "bg-[var(--cf-accent)]",
   },
   emerald: {
-    box: "border-[#E6E6E3] bg-[#F3F3F1] text-[#191918]",
-    dot: "bg-[#22C55E]",
+    box: "bg-[var(--cf-jade-wash)] text-[var(--cf-jade)]",
+    dot: "bg-[var(--cf-jade)]",
   },
   amber: {
-    box: "border-[#E6E6E3] bg-[#F3F3F1] text-[#191918]",
-    dot: "bg-[#F97316]",
+    box: "bg-[var(--cf-ochre-wash)] text-[var(--cf-ochre)]",
+    dot: "bg-[var(--cf-ochre)]",
   },
   rose: {
-    box: "border-[#E6E6E3] bg-[#F3F3F1] text-[#191918]",
-    dot: "bg-[#EC4899]",
+    box: "bg-[var(--cf-danger-wash)] text-[var(--cf-danger)]",
+    dot: "bg-[var(--cf-danger)]",
   },
 };
 
@@ -83,7 +83,7 @@ export const ToolBadge = forwardRef<HTMLElement, ToolBadgeProps>(
     ref,
   ) {
     const { box, dot: dotClass } = BADGE_TONES[tone];
-    const className = `inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[11px] font-medium border transition min-w-0 shrink-[6] ${box} ${extraClassName}`;
+    const className = `inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[11px] font-medium transition min-w-0 shrink-[6] ${box} ${extraClassName}`;
     const content = (
       <>
         {dot && (
@@ -102,7 +102,7 @@ export const ToolBadge = forwardRef<HTMLElement, ToolBadgeProps>(
           ref={ref as Ref<HTMLButtonElement>}
           type="button"
           onClick={onClick}
-          className={`${className} hover:bg-[#EAEAE7] cursor-pointer`}
+          className={`${className} hover:brightness-[0.97] cursor-pointer`}
         >
           {content}
         </button>
@@ -154,7 +154,7 @@ export interface ToolShellProps {
  * 工具页统一外壳：顶部紧凑标题栏（状态点 + 小图标 + 标题 + 徽章 + 右侧操作）+ 内容区。
  * 原先的 68px 大顶栏已改为这条 40px 细条，标题与操作都保留但形态收小；
  * 底部不再放任何状态栏。
- * 遵循 Notion 极简暖灰阶桌面工作台规范。
+ * 视觉：冷白 · 玻璃 · 靛蓝 —— 外壳透明，标题栏是一条更白的磨砂细带。
  */
 export default function ToolShell({
   icon: Icon,
@@ -172,25 +172,29 @@ export default function ToolShell({
   const headerSlot = useContext(ToolShellHeaderSlotContext);
 
   return (
-    <div className="relative flex h-full min-h-0 bg-[#FFFFFF] overflow-hidden text-[#191918]">
+    /*
+     * 底色透明：工具页住在 DashboardLayout 的 .cf-sheet 玻璃瓷片里，
+     * 自己再铺一层白底会把背后的光斑整块盖掉。文字色统一取 --cf-ink。
+     */
+    <div className="relative flex h-full min-h-0 bg-transparent overflow-hidden text-[var(--cf-ink)]">
       <div className="flex-1 flex flex-col min-w-0 min-h-0 rounded-2xl">
         {/*
          * 顶部紧凑标题栏（h-10 = 40px）：原 68px 大顶栏的紧凑版。
          * 左侧：状态点 + 小图标块 + 标题 + 外层插槽 + 徽章；右侧：原顶栏的 actions。
          * h-10 保证 h-8/h-9 的操作按钮都放得下；窄屏时标题截断、操作区横向滚动。
          */}
-        {showHeader && <header className="h-11 px-3 md:px-4 bg-[#FFFFFF] border-b border-[#E6E6E3] flex items-center justify-between gap-3 flex-shrink-0 min-w-0">
+        {showHeader && <header className="h-11 px-3 md:px-4 backdrop-blur-md flex items-center justify-between gap-3 flex-shrink-0 min-w-0">
+          {headerSlot}
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            {headerSlot}
             <span
-              className={`h-5 w-5 rounded-[5px] flex items-center justify-center flex-shrink-0 transition-colors ${iconTone === "brand"
-                  ? "bg-[#1C1C1C] text-white"
-                  : "bg-[#F3F3F1] text-[#787774] border border-[#E6E6E3]"
+              className={`h-5 w-5 rounded-[6px] flex items-center justify-center flex-shrink-0 transition-colors ${iconTone === "brand"
+                ? "bg-[var(--cf-accent-wash)] text-[var(--cf-accent)]"
+                : "bg-[rgba(17,21,28,0.04)] text-[var(--cf-faint)]"
                 }`}
             >
               <Icon size={11} />
             </span>
-            <span className="text-xs font-semibold text-[#191918] tracking-[-0.2px] truncate">
+            <span className="text-xs font-semibold text-[var(--cf-ink)] tracking-[-0.2px] truncate">
               {title}
             </span>
             {badge}
@@ -211,10 +215,10 @@ export default function ToolShell({
              * 内容高度每次跨过可视高度的瞬间（如进程数变化、徽章出现/消失）
              * 滚动条插进/退场，整页内容宽度抖 5px，居中卡片跟着左右变形。
              */
-            className={`flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-4 bg-[#FFFFFF] [scrollbar-gutter:stable] ${contentClassName}`}
+            className={`flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-4 [scrollbar-gutter:stable] ${contentClassName}`}
           >
             {rail && (
-              <div className="bg-[#FFFFFF] border border-[#E6E6E3] rounded-lg px-3 py-1.5 flex items-center justify-between gap-3 flex-wrap">
+              <div className="bg-white/55 border border-[var(--cf-line)] rounded-2xl px-3 py-1.5 flex items-center justify-between gap-3 flex-wrap shadow-[var(--cf-shadow-tile)]">
                 {rail}
               </div>
             )}

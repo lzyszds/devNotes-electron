@@ -240,12 +240,12 @@ export default function TranslateApiPanel() {
   const presetChipClass = (active: boolean) =>
     `h-7 px-2.5 rounded-[7px] border text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
       active
-        ? "bg-[#1C1C1C] border-[#1C1C1C] text-white"
-        : "bg-white border-[#E6E6E3] text-[#454542] hover:border-[#9F9E99] hover:text-[#191918]"
+        ? "bg-[var(--cf-accent)] border-[var(--cf-accent)] text-white"
+        : "bg-white border-[var(--cf-line)] text-[var(--cf-ink-2)] hover:border-[var(--cf-accent)] hover:text-[var(--cf-ink)]"
     }`;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <SettingGroup title="翻译引擎">
         <SettingRow
           settingId="translate-engine"
@@ -316,7 +316,7 @@ export default function TranslateApiPanel() {
               </button>
             </div>
             {activePreset?.note && (
-              <p className="text-[11.5px] leading-relaxed text-[#B45309]">
+              <p className="text-[11.5px] leading-relaxed text-[var(--cf-ochre)]">
                 {activePreset.note}
               </p>
             )}
@@ -394,9 +394,9 @@ export default function TranslateApiPanel() {
               </SettingButton>
             </div>
             {fetchModelsError ? (
-              <p className="text-[11.5px] text-[#B91C1C]">{fetchModelsError}</p>
+              <p className="text-[11.5px] text-[var(--cf-danger)]">{fetchModelsError}</p>
             ) : formConfig.openai.model ? (
-              <p className="text-[11.5px] text-[#5F5E5B]">
+              <p className="text-[11.5px] text-[var(--cf-muted)]">
                 当前：
                 <span className="font-mono">{formConfig.openai.model}</span>
               </p>
@@ -468,7 +468,7 @@ export default function TranslateApiPanel() {
         <SettingRow
           label={
             <span className="inline-flex items-center gap-2">
-              <KeyRound size={13} className="text-[#B45309]" />
+              <KeyRound size={13} className="text-[var(--cf-ochre)]" />
               密钥以明文保存在本机配置文件
             </span>
           }
@@ -483,7 +483,7 @@ export default function TranslateApiPanel() {
             {testSummary && (
               <span
                 className={`truncate ${
-                  testSummary.ok ? "text-[#15803D]" : "text-[#B91C1C]"
+                  testSummary.ok ? "text-[var(--cf-jade)]" : "text-[var(--cf-danger)]"
                 }`}
                 title={testSummary.text}
               >

@@ -144,13 +144,12 @@ function AppIcon({ src, name, active, path = '' }: { src?: string | null; name: 
   const Fallback = isSystem ? Cog : Terminal
   return (
     <div
-      className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 overflow-hidden transition-colors ${
-        src
+      className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 overflow-hidden transition-colors ${src
           ? 'bg-transparent'
           : active
             ? 'bg-[#181715] text-white'
             : 'bg-[#F1EFEA] text-[#181715] border border-[#E8E6E1]'
-      }`}
+        }`}
     >
       {src ? (
         <img src={src} alt="" className="w-8 h-8 object-contain" draggable={false} />
@@ -559,7 +558,7 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
       }
       scroll={false}
     >
-      <div className="flex-1 min-h-0 flex overflow-hidden bg-[#F3F1EC]">
+      <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* ============ 右侧主区 ============ */}
         <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
           {/* 视图标签条：原先的页内左侧栏并入这里，避免与应用级「电脑配置」侧栏重复 */}
@@ -576,9 +575,8 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium transition-all flex items-center gap-2 cursor-pointer ${
-                  tab === id ? 'bg-[#181715] text-white' : 'text-[#55534E] hover:bg-[#181715]/5 hover:text-[#181715]'
-                }`}
+                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium transition-all flex items-center gap-2 cursor-pointer ${tab === id ? 'bg-[#181715] text-white' : 'text-[#55534E] hover:bg-[#181715]/5 hover:text-[#181715]'
+                  }`}
               >
                 <Icon className="w-3.5 h-3.5" />
                 {label}
@@ -669,9 +667,8 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
                     <HardDrive className="w-3.5 h-3.5 text-[#181715]" /> 磁盘
                   </div>
                   {disks[0]?.smart && (
-                    <span className={`text-[11px] px-2 py-0.5 rounded-md font-medium whitespace-nowrap shrink-0 ${
-                      /verified/i.test(disks[0].smart) ? 'bg-[#16A34A]/10 text-[#15803D]' : 'bg-[#D97706]/10 text-[#B45309]'
-                    }`}>
+                    <span className={`text-[11px] px-2 py-0.5 rounded-md font-medium whitespace-nowrap shrink-0 ${/verified/i.test(disks[0].smart) ? 'bg-[#16A34A]/10 text-[#15803D]' : 'bg-[#D97706]/10 text-[#B45309]'
+                      }`}>
                       SMART {/verified/i.test(disks[0].smart) ? '正常' : disks[0].smart}
                     </span>
                   )}
@@ -718,9 +715,8 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
                         key={id}
                         type="button"
                         onClick={() => setFilter(id)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1 cursor-pointer ${
-                          filter === id ? 'bg-[#181715] text-white shadow-sm' : 'text-[#55534E] hover:text-[#181715]'
-                        }`}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1 cursor-pointer ${filter === id ? 'bg-[#181715] text-white shadow-sm' : 'text-[#55534E] hover:text-[#181715]'
+                          }`}
                       >
                         {id === 'high' && <span className="w-1.5 h-1.5 rounded-full bg-[#D97706]" />}
                         {label}
@@ -753,11 +749,10 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
                       type="button"
                       disabled={!selected || selected.isCurrentApp}
                       onClick={() => selected && killGroup(selected)}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 shrink-0 ${
-                        selected && !selected.isCurrentApp
+                      className={`px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 shrink-0 ${selected && !selected.isCurrentApp
                           ? 'bg-[#DC2626] text-white hover:bg-[#B91C1C] cursor-pointer'
                           : 'bg-[#F1EFEA] text-[#6B6862] border border-[#E8E6E1] cursor-not-allowed'
-                      }`}
+                        }`}
                     >
                       <XCircle className="w-3.5 h-3.5" />
                       结束任务
@@ -803,9 +798,8 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
                         return (
                           <div
                             onClick={() => setSelectedKey(isSel ? null : p.key)}
-                            className={`group h-full grid grid-cols-12 gap-2 px-4 items-center border-b border-[#E8E6E1]/60 cursor-pointer transition-colors ${
-                              isSel ? 'bg-[#EFECE6]' : p.isCurrentApp ? 'bg-[#FFF9EF]' : 'hover:bg-[#F7F6F2]'
-                            }`}
+                            className={`group h-full grid grid-cols-12 gap-2 px-4 items-center border-b border-[#E8E6E1]/60 cursor-pointer transition-colors ${isSel ? 'bg-[#EFECE6]' : p.isCurrentApp ? 'bg-[#FFF9EF]' : 'hover:bg-[#F7F6F2]'
+                              }`}
                           >
                             <div className="col-span-4 flex items-center gap-3 min-w-0">
                               <AppIcon src={icons[p.iconPath]} name={p.displayName} active={isSel} path={p.iconPath} />
@@ -914,101 +908,101 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
                   <span className="text-[11px] text-[#6B6862] truncate">CPU 逐核负载与内存构成</span>
                 </div>
                 <div className="flex-1 min-h-0 overflow-y-auto p-4 bg-[#FBFBF9]">
-              <SplitPane
-                storageKey="sys-performance"
-                className="gap-4"
-                paneLabels={['CPU', '内存']}
-                left={
-                <div className={`${CARD} p-5`}>
-                  <div className="flex items-center justify-between mb-4 gap-3">
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-semibold flex items-center gap-2">
-                        <Cpu className="w-4 h-4" />
-                        处理器逻辑核心负载（{live?.cpu.cores.length ?? 0} 线程实时分布）
-                      </h3>
-                      <p className="text-xs text-[#55534E] mt-0.5 truncate" title={cpuLabel}>{cpuLabel}</p>
-                    </div>
-                    <span className="font-mono text-lg font-bold bg-[#181715] text-white px-3 py-1 rounded-xl tabular-nums">
-                      {cpuTotal.toFixed(1)}%
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 my-2">
-                    {(live?.cpu.cores ?? []).map((c, i) => (
-                      <div key={i} className="p-2.5 rounded-xl bg-[#FBFBF9] border border-[#E8E6E1]">
-                        <div className="flex items-center justify-between text-[11px] font-mono">
-                          <span className="text-[#55534E]">CPU #{i}</span>
-                          <span className="font-semibold tabular-nums">{c.toFixed(0)}%</span>
+                  <SplitPane
+                    storageKey="sys-performance"
+                    className="gap-4"
+                    paneLabels={['CPU', '内存']}
+                    left={
+                      <div className={`${CARD} p-5`}>
+                        <div className="flex items-center justify-between mb-4 gap-3">
+                          <div className="min-w-0">
+                            <h3 className="text-sm font-semibold flex items-center gap-2">
+                              <Cpu className="w-4 h-4" />
+                              处理器逻辑核心负载（{live?.cpu.cores.length ?? 0} 线程实时分布）
+                            </h3>
+                            <p className="text-xs text-[#55534E] mt-0.5 truncate" title={cpuLabel}>{cpuLabel}</p>
+                          </div>
+                          <span className="font-mono text-lg font-bold bg-[#181715] text-white px-3 py-1 rounded-xl tabular-nums">
+                            {cpuTotal.toFixed(1)}%
+                          </span>
                         </div>
-                        <div className="h-1.5 w-full bg-[#F1EFEA] rounded-full overflow-hidden mt-2">
-                          <div className="h-full bg-[#181715] rounded-full transition-[width] duration-500" style={{ width: `${c}%` }} />
+                        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 my-2">
+                          {(live?.cpu.cores ?? []).map((c, i) => (
+                            <div key={i} className="p-2.5 rounded-xl bg-[#FBFBF9] border border-[#E8E6E1]">
+                              <div className="flex items-center justify-between text-[11px] font-mono">
+                                <span className="text-[#55534E]">CPU #{i}</span>
+                                <span className="font-semibold tabular-nums">{c.toFixed(0)}%</span>
+                              </div>
+                              <div className="h-1.5 w-full bg-[#F1EFEA] rounded-full overflow-hidden mt-2">
+                                <div className="h-full bg-[#181715] rounded-full transition-[width] duration-500" style={{ width: `${c}%` }} />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="h-24 mt-3 bg-[#FBFBF9] rounded-xl border border-[#E8E6E1] p-2">
+                          <Sparkline data={cpuHist} />
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 pt-4 mt-3 border-t border-[#E8E6E1] text-xs font-mono">
+                          <div><div className="text-[#6B6862] text-[11px]">架构</div><div className="font-semibold mt-0.5">{hardware?.arch.toUpperCase() ?? '--'}</div></div>
+                          <div><div className="text-[#6B6862] text-[11px]">逻辑核心</div><div className="font-semibold mt-0.5">{hardware?.cpuCores ?? '--'}</div></div>
+                          <div><div className="text-[#6B6862] text-[11px]">主频</div><div className="font-semibold mt-0.5">{hardware && hardware.cpuSpeedMhz > 0 ? `${(hardware.cpuSpeedMhz / 1000).toFixed(2)} GHz` : '系统未公开'}</div></div>
                         </div>
                       </div>
-                    ))}
-                  </div>
-                  <div className="h-24 mt-3 bg-[#FBFBF9] rounded-xl border border-[#E8E6E1] p-2">
-                    <Sparkline data={cpuHist} />
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 pt-4 mt-3 border-t border-[#E8E6E1] text-xs font-mono">
-                    <div><div className="text-[#6B6862] text-[11px]">架构</div><div className="font-semibold mt-0.5">{hardware?.arch.toUpperCase() ?? '--'}</div></div>
-                    <div><div className="text-[#6B6862] text-[11px]">逻辑核心</div><div className="font-semibold mt-0.5">{hardware?.cpuCores ?? '--'}</div></div>
-                    <div><div className="text-[#6B6862] text-[11px]">主频</div><div className="font-semibold mt-0.5">{hardware && hardware.cpuSpeedMhz > 0 ? `${(hardware.cpuSpeedMhz / 1000).toFixed(2)} GHz` : '系统未公开'}</div></div>
-                  </div>
-                </div>
 
-                }
-                right={
-                <div className={`${CARD} p-5 flex flex-col`}>
-                  <div className="flex items-center justify-between mb-4 gap-3">
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-semibold flex items-center gap-2">
-                        <Database className="w-4 h-4" />
-                        物理内存池分配拓扑（{formatBytes(totalBytes)}）
-                      </h3>
-                      <p className="text-xs text-[#55534E] mt-0.5">实时追踪应用活跃内存、可回收文件缓存与内核联线内存</p>
-                    </div>
-                    {hardware?.memoryReleaseSupported && (
-                      <button
-                        type="button"
-                        onClick={handleReleaseMemory}
-                        disabled={releasing}
-                        className="px-3 py-1.5 rounded-xl bg-[#181715] hover:bg-[#2A2926] text-white text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-60 shrink-0"
-                      >
-                        ✨ 释放可回收内存
-                      </button>
-                    )}
-                  </div>
-                  <div className="h-36 w-full bg-[#FBFBF9] rounded-xl border border-[#E8E6E1] p-3">
-                    <Sparkline data={ramHist} color={ramColor} />
-                  </div>
-                  {hasBuckets ? (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 mt-3 border-t border-[#E8E6E1] text-xs font-mono">
-                      {[
-                        ['应用活跃', activeBytes, 'bg-[#181715]', ''],
-                        ['可回收缓存', cachedBytes, 'bg-[#D97706]', 'text-[#D97706]'],
-                        ['完全空闲', freeBytes, 'bg-[#16A34A]', 'text-[#16A34A]'],
-                        ['压缩内存页', compressedBytes, 'bg-[#686662]', ''],
-                      ].map(([label, v, dot, txt]) => (
-                        <div key={label as string} className="p-2.5 rounded-xl bg-[#FBFBF9] border border-[#E8E6E1]">
-                          <div className="text-[#6B6862] text-[11px] flex items-center gap-1.5">
-                            <span className={`w-2 h-2 rounded-full ${dot}`} />{label}
+                    }
+                    right={
+                      <div className={`${CARD} p-5 flex flex-col`}>
+                        <div className="flex items-center justify-between mb-4 gap-3">
+                          <div className="min-w-0">
+                            <h3 className="text-sm font-semibold flex items-center gap-2">
+                              <Database className="w-4 h-4" />
+                              物理内存池分配拓扑（{formatBytes(totalBytes)}）
+                            </h3>
+                            <p className="text-xs text-[#55534E] mt-0.5">实时追踪应用活跃内存、可回收文件缓存与内核联线内存</p>
                           </div>
-                          <div className={`text-sm font-bold mt-1 tabular-nums ${txt}`}>{formatBytes(v as number)}</div>
+                          {hardware?.memoryReleaseSupported && (
+                            <button
+                              type="button"
+                              onClick={handleReleaseMemory}
+                              disabled={releasing}
+                              className="px-3 py-1.5 rounded-xl bg-[#181715] hover:bg-[#2A2926] text-white text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-60 shrink-0"
+                            >
+                              ✨ 释放可回收内存
+                            </button>
+                          )}
                         </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="pt-4 mt-3 border-t border-[#E8E6E1] text-xs text-[#6B6862]">当前平台不提供内存页桶细分</div>
-                  )}
-                  {hasBuckets && (
-                    <div className="mt-3 text-[11px] text-[#6B6862] font-mono">
-                      联线（内核常驻，不可回收）{formatBytes(wiredBytes)}
-                      {overloaded ? ' · 内存占用较高，建议结束大户进程' : ''}
-                    </div>
-                  )}
+                        <div className="h-36 w-full bg-[#FBFBF9] rounded-xl border border-[#E8E6E1] p-3">
+                          <Sparkline data={ramHist} color={ramColor} />
+                        </div>
+                        {hasBuckets ? (
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 mt-3 border-t border-[#E8E6E1] text-xs font-mono">
+                            {[
+                              ['应用活跃', activeBytes, 'bg-[#181715]', ''],
+                              ['可回收缓存', cachedBytes, 'bg-[#D97706]', 'text-[#D97706]'],
+                              ['完全空闲', freeBytes, 'bg-[#16A34A]', 'text-[#16A34A]'],
+                              ['压缩内存页', compressedBytes, 'bg-[#686662]', ''],
+                            ].map(([label, v, dot, txt]) => (
+                              <div key={label as string} className="p-2.5 rounded-xl bg-[#FBFBF9] border border-[#E8E6E1]">
+                                <div className="text-[#6B6862] text-[11px] flex items-center gap-1.5">
+                                  <span className={`w-2 h-2 rounded-full ${dot}`} />{label}
+                                </div>
+                                <div className={`text-sm font-bold mt-1 tabular-nums ${txt}`}>{formatBytes(v as number)}</div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="pt-4 mt-3 border-t border-[#E8E6E1] text-xs text-[#6B6862]">当前平台不提供内存页桶细分</div>
+                        )}
+                        {hasBuckets && (
+                          <div className="mt-3 text-[11px] text-[#6B6862] font-mono">
+                            联线（内核常驻，不可回收）{formatBytes(wiredBytes)}
+                            {overloaded ? ' · 内存占用较高，建议结束大户进程' : ''}
+                          </div>
+                        )}
+                      </div>
+                    }
+                  />
                 </div>
-                }
-              />
-            </div>
               </div>
             </section>
           )}
@@ -1022,70 +1016,70 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
                   <span className="text-[11px] text-[#6B6862] truncate">每个已挂载卷的容量与健康状态</span>
                 </div>
                 <div className="flex-1 min-h-0 overflow-y-auto p-4 bg-[#FBFBF9]">
-              {disks.length === 0 ? (
-                <div className={`${CARD} p-8 text-center text-xs text-[#6B6862]`}>当前环境读取不到磁盘卷信息</div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {disks.map((d, i) => {
-                    const pct = (d.usedBytes / d.totalBytes) * 100
-                    return (
-                      <div key={d.mount} className={`${CARD} p-5 space-y-4`}>
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className={`w-11 h-11 rounded-2xl text-white flex items-center justify-center shrink-0 ${i === 0 ? 'bg-[#181715]' : 'bg-[#2A2926]'}`}>
-                              {i === 0 ? <HardDrive className="w-5 h-5" /> : <Server className="w-5 h-5" />}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <h3 className="font-semibold text-sm truncate">{d.name}</h3>
-                                {(d.protocol || d.solidState != null) && (
-                                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#16A34A]/10 text-[#16A34A]">
-                                    {[d.solidState ? 'SSD' : d.solidState === false ? 'HDD' : null, d.protocol].filter(Boolean).join(' · ')}
-                                  </span>
-                                )}
+                  {disks.length === 0 ? (
+                    <div className={`${CARD} p-8 text-center text-xs text-[#6B6862]`}>当前环境读取不到磁盘卷信息</div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {disks.map((d, i) => {
+                        const pct = (d.usedBytes / d.totalBytes) * 100
+                        return (
+                          <div key={d.mount} className={`${CARD} p-5 space-y-4`}>
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div className={`w-11 h-11 rounded-2xl text-white flex items-center justify-center shrink-0 ${i === 0 ? 'bg-[#181715]' : 'bg-[#2A2926]'}`}>
+                                  {i === 0 ? <HardDrive className="w-5 h-5" /> : <Server className="w-5 h-5" />}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <h3 className="font-semibold text-sm truncate">{d.name}</h3>
+                                    {(d.protocol || d.solidState != null) && (
+                                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#16A34A]/10 text-[#16A34A]">
+                                        {[d.solidState ? 'SSD' : d.solidState === false ? 'HDD' : null, d.protocol].filter(Boolean).join(' · ')}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-xs text-[#55534E] font-mono mt-0.5 truncate" title={d.mount}>
+                                    {[d.fileSystem, d.media, d.mount].filter(Boolean).join(' · ')}
+                                  </p>
+                                </div>
                               </div>
-                              <p className="text-xs text-[#55534E] font-mono mt-0.5 truncate" title={d.mount}>
-                                {[d.fileSystem, d.media, d.mount].filter(Boolean).join(' · ')}
-                              </p>
+                              <span className="font-mono text-xs font-semibold px-2.5 py-1 rounded-lg bg-[#F1EFEA] shrink-0">已用 {pct.toFixed(1)}%</span>
+                            </div>
+                            <div className="space-y-2">
+                              <div className="h-3 w-full rounded-full bg-[#F1EFEA] overflow-hidden flex p-0.5 border border-[#E8E6E1]">
+                                <div
+                                  className={`h-full rounded-full ${pct > 90 ? 'bg-[#DC2626]' : pct > 75 ? 'bg-[#D97706]' : 'bg-[#181715]'}`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                              <div className="flex items-center justify-between text-xs font-mono text-[#55534E]">
+                                <span>总容量: <strong className="text-[#181715]">{formatBytes(d.totalBytes)}</strong></span>
+                                <span>已用: <strong className="text-[#181715]">{formatBytes(d.usedBytes)}</strong></span>
+                                <span>剩余: <strong className="text-[#16A34A]">{formatBytes(d.freeBytes)}</strong></span>
+                              </div>
+                            </div>
+                            <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-[#E8E6E1] text-xs font-mono">
+                              <div className="p-2.5 rounded-xl bg-[#FBFBF9] border border-[#E8E6E1]">
+                                <div className="text-[#6B6862] text-[10px]">设备</div>
+                                <div className="font-semibold mt-0.5 truncate" title={d.device}>{d.device.replace('/dev/', '') || '—'}</div>
+                              </div>
+                              <div className="p-2.5 rounded-xl bg-[#FBFBF9] border border-[#E8E6E1]">
+                                <div className="text-[#6B6862] text-[10px]">介质</div>
+                                <div className="font-semibold mt-0.5">{d.solidState == null ? '—' : d.solidState ? '固态' : '机械'}</div>
+                              </div>
+                              <div className="p-2.5 rounded-xl bg-[#FBFBF9] border border-[#E8E6E1]">
+                                <div className="text-[#6B6862] text-[10px]">SMART</div>
+                                <div className={`font-semibold mt-0.5 ${d.smart && /verified/i.test(d.smart) ? 'text-[#16A34A]' : ''}`}>
+                                  {d.smart ? (/verified/i.test(d.smart) ? '正常' : d.smart) : '—'}
+                                </div>
+                              </div>
                             </div>
                           </div>
-                          <span className="font-mono text-xs font-semibold px-2.5 py-1 rounded-lg bg-[#F1EFEA] shrink-0">已用 {pct.toFixed(1)}%</span>
-                        </div>
-                        <div className="space-y-2">
-                          <div className="h-3 w-full rounded-full bg-[#F1EFEA] overflow-hidden flex p-0.5 border border-[#E8E6E1]">
-                            <div
-                              className={`h-full rounded-full ${pct > 90 ? 'bg-[#DC2626]' : pct > 75 ? 'bg-[#D97706]' : 'bg-[#181715]'}`}
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                          <div className="flex items-center justify-between text-xs font-mono text-[#55534E]">
-                            <span>总容量: <strong className="text-[#181715]">{formatBytes(d.totalBytes)}</strong></span>
-                            <span>已用: <strong className="text-[#181715]">{formatBytes(d.usedBytes)}</strong></span>
-                            <span>剩余: <strong className="text-[#16A34A]">{formatBytes(d.freeBytes)}</strong></span>
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-[#E8E6E1] text-xs font-mono">
-                          <div className="p-2.5 rounded-xl bg-[#FBFBF9] border border-[#E8E6E1]">
-                            <div className="text-[#6B6862] text-[10px]">设备</div>
-                            <div className="font-semibold mt-0.5 truncate" title={d.device}>{d.device.replace('/dev/', '') || '—'}</div>
-                          </div>
-                          <div className="p-2.5 rounded-xl bg-[#FBFBF9] border border-[#E8E6E1]">
-                            <div className="text-[#6B6862] text-[10px]">介质</div>
-                            <div className="font-semibold mt-0.5">{d.solidState == null ? '—' : d.solidState ? '固态' : '机械'}</div>
-                          </div>
-                          <div className="p-2.5 rounded-xl bg-[#FBFBF9] border border-[#E8E6E1]">
-                            <div className="text-[#6B6862] text-[10px]">SMART</div>
-                            <div className={`font-semibold mt-0.5 ${d.smart && /verified/i.test(d.smart) ? 'text-[#16A34A]' : ''}`}>
-                              {d.smart ? (/verified/i.test(d.smart) ? '正常' : d.smart) : '—'}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    )
-                  })}
+                        )
+                      })}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
               </div>
             </section>
           )}
@@ -1118,9 +1112,8 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
                         <button
                           type="button"
                           onClick={() => toggleStartup(item)}
-                          className={`px-3 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer shrink-0 ${
-                            item.enabled ? 'bg-[#181715] text-white' : 'bg-[#F1EFEA] text-[#6B6862] border border-[#E8E6E1]'
-                          }`}
+                          className={`px-3 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer shrink-0 ${item.enabled ? 'bg-[#181715] text-white' : 'bg-[#F1EFEA] text-[#6B6862] border border-[#E8E6E1]'
+                            }`}
                         >
                           {item.enabled ? '已启用' : '已禁用'}
                         </button>

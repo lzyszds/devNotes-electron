@@ -512,7 +512,12 @@ const marketPortfolio: AiAppToolDefinition = {
     if (!api?.marketAccount) return failResult('持仓数据仅桌面版可用')
 
     try {
-      const status = await api.gateCredentialsStatus?.()
+      let status = null
+      try {
+        status = await api.gateCredentialsStatus?.()
+      } catch {
+        // 非 Electron 平台该能力直接抛错，当作「未知」继续，由 marketAccount 自己报不可用
+      }
       if (status && !status.configured) {
         return failResult('尚未配置 Gate API Key，请先在「合约与股票」里填写')
       }

@@ -53,11 +53,12 @@ export const webPlatform: Platform = {
   notifications: {
     show: async (title, body) => {
       try {
-        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          new Notification(title, { body })
-        }
-      } catch {
-        /* ignore */
+        if (typeof Notification === 'undefined') return { ok: false, reason: 'unsupported' }
+        if (Notification.permission !== 'granted') return { ok: false, reason: 'denied' }
+        new Notification(title, { body })
+        return { ok: true }
+      } catch (e) {
+        return { ok: false, reason: e instanceof Error ? e.message : 'unknown' }
       }
     },
   },

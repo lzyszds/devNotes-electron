@@ -47,7 +47,7 @@ import {
 import BookmarkNoteDialog from "./markdown/BookmarkNoteDialog";
 import type { ReadingBookmark } from "../../utils/notesStore";
 import { useToast } from "../ui/Toast";
-import { dismissAppSplash, setAppSplashProgress } from "../../utils/splash";
+import { markAppSplashReady, setAppSplashProgress } from "../../utils/splash";
 
 /** 滚动超过这个距离才值得把「返回顶部」露出来 */
 const BACK_TO_TOP_THRESHOLD = 120;
@@ -77,14 +77,19 @@ export default function NotesTool() {
   const [mode, setMode] = useState<EditorMode>(getEditorMode);
   useEffect(() => subscribeEditorMode(setMode), []);
 
-  // 真实推进启动遮罩的笔记加载里程碑，直到空库视图或编辑器内核真正就绪才退场
+  /*
+   * 真实推进启动遮罩的笔记加载里程碑，直到空库视图或编辑器内核真正就绪才退场。
+   *
+   * 应用首屏是「概览」，笔记模块只在用户真的切过去时才挂载；此时启动页早已退场，
+   * 所以这几个调用在常态下是空操作，保留是为了「冷启动直接深链接到笔记」那条路径。
+   */
   useEffect(() => {
     if (!ready) {
       setAppSplashProgress(0.62, "正在读取本地笔记…", 0.84);
       return;
     }
     if (!activeNote) {
-      const frame = requestAnimationFrame(() => dismissAppSplash());
+      const frame = requestAnimationFrame(() => markAppSplashReady());
       return () => cancelAnimationFrame(frame);
     }
     setAppSplashProgress(
@@ -417,7 +422,7 @@ export default function NotesTool() {
 
   if (!ready) {
     return (
-      <div className="flex h-full items-center justify-center bg-white">
+      <div className="flex h-full items-center justify-center">
         <DevToolboxLoader title="正在载入文档…" subtitle="编辑器引擎与正文内容初始化中" />
       </div>
     );
@@ -425,7 +430,7 @@ export default function NotesTool() {
 
   if (!activeNote) {
     return (
-      <div className="flex h-full items-center justify-center bg-white  text-[#9A9996] text-xs font-medium">
+      <div className="flex h-full items-center justify-center text-[var(--cf-faint)] text-xs font-medium">
         暂无选中的笔记，请在左侧新建或选择笔记
       </div>
     );
@@ -465,7 +470,7 @@ export default function NotesTool() {
   return (
     <div
       ref={rootRef}
-      className={`w-full h-full min-h-0 flex flex-col bg-white  overflow-hidden select-none ${
+      className={`w-full h-full min-h-0 flex flex-col overflow-hidden select-none ${
         previewing
           ? "fe-fade fe-preview fixed inset-0 z-[70]"
           : fullscreen
@@ -580,7 +585,7 @@ export default function NotesTool() {
       )}
 
       {/* 预览态把工具条全收掉了，退出入口只留这一颗（以及 Esc）。
-          配色刻意与文档条同源（实色 bg-[#FBFBFA] / 
+          配色刻意与文档条同源（实色 bg-[var(--cf-glass-fill)] / 
           带透明度后缀的 bg-white/70 命中不了 html[data-theme='…'] .bg-white 那批主题覆盖 */}
       {previewing && (
         <div className="absolute right-5 top-4 z-30">
@@ -589,7 +594,7 @@ export default function NotesTool() {
               type="button"
               onClick={togglePreview}
               aria-label="退出预览"
-              className="flex items-center gap-1.5 rounded-full border border-[#E6E6E3]/80 bg-[#FBFBFA] px-3 py-1.5 text-[11px] font-medium text-[#787774] shadow-xs transition-colors hover:bg-[#F3F3F1] hover:text-brand-600     "
+              className="flex items-center gap-1.5 rounded-full border border-[var(--cf-line)]/80 bg-[var(--cf-glass-fill)] px-3 py-1.5 text-[11px] font-medium text-[var(--cf-muted)] shadow-xs transition-colors hover:bg-[var(--cf-wash)] hover:text-[var(--cf-accent)]"
             >
               <Minimize2 className="w-3.5 h-3.5" />
               退出预览

@@ -1,14 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Segmented, ToolShellHeaderSlot } from '../ui'
 import type { JsonToolboxMode } from '../../types'
 
 /*
  * JSON 工具箱：美化 / 比对 / 多语 三件合一。
  *
  * 三个子工具本体零改动（各自带着自己的 ToolShell、历史与状态），
- * 这里只做两件事：把模式切换经 ToolShellHeaderSlot 塞进子工具顶栏，
- * 以及「保活挂载」——切模式不重挂载，格式化历史、比对输入、多语草稿全都在。
- * 不再单独占一行切换条：那条横条会把全局顶栏节奏顶松。
+ * 这里只做「保活挂载」——切模式不重挂载，格式化历史、比对输入、多语草稿全都在。
+ * 模式切换已经内建在子工具自己的工具栏里，不再由外层往标题栏插槽塞一份。
  */
 
 const JsonFormatTool = lazy(() => import('./JsonFormatTool'))
@@ -66,17 +64,7 @@ export default function JsonToolbox() {
   }, [mode])
 
   return (
-    <ToolShellHeaderSlot
-      content={
-        <Segmented
-          value={mode}
-          options={MODES}
-          onChange={setMode}
-          className="flex-shrink-0"
-        />
-      }
-    >
-      <div className="h-full min-h-0 relative bg-[#FFFFFF] text-[#191918]">
+    <div className="h-full min-h-0 relative bg-transparent text-[var(--cf-ink)]">
         {MODES.map((m) =>
           visited.has(m.value) ? (
             <div
@@ -95,7 +83,6 @@ export default function JsonToolbox() {
             </div>
           ) : null
         )}
-      </div>
-    </ToolShellHeaderSlot>
+    </div>
   )
 }

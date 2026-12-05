@@ -1,0 +1,487 @@
+/*
+ * 冷白 · 玻璃 · 靛蓝（设计稿见 .oil-ui/cold-glass）
+ *
+ * 全部走 --cf-* 变量，不覆盖项目原有的 warm-* / shadcn 语义色：
+ * 业务组件里写死的暖灰色仍然成立，只有外壳（顶栏、导航、主画布、面板）
+ * 和少数共用控件改成玻璃语法。要整仓统一再逐步把工具页接过来。
+ *
+ * 玻璃只有背后有颜色才“透”得出来，所以 .cf-backdrop 的光斑是结构的一部分。
+ */
+:root {
+  --cf-desk: #F2F4F8;
+  --cf-sheet: #FFFFFF;
+  --cf-wash: #F1F3F8;
+  --cf-wash-strong: #E8ECF4;
+  --cf-ink: #11151C;
+  --cf-ink-2: #3A4350;
+  --cf-muted: #5B6474;
+  --cf-faint: #6E7787;
+  --cf-line: rgba(17, 21, 28, .07);
+  --cf-line-soft: rgba(17, 21, 28, .055);
+  --cf-line-strong: rgba(17, 21, 28, .14);
+  --cf-accent: #3B5BD9;
+  --cf-accent-deep: #2A44B4;
+  --cf-accent-wash: #EDF1FE;
+  --cf-jade: #1F7A68;
+  --cf-jade-wash: #E8F5F1;
+  --cf-danger: #D1453B;
+  --cf-danger-wash: #FDECEA;
+  --cf-ochre: #9A6A14;
+  --cf-ochre-wash: #FCF3E2;
+  --cf-plum: #7A55D2;
+  --cf-plum-wash: #F1EDFC;
+  --cf-cat-work: #3B5BD9;
+  --cf-cat-life: #0E8A6E;
+  --cf-cat-important: #D1453B;
+  --cf-cat-reminder: #7A55D2;
+  --cf-cat-code: #9A6A14;
+
+  --cf-glass: rgba(255, 255, 255, .66);
+  --cf-glass-strong: rgba(255, 255, 255, .82);
+  --cf-glass-line: rgba(255, 255, 255, .9);
+  --cf-glass-fill: rgba(255, 255, 255, .5);
+  --cf-blur: 22px;
+  --cf-shadow-float: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 1px 2px rgba(17, 21, 28, .04), 0 18px 40px -18px rgba(23, 31, 53, .22);
+  --cf-shadow-lift: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 2px 6px rgba(17, 21, 28, .06), 0 26px 60px -22px rgba(23, 31, 53, .34);
+  --cf-shadow-tile: 0 1px 0 rgba(255, 255, 255, .95) inset, 0 1px 2px rgba(17, 21, 28, .05), 0 10px 24px -16px rgba(23, 31, 53, .28);
+  --cf-glow: 0 0 0 1px rgba(59, 91, 217, .42), 0 10px 26px -12px rgba(59, 91, 217, .45);
+  --cf-ease: cubic-bezier(.2, .7, .2, 1);
+}
+
+/* 光斑：三个大圆模糊后铺在台面下 */
+.cf-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: linear-gradient(180deg, #F7F8FC 0%, #EFF2F9 100%);
+  transition: opacity .4s ease;
+}
+
+.cf-backdrop::before,
+.cf-backdrop::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(90px);
+}
+
+.cf-backdrop::before {
+  width: 62vw;
+  height: 62vw;
+  left: -14vw;
+  top: -28vw;
+  background: radial-gradient(circle at 50% 50%, rgba(99, 132, 255, .40), rgba(99, 132, 255, 0) 68%);
+}
+
+.cf-backdrop::after {
+  width: 54vw;
+  height: 54vw;
+  right: -16vw;
+  top: -14vw;
+  background: radial-gradient(circle at 50% 50%, rgba(120, 224, 205, .36), rgba(120, 224, 205, 0) 68%);
+}
+
+.cf-backdrop .cf-orb {
+  position: absolute;
+  width: 48vw;
+  height: 48vw;
+  left: 26vw;
+  bottom: -30vw;
+  border-radius: 50%;
+  filter: blur(100px);
+  background: radial-gradient(circle at 50% 50%, rgba(255, 178, 214, .32), rgba(255, 178, 214, 0) 70%);
+}
+
+/* 面板是玻璃时，背后的光斑才有意义；浅色台面页（笔记、工具集）把光斑调淡 */
+.cf-backdrop--calm {
+  opacity: .45;
+}
+
+/* ---------------- 顶栏：悬浮玻璃胶囊 ---------------- */
+.cf-topbar {
+  background: var(--cf-glass) !important;
+  border: 0 !important;
+  border-radius: 999px;
+  box-shadow: var(--cf-shadow-float);
+  backdrop-filter: blur(var(--cf-blur)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--cf-blur)) saturate(160%);
+  margin: 0 !important;
+}
+
+.cf-topbar .cf-seal {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1;
+  font-weight: 700;
+  padding-bottom: 1px;
+  background: linear-gradient(150deg, #5B7BF0 0%, #3B5BD9 60%, #2F49C4 100%);
+  box-shadow: 0 6px 14px -6px rgba(59, 91, 217, .7), 0 1px 0 rgba(255, 255, 255, .35) inset;
+}
+
+.cf-topbar .cf-brand {
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -.01em;
+  color: var(--cf-ink);
+}
+
+.cf-topbar .cf-divider {
+  width: 1px;
+  height: 14px;
+  background: rgba(17, 21, 28, .1);
+}
+
+.cf-topbar .cf-crumb {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--cf-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.cf-topbar .cf-crumb .here {
+  color: var(--cf-ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cf-topbar .cf-cmd {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  min-width: 196px;
+  padding: 0 6px 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(17, 21, 28, .06);
+  background: rgba(255, 255, 255, .72);
+  color: var(--cf-muted);
+  font-size: 12px;
+  box-shadow: 0 1px 2px rgba(17, 21, 28, .04);
+  transition: border-color .18s ease, color .18s ease, background .18s ease;
+  cursor: pointer;
+}
+
+.cf-topbar .cf-cmd:hover {
+  border-color: rgba(17, 21, 28, .12);
+  background: #fff;
+  color: var(--cf-ink);
+}
+
+.cf-topbar .cf-cmd .ph {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 窄窗里命令入口只留一枚圆形放大镜按钮 */
+@media (max-width: 767px) {
+  .cf-topbar .cf-cmd {
+    min-width: 0;
+    width: 30px;
+    padding: 0;
+    justify-content: center;
+    flex: none;
+  }
+}
+
+.cf-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  line-height: 1;
+  color: var(--cf-muted);
+  background: var(--cf-wash);
+  border: 1px solid rgba(17, 21, 28, .06);
+  white-space: nowrap;
+}
+
+.cf-icon-btn {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cf-muted);
+  transition: background .18s ease, color .18s ease, border-color .18s ease;
+  cursor: pointer;
+}
+
+.cf-icon-btn:hover {
+  background: rgba(17, 21, 28, .05);
+  color: var(--cf-ink);
+}
+
+.cf-icon-btn[aria-pressed="true"] {
+  background: var(--cf-accent-wash);
+  color: var(--cf-accent);
+}
+
+/* 圆角标尺：浮层/胶囊用 999 整圆，导航行与列表行 10px，卡片 12px，页面瓷片 22px。
+   导航行之前是整圆，和二级侧栏 10px 的笔记/会话条目并排时角半径跳一档。 */
+/* ---------------- 导航：文字直接落在光斑上，当前项白色浮起 ---------------- */
+.cf-nav {
+  padding: 2px 2px 0;
+}
+
+.cf-nav-label {
+  padding: 14px 10px 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--cf-muted);
+  letter-spacing: .04em;
+}
+
+.cf-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  color: var(--cf-ink-2);
+  /* <button> 的 UA 样式是 text-align: center，名称盒子又被 flex 撑满整行，
+     不显式左对齐的话文字会在图标右侧一大段空白里居中 */
+  text-align: left;
+  white-space: nowrap;
+  transition: background .18s ease, color .18s ease, box-shadow .18s ease;
+  cursor: pointer;
+}
+
+.cf-nav-item .icon {
+  color: var(--cf-muted);
+  transition: color .18s ease;
+  flex: none;
+}
+
+/* 导航受 188px 栏宽约束：超长中文名截断，完整名称由右键菜单承担 */
+.cf-nav-item .name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cf-nav-item:hover {
+  background: rgba(255, 255, 255, .55);
+  color: var(--cf-ink);
+}
+
+.cf-nav-item[aria-current="page"] {
+  background: #fff;
+  color: var(--cf-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(17, 21, 28, .08), inset 0 0 0 1px rgba(255, 255, 255, .7);
+}
+
+.cf-nav-item[aria-current="page"] .icon {
+  color: var(--cf-accent);
+}
+
+.cf-nav-me {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 4px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.cf-nav-me:hover {
+  background: rgba(255, 255, 255, .5);
+}
+
+.cf-nav-me .av {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: linear-gradient(140deg, #2A3340, #11151C);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .85);
+}
+
+/* ---------------- 主画布：一张大玻璃瓷片 ---------------- */
+.cf-sheet {
+  background:
+    radial-gradient(720px 260px at 100% -8%, rgba(99, 132, 255, .12), rgba(99, 132, 255, 0) 68%),
+    radial-gradient(520px 220px at 0% 0%, rgba(120, 224, 205, .08), rgba(120, 224, 205, 0) 70%),
+    var(--cf-glass-strong) !important;
+}
+
+/* 画布是一张浮起的大瓷片，四角都圆，和悬浮顶栏同一套浮层语法 */
+.cf-sheet {
+  border-radius: 22px;
+  box-shadow: var(--cf-shadow-float);
+}
+
+/* ---------------- 右栏：一列玻璃卡 ---------------- */
+.cf-rail-card {
+  flex: none;
+  border-radius: 16px;
+  padding: 13px 15px;
+  background: var(--cf-glass-fill);
+  box-shadow: var(--cf-shadow-float);
+  backdrop-filter: blur(var(--cf-blur)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--cf-blur)) saturate(150%);
+}
+
+.cf-rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cf-rail-head .l {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cf-ink);
+}
+
+.cf-rail-head .l .icon {
+  color: var(--cf-accent);
+  flex: none;
+}
+
+.cf-rail-hero {
+  flex: none;
+  border-radius: 18px;
+  padding: 14px 16px;
+  color: #fff;
+  background: linear-gradient(155deg, #5B7BF0 0%, #3B5BD9 58%, #2F49C4 100%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .28) inset, 0 18px 38px -20px rgba(59, 91, 217, .85);
+}
+
+.cf-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .1em;
+  color: var(--cf-faint);
+  text-transform: uppercase;
+}
+
+/* ---------------- 共用小控件（与设计稿同一件语法） ---------------- */
+.cf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--cf-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease;
+  cursor: pointer;
+}
+
+.cf-chip:hover {
+  color: var(--cf-ink);
+  background: rgba(255, 255, 255, .6);
+}
+
+.cf-chip[aria-selected="true"],
+.cf-chip[aria-pressed="true"] {
+  color: var(--cf-ink);
+  font-weight: 600;
+  background: #fff;
+  border-color: rgba(17, 21, 28, .06);
+  box-shadow: 0 1px 2px rgba(17, 21, 28, .08), inset 0 0 0 1px rgba(255, 255, 255, .7);
+}
+
+.cf-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--cf-cat-work);
+}
+
+.cf-dot--life {
+  background: var(--cf-cat-life);
+}
+
+.cf-dot--important {
+  background: var(--cf-cat-important);
+}
+
+.cf-dot--reminder {
+  background: var(--cf-cat-reminder);
+}
+
+.cf-dot--code {
+  background: var(--cf-cat-code);
+}
+
+.cf-dot--ok {
+  background: var(--cf-jade);
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .cf-topbar,
+  .cf-sheet,
+  .cf-rail-card {
+    transition: none;
+  }
+}
+
+/*
+ * 窄窗导航卡复用 .cf-nav-item，但卡片比 188px 左栏宽得多、文案更少，
+ * 名称居中会和图标拉出一大段空洞 —— 这里只让文字左对齐、拉高行距。
+ */
+.cf-nav-sheet .cf-nav-item {
+  height: 40px;
+  font-size: 13.5px;
+  padding: 0 12px;
+  text-align: left;
+}
+
+.cf-nav-sheet .cf-nav-item .name {
+  flex: 1 1 auto;
+  text-align: left;
+}
+
+.cf-nav-sheet .cf-nav-label {
+  padding: 12px 12px 4px;
+}

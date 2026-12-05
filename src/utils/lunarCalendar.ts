@@ -259,7 +259,7 @@ const LUNAR_FESTIVALS: Record<string, { name: string; isHoliday?: boolean }> = {
  * 2025–2026 中国国务院法定节假日放假与调休安排表
  * rest = 法定放假休息，work = 周末补班
  */
-const STATUTORY_SCHEDULE: Record<string, { type: 'rest' | 'work'; label: string }> = {
+export const STATUTORY_SCHEDULE: Record<string, { type: 'rest' | 'work'; label: string }> = {
   // 2025
   '2025-01-01': { type: 'rest', label: '元旦' },
   '2025-01-26': { type: 'work', label: '春节补班' },
@@ -699,3 +699,31 @@ export function getDayWorkStatus(
   })
   return singleRest ? 'work' : 'rest'
 }
+
+/** ISO 周序号（周一为一周之首），日历「第 N 周」刻码用 */
+export function getIsoWeek(date: Date): number {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+  d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7))
+  const firstThursday = new Date(d.getFullYear(), 0, 4)
+  return 1 + Math.round(((d.getTime() - firstThursday.getTime()) / 86400000 - 3 + ((firstThursday.getDay() + 6) % 7)) / 7)
+}
+
+
+/** 从 dateKey 起往后找最近一个节气（同一天也算），日历头部「距大雪 3 天」用 */
+export function getNextSolarTerm(dateKey: string): { name: string; dateKey: string; days: number } | null {
+  const start = parseDateKey(dateKey)
+  const probe = new Date(start.getFullYear(), start.getMonth(), start.getDate())
+  probe.setDate(probe.getDate() - 4)
+  for (let i = 0; i < 66; i++) {
+    const cur = new Date(probe.getFullYear(), probe.getMonth(), probe.getDate() + i)
+    const term = getSolarTerm(cur.getFullYear(), cur.getMonth() + 1, cur.getDate())
+    if (!term) continue
+    const key = formatDateKey(cur)
+    const days = Math.round((Date.UTC(cur.getFullYear(), cur.getMonth(), cur.getDate()) - Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / 86400000)
+    if (days >= 0) return { name: term, dateKey: key, days }
+  }
+  return null
+}
+
+/** 数字转中文（月标题的「腊月」用）：11 → 十一，12 → 十二 */
+export const CN_MONTH_NUMBERS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二']

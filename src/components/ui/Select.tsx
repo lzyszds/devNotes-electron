@@ -169,7 +169,9 @@ export default function Select<T extends string | number = string>({
       className={cn(
         triggerSizes[size],
         "w-full rounded-[7px] border border-[#E6E6E3] bg-white text-[#191918] placeholder:text-[#9B9A97] outline-none transition-all",
-        "shadow-none focus:border-[#1C1C1C] focus:ring-1 focus:ring-[#1C1C1C]",
+        /* 聚焦环跟 Input / Button 统一：靛蓝 20% 的细环 + 靛蓝描边。
+           原来是 #1C1C1C 纯黑 1px 环，在暖灰底上像给控件套了根黑铁丝。 */
+        "shadow-none focus:border-[var(--cf-accent)] focus:ring-2 focus:ring-[var(--cf-accent)]/20",
         disabled && "opacity-50 cursor-not-allowed",
         className
       )}

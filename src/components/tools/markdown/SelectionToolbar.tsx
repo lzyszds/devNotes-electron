@@ -87,7 +87,7 @@ function SwatchGrid({
     // 拦住 mousedown，否则点色块会让编辑区失焦、选区随即消失
     <div
       onMouseDown={(event) => event.preventDefault()}
-      className="mb-1 grid grid-cols-8 gap-1 rounded-lg border border-[#E6E6E3]/80 bg-white p-1.5 shadow-lg  "
+      className="mb-1 grid grid-cols-8 gap-1 rounded-lg border border-[var(--cf-line)]/80 bg-white p-1.5 shadow-lg  "
     >
       {colors.map((color) => (
         <button
@@ -357,7 +357,7 @@ export default function SelectionToolbar({
           {panel === 'size' && (
             <div
               onMouseDown={(event) => event.preventDefault()}
-              className="mb-1 flex items-center gap-0.5 rounded-lg border border-[#E6E6E3]/80 bg-white px-1 py-0.5 shadow-lg  "
+              className="mb-1 flex items-center gap-0.5 rounded-lg border border-[var(--cf-line)]/80 bg-white px-1 py-0.5 shadow-lg  "
             >
               {FONT_SIZES.map((item) => (
                 <button
@@ -365,7 +365,7 @@ export default function SelectionToolbar({
                   type="button"
                   title={`${item.label}（${item.px}px）`}
                   onClick={() => pickSize(item.px)}
-                  className="rounded-md px-2 py-1 text-[#787774] transition-colors hover:bg-[#F3F3F1] hover:text-[#191918]   "
+                  className="rounded-md px-2 py-1 text-[var(--cf-muted)] transition-colors hover:bg-[var(--cf-wash)] hover:text-[var(--cf-ink)]   "
                 >
                   <span style={{ fontSize: `${Math.round(item.px * 0.7)}px` }}>{item.label}</span>
                 </button>
@@ -382,7 +382,7 @@ export default function SelectionToolbar({
               // 方向随浮条变（见上），间距的 mb/mt 也跟着换；限高防止长内容撑出窗口
               className={`${
                 panel === 'ai' ? 'mt-1' : 'mb-1'
-              } max-h-[min(60vh,320px)] w-[260px] overflow-y-auto rounded-lg border border-[#E6E6E3]/80 bg-white p-1 shadow-lg  `}
+              } max-h-[min(60vh,320px)] w-[260px] overflow-y-auto rounded-lg border border-[var(--cf-line)]/80 bg-white p-1 shadow-lg  `}
             >
               {NOTE_AI_ACTIONS.map((action) => {
                 const busy = aiRunning === action.id
@@ -401,18 +401,18 @@ export default function SelectionToolbar({
                         if (action.needsInput && !aiInput.trim()) return
                         void runAi(action, aiInput.trim())
                       }}
-                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[#F3F3F1] disabled:opacity-60 "
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[var(--cf-wash)] disabled:opacity-60 "
                     >
                       {busy ? (
-                        <Loader2 className="h-3.5 w-3.5 flex-shrink-0 animate-spin text-brand-600 " />
+                        <Loader2 className="h-3.5 w-3.5 flex-shrink-0 animate-spin text-[var(--cf-accent)] " />
                       ) : (
-                        <Sparkles className="h-3.5 w-3.5 flex-shrink-0 text-brand-600 " />
+                        <Sparkles className="h-3.5 w-3.5 flex-shrink-0 text-[var(--cf-accent)] " />
                       )}
                       <span className="flex flex-col">
-                        <span className="text-xs font-medium text-[#191918] ">
+                        <span className="text-xs font-medium text-[var(--cf-ink)] ">
                           {action.label}
                         </span>
-                        <span className="text-[10px] text-[#9A9996]">{action.hint}</span>
+                        <span className="text-[10px] text-[var(--cf-faint)]">{action.hint}</span>
                       </span>
                     </button>
 
@@ -430,14 +430,14 @@ export default function SelectionToolbar({
                             }
                           }}
                           placeholder={action.inputPlaceholder}
-                          className="w-full rounded-md border border-[#E6E6E3] px-2 py-1 text-xs outline-none focus:border-brand-500   "
+                          className="w-full rounded-md border border-[var(--cf-line)] px-2 py-1 text-xs outline-none focus:border-[var(--cf-accent)]   "
                         />
                       </div>
                     )}
                   </div>
                 )
               })}
-              <p className="px-2 pb-1 pt-1 text-[10px] leading-relaxed text-[#9A9996]">
+              <p className="px-2 pb-1 pt-1 text-[10px] leading-relaxed text-[var(--cf-faint)]">
                 使用「设置 → AI 渠道」里的模型；未配置时会报错。
               </p>
             </div>

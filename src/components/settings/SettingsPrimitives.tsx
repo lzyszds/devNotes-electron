@@ -14,10 +14,10 @@ import { cn } from "../../lib/utils";
 
 /*
  * ==========================================================================
- * 设置弹窗统一视觉原语（Notion 极简暖灰阶工作台 · 分组行表体系）
+ * 设置弹窗统一视觉原语（冷白 · 玻璃 · 靛蓝 · 分组行表体系）
  *
  * 所有 7 个设置面板共用这一套行容器、按钮、输入与状态胶囊，避免各面板
- * 自抄一套样式导致暖灰与冷灰（slate-*）、圆角、阴影互相打架。
+ * 自抄一套样式导致暖灰、冷灰（slate-*）与靛蓝互相打架。
  * ==========================================================================
  */
 
@@ -74,7 +74,11 @@ export function SettingsFooterSlot({
   );
 }
 
-/** 分组块：顶上一行低调标题 + 选填右侧元信息，底下是一整张白底圆角行表 */
+/**
+ * 分组块：分组标题 + 白色行表是同一张卡片。
+ * 标题放进卡片内（px-4 与行内文字左缘对齐），卡片外不再漂浮一行小字——
+ * 之前标题悬在卡外、行表贴边，两块各自对齐，读起来像拼接。
+ */
 export function SettingGroup({
   title,
   meta,
@@ -87,18 +91,21 @@ export function SettingGroup({
   className?: string;
 }) {
   return (
-    <section className={cn("flex flex-col gap-2", className)}>
-      <div className="flex items-center justify-between gap-3 px-0.5">
-        <h3 className="text-[11.5px] font-semibold text-[#5F5E5B] tracking-[0.01em]">
+    <section
+      className={cn(
+        "rounded-2xl border border-[var(--cf-line)] bg-white/85 overflow-hidden shadow-[var(--cf-shadow-tile)]",
+        className
+      )}
+    >
+      <div className="flex items-center justify-between gap-3 h-9 px-4 bg-[var(--cf-glass-fill)] border-b border-[var(--cf-line-soft)]">
+        <h3 className="text-[12px] font-semibold text-[var(--cf-ink-2)] tracking-[0.01em]">
           {title}
         </h3>
         {meta && (
-          <span className="text-[11.5px] text-[#686764] truncate">{meta}</span>
+          <span className="text-[11.5px] text-[var(--cf-muted)] truncate">{meta}</span>
         )}
       </div>
-      <div className="rounded-[10px] border border-[#E6E6E3] bg-white divide-y divide-[#EFECE6] overflow-hidden">
-        {children}
-      </div>{" "}
+      <div className="divide-y divide-[var(--cf-line-soft)]">{children}</div>
     </section>
   );
 }
@@ -137,30 +144,30 @@ export function SettingRow({
     <div
       data-setting-id={settingId}
       className={cn(
-        "relative px-4 py-3 min-h-[54px] transition-colors",
+        "relative px-4 py-3.5 transition-colors",
         stack
           ? "flex flex-col items-stretch gap-2.5"
           : "flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-5",
-        sub && "bg-[#F7F7F5] sm:pl-[30px]",
+        sub && "bg-[rgba(17,21,28,0.022)] sm:pl-[30px]",
         disabled && "opacity-45 pointer-events-none",
-        highlighted && "bg-[#FEF9E7]/70",
+        highlighted && "bg-[var(--cf-accent-wash)]/80",
         className
       )}
     >
       {sub && (
         <span
           aria-hidden
-          className="hidden sm:block absolute left-4 top-3 bottom-3 w-0.5 rounded-full bg-[#E6E6E3]"
+          className="hidden sm:block absolute left-4 top-3 bottom-3 w-0.5 rounded-full bg-[var(--cf-line)]"
         />
       )}
 
       <div className="min-w-0 flex-1">
-        <div className="text-[13.5px] font-medium text-[#191918] flex items-center gap-2 flex-wrap">
+        <div className="text-[13.5px] font-medium text-[var(--cf-ink)] flex items-center gap-2 flex-wrap">
           <span>{label}</span>
           {badge}
         </div>
         {description && (
-          <div className="mt-0.5 text-[12px] leading-[1.5] text-[#5F5E5B]">
+          <div className="mt-0.5 text-[12px] leading-[1.5] text-[var(--cf-muted)]">
             {description}
           </div>
         )}
@@ -180,7 +187,7 @@ export function SettingRow({
   );
 }
 
-/** 统一设置按钮：h-8 (32px) + 7px 圆角，炭黑主按钮与白底细框次按钮 */
+/** 统一设置按钮：h-8 (32px)，靛蓝渐变主按钮与白底细框次按钮 */
 export function SettingButton({
   variant = "secondary",
   className,
@@ -191,19 +198,19 @@ export function SettingButton({
 }) {
   const styles = {
     primary:
-      "bg-[#1C1C1C] border-[#1C1C1C] text-white hover:bg-[#2E2E2C] hover:border-[#2E2E2C]",
+      "border-transparent bg-[linear-gradient(150deg,#5B7BF0_0%,#3B5BD9_58%,#2F49C4_100%)] text-white hover:brightness-[1.06] shadow-[0_1px_0_rgba(255,255,255,.28)_inset,0_6px_14px_-8px_rgba(59,91,217,.8)]",
     secondary:
-      "bg-white border-[#E6E6E3] text-[#191918] hover:bg-[#F7F7F5] hover:border-[#D4D4D0]",
-    subtle: "bg-[#F3F3F1] border-[#E6E6E3] text-[#191918] hover:bg-[#EAEAE7]",
+      "bg-white border-[var(--cf-line)] text-[var(--cf-ink)] hover:bg-[var(--cf-wash)]",
+    subtle: "bg-[var(--cf-wash)] border-transparent text-[var(--cf-ink)] hover:bg-[var(--cf-wash-strong)]",
     danger:
-      "bg-white border-[#FECACA] text-[#DC2626] hover:bg-[#FEF2F2] hover:border-[#FCA5A5]",
+      "bg-white border-[var(--cf-danger)]/25 text-[var(--cf-danger)] hover:bg-[var(--cf-danger-wash)]",
   }[variant];
 
   return (
     <button
       type={type}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-[7px] border text-[12.5px] font-medium whitespace-nowrap transition-all active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none cursor-pointer",
+        "inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-full border text-[12.5px] font-medium whitespace-nowrap transition-all active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none cursor-pointer",
         styles,
         className
       )}
@@ -212,7 +219,7 @@ export function SettingButton({
   );
 }
 
-/** 统一设置输入框：h-8 (32px)，炭黑聚焦环 */
+/** 统一设置输入框：h-8 (32px)，靛蓝聚焦环 */
 export function SettingInput({
   mono = false,
   className,
@@ -221,7 +228,7 @@ export function SettingInput({
   return (
     <input
       className={cn(
-        "h-8 w-full px-2.5 rounded-[7px] border border-[#E6E6E3] bg-white text-[#191918] placeholder:text-[#9B9A97] outline-none transition-all focus:border-[#1C1C1C] focus:ring-2 focus:ring-[#1C1C1C]/10",
+        "h-8 w-full px-2.5 rounded-[9px] border border-[var(--cf-line)] bg-white text-[var(--cf-ink)] placeholder:text-[var(--cf-faint)] outline-none transition-all focus:border-[var(--cf-accent)] focus:ring-2 focus:ring-[var(--cf-accent)]/15",
         mono ? "font-mono text-[12.5px]" : "text-[13px]",
         className
       )}
@@ -250,7 +257,7 @@ export function SecretInput({
           type="button"
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? "隐藏内容" : "显示内容"}
-          className="absolute right-1.5 w-6 h-6 rounded-[5px] text-[#5F5E5B] hover:text-[#191918] hover:bg-[#F3F3F1] grid place-items-center transition-colors cursor-pointer"
+          className="absolute right-1.5 w-6 h-6 rounded-full text-[var(--cf-muted)] hover:text-[var(--cf-ink)] hover:bg-[var(--cf-wash)] grid place-items-center transition-colors cursor-pointer"
         >
           {visible ? (
             <EyeOff className="w-3.5 h-3.5" />
@@ -278,7 +285,7 @@ export function SegmentedControl<T extends string | number>({
   return (
     <div
       className={cn(
-        "inline-flex items-center gap-0.5 p-0.5 rounded-[8px] bg-[#F3F3F1] border border-[#E6E6E3]",
+        "inline-flex items-center gap-0.5 p-0.5 rounded-full bg-[rgba(17,21,28,0.045)]",
         className
       )}
     >
@@ -290,10 +297,10 @@ export function SegmentedControl<T extends string | number>({
             type="button"
             onClick={() => onChange(opt.value)}
             className={cn(
-              "h-[26px] px-2.5 rounded-[6px] text-[12.5px] transition-all whitespace-nowrap cursor-pointer",
+              "h-[26px] px-3 rounded-full text-[12.5px] transition-all whitespace-nowrap cursor-pointer",
               active
-                ? "bg-white text-[#191918] font-semibold shadow-2xs"
-                : "text-[#5F5E5B] hover:text-[#191918] font-medium"
+                ? "bg-white text-[var(--cf-ink)] font-semibold shadow-[0_1px_2px_rgba(17,21,28,.08)]"
+                : "text-[var(--cf-muted)] hover:text-[var(--cf-ink)] font-medium"
             )}
           >
             {opt.label}
@@ -315,10 +322,10 @@ export function SettingPill({
   className?: string;
 }) {
   const styles = {
-    neutral: "bg-[#F7F7F5] border-[#E6E6E3] text-[#5F5E5B]",
-    green: "bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D]",
-    amber: "bg-[#FFFBEB] border-[#FDE68A] text-[#B45309]",
-    red: "bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]",
+    neutral: "bg-[var(--cf-wash)] border-transparent text-[var(--cf-muted)]",
+    green: "bg-[var(--cf-jade-wash)] border-transparent text-[var(--cf-jade)]",
+    amber: "bg-[var(--cf-ochre-wash)] border-transparent text-[var(--cf-ochre)]",
+    red: "bg-[var(--cf-danger-wash)] border-transparent text-[var(--cf-danger)]",
   }[tone];
 
   return (
@@ -347,9 +354,9 @@ export function SettingFeedback({
   className?: string;
 }) {
   const styles = {
-    ok: "bg-[#ECFDF5] border-[#BBF7D0] text-[#166534]",
-    err: "bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]",
-    warn: "bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]",
+    ok: "bg-[var(--cf-jade-wash)] border-transparent text-[var(--cf-jade)]",
+    err: "bg-[var(--cf-danger-wash)] border-transparent text-[var(--cf-danger)]",
+    warn: "bg-[var(--cf-ochre-wash)] border-transparent text-[var(--cf-ochre)]",
   }[tone];
 
   return (
@@ -368,9 +375,9 @@ export function SettingFeedback({
 
 /** 设置页统一下拉触发器追加类名（把 Select.tsx 默认 h-9 收成 h-8 对齐） */
 export const SETTING_SELECT_CLS =
-  "h-8 rounded-[7px] border-[#E6E6E3] text-[13px] font-normal shadow-none";
+  "h-8 rounded-[9px] border-[var(--cf-line)] text-[13px] font-normal shadow-none";
 
-/** 设置页专用开关：暖灰未选中轨 (#D4D4D0) + 炭黑选中轨 (#1C1C1C) */
+/** 设置页专用开关：淡墨未选中轨 + 靛蓝选中轨 */
 export function SettingSwitch({
   checked,
   onChange,
@@ -388,7 +395,7 @@ export function SettingSwitch({
       onCheckedChange={onChange}
       disabled={disabled}
       aria-label={ariaLabel}
-      className="data-[state=unchecked]:bg-[#D4D4D0] data-[state=checked]:bg-[#1C1C1C]"
+      className="data-[state=unchecked]:bg-[rgba(17,21,28,0.16)] data-[state=checked]:bg-[var(--cf-accent)]"
     />
   );
 }

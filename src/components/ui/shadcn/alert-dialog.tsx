@@ -36,7 +36,7 @@ const AlertDialogContent = React.forwardRef<
     <AlertDialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed left-[50%] top-[50%] z-50 grid w-full max-w-[400px] translate-x-[-50%] translate-y-[-50%] gap-3.5 rounded-[10px] border border-[#E6E6E3] bg-white p-5 text-[#191918] shadow-[0_20px_50px_-12px_rgba(25,25,24,0.16)] duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
+        "fixed left-[50%] top-[50%] z-50 grid w-full max-w-[400px] translate-x-[-50%] translate-y-[-50%] gap-3.5 rounded-[10px] border border-[var(--cf-line)] bg-white p-5 text-[var(--cf-ink)] shadow-[var(--cf-shadow-float)] duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
         className
       )}
       {...props}
@@ -79,7 +79,7 @@ const AlertDialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <AlertDialogPrimitive.Title
     ref={ref}
-    className={cn("text-[13px] font-bold text-[#191918]", className)}
+    className={cn("text-[13px] font-bold text-[var(--cf-ink)]", className)}
     {...props}
   />
 ))
@@ -91,7 +91,7 @@ const AlertDialogDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <AlertDialogPrimitive.Description
     ref={ref}
-    className={cn("text-xs leading-relaxed text-[#787774] whitespace-pre-line", className)}
+    className={cn("text-xs leading-relaxed text-[var(--cf-muted)] whitespace-pre-line", className)}
     {...props}
   />
 ))

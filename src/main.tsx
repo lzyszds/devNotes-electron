@@ -6,6 +6,8 @@ import { loadTranslateConfig } from './utils/translateConfig'
 import { ConfirmDialogHost } from './components/ui/ConfirmDialog'
 import { dlog } from './utils/debugLog'
 import './index.css'
+// 冷白玻璃外层：靠 --cf-* 变量单独成文件，index.css 里的暖灰变量原样保留
+import './glass.css'
 
 /* 把 renderer 的未捕获错误和 unhandled rejection 转发到主进程日志，
  * 这样 WebView 白屏/卡死时，根原因能在主进程控制台里看到。 */

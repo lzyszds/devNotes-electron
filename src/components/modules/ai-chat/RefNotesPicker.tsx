@@ -84,11 +84,11 @@ export const RefNotesPicker: FC<RefNotesPickerProps> = ({
         sideOffset={8}
         className="flex w-80 flex-col overflow-hidden p-0 sm:w-96"
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-[#E6E6E3] bg-[#FBFBFA] px-3.5 py-2">
-          <span className="text-xs font-semibold text-[#191918]">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--cf-line)] bg-[var(--cf-glass-fill)] px-3.5 py-2">
+          <span className="text-xs font-semibold text-[var(--cf-ink)]">
             引用知识库文章
             {selectedIds.length > 0 ? (
-              <span className="ml-1.5 text-[11px] font-mono font-normal text-[#787774]">
+              <span className="ml-1.5 text-[11px] font-mono font-normal text-[var(--cf-muted)]">
                 已选 {selectedIds.length}
               </span>
             ) : null}
@@ -96,28 +96,28 @@ export const RefNotesPicker: FC<RefNotesPickerProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-md p-1 text-[#787774] transition-colors hover:bg-[#F3F3F1] hover:text-[#191918]"
+            className="cursor-pointer rounded-md p-1 text-[var(--cf-muted)] transition-colors hover:bg-[var(--cf-wash)] hover:text-[var(--cf-ink)]"
             aria-label="关闭"
           >
             <X size={13} />
           </button>
         </div>
 
-        <div className="flex items-center gap-2 border-b border-[#E6E6E3] px-3 py-2">
-          <Search size={12} className="shrink-0 text-[#9A9996]" />
+        <div className="flex items-center gap-2 border-b border-[var(--cf-line)] px-3 py-2">
+          <Search size={12} className="shrink-0 text-[var(--cf-faint)]" />
           <input
             ref={searchRef}
             type="text"
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="搜索文章标题或关键词…"
-            className="w-full bg-transparent text-xs text-[#191918] outline-none placeholder:text-[#9A9996]"
+            className="w-full bg-transparent text-xs text-[var(--cf-ink)] outline-none placeholder:text-[var(--cf-faint)]"
           />
           {search ? (
             <button
               type="button"
               onClick={() => onSearchChange('')}
-              className="cursor-pointer text-[#9A9996] transition-colors hover:text-[#191918]"
+              className="cursor-pointer text-[var(--cf-faint)] transition-colors hover:text-[var(--cf-ink)]"
               aria-label="清空搜索"
             >
               <X size={12} />
@@ -128,8 +128,8 @@ export const RefNotesPicker: FC<RefNotesPickerProps> = ({
         <div className="no-scrollbar max-h-64 min-h-24 flex-1 overflow-y-auto p-1.5">
           {/* 当前正在编辑的笔记置顶，省得每次都要搜一遍自己 */}
           {activeNote && !activeNote.deletedAt && !search ? (
-            <div className="mb-1 border-b border-[#EAEAE7] pb-1.5">
-              <div className="px-1.5 pb-1 text-[10px] font-semibold tracking-wider text-[#787774] uppercase">
+            <div className="mb-1 border-b border-[var(--cf-line)] pb-1.5">
+              <div className="px-1.5 pb-1 text-[10px] font-semibold tracking-wider text-[var(--cf-muted)] uppercase">
                 当前正在编辑
               </div>
               <NoteRow
@@ -141,7 +141,7 @@ export const RefNotesPicker: FC<RefNotesPickerProps> = ({
           ) : null}
 
           {candidates.length === 0 ? (
-            <div className="py-8 text-center text-xs text-[#787774]">未找到匹配的文章</div>
+            <div className="py-8 text-center text-xs text-[var(--cf-muted)]">未找到匹配的文章</div>
           ) : (
             candidates.map((note) => (
               <NoteRow
@@ -154,12 +154,12 @@ export const RefNotesPicker: FC<RefNotesPickerProps> = ({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center justify-between border-t border-[#E6E6E3] bg-[#FBFBFA] px-3 py-1.5">
+        <div className="flex shrink-0 items-center justify-between border-t border-[var(--cf-line)] bg-[var(--cf-glass-fill)] px-3 py-1.5">
           <button
             type="button"
             onClick={onClear}
             disabled={selectedIds.length === 0}
-            className="cursor-pointer text-[11px] text-[#787774] transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-30"
+            className="cursor-pointer text-[11px] text-[var(--cf-muted)] transition-colors hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-30"
           >
             清空
           </button>
@@ -187,12 +187,12 @@ const NoteRow: FC<{
       type="button"
       onClick={() => onToggle(note.id)}
       className={`flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors ${
-        selected ? 'bg-[#F3F3F1]' : 'hover:bg-[#F3F3F1]/60'
+        selected ? 'bg-[var(--cf-wash)]' : 'hover:bg-[var(--cf-wash)]/60'
       }`}
     >
       <span
         className={`mt-0.5 flex size-3.5 shrink-0 items-center justify-center rounded border ${
-          selected ? 'border-[#1C1C1C] bg-[#1C1C1C] text-white' : 'border-[#D4D4D0] bg-white'
+          selected ? 'border-[var(--cf-accent)] bg-[var(--cf-accent)] text-white' : 'border-[var(--cf-line-strong)] bg-white'
         }`}
       >
         {selected ? <Check size={9} strokeWidth={3} /> : null}
@@ -200,13 +200,13 @@ const NoteRow: FC<{
       <span className="min-w-0 flex-1">
         <span
           className={`block truncate text-xs ${
-            selected ? 'font-semibold text-[#191918]' : 'text-[#191918]'
+            selected ? 'font-semibold text-[var(--cf-ink)]' : 'text-[var(--cf-ink)]'
           }`}
         >
           {note.title || '无标题文档'}
         </span>
         {preview ? (
-          <span className="mt-0.5 block truncate text-[11px] text-[#787774]">{preview}</span>
+          <span className="mt-0.5 block truncate text-[11px] text-[var(--cf-muted)]">{preview}</span>
         ) : null}
       </span>
     </button>

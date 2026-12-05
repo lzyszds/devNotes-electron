@@ -89,20 +89,20 @@ export const ModelPicker: FC = () => {
         sideOffset={8}
         className="flex w-72 flex-col overflow-hidden p-0"
       >
-        <div className="flex items-center gap-2 border-b border-[#E6E6E3] bg-[#FBFBFA] px-3 py-2">
-          <Search size={12} className="shrink-0 text-[#9A9996]" />
+        <div className="flex items-center gap-2 border-b border-[var(--cf-line)] bg-[var(--cf-glass-fill)] px-3 py-2">
+          <Search size={12} className="shrink-0 text-[var(--cf-faint)]" />
           <input
             autoFocus
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             placeholder="搜索模型或渠道…"
-            className="w-full bg-transparent text-xs text-[#191918] outline-none placeholder:text-[#9A9996]"
+            className="w-full bg-transparent text-xs text-[var(--cf-ink)] outline-none placeholder:text-[var(--cf-faint)]"
           />
         </div>
 
         <div className="no-scrollbar max-h-64 overflow-y-auto p-1">
           {filtered.length === 0 ? (
-            <div className="py-6 text-center text-[11px] text-[#787774]">
+            <div className="py-6 text-center text-[11px] text-[var(--cf-muted)]">
               没有可用模型，去设置里勾选
             </div>
           ) : (
@@ -116,21 +116,21 @@ export const ModelPicker: FC = () => {
                   onClick={() => void handlePick(option)}
                   className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors ${
                     isActive
-                      ? 'bg-[#F3F3F1] text-[#191918] font-semibold'
-                      : 'text-[#191918] hover:bg-[#F3F3F1]/70'
+                      ? 'bg-[var(--cf-wash)] text-[var(--cf-ink)] font-semibold'
+                      : 'text-[var(--cf-ink)] hover:bg-[var(--cf-wash)]/70'
                   }`}
                 >
                   <span className="min-w-0">
-                    <span className="block truncate text-[12px] font-mono text-[#191918]">
+                    <span className="block truncate text-[12px] font-mono text-[var(--cf-ink)]">
                       {option.model}
                     </span>
                     {showChannel ? (
-                      <span className="block truncate text-[10.5px] text-[#787774] font-normal">
+                      <span className="block truncate text-[10.5px] text-[var(--cf-muted)] font-normal">
                         {option.channelLabel}
                       </span>
                     ) : null}
                   </span>
-                  {isActive ? <Check size={12} className="shrink-0 text-[#1C1C1C]" /> : null}
+                  {isActive ? <Check size={12} className="shrink-0 text-[var(--cf-accent)]" /> : null}
                 </button>
               )
             })

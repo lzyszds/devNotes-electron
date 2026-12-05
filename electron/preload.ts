@@ -13,14 +13,13 @@ import type { MarketNewsItem, MarketQuote, GateAccountData } from './marketData'
 import type { SystemLive, LiveProcess, DiskVolume, StartupItem } from './systemMonitor'
 import type { SystemHardwareInfo, AppProcessMemory, DeveloperToolStatus } from './systemInfo'
 
-export type TrayTitleMode = 'pnl_mem' | 'pnl' | 'equity' | 'memory' | 'ticker' | 'none'
+export type TrayTitleMode = 'dual' | 'mem_cpu' | 'equity' | 'pnl' | 'none'
 
 /** 托盘状态显示配置（与 main.ts 里的 TrayStatusConfig 保持一致，仅类型搬运） */
 interface TrayStatusConfig {
   enabled: boolean
   intervalSec: 5 | 10 | 30
   titleMode?: TrayTitleMode
-  tickerSymbol?: string
   showMarketInMenu?: boolean
 }
 
