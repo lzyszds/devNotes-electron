@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -29,6 +29,56 @@ import {
   SettingSwitch,
   SecretInput,
 } from "./SettingsPrimitives";
+
+/** Cloudflare 控制台里该去哪里找 SYNC_TOKEN（口令的唯一正本在 Worker 变量里，客户端不保存它） */
+const DASHBOARD_WORKERS_URL = "https://dash.cloudflare.com/?to=/:account/workers-and-pages";
+
+/** 口令找回提示：记住口令开关关掉、钥匙串里没存时，用户只能回控制台抄一遍 */
+function SyncTokenRecoverTip() {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="rounded-lg bg-[rgba(17,21,28,0.03)] px-3 py-2.5 text-[12px] leading-[1.65] text-ink-muted">
+      <div className="font-medium text-ink">忘了口令？去 Cloudflare 里找：</div>
+      <ol className="mt-1 list-decimal pl-4 space-y-0.5">
+        <li>
+          打开{" "}
+          <a
+            href={DASHBOARD_WORKERS_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="text-cobalt hover:underline"
+          >
+            Cloudflare 控制台 → Workers &amp; Pages
+          </a>
+          ，点开上面填的 Worker
+        </li>
+        <li>
+          Settings → Variables and Secrets → 找到{" "}
+          <code className="font-mono text-ink">SYNC_TOKEN</code>，点铅笔图标：值是明文，可以查看和复制
+        </li>
+        <li>改过 SYNC_TOKEN 后，这里也要填新值，两边必须一致</li>
+        <li className="list-none pl-0 text-ink/70">
+          首次填好后保存一次即可：之后「在本机记住口令」会把口令存进系统钥匙串，下次不用再找
+        </li>
+      </ol>
+      <button
+        type="button"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(DASHBOARD_WORKERS_URL);
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 2000);
+          } catch {
+            /* 剪贴板不可用：上面的链接本身可以点 */
+          }
+        }}
+        className="mt-1.5 text-cobalt hover:underline"
+      >
+        {copied ? "链接已复制" : "复制控制台链接"}
+      </button>
+    </div>
+  );
+}
 
 /**
  * 全局设置 · 备份与恢复（纯 Cloudflare 版）
@@ -76,6 +126,24 @@ export default function BackupPanel() {
     setRememberState(syncSecretsInfo.remembered);
   }, [syncSecretsInfo.remembered]);
 
+  /*
+   * 「记住口令」默认开启。
+   *
+   * 以前是默认关：口令只活在本次运行里，重启就得回 Cloudflare 控制台翻 SYNC_TOKEN，
+   * 用户实际就是每次都在忘。钥匙串可用时默认写进去（用户仍可随时关掉，关掉会清钥匙串）。
+   * 只处理「还没存过」的情况：存过就尊重现有选择；系统没有钥匙串时保持 false。
+   */
+  const rememberDefaultAppliedRef = useRef(false);
+  const rememberTouchedRef = useRef(false);
+  useEffect(() => {
+    if (!rememberDefaultAppliedRef.current) {
+      if (!syncSecretsInfo.available || syncSecretsInfo.remembered) return;
+      rememberDefaultAppliedRef.current = true;
+    }
+    // 只用「用户还没亲手改过」的默认值；改过就别用状态再覆盖他的选择
+    if (!rememberTouchedRef.current) setRememberState(true);
+  }, [syncSecretsInfo.available, syncSecretsInfo.remembered]);
+
   const isConfigured = Boolean(
     cfConfig.enabled && cfConfig.workerUrl && cfConfig.workerToken
   );
@@ -108,6 +176,11 @@ export default function BackupPanel() {
 
   const handleSaveConfig = async () => {
     await updateCfConfig(formConfig, remember);
+    // 记住口令默认开启后，用户可能先填 Worker/口令就保存；此前没存过口令的话，
+    // 主进程还是「本次运行有效」，这里补一次「记住」把它落到钥匙串
+    if (remember && !syncSecretsInfo.remembered) {
+      await setSyncRemember(true);
+    }
     setTestResult({
       ok: true,
       message: remember
@@ -320,6 +393,7 @@ export default function BackupPanel() {
           }
           description="部署 Worker 时在 Variables and Secrets 里配置的同一个口令（建议随机 64 位）"
         >
+          <SyncTokenRecoverTip />
           <SecretInput
             value={formConfig.workerToken}
             onChange={(e) =>
@@ -345,6 +419,7 @@ export default function BackupPanel() {
             checked={remember}
             disabled={!syncSecretsInfo.available}
             onChange={(checked) => {
+              rememberTouchedRef.current = true;
               setRememberState(checked);
               void setSyncRemember(checked);
             }}
