@@ -45,10 +45,34 @@ import ToolPage, { prefetchToolChunk } from "../../pages/ToolPage";
  * 注意：这些模块都有 visited 门槛（首次进入才挂载），lazy 首次渲染会短暂落到
  * Suspense fallback —— fallback 用与内容区同色的纯白，不产生视觉跳变（同 ToolPage）。
  */
-const ProxyPanel = lazy(() => import("../settings/ProxyPanel"));
-const ComputerSuite = lazy(() => import("../modules/computer-suite/ComputerSuite"));
-const MarketBoard = lazy(() => import("../modules/market-board/MarketBoard"));
-const WorkspaceOverview = lazy(() => import("../modules/workspace/WorkspaceOverview"));
+const loadProxyPanel = () => import("../settings/ProxyPanel");
+const loadComputerSuite = () => import("../modules/computer-suite/ComputerSuite");
+const loadMarketBoard = () => import("../modules/market-board/MarketBoard");
+const loadWorkspaceOverview = () => import("../modules/workspace/WorkspaceOverview");
+
+const ProxyPanel = lazy(loadProxyPanel);
+const ComputerSuite = lazy(loadComputerSuite);
+const MarketBoard = lazy(loadMarketBoard);
+const WorkspaceOverview = lazy(loadWorkspaceOverview);
+
+/*
+ * 路由 → lazy chunk 加载器（只收「大模块」，小工具在 ToolPage 的 toolLoaders 里）。
+ * 单独留引用是为了 hover/focus 时能主动把 chunk 拉回来：这些模块（行情看板
+ * 的表格库、代理面板的 framer-motion）体积最大，冷缓存首次进入时最容易在
+ * Suspense 上停一下。预取过一次后，切页前 chunk 基本已经落进模块缓存。
+ */
+const moduleChunkLoaders: Record<string, () => Promise<unknown>> = {
+  "network-proxy": loadProxyPanel,
+  [computerSuiteId]: loadComputerSuite,
+  "market-board": loadMarketBoard,
+  overview: loadWorkspaceOverview,
+};
+
+/** 左栏入口的预取入口：大模块与普通工具各走各的映射，未知 id 静默忽略 */
+function prefetchRouteChunk(id: string): void {
+  prefetchToolChunk(id);
+  void moduleChunkLoaders[id]?.().catch(() => {});
+}
 import {
   ResizableHandle,
   ResizablePanel,
@@ -100,7 +124,7 @@ const SettingsModal = lazy(() => import("../modals/SettingsModal"));
  * 大模块 lazy chunk 的加载占位。
  *
  * 与 ToolPage 同思路：本地 chunk 通常几十毫秒就到，立刻放转圈动画只会闪一下。
- * 先铺与内容区同色、同圆角的纯白（不产生视觉跳变），超过 400ms 还没到才显示加载态。
+ * 先什么都不铺（露出画布本身的暖白瓷片，不再压一块纯白），超过 400ms 还没到才显示加载态。
  */
 function LazyModuleFallback() {
   const [showLoader, setShowLoader] = useState(false);
@@ -109,10 +133,10 @@ function LazyModuleFallback() {
     return () => clearTimeout(timer);
   }, []);
   if (!showLoader) {
-    return <div className="h-full w-full rounded-[inherit] bg-white" />;
+    return <div className="h-full w-full rounded-[inherit]" />;
   }
   return (
-    <div className="h-full w-full flex items-center justify-center bg-white">
+    <div className="h-full w-full flex items-center justify-center">
       <span className="text-xs text-notion-muted">正在加载…</span>
     </div>
   );
@@ -943,6 +967,8 @@ export default function DashboardLayout({
   const cmdItems = useMemo<CmdItem[]>(() => {
     const q = cmdSearch.trim().toLowerCase();
     const openTool = (id: string) => {
+      // ⌘K 选中后会立刻关面板、切页；这里先把目标 chunk 拉起来，和切页并行
+      prefetchRouteChunk(id);
       onOpenTool(id);
       setIsCmdOpen(false);
       setIsSidebarOpen(
@@ -1500,7 +1526,7 @@ export default function DashboardLayout({
                     label={item.label}
                     active={isActive}
                     onClick={() => handleSelectRoute(item)}
-                    onPrefetch={() => prefetchToolChunk(item.id)}
+                    onPrefetch={() => prefetchRouteChunk(item.id)}
                     onContextMenu={
                       item.hasRouteMenu
                         ? (e) => openRouteMenu(item.id as RouteMenuId, e)
@@ -1535,6 +1561,8 @@ export default function DashboardLayout({
               <button
                 type="button"
                 onClick={onOpenStats}
+                onMouseEnter={() => void import("../../pages/Stats")}
+                onFocus={() => void import("../../pages/Stats")}
                 aria-label="使用统计"
                 className="w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs text-ink-muted hover:text-ink hover:bg-white/60 transition-colors cursor-pointer"
               >

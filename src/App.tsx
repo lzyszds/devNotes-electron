@@ -1,5 +1,5 @@
 import { platform } from './platform'
-import { Suspense, lazy, useState, useEffect, useRef } from 'react'
+import { Suspense, lazy, startTransition, useState, useEffect, useRef } from 'react'
 import { useUiPrefsStore } from './store/uiPrefsStore'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import DashboardLayout from './components/layout/DashboardLayout'
@@ -116,13 +116,31 @@ function App() {
     }
 
     tallyTool(toolId)
-    setActiveTabId(toolId)
-    setViewMode('dashboard')
+    /*
+     * 路由切换必须走 transition。
+     *
+     * 目标页是 lazy 的：冷缓存（第一次进这个模块）时它会在渲染中挂起。
+     * 普通更新下 React 会立刻提交新树、把 Suspense 的占位（白底）铺上来，
+     * 这就是「第一次切过去先白一下」。放进 startTransition 后，React 在
+     * chunk 加载期间保留当前这一页，加载完成才整屏换过去，中间没有空白帧。
+     */
+    startTransition(() => {
+      setActiveTabId(toolId)
+      setViewMode('dashboard')
+    })
   }
 
   openToolRef.current = openTool
 
   // 统计页入口仍在侧栏；用量记账沿用 uiPrefsStore，这里只负责切视图
+  /*
+   * 统计页仍是 lazy，但不能套 transition。
+   *
+   * 过渡更新在等待 chunk 时会保留旧的 DashboardLayout 继续显示，用户点了「统计」
+   * 却停在原页面；chunk 到了画布还挂着一层过渡入场（淡入 + 轻微位移），观感不像
+   * 换页，像卡了一下。这里要的就是「点下去立刻换页」：瞬间切走，占位与统计页同为
+   * 暖灰底，chunk 加载期间是整页纯色而不是白屏。
+   */
   const navigateToStats = () => setViewMode('stats')
   const navigateToDashboard = () => setViewMode('dashboard')
   const usageStats = normalizeUsageStats(useUiPrefsStore((s) => s.usageStats))
@@ -132,8 +150,10 @@ function App() {
   }
 
   const navigateToNotes = () => {
-    setActiveTabId('markdown-notes')
-    setViewMode('dashboard')
+    startTransition(() => {
+      setActiveTabId('markdown-notes')
+      setViewMode('dashboard')
+    })
   }
 
   return (
@@ -149,7 +169,18 @@ function App() {
           <TranslateProvider>
             {viewMode === 'stats' && (
               <div className="route-view-enter h-full w-full">
-                <Suspense fallback={<div className="h-full w-full bg-white" />}>
+                {/*
+                 * 统计页只在「还没被加载过」时才会走到这里（切到它之后 DashboardLayout
+                 * 已经卸载、画布空白）。占位不能再是纯白：用统计页自己的暖灰底，
+                 * 标题栏位置留一条同色细条，chunk 到达后接上去不跳色。
+                 */}
+                <Suspense
+                  fallback={
+                    <div className="h-full w-full bg-notion-150">
+                      <div className="h-11" />
+                    </div>
+                  }
+                >
                   <Stats
                     usageStats={usageStats}
                     onBack={navigateToDashboard}

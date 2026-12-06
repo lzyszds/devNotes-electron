@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { takeToolMode, subscribeToolMode, type ModeRequest } from '../utils/toolModeRequest'
 import { dlog } from '../utils/debugLog'
 import DevToolboxLoader from '../components/ui/DevToolboxLoader'
@@ -164,22 +164,31 @@ const toolComponents: Record<string, React.ComponentType<any>> = {
  *
  * 本地加载一个工具的 chunk 通常只要几十毫秒，直接放「正在加载工具…」的动画
  * 会一闪而过 —— 用户看到的是屏幕闪了一下，比什么都不显示更干扰。
- * 所以先空着（纯白底，和工具页同色，不产生任何视觉跳变），
- * 超过 DELAYED_LOADING_MS 还没到（首次构建、冷缓存、机械硬盘）才把动画放出来。
+ * 所以先空着 —— 不铺自己的底色，露出工具页外壳的暖白瓷片（bg-white/45），
+ * 与加载完成后的观感一致；超过 DELAYED_LOADING_MS 还没到（首次构建、冷缓存、
+ * 机械硬盘）才把动画放出来。
  *
  * Timer 在 effect 里起、卸载时清掉：Suspense 提前结束时组件随之卸载，
  * 不会留下一个到点再去 setState 的定时器。
  */
 const DELAYED_LOADING_MS = 400
 
-function ToolLoading() {
+function ToolLoading({ onSlow }: { onSlow?: () => void }) {
   const [showLoader, setShowLoader] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setShowLoader(true), DELAYED_LOADING_MS)
     return () => clearTimeout(timer)
   }, [])
+  // onSlow 只在超时那一刻记一次，之后重渲染（Suspense 正常恢复 / 父级重算）不再重复
+  const reportedRef = useRef(false)
+  useEffect(() => {
+    if (showLoader && !reportedRef.current) {
+      reportedRef.current = true
+      onSlow?.()
+    }
+  }, [showLoader, onSlow])
 
-  if (!showLoader) return <div className="h-full w-full rounded-[inherit] bg-white" />
+  if (!showLoader) return <div className="h-full w-full rounded-[inherit]" />
 
   return (
     <div className="flex h-full items-center justify-center">
@@ -195,6 +204,10 @@ interface KeepAliveItemProps {
   id: string
   isActive: boolean
   Component: React.ComponentType<any>
+  /** 该工具的 lazy chunk 超时仍未到达（首次冷加载才可能发生） */
+  onSlowLoad?: () => void
+  /** 读取并消费「本次切页还没播过入场」标记（实现见 ToolPage 的 pageEnterPendingRef） */
+  consumePageEnter: () => boolean
 }
 
 /**
@@ -206,7 +219,7 @@ interface KeepAliveItemProps {
  * 当其他工具或顶栏更新时，后台不可见的工具组件完全跳过渲染。
  */
 const KeepAliveItem = React.memo(
-  function KeepAliveItem({ isActive, Component }: KeepAliveItemProps) {
+  function KeepAliveItem({ id, isActive, Component, onSlowLoad, consumePageEnter }: KeepAliveItemProps) {
     /*
      * 挂载/卸载留痕。
      *
@@ -215,8 +228,65 @@ const KeepAliveItem = React.memo(
      * 盯住这类意外重挂的，别删。
      */
     dlog('[keepalive] 渲染', Component.displayName || Component.name, 'isActive =', isActive)
+
+    /*
+     * 入场动画门控（见 ToolPage 的 pageEnterPendingRef）。
+     *
+     * - enterRef：本次切页还没播过入场，且新页已经能渲染（不再挂起）时置 true，
+     *   类名换成 page-enter-fade（只播一次淡入），播完等下一帧再摘掉 —— 摘掉后
+     *   该 div 不再带任何动画类，后台组件的 setState 重渲染就不会重播。
+     * - holdRef：慢加载期间把子树的 tool-cascade 级联压住（animation: none），
+     *   新内容一次性出现，而不是白底 → 半透明淡入 → 又一次重播。
+     * 两者都只在「页面身份变化」时改：isActive 只是显示/隐藏，切回来不重播动画。
+     */
+    const enterRef = useRef(false)
+    const holdRef = useRef(false)
+    const prevIdRef = useRef(id)
+    const frameRef = useRef<number | undefined>(undefined)
+    // effect 在 StrictMode 下会重跑，用它判断「rAF 回调是否比 effect 先到」：
+    // 先到的回调只把动画类摘掉、不释放标记，否则重跑时会再播一遍
+    const effectRanRef = useRef(false)
+
+    if (prevIdRef.current !== id) {
+      prevIdRef.current = id
+      enterRef.current = false
+      holdRef.current = false
+      effectRanRef.current = false
+    }
+    if (isActive && !enterRef.current && consumePageEnter()) {
+      enterRef.current = true
+      holdRef.current = Boolean(onSlowLoad)
+      effectRanRef.current = false
+    }
+
+    const ref = useRef<HTMLDivElement>(null)
+    useEffect(() => {
+      if (!enterRef.current) return
+      effectRanRef.current = true
+      frameRef.current = requestAnimationFrame(() => {
+        frameRef.current = undefined
+        enterRef.current = false
+        if (!effectRanRef.current) return
+        // 动画播完：类名已经不存在，这次重渲染只负责摘掉它；标记要等 effect
+        // 重跑之后才释放（见上）
+        effectRanRef.current = false
+        consumePageEnter()
+      })
+      return () => {
+        if (frameRef.current !== undefined) {
+          cancelAnimationFrame(frameRef.current)
+          frameRef.current = undefined
+        }
+      }
+    }, [id, isActive])
+    useEffect(() => {
+      if (holdRef.current) ref.current?.setAttribute('data-hold-anim', '')
+      else ref.current?.removeAttribute('data-hold-anim')
+    }, [id, isActive, onSlowLoad])
+
     return (
       <div
+        ref={ref}
         className={`absolute inset-0 flex flex-col overflow-hidden rounded-[inherit] ${
           /* 关闭态用 display:none（hidden）而不是 visibility：visibility 可被
              后代自己的 visible 类反写穿透 —— 快速切换 / lazy chunk 加载窗口期
@@ -224,10 +294,10 @@ const KeepAliveItem = React.memo(
              display:none 对后代无条件生效，且隐藏期间不参与绘制与命中；
              组件状态（编辑器实例、输入草稿）依旧完整保留在内存里。 */
           isActive ? 'visible z-10' : 'hidden'
-          }`}
+          } ${enterRef.current ? 'page-enter-fade' : ''}`}
         aria-hidden={!isActive}
       >
-        <Suspense fallback={<ToolLoading />}>
+        <Suspense fallback={<ToolLoading onSlow={onSlowLoad} />}>
           <Component isActive={isActive} />
         </Suspense>
       </div>
@@ -236,7 +306,9 @@ const KeepAliveItem = React.memo(
   (prev, next) =>
     prev.id === next.id &&
     prev.isActive === next.isActive &&
-    prev.Component === next.Component
+    prev.Component === next.Component &&
+    prev.onSlowLoad === next.onSlowLoad &&
+    prev.consumePageEnter === next.consumePageEnter
 )
 
 /**
@@ -272,6 +344,52 @@ export default function ToolPage({ toolId }: { toolId: string }) {
    */
   const keepAliveRef = useRef<string[]>([toolId])
   const [visited, setVisited] = useState<string[]>([toolId])
+
+  /*
+   * 当前页的入场动画只能由「用户真的在切路由」触发，不能由加载完后的那次
+   * 重渲染触发。
+   *
+   * 首次进入一个工具时，组件挂上后会自己 setState（读数据、订阅总线、编辑器
+   * 初始化），每次都会重跑 tool-cascade / 淡入这类 CSS 入场动画。观感就是：
+   * 先空白（chunk 在加载）→ 内容闪一下 → 再整页重播一遍入场，最长能持续一两秒。
+   *
+   * 做法：切页时给本次访问打一个标记；KeepAliveItem 每帧读取它，读到后立刻
+   * 消费掉。从空的 Suspense 回退里恢复出来的组件树读到标记，正常播淡入；
+   * 加载期间自己 setState 触发的那次渲染读到的是已消费状态，不再重播。
+   */
+  const pageEnterPendingRef = useRef(true)
+  useEffect(() => {
+    pageEnterPendingRef.current = true
+  }, [toolId])
+  const consumePageEnter = useCallback(() => {
+    const pending = pageEnterPendingRef.current
+    pageEnterPendingRef.current = false
+    return pending
+  }, [])
+
+  /*
+   * 慢加载（> DELAYED_LOADING_MS 才出动画）才算一次「白屏」：
+   * 加载期间画布先铺一块暖白瓷片，压住下面已经不相关的上一页；chunk 到了再淡入正文。
+   * 速度快的情况不铺，React 保留旧页直到新页就绪，不会出现白底。
+   */
+  const [blankHold, setBlankHold] = useState(false)
+  // 每次切页重置：同一个工具进了 Suspense 加载分支后，非挂起时才可能再调 markSlowLoad
+  const slowLoadMarkedRef = useRef(false)
+  useEffect(() => {
+    slowLoadMarkedRef.current = false
+    setBlankHold(false)
+  }, [toolId])
+  useEffect(() => {
+    if (!blankHold) return
+    // 新页已经能渲染（不再挂起）→ 放行正文；150ms 留给淡入起手，避免中间闪一帧
+    const timer = setTimeout(() => setBlankHold(false), 150)
+    return () => clearTimeout(timer)
+  }, [blankHold])
+  const markSlowLoad = useCallback(() => {
+    if (slowLoadMarkedRef.current) return
+    slowLoadMarkedRef.current = true
+    setBlankHold(true)
+  }, [])
 
   /*
    * 当前工具变化：把它顶到队尾，再从队头淘汰超限且不受保护的工具。
@@ -319,6 +437,17 @@ export default function ToolPage({ toolId }: { toolId: string }) {
    * （见导出的 prefetchToolChunk），未预取的工具首次进入照旧由 Suspense 兜底。
    */
 
+  /*
+   * 当前工具必须出现在这一帧的渲染列表里，不能等切页后那个 effect 把 visited 补上。
+   *
+   * visited 的更新发生在提交之后：如果这里只渲染 visited，切到一个没进过的工具时，
+   * 这一帧会先把旧工具藏掉、新工具又不渲染 —— 画布空一拍，随后那次补 visited 的
+   * 更新才挂载 lazy 组件并落进 Suspense 占位。放进 transition 的路由切换因此无法
+   * 「保留旧页面等 chunk」，白屏反而更明显。列表里先带上 toolId，新组件的 lazy
+   * 挂起就发生在同一次 transition 里，React 会一直显示旧页直到它加载完成。
+   */
+  const visibleIds = visited.includes(toolId) ? visited : [...visited, toolId]
+
   // rounded-[inherit]：内容层顶到边缘，不继承 cf-sheet 的 22px 圆角会把外壳四角切成直角白块。
   /*
    * 这里不再叠毛玻璃：每个工具页都是一整屏内容区，Retina 下 backdrop-blur-2xl
@@ -328,7 +457,7 @@ export default function ToolPage({ toolId }: { toolId: string }) {
    */
   return (
     <div className="h-full w-full rounded-[inherit] bg-white/45 flex flex-col overflow-hidden relative">
-      {visited.map((id) => {
+      {visibleIds.map((id) => {
         const ToolComponent = toolComponents[id]
         if (!ToolComponent) return null
         return (
@@ -337,9 +466,19 @@ export default function ToolPage({ toolId }: { toolId: string }) {
             id={id}
             isActive={id === toolId}
             Component={ToolComponent}
+            onSlowLoad={id === toolId ? markSlowLoad : undefined}
+            consumePageEnter={consumePageEnter}
           />
         )
       })}
+      {/* 与 KeepAliveItem 的 bg-white/45 同色：慢加载时正好盖住它在 tool-cascade 下
+          「从透明淡入」的入场，配合上方的延迟，新内容一次性完整出现 */}
+      {blankHold && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-20 rounded-[inherit] bg-white/45"
+        />
+      )}
     </div>
   )
 }

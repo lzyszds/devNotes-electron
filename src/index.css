@@ -583,6 +583,26 @@ textarea {
   }
 
   /*
+   * 慢加载页面的级联暂缓：工具 chunk 还在路上时别先在空画布上跑一遍级联，
+   * 等正文可以一次性完整出现时再恢复（见 ToolPage 的 data-hold-anim）。
+   */
+  [data-hold-anim] .tool-cascade>* {
+    animation: none;
+  }
+
+  /*
+   * 工具页切页淡入（只播一次，不级联）。
+   *
+   * 与 .tool-cascade 的区别：后者每个直接子元素各自落位，代价是首次进入时
+   * 组件挂载后自己 setState 会整组重播一遍 —— 观感是「白 → 闪 → 再重播」。
+   * 切页只需要「整页一次淡入」，所以挂在这一层（见 ToolPage 的 page-enter-fade），
+   * 消费掉入场标记后类名即被摘掉，后续重渲染不会重播。
+   */
+  .page-enter-fade {
+    animation: route-view-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  /*
  * 翻译页底栏「上下滚翻」槽位（见 OcrProgressBar）。
  *
  * 位移交给 CSS transition，而不是 JS 逐帧写 transform：识别开始的那一帧
@@ -781,6 +801,7 @@ textarea {
   .context-menu,
   .context-menu-submenu,
   .tool-cascade>*,
+  .page-enter-fade,
   .history-overlay,
   .tooltip-bubble,
   .history-overlay-panel {
