@@ -118,6 +118,16 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     keywords: "隐私 按需授权 安全",
   },
 
+  // 资源下载
+  {
+    id: "resource-sing-box",
+    section: "resources",
+    sectionLabel: "资源下载",
+    label: "sing-box 代理内核",
+    description: "查看内核是否已下载到本机、安装路径与大小，缺失时手动补齐",
+    keywords: "资源 下载 插件 内核 sing-box 代理 缺失 未下载 重新下载 路径",
+  },
+
   // AI 渠道
   {
     id: "ai-provider",

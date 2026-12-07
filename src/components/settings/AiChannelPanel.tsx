@@ -38,7 +38,7 @@ import { Checkbox, Select, confirmAction } from "../ui";
 import {
   SettingButton,
   SettingFeedback,
-  SettingsFooterSlot,
+  SettingsHeaderSlot,
   SettingGroup,
   SettingInput,
   SettingPill,
@@ -67,8 +67,9 @@ function isEnabledOrCurrent(
  * 模型多选的意义：网关的 /models 动辄几百条，全塞进对话页的选择器里根本没法找，
  * 这里勾一次，选择器里就只剩常用的那几个。
  *
- * 「测试连接 / 保存」放在弹窗底部固定操作条：渠道表单往往比一屏还长，
- * 按钮跟着内容滚走会让用户以为没有保存入口。
+ * 「测试连接 / 保存」放在弹窗顶栏右侧固定槽位（SettingsHeaderSlot）：渠道表单往往
+ * 比一屏还长，按钮跟着内容滚走会让用户以为没有保存入口；放顶栏则和快捷键页一致，
+ * 整个设置弹窗只有这一个操作位置。
  */
 export default function AiChannelPanel() {
   const { showToast } = useToast();
@@ -730,7 +731,7 @@ export default function AiChannelPanel() {
           description={
             testResult
               ? undefined
-              : "点底部「测试连接」发一条两字的问候，确认 Key、地址与模型三者都对得上"
+              : "点右上角「测试连接」发一条两字的问候，确认 Key、地址与模型三者都对得上"
           }
         >
           {testResult ? (
@@ -746,33 +747,28 @@ export default function AiChannelPanel() {
         </SettingRow>
       </SettingGroup>
 
-      <SettingsFooterSlot
+      <SettingsHeaderSlot
         status={
-          <span className="truncate">
-            {form.model.trim()
-              ? `当前：${activeLabel} · ${form.model.trim()}`
-              : "尚未配置模型"}
-          </span>
+          form.model.trim()
+            ? `当前：${activeLabel} · ${form.model.trim()}`
+            : "尚未配置模型"
         }
-        actions={
-          <>
-            <SettingButton
-              disabled={isTesting || !form.baseUrl.trim() || !form.model.trim()}
-              onClick={() => void handleTest()}
-            >
-              {isTesting ? (
-                <Loader2 size={13} className="animate-spin" />
-              ) : (
-                <Sparkles size={13} />
-              )}
-              测试连接
-            </SettingButton>
-            <SettingButton variant="primary" onClick={() => void handleSave()}>
-              保存设置
-            </SettingButton>
-          </>
-        }
-      />
+      >
+        <SettingButton
+          disabled={isTesting || !form.baseUrl.trim() || !form.model.trim()}
+          onClick={() => void handleTest()}
+        >
+          {isTesting ? (
+            <Loader2 size={13} className="animate-spin" />
+          ) : (
+            <Sparkles size={13} />
+          )}
+          测试连接
+        </SettingButton>
+        <SettingButton variant="primary" onClick={() => void handleSave()}>
+          保存设置
+        </SettingButton>
+      </SettingsHeaderSlot>
     </div>
   );
 }

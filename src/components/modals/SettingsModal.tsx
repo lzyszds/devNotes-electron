@@ -15,6 +15,7 @@ import TranslateApiPanel from "../settings/TranslateApiPanel";
 import AiChannelPanel from "../settings/AiChannelPanel";
 import SpeechPanel from "../settings/SpeechPanel";
 import PermissionsPanel from "../settings/PermissionsPanel";
+import ResourcesPanel from "../settings/ResourcesPanel";
 import {
   SettingGroup,
   SettingPill,
@@ -34,6 +35,7 @@ const MACARON_SECTION_BG: Record<SettingsSection, string> = {
   general: "var(--mac-butter)",
   shortcuts: "var(--mac-blue)",
   permissions: "var(--mac-mint)",
+  resources: "var(--mac-lavender)",
   "ai-channel": "var(--mac-lavender)",
   "translate-api": "var(--mac-blush)",
   backup: "var(--mac-blue)",
@@ -57,12 +59,6 @@ const NAV_GROUPS: { id: NavGroupId; title: string }[] = [
   { id: "cloud", title: "云端与模型" },
   { id: "assist", title: "辅助能力" },
 ];
-
-const FOOTER_SECTIONS = new Set<SettingsSection>([
-  "ai-channel",
-  "translate-api",
-  "backup",
-]);
 
 export default function SettingsModal({
   open,
@@ -97,12 +93,6 @@ export default function SettingsModal({
 
   // 传给子面板传送门用的 DOM 节点（callback ref 确保首次挂载立即可用）
   const [headerSlotEl, setHeaderSlotEl] = useState<HTMLDivElement | null>(null);
-  const [footerStatusEl, setFooterStatusEl] = useState<HTMLDivElement | null>(
-    null
-  );
-  const [footerActionsEl, setFooterActionsEl] = useState<HTMLDivElement | null>(
-    null
-  );
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -262,8 +252,6 @@ export default function SettingsModal({
     return null;
   };
 
-  const showFooter = !isSearching && FOOTER_SECTIONS.has(section);
-
   const handleSelectNav = (next: SettingsSection) => {
     if (searchQuery) setSearchQuery("");
     setHighlightedSettingId(null);
@@ -324,11 +312,6 @@ export default function SettingsModal({
           : "bg-[rgba(248,250,254,0.92)] border-line-soft"
       }
       bodyClassName="overflow-hidden"
-      footerClassName={
-        isMacaron
-          ? "bg-[rgba(251,251,248,0.92)] border-line-soft"
-          : "bg-[rgba(248,250,254,0.92)] border-line-soft"
-      }
       titleIcon={titleIcon}
       title={isSearching ? `搜索 "${searchQuery.trim()}"` : activeMeta.label}
       subtitle={
@@ -336,9 +319,7 @@ export default function SettingsModal({
           ? "跨全部设置分区实时匹配，点击任意结果直达对应项"
           : activeMeta.subtitle
       }
-      headerExtra={<div ref={setHeaderSlotEl} className={isSearching ? "hidden" : "flex items-center gap-2"} />}
-      footerStatus={showFooter ? <div ref={setFooterStatusEl} className="truncate" /> : undefined}
-      footerActions={showFooter ? <div ref={setFooterActionsEl} className="flex items-center gap-2" /> : undefined}
+      headerExtra={<div ref={setHeaderSlotEl} className={isSearching ? "hidden" : "flex items-center gap-2 min-w-0"} />}
     >
       <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
             {/* 左侧轻分组导航栏：毛玻璃走半透冷白窄轨 + 靛蓝竖标，马卡龙走暖麻纸索引 + 粉彩模切贴纸 */}
@@ -569,8 +550,6 @@ export default function SettingsModal({
                         value={{
                           active: section === "general",
                           headerSlotEl,
-                          footerStatusEl,
-                          footerActionsEl,
                           highlightedSettingId,
                         }}
                       >
@@ -589,8 +568,6 @@ export default function SettingsModal({
                         value={{
                           active: section === "shortcuts",
                           headerSlotEl,
-                          footerStatusEl,
-                          footerActionsEl,
                           highlightedSettingId,
                         }}
                       >
@@ -609,8 +586,6 @@ export default function SettingsModal({
                         value={{
                           active: section === "permissions",
                           headerSlotEl,
-                          footerStatusEl,
-                          footerActionsEl,
                           highlightedSettingId,
                         }}
                       >
@@ -624,13 +599,29 @@ export default function SettingsModal({
                       </SettingsChromeContext.Provider>
                     )}
 
+                    {visitedSections.has("resources") && (
+                      <SettingsChromeContext.Provider
+                        value={{
+                          active: section === "resources",
+                          headerSlotEl,
+                          highlightedSettingId,
+                        }}
+                      >
+                        <div
+                          className={
+                            section === "resources" ? "block" : "hidden"
+                          }
+                        >
+                          <ResourcesPanel />
+                        </div>
+                      </SettingsChromeContext.Provider>
+                    )}
+
                     {visitedSections.has("ai-channel") && (
                       <SettingsChromeContext.Provider
                         value={{
                           active: section === "ai-channel",
                           headerSlotEl,
-                          footerStatusEl,
-                          footerActionsEl,
                           highlightedSettingId,
                         }}
                       >
@@ -649,8 +640,6 @@ export default function SettingsModal({
                         value={{
                           active: section === "translate-api",
                           headerSlotEl,
-                          footerStatusEl,
-                          footerActionsEl,
                           highlightedSettingId,
                         }}
                       >
@@ -669,8 +658,6 @@ export default function SettingsModal({
                         value={{
                           active: section === "backup",
                           headerSlotEl,
-                          footerStatusEl,
-                          footerActionsEl,
                           highlightedSettingId,
                         }}
                       >
@@ -687,8 +674,6 @@ export default function SettingsModal({
                         value={{
                           active: section === "speech",
                           headerSlotEl,
-                          footerStatusEl,
-                          footerActionsEl,
                           highlightedSettingId,
                         }}
                       >

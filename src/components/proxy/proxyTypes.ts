@@ -325,3 +325,9 @@ export type RuleTestInput = { value: string; kind?: 'domain' | 'ip' | 'process' 
 
 /** 测速目标：单个节点 tag / id，或一次测一组 */
 export type LatencyTarget = string | { groupTag?: string; nodeTag?: string }
+
+/*
+ * 流量统计的载荷定义在 @/types（它同时被 preload 的 window 声明引用，属于跨层共享类型）。
+ * 这里只做转发：视图沿用本目录的导入习惯，不必在两处各写一份同构定义。
+ */
+export type { TrafficPoint, TrafficRange, TrafficSeries, TrafficStatsSnapshot, TrafficTotals } from '@/types'

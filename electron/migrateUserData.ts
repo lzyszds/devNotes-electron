@@ -23,6 +23,13 @@ const LEGACY_DIR_NAMES = ['DevNotes', 'FeHelper', 'fehelper-electron']
  * (内含笔记、云同步配置、备份快照),只复制不删除,旧文件留作备份。
  */
 export function migrateUserDataIfNeeded(): void {
+  /*
+   * 开发实例有自己的目录（package.json 的 name 小写 devnotes），而正式版的旧目录
+   * DevNotes 与它只差大小写 —— 大小写不敏感的文件系统上这就是同一个目录。
+   * 在开发机上「迁移」结果是把正式版的 config.json 复制成开发目录的配置副本，
+   * 两边后续各写各的，看起来就像正式版的数据被改坏了。开发实例不迁移，用自己的空配置。
+   */
+  if (!app.isPackaged) return
   try {
     const currentName = app.getName()
     const appData = app.getPath('appData')

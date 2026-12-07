@@ -237,6 +237,10 @@ interface Window {
     proxyClearMitmSessions?: (...args: any[]) => Promise<any>
     proxySetVisible?: (visible: boolean) => Promise<any>
     onProxyEvent?: (callback: (event: any) => void) => () => void
+    /** 流量统计：按维度取聚合序列（载荷类型见 src/types/index.ts 的 TrafficStatsSnapshot） */
+    trafficStats?: {
+      get: (range: import('./types').TrafficRange) => Promise<import('./types').TrafficStatsSnapshot>
+    }
     getSystemProxy?: () => Promise<{
       enabled: boolean
       host: string
@@ -591,6 +595,28 @@ interface Window {
       remember?: boolean
     }) => Promise<{ remembered: boolean; available: boolean }>
     syncSecretsClear?: () => Promise<void>
+    /*
+     * 可下载资源（内核 / 插件）。形状与 electron/resources.ts 的 ResourceStatus /
+     * ResourceProgress 保持一致，这里照抄而不是 import —— 渲染层的类型图不该牵进
+     * 主进程模块（那份文件 import 了 electron 与 fs）。
+     */
+    resourcesList?: () => Promise<
+      Array<{
+        id: string
+        name: string
+        description: string
+        version: string
+        state: 'ready' | 'missing' | 'downloading' | 'error'
+        path: string
+        sizeBytes?: number
+        error?: string
+        redownloadBlocked?: string
+      }>
+    >
+    resourcesDownload?: (id: string, force?: boolean) => Promise<{ ok: boolean; error?: string }>
+    onResourcesProgress?: (
+      callback: (progress: { id: string; percent?: number; message?: string }) => void
+    ) => () => void
     clipboardPaste?: (
       payload: {
         type: 'text' | 'image' | 'file'
@@ -644,6 +670,9 @@ interface Window {
     lanStatus?: () => Promise<LanStatus>
     lanInboxList?: () => Promise<LanInboxEntry[]>
     lanInboxThumb?: (id: string) => Promise<string | null>
+    lanInboxImage?: (id: string) => Promise<LanImagePayload | null>
+    lanRotateToken?: () => Promise<LanStatus>
+    lanPeers?: () => Promise<LanPeer[]>
     lanInboxCopy?: (id: string) => Promise<boolean>
     lanInboxReveal?: (id: string) => Promise<void>
     lanInboxDelete?: (id: string) => Promise<boolean>
@@ -820,16 +849,51 @@ interface NetHttpResult {
 /** 局域网中转台：服务状态 */
 interface LanStatus {
   running: boolean
-  /** 手机扫码打开的地址；没有可用局域网地址时为 null */
+  /** 对方扫码打开的地址；没有可用局域网地址时为 null */
   url: string | null
 }
 
-/** 局域网中转台：手机发来的一条内容 */
-type LanInboxEntry =
-  | { kind: 'file'; id: string; name: string; size: number; mime: string; receivedAt: number }
-  | { kind: 'text'; id: string; text: string; receivedAt: number }
+/** 局域网中转台：对端设备类型（按 UA + 落地页报上来的 Client Hints 判断） */
+type LanDeviceKind = 'phone' | 'tablet' | 'desktop' | 'bot' | 'unknown'
 
-/** 局域网中转台：电脑发给手机的一条内容 */
+/** 局域网中转台：一台连过的对端设备 */
+interface LanPeer {
+  id: string
+  /** 对方在落地页填的名字；没填就是按 UA 推断出来的型号 */
+  name: string
+  /** true = 名字是对方自己填的 */
+  named: boolean
+  kind: LanDeviceKind
+  os: string
+  browser: string
+  model: string
+  ip: string
+  ua: string
+  screen: string
+  language: string
+  firstSeen: number
+  lastSeen: number
+  requests: number
+  uploads: number
+  downloads: number
+  online: boolean
+}
+
+/** 局域网中转台：大图预览（原字节直出，或主进程解码后按需降采样） */
+interface LanImagePayload {
+  dataUrl: string
+  downscaled: boolean
+  width: number
+  height: number
+  bytes: number
+}
+
+/** 局域网中转台：对端发来的一条内容 */
+type LanInboxEntry =
+  | { kind: 'file'; id: string; name: string; size: number; mime: string; receivedAt: number; peerId?: string }
+  | { kind: 'text'; id: string; text: string; receivedAt: number; peerId?: string }
+
+/** 局域网中转台：电脑发给对端的一条内容 */
 type LanOutboxEntry =
   | { kind: 'file'; id: string; name: string; size: number; path: string; addedAt: number }
   | { kind: 'text'; id: string; text: string; addedAt: number }

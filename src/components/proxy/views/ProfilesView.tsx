@@ -6,7 +6,7 @@
  */
 import { useState } from 'react'
 import { Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { BreathingEmptyState, Button, Input, Select, ToolCard, ToolCardHeader, iconButtonClass } from '@/components/ui'
+import { BreathingEmptyState, Button, Input, Select, ToolCard, iconButtonClass } from '@/components/ui'
 import { confirmAction } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { getProxyWorkbench } from '@/platform/proxyWorkbench'
@@ -95,19 +95,24 @@ export default function ProfilesView() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-4 [scrollbar-gutter:stable]">
+    <div className="flex h-full min-h-0 flex-col gap-5 overflow-y-auto p-5 [scrollbar-gutter:stable]">
       <ToolCard fill={false}>
-        <ToolCardHeader
-          title="配置档"
-          meta="一套规则、策略组与订阅的组合"
-          actions={
-            <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11.5px]" onClick={() => setCreating((value) => !value)}>
-              <Plus size={13} />
-              新建
-            </Button>
-          }
-        />
-        <div className="space-y-2.5 p-3.5">
+        <div className="flex min-h-11 items-center justify-between gap-3 border-b border-notion-200 px-4 py-2.5">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
+            <h3 className="text-[14px] font-semibold text-notion-ink">配置档</h3>
+            <span className="text-[12px] text-notion-muted">一套规则、策略组与订阅的组合</span>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9 shrink-0 border-notion-200 px-3 text-[13px] text-notion-ink hover:bg-notion-150"
+            onClick={() => setCreating((value) => !value)}
+          >
+            <Plus size={14} />
+            新建
+          </Button>
+        </div>
+        <div className="space-y-3 p-4">
           <Select
             value={config.activeProfileId}
             options={config.profiles.map((item) => ({ value: item.id, label: item.name }))}
@@ -122,10 +127,16 @@ export default function ProfilesView() {
                 event.preventDefault()
                 void createProfile()
               }}
-              className="flex items-center gap-2"
+              className="flex items-center gap-2.5"
             >
-              <Input value={draftName} onChange={(event) => setDraftName(event.target.value)} placeholder="新配置名称" className="h-7 text-[12px]" />
-              <Button type="submit" size="sm" className="h-7 px-2.5 text-[11.5px]" disabled={busy || !draftName.trim()}>
+              <Input value={draftName} onChange={(event) => setDraftName(event.target.value)} placeholder="新配置名称" className="h-9 text-[13px]" />
+              <Button
+                type="submit"
+                variant="outline"
+                size="sm"
+                className="h-9 shrink-0 border-notion-char bg-notion-char px-4 text-[13px] text-white hover:bg-notion-ink"
+                disabled={busy || !draftName.trim()}
+              >
                 创建
               </Button>
             </form>
@@ -144,7 +155,7 @@ export default function ProfilesView() {
                   if (confirmed) await run(() => getProxyWorkbench().deleteProfile(profile.id), '配置已删除')
                 })()
               }
-              className="text-[11.5px] font-medium text-danger hover:underline"
+              className="text-[13px] font-medium text-danger underline-offset-4 hover:underline"
             >
               删除当前配置
             </button>
@@ -153,10 +164,15 @@ export default function ProfilesView() {
       </ToolCard>
 
       <section>
-        <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-[12px] font-semibold text-ink">订阅源</h3>
-          <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11.5px]" onClick={() => setImportOpen(true)}>
-            <Plus size={13} />
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="text-[14px] font-semibold text-notion-ink">订阅源</h3>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9 border-notion-200 px-3 text-[13px] text-notion-ink hover:bg-notion-150"
+            onClick={() => setImportOpen(true)}
+          >
+            <Plus size={14} />
             导入
           </Button>
         </div>
@@ -168,14 +184,19 @@ export default function ProfilesView() {
             hint="导入机场订阅后，节点、流量和到期时间会显示在这里"
             className="py-2"
             action={
-              <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11.5px]" onClick={() => setImportOpen(true)}>
-                <Plus size={13} />
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 border-notion-200 px-3 text-[13px] text-notion-ink hover:bg-notion-150"
+                onClick={() => setImportOpen(true)}
+              >
+                <Plus size={14} />
                 导入订阅
               </Button>
             }
           />
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {config.subscriptions.map((sub) => (
               <SubscriptionCard
                 key={sub.id}
@@ -195,7 +216,7 @@ export default function ProfilesView() {
         )}
       </section>
 
-      <p className="text-[11px] text-ink-muted">
+      <p className="text-[13px] text-notion-muted">
         本地手动节点 {config.nodes.filter((node) => node.sourceId === 'local').length} 个 · 全部节点 {config.nodes.length} 个
       </p>
 
@@ -234,44 +255,44 @@ function SubscriptionCard({
   const expired = traffic?.expireAt ? traffic.expireAt < Date.now() : false
 
   return (
-    <div className="rounded-2xl border border-line bg-glass px-3.5 py-3 shadow-tile">
-      <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">{sub.name || '未命名订阅'}</span>
-        <span className="shrink-0 font-mono text-[10.5px] text-ink-muted tabular-nums">{sub.nodeCount} 节点</span>
+    <div className="rounded-xl border border-notion-200 bg-white px-4 py-3.5">
+      <div className="flex items-center gap-2.5">
+        <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-notion-ink">{sub.name || '未命名订阅'}</span>
+        <span className="shrink-0 text-[12px] text-notion-muted tabular-nums">{sub.nodeCount} 节点</span>
         <button type="button" aria-label="立即同步" onClick={onSync} disabled={syncing} className={iconButtonClass('neutral')}>
-          {syncing ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+          {syncing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
         </button>
         <button type="button" aria-label="删除订阅" onClick={onRemove} className={iconButtonClass('danger')}>
-          <Trash2 size={13} />
+          <Trash2 size={14} />
         </button>
       </div>
-      <p className="mt-0.5 truncate font-mono text-[10.5px] text-faint">{sub.url}</p>
+      <p className="mt-1 truncate font-mono text-[12px] text-notion-faint">{sub.url}</p>
 
       {traffic && (
-        <div className="mt-2.5">
-          <div className="flex items-baseline justify-between text-[11px] tabular-nums">
-            <span className="text-ink-muted">
+        <div className="mt-3">
+          <div className="flex items-baseline justify-between text-[13px] tabular-nums">
+            <span className="text-notion-muted">
               已用 {formatBytes(used)} / {formatBytes(traffic.totalBytes)} GB
             </span>
-            <span className={expired ? 'font-medium text-danger' : 'text-ink-muted'}>
+            <span className={expired ? 'font-medium text-danger' : 'text-notion-muted'}>
               {expired ? '已到期' : `到期 ${formatDate(traffic.expireAt)}`}
             </span>
           </div>
-          <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-notion-200">
-            <div className="h-full rounded-full bg-gradient-to-r from-ink-2 to-cobalt" style={{ width: `${percent ?? 0}%` }} />
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-notion-200">
+            <div className="h-full rounded-full bg-notion-char" style={{ width: `${percent ?? 0}%` }} />
           </div>
         </div>
       )}
 
-      <div className="mt-2.5 flex items-center justify-between gap-2">
-        <span className="text-[11px] text-ink-muted">
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <span className="text-[13px] text-notion-muted">
           {sub.lastSyncedAt ? `上次同步 ${formatDate(sub.lastSyncedAt)}` : '尚未同步'}
         </span>
-        <div className="w-28">
+        <div className="w-32">
           <Select value={sub.autoUpdateHours} options={AUTO_UPDATE_OPTIONS} onChange={onChangeHours} size="sm" />
         </div>
       </div>
-      {sub.lastError && <p className="mt-1.5 truncate text-[11px] text-danger">{sub.lastError}</p>}
+      {sub.lastError && <p className="mt-2 text-[12.5px] leading-relaxed text-danger">{sub.lastError}</p>}
     </div>
   )
 }

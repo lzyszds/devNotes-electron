@@ -69,7 +69,7 @@ import {
 } from '../../../utils/lunarCalendar'
 import { useToast } from '../../ui/Toast'
 import { useContextMenu, type ContextMenuItem } from '../../ui/ContextMenu'
-import { Button } from '../../ui'
+import { Button, Checkbox, ConfirmDialog, Input, Segmented, Switch } from '../../ui'
 import AppDialog from '../../ui/AppDialog'
 import { DatePicker, TimePicker } from '../../ui/DatePicker'
 
@@ -438,7 +438,11 @@ function layoutDayEvents(list: CalendarEventItem[]): DayLayoutItem[] {
 
 /**
  * 日历各弹窗统一走 AppDialog（与设置弹窗同一套几何与顶栏）：
- * eyebrow 收进顶栏说明行，底栏动作走 footerActions，左右两个槽位拼在同一条底栏里。
+ * eyebrow 收进顶栏说明行，底栏左槽（footerStatus）放破坏性动作、右槽（footerActions）放「取消 / 保存」。
+ *
+ * 正文内边距照设置弹窗的 settings-scroller 给（20/28px 左右 + 22px 上下）。之前日历这几个弹窗
+ * 把内容直接塞进 AppDialog 的滚动区，四边都贴着面板边缘，看着像内容掉进了框里；底栏还靠
+ * 一个空 <span/> 把删除键顶到左边，和 AppDialog 本来就有的左右槽位重复了一遍。
  */
 function CalDialog({
   open,
@@ -447,7 +451,8 @@ function CalDialog({
   title,
   width,
   headExtra,
-  footer,
+  footerStatus,
+  footerActions,
   children,
 }: {
   open: boolean
@@ -456,7 +461,8 @@ function CalDialog({
   title: React.ReactNode
   width?: number
   headExtra?: React.ReactNode
-  footer?: React.ReactNode
+  footerStatus?: React.ReactNode
+  footerActions?: React.ReactNode
   children: React.ReactNode
 }) {
   /*
@@ -471,17 +477,24 @@ function CalDialog({
       subtitle={eyebrow}
       width={width}
       headerExtra={headExtra}
-      footerActions={footer}
+      footerStatus={footerStatus}
+      footerActions={footerActions}
+      bodyClassName="px-5 md:px-7 py-[22px]"
     >
       {children}
     </AppDialog>
   )
 }
 
+/*
+ * 表单标签：字号跟设置弹窗的分组小标题对齐（11px）。
+ * 原来日历弹窗里是 10.5px 起步、正文一路压到 8.5px，和设置弹窗的 11~13px 不是一个量级，
+ * 同一个应用里两套字阶并排出现才是「难看」的主要来源。
+ */
 function Field({ label, children, optional }: { label: string; children: React.ReactNode; optional?: boolean }) {
   return (
-    <div className="mb-[13px] min-w-0">
-      <span className="mb-1.5 block text-[10.5px] font-semibold tracking-[0.02em] text-ink-muted">
+    <div className="mb-3.5 min-w-0">
+      <span className="mb-1.5 block text-[11px] font-semibold tracking-[0.02em] text-ink-muted">
         {label}
         {optional && <span className="ml-1 font-normal text-faint">可选</span>}
       </span>
@@ -490,45 +503,18 @@ function Field({ label, children, optional }: { label: string; children: React.R
   )
 }
 
-function SegRadio<T extends string>({
-  value,
-  options,
-  onChange,
-  name,
-}: {
-  value: T
-  options: { value: T; label: string }[]
-  onChange: (v: T) => void
-  name: string
-}) {
-  return (
-    <div role="radiogroup" className="flex w-full gap-0.5 rounded-[12px] border border-[rgba(17,21,28,0.04)] bg-[rgba(17,21,28,0.05)] p-[3px]">
-      {options.map((o) => {
-        const active = o.value === value
-        return (
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            name={name}
-            aria-checked={active}
-            onClick={() => onChange(o.value)}
-            className={`flex h-7 min-w-0 flex-1 items-center justify-center rounded-[9px] px-1.5 text-[10.5px] whitespace-nowrap transition-all ${active
-              ? 'bg-white font-semibold text-ink shadow-[0_1px_2px_rgba(17,21,28,0.1),0_6px_14px_-9px_rgba(17,21,28,0.45)]'
-              : 'text-ink-muted hover:text-ink'
-              }`}
-          >
-            {o.label}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
+/*
+ * 弹窗里的可选项按钮（分类标记 / 图标 / 城市 / 择吉事项）共用一套外观。
+ * 之前每个弹窗各写一串 `bg-white` + `border-[rgba(17,21,28,0.08)]`：写死白底与冷墨边，
+ * 换主题（马卡龙）时这些按钮不跟着走，而且和 Input / Button 的 border-line 不是同一条线。
+ */
+const CHOICE_CLS =
+  'border border-line bg-sheet text-ink-2 transition-colors hover:border-line-strong hover:text-ink'
+const CHOICE_ACTIVE_CLS =
+  'border-cobalt/55 bg-cobalt-wash font-semibold text-cobalt-deep shadow-[inset_0_0_0_1px_rgba(59,91,217,0.35)]'
 
-/** 表单控件统一外观：38px 高、11px 圆角、靛蓝聚焦环 */
-const INPUT_CLS =
-  'h-[38px] w-full rounded-[11px] border border-[rgba(17,21,28,0.1)] bg-white px-3 text-[12.5px] text-ink outline-none transition-colors placeholder:text-faint hover:border-[rgba(17,21,28,0.2)] focus-visible:border-cobalt focus-visible:ring-2 focus-visible:ring-cobalt/22'
+/** 日期 / 时间选择器的触发键：跟 Input 的 h-8 + 7px 圆角对齐，否则同一行里两个控件一高一矮 */
+const PICKER_CLS = 'h-8 rounded-[7px] border-line hover:border-line-strong'
 
 /* ---------------- 主组件 ---------------- */
 
@@ -949,6 +935,39 @@ export default function CalendarTool({ isActive = true }: { isActive?: boolean }
    */
   const extraSections = <DayRailExtraSections {...railProps} prefix="extra" />
 
+  /*
+   * 收起档的「当日简报」现在是一个真弹窗（AppDialog），从它里面再开别的弹窗要先把自己关掉：
+   * 两层模态叠着时 Esc 只关最上面那层，焦点收拢与背景锁也会互相打架。
+   */
+  const railSheetProps = {
+    ...railProps,
+    onOpenCity: () => {
+      setRailSheetOpen(false)
+      railProps.onOpenCity()
+    },
+    onOpenAllEvents: () => {
+      setRailSheetOpen(false)
+      railProps.onOpenAllEvents()
+    },
+    onOpenTasks: () => {
+      setRailSheetOpen(false)
+      railProps.onOpenTasks()
+    },
+    onOpenAlmanac: () => {
+      setRailSheetOpen(false)
+      railProps.onOpenAlmanac()
+    },
+    onAdd: () => {
+      setRailSheetOpen(false)
+      railProps.onAdd()
+    },
+    onEdit: (ev: CalendarEventItem) => {
+      setRailSheetOpen(false)
+      railProps.onEdit(ev)
+    },
+  }
+  const extraSectionsInSheet = <DayRailExtraSections {...railSheetProps} prefix="extra" />
+
   return (
     <div
       className="cal-root relative flex h-full w-full flex-col gap-3 overflow-hidden text-ink select-none"
@@ -1152,17 +1171,28 @@ export default function CalendarTool({ isActive = true }: { isActive?: boolean }
         )}
       </div>
 
-      {railMode === 'hidden' && railSheetOpen && (
-        <div className="cal-rail-sheet" role="dialog" aria-modal="true" aria-label="当日简报">
-          <div className="cal-rail-sheet-inner cal-rail-scroll">
-            <DayRail variant="wide" {...railProps} />
-            {extraSections}
-            <button type="button" className="cal-rail-sheet-close" onClick={() => setRailSheetOpen(false)}>
-              收起简报
-            </button>
-          </div>
+      {/*
+        收起档（<960）的「当日简报」浮层。原来是一块裸 div + role="dialog"：没有 Esc、没有焦点收拢、
+        不锁背景滚动，关闭键还是另画的一颗胶囊 —— 现在和日历其它弹窗一样走 AppDialog（设置弹窗那套外壳）。
+      */}
+      <AppDialog
+        open={railMode === 'hidden' && railSheetOpen}
+        onClose={() => setRailSheetOpen(false)}
+        title="当日简报"
+        subtitle={`${selectedDateKey} · 农历${selectedLunar.lunarFullText}`}
+        width={440}
+        footerActions={
+          <Button variant="outline" onClick={() => setRailSheetOpen(false)}>
+            收起简报
+          </Button>
+        }
+        bodyClassName="px-5 md:px-7 py-[22px]"
+      >
+        <div className="flex flex-col gap-3">
+          <DayRail variant="wide" {...railSheetProps} />
+          {extraSectionsInSheet}
         </div>
-      )}
+      </AppDialog>
 
       {/* ================= 弹窗 ================= */}
       <EventFormModal
@@ -2140,6 +2170,8 @@ function EventFormModal({
   const [remindEnabled, setRemindEnabled] = useState(true)
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
+  /* 删除是破坏性动作：原先点一下就直接删，没有第二次确认，误触无从挽回 —— 统一走全站 ConfirmDialog */
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   /*
    * 弹窗每次都重新挂载（open=false 时不渲染），但编辑对象可能换了，
@@ -2156,6 +2188,7 @@ function EventFormModal({
     setRemindEnabled(initial?.remindEnabled ?? true)
     setNote(initial?.note ?? '')
     setError('')
+    setConfirmDelete(false)
   }, [open, initial, dateKey])
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -2178,146 +2211,148 @@ function EventFormModal({
   }
 
   return (
-    <CalDialog
-      open={open}
-      onClose={onClose}
-      eyebrow="日程"
-      title={initial ? '编辑事项' : '新建事项'}
-      footer={
-        <>
-          {onDelete ? (
-            <Button variant="destructive" size="xs" onClick={onDelete}>
+    <>
+      <CalDialog
+        open={open}
+        onClose={onClose}
+        eyebrow="日程"
+        title={initial ? '编辑事项' : '新建事项'}
+        footerStatus={
+          onDelete ? (
+            <Button variant="destructive" size="xs" onClick={() => setConfirmDelete(true)}>
               <Trash2 />
               删除事项
             </Button>
-          ) : (
-            <span />
-          )}
-          <div className="ml-auto flex items-center gap-2">
+          ) : undefined
+        }
+        footerActions={
+          <>
             <Button variant="outline" onClick={onClose}>
               取消
             </Button>
             <Button type="submit" form="cal-event-form">
               保存事项
             </Button>
-          </div>
-        </>
-      }
-    >
-      <form id="cal-event-form" onSubmit={handleSubmit} noValidate>
-        <Field label="事项标题">
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            maxLength={40}
-            placeholder="例如：产品评审、体检、给妈妈打电话"
-            className={INPUT_CLS}
-            autoFocus
-          />
-        </Field>
-
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="日期">
-            <DatePicker value={targetDate} onChange={setTargetDate} />
-          </Field>
-          <Field label="时间">
-            <TimePicker value={time} onChange={setTime} />
-          </Field>
-        </div>
-
-        <Field label="分类标记">
-          <div className="grid grid-cols-4 gap-1.5">
-            {CATEGORY_ORDER.map((cat) => {
-              const meta = CATEGORY_META[cat]
-              const active = category === cat
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setCategory(cat)}
-                  className={`flex h-[34px] items-center justify-center gap-1.5 rounded-[11px] border text-[10.5px] transition-colors ${active
-                    ? 'border-cobalt/55 bg-cobalt-wash font-semibold text-cobalt-deep shadow-[inset_0_0_0_1px_rgba(59,91,217,0.35)]'
-                    : 'border-[rgba(17,21,28,0.08)] bg-white text-ink-muted hover:text-ink'
-                    }`}
-                >
-                  <span className="h-[5px] w-[5px] flex-none rounded-full" style={{ background: meta.css }} />
-                  {meta.label}
-                </button>
-              )
-            })}
-          </div>
-        </Field>
-
-        <Field label="图标">
-          <div className="grid grid-cols-3 gap-1.5">
-            {ICON_OPTIONS.map((opt) => {
-              const active = iconType === opt.id
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setIconType(opt.id)}
-                  className={`flex h-8 items-center gap-1.5 overflow-hidden rounded-[10px] border px-2 text-[10px] whitespace-nowrap transition-colors ${active
-                    ? 'border-cobalt/55 bg-cobalt-wash font-semibold text-cobalt-deep shadow-[inset_0_0_0_1px_rgba(59,91,217,0.35)]'
-                    : 'border-[rgba(17,21,28,0.08)] bg-white text-ink-muted hover:text-ink'
-                    }`}
-                >
-                  <EventIcon type={opt.id} className="h-[13px] w-[13px] shrink-0" />
-                  {opt.label}
-                </button>
-              )
-            })}
-          </div>
-        </Field>
-
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="重复">
-            <SegRadio
-              name="repeat"
-              value={repeat}
-              onChange={setRepeat}
-              options={[
-                { value: 'none', label: '单次' },
-                { value: 'daily', label: '每天' },
-                { value: 'workdays', label: '上班日' },
-              ]}
+          </>
+        }
+      >
+        <form id="cal-event-form" onSubmit={handleSubmit} noValidate>
+          <Field label="事项标题">
+            <Input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={40}
+              placeholder="例如：产品评审、体检、给妈妈打电话"
+              autoFocus
             />
           </Field>
-          <div className="pb-[13px]">
-            <span className="mb-1.5 block text-[10.5px] font-semibold tracking-[0.02em] text-ink-muted">到点提醒</span>
-            <label className="flex h-8 cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                checked={remindEnabled}
-                onChange={(e) => setRemindEnabled(e.target.checked)}
-                className="h-3.5 w-3.5 accent-cobalt"
-              />
-              <span className="text-[10.5px] text-ink-muted">发送桌面通知</span>
-            </label>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="日期">
+              <DatePicker value={targetDate} onChange={setTargetDate} className={PICKER_CLS} />
+            </Field>
+            <Field label="时间">
+              <TimePicker value={time} onChange={setTime} className={PICKER_CLS} />
+            </Field>
           </div>
-        </div>
 
-        <Field label="备注" optional>
-          <input
-            type="text"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            maxLength={80}
-            placeholder="地点、会议链接或要带的东西"
-            className={INPUT_CLS}
-          />
-        </Field>
+          <Field label="分类标记">
+            <div className="grid grid-cols-4 gap-1.5">
+              {CATEGORY_ORDER.map((cat) => {
+                const meta = CATEGORY_META[cat]
+                const active = category === cat
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setCategory(cat)}
+                    className={`flex h-9 items-center justify-center gap-1.5 rounded-[7px] border text-[11.5px] ${active ? CHOICE_ACTIVE_CLS : CHOICE_CLS}`}
+                  >
+                    <span className="h-[5px] w-[5px] flex-none rounded-full" style={{ background: meta.css }} />
+                    {meta.label}
+                  </button>
+                )
+              })}
+            </div>
+          </Field>
 
-        {error && (
-          <p role="alert" className="mt-1 rounded-md border border-[#F3C9C4] bg-danger-wash px-2.5 py-1.5 text-[11px] leading-snug text-[#A8332A]">
-            {error}
-          </p>
-        )}
-      </form>
-    </CalDialog>
+          <Field label="图标">
+            <div className="grid grid-cols-3 gap-1.5">
+              {ICON_OPTIONS.map((opt) => {
+                const active = iconType === opt.id
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setIconType(opt.id)}
+                    className={`flex h-8 items-center gap-1.5 overflow-hidden rounded-[7px] border px-2 text-[11.5px] whitespace-nowrap ${active ? CHOICE_ACTIVE_CLS : CHOICE_CLS}`}
+                  >
+                    <EventIcon type={opt.id} className="h-[13px] w-[13px] shrink-0" />
+                    {opt.label}
+                  </button>
+                )
+              })}
+            </div>
+          </Field>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="重复">
+              <Segmented
+                className="flex w-full [&>button]:flex-1"
+                value={repeat}
+                onChange={setRepeat}
+                options={[
+                  { value: 'none', label: '单次' },
+                  { value: 'daily', label: '每天' },
+                  { value: 'workdays', label: '上班日' },
+                ]}
+              />
+            </Field>
+            <Field label="到点提醒">
+              {/* 开关而不是勾选框：「发不发桌面通知」是即时生效的二元状态，和设置弹窗里的同类项一致 */}
+              <Switch
+                checked={remindEnabled}
+                onChange={setRemindEnabled}
+                className="h-8"
+                label={<span className="text-[12.5px] font-normal text-ink-2">发送桌面通知</span>}
+              />
+            </Field>
+          </div>
+
+          <Field label="备注" optional>
+            <Input
+              type="text"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={80}
+              placeholder="地点、会议链接或要带的东西"
+            />
+          </Field>
+
+          {error && (
+            <p role="alert" className="mt-1 rounded-[7px] border border-danger/25 bg-danger-wash px-2.5 py-1.5 text-[11.5px] leading-snug text-danger">
+              {error}
+            </p>
+          )}
+        </form>
+      </CalDialog>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title="删除这个事项？"
+        description={initial ? `「${initial.title}」会从日历里移除，删掉就找不回来了。` : undefined}
+        confirmText="删除"
+        danger
+        onConfirm={() => {
+          setConfirmDelete(false)
+          onDelete?.()
+        }}
+      />
+    </>
   )
 }
 
@@ -2357,6 +2392,8 @@ function TimedTasksModal({
   const [workdaysOnly, setWorkdaysOnly] = useState(true)
   const [notifyMode, setNotifyMode] = useState<TimedTaskNotifyMode>('both')
   const [digestThreshold, setDigestThreshold] = useState(3)
+  /* 列表里的删除键原来点一下就删；节律删掉要重新配一遍，先确认 */
+  const [pendingDelete, setPendingDelete] = useState<TimedTaskItem | null>(null)
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault()
@@ -2383,182 +2420,207 @@ function TimedTasksModal({
   }
 
   return (
-    <CalDialog open={open} onClose={onClose} eyebrow="节律与通知" title="定时节律" width={680}>
-      <div className="mb-5 flex flex-col gap-[7px]">
-        {tasks.length === 0 && <p className="text-[10.5px] text-faint">还没有节律。在下面加一条。</p>}
-        {tasks.map((task) => {
-          const enabled = task.enabled
-          const remainSec = enabled && task.mode === 'interval' && task.nextFireAt ? Math.max(0, Math.floor((task.nextFireAt - nowTick) / 1000)) : null
-          const cd =
-            remainSec != null
-              ? `${String(Math.floor(remainSec / 60)).padStart(2, '0')}:${String(remainSec % 60).padStart(2, '0')}`
-              : null
-          const modeLabel = task.mode === 'interval' ? `每 ${task.intervalMinutes} 分钟` : `每天 ${task.dailyTime}`
-          return (
-            <div
-              key={task.id}
-              className={`flex items-start justify-between gap-3 rounded-[8px] border px-[11px] py-2.5 ${enabled ? 'border-line bg-white' : 'border-dashed border-line bg-[#F7F8FB]'
-                }`}
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
-                  {task.title}
-                  <span className="inline-flex h-4 items-center rounded-[3px] border border-line bg-[#F7F8FB] px-1.5 text-[8.5px] font-medium text-ink-muted">
-                    {modeLabel}
-                  </span>
-                  {(task.action ?? 'remind') === 'market_digest' && (
-                    <span className="inline-flex h-4 items-center rounded-[3px] border border-[#EAD9B8] bg-ochre-wash px-1.5 text-[8.5px] font-medium text-ochre">
-                      行情巡检 {task.digestChangeThreshold ? `≥${task.digestChangeThreshold}%` : ''}
+    <>
+      <CalDialog open={open} onClose={onClose} eyebrow="节律与通知" title="定时节律" width={680}>
+        <div className="mb-5 flex flex-col gap-2">
+          {tasks.length === 0 && <p className="text-[11.5px] text-faint">还没有节律。在下面加一条。</p>}
+          {tasks.map((task) => {
+            const enabled = task.enabled
+            const remainSec = enabled && task.mode === 'interval' && task.nextFireAt ? Math.max(0, Math.floor((task.nextFireAt - nowTick) / 1000)) : null
+            const cd =
+              remainSec != null
+                ? `${String(Math.floor(remainSec / 60)).padStart(2, '0')}:${String(remainSec % 60).padStart(2, '0')}`
+                : null
+            const modeLabel = task.mode === 'interval' ? `每 ${task.intervalMinutes} 分钟` : `每天 ${task.dailyTime}`
+            return (
+              <div
+                key={task.id}
+                className={`flex items-start justify-between gap-3 rounded-[10px] border px-3 py-2.5 ${enabled ? 'border-line bg-sheet' : 'border-dashed border-line bg-wash'
+                  }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[12.5px] font-semibold">
+                    {task.title}
+                    <span className="inline-flex h-[18px] items-center rounded-[4px] border border-line bg-wash px-1.5 text-[10px] font-medium text-ink-muted">
+                      {modeLabel}
                     </span>
-                  )}
-                  {task.workdaysOnly && (
-                    <span className="inline-flex h-4 items-center rounded-[3px] border border-[#C5E3D9] bg-jade-wash px-1.5 text-[8.5px] font-medium text-jade">
-                      仅上班日
-                    </span>
-                  )}
-                  {onNotifyModeChange && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next: TimedTaskNotifyMode =
-                          (task.notifyMode ?? 'both') === 'both' ? 'system' : task.notifyMode === 'system' ? 'in-app' : 'both'
-                        onNotifyModeChange(task.id, next)
-                      }}
-                      className="text-[9px] text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
-                      title="点击切换：应用内 + 系统通知 → 仅系统 → 仅应用内"
-                    >
-                      {NOTIFY_LABEL[task.notifyMode ?? 'both']}
-                    </button>
-                  )}
+                    {(task.action ?? 'remind') === 'market_digest' && (
+                      <span className="inline-flex h-[18px] items-center rounded-[4px] border border-[#EAD9B8] bg-ochre-wash px-1.5 text-[10px] font-medium text-ochre">
+                        行情巡检 {task.digestChangeThreshold ? `≥${task.digestChangeThreshold}%` : ''}
+                      </span>
+                    )}
+                    {task.workdaysOnly && (
+                      <span className="inline-flex h-[18px] items-center rounded-[4px] border border-[#C5E3D9] bg-jade-wash px-1.5 text-[10px] font-medium text-jade">
+                        仅上班日
+                      </span>
+                    )}
+                    {onNotifyModeChange && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next: TimedTaskNotifyMode =
+                            (task.notifyMode ?? 'both') === 'both' ? 'system' : task.notifyMode === 'system' ? 'in-app' : 'both'
+                          onNotifyModeChange(task.id, next)
+                        }}
+                        className="text-[10.5px] text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
+                        title="点击切换：应用内 + 系统通知 → 仅系统 → 仅应用内"
+                      >
+                        {NOTIFY_LABEL[task.notifyMode ?? 'both']}
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-0.5 truncate text-[11.5px] text-ink-muted">{task.description}</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] text-faint">
+                    {cd && <span className="font-mono font-semibold tracking-[-0.04em] text-jade">{cd}</span>}
+                    {cd && <span className="text-line-strong">·</span>}
+                    <span>今日已触发 {task.todayTriggeredCount ?? 0} 次</span>
+                  </div>
                 </div>
-                <p className="mt-0.5 truncate text-[10px] text-ink-muted">{task.description}</p>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[9px] text-faint">
-                  {cd && <span className="font-mono font-semibold tracking-[-0.04em] text-jade">{cd}</span>}
-                  {cd && <span className="text-line-strong">·</span>}
-                  <span>今日已触发 {task.todayTriggeredCount ?? 0} 次</span>
+                <div className="flex flex-none items-center gap-0.5 pt-px">
+                  {task.mode === 'interval' && (
+                    <Button variant="ghost" size="icon-sm" onClick={() => onReset(task.id)} title="重置本轮倒计时" aria-label="重置本轮倒计时">
+                      <RotateCcw className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                  <Button variant="outline" size="xs" onClick={() => onTestNotify(task)} title="立即弹一次通知测试" className="h-7 px-2 text-[11px]">
+                    测试
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => onToggle(task.id)}
+                    className={enabled ? 'text-jade' : undefined}
+                    title={enabled ? '暂停任务' : '开启任务'}
+                    aria-label={enabled ? '暂停任务' : '开启任务'}
+                    aria-pressed={enabled}
+                  >
+                    {enabled ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => setPendingDelete(task)}
+                    className="hover:text-danger"
+                    title="删除任务"
+                    aria-label="删除任务"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
                 </div>
               </div>
-              <div className="flex flex-none items-center gap-0.5 pt-px">
-                {task.mode === 'interval' && (
-                  <button type="button" onClick={() => onReset(task.id)} className="cal-icon-btn h-[26px] w-[26px]" title="重置本轮倒计时">
-                    <RotateCcw className="h-3.5 w-3.5" />
-                  </button>
-                )}
-                <Button variant="outline" size="xs" onClick={() => onTestNotify(task)} title="立即弹一次通知测试" className="h-[26px] px-2 text-[10px]">
-                  测试
-                </Button>
-                <button
-                  type="button"
-                  onClick={() => onToggle(task.id)}
-                  className={`cal-icon-btn h-[26px] w-[26px] ${enabled ? 'text-jade' : ''}`}
-                  title={enabled ? '暂停任务' : '开启任务'}
-                  aria-pressed={enabled}
-                >
-                  {enabled ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                </button>
-                <button type="button" onClick={() => onDelete(task.id)} className="cal-icon-btn h-[26px] w-[26px] hover:text-danger" title="删除任务">
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          )
-        })}
-      </div>
-
-      <section className="border-t border-line pt-3.5">
-        <div className="mb-2.5 flex items-baseline justify-between gap-3">
-          <h3 className="text-xs font-bold">新增节律</h3>
-          <span className="text-right text-[9.5px] leading-snug text-faint">
-            到点后按选择的出口提醒，可跟随上班日暂停。
-          </span>
+            )
+          })}
         </div>
-        <form onSubmit={handleCreate} noValidate>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="名称">
-              <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={24} placeholder="例如：久坐提醒" className={INPUT_CLS} required />
-            </Field>
-            <Field label="说明" optional>
-              <input type="text" value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={48} placeholder="提醒里显示的一句话" className={INPUT_CLS} />
-            </Field>
+
+        <section className="border-t border-line pt-4">
+          <div className="mb-3 flex items-baseline justify-between gap-3">
+            <h3 className="text-[12.5px] font-bold">新增节律</h3>
+            <span className="text-right text-[11px] leading-snug text-faint">
+              到点后按选择的出口提醒，可跟随上班日暂停。
+            </span>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="触发动作">
-              <SegRadio
-                name="action"
-                value={action}
-                onChange={setAction}
-                options={[
-                  { value: 'remind', label: '普通提醒' },
-                  { value: 'market_digest', label: '行情巡检' },
-                ]}
-              />
-            </Field>
-            <Field label="提醒方式">
-              <SegRadio
-                name="notify"
-                value={notifyMode}
-                onChange={setNotifyMode}
-                options={[
-                  { value: 'both', label: '应用 + 系统' },
-                  { value: 'system', label: '仅系统' },
-                  { value: 'in-app', label: '仅应用' },
-                ]}
-              />
-            </Field>
-            <Field label="频率">
-              <SegRadio
-                name="mode"
-                value={mode}
-                onChange={setMode}
-                options={[
-                  { value: 'interval', label: '按间隔' },
-                  { value: 'daily-time', label: '每天定点' },
-                ]}
-              />
-            </Field>
-            {mode === 'interval' ? (
-              <Field label="每隔（分钟）">
-                <input
-                  type="number"
-                  min={1}
-                  max={480}
-                  value={intervalMinutes}
-                  onChange={(e) => setIntervalMinutes(Number(e.target.value))}
-                  className={INPUT_CLS}
+          <form onSubmit={handleCreate} noValidate>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="名称">
+                <Input type="text" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={24} placeholder="例如：久坐提醒" required />
+              </Field>
+              <Field label="说明" optional>
+                <Input type="text" value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={48} placeholder="提醒里显示的一句话" />
+              </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="触发动作">
+                <Segmented
+                  className="flex w-full [&>button]:flex-1"
+                  value={action}
+                  onChange={setAction}
+                  options={[
+                    { value: 'remind', label: '普通提醒' },
+                    { value: 'market_digest', label: '行情巡检' },
+                  ]}
                 />
               </Field>
-            ) : (
-              <Field label="每天时刻">
-                <TimePicker value={dailyTime} onChange={setDailyTime} />
-              </Field>
-            )}
-            {action === 'market_digest' && (
-              <Field label="波动阈值（%）">
-                <input
-                  type="number"
-                  min={0.5}
-                  max={30}
-                  step={0.5}
-                  value={digestThreshold}
-                  onChange={(e) => setDigestThreshold(Number(e.target.value) || 3)}
-                  className={INPUT_CLS}
+              <Field label="提醒方式">
+                <Segmented
+                  className="flex w-full [&>button]:flex-1"
+                  value={notifyMode}
+                  onChange={setNotifyMode}
+                  options={[
+                    { value: 'both', label: '应用 + 系统' },
+                    { value: 'system', label: '仅系统' },
+                    { value: 'in-app', label: '仅应用' },
+                  ]}
                 />
               </Field>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10.5px] text-ink-muted">
-              <input type="checkbox" checked={workdaysOnly} onChange={(e) => setWorkdaysOnly(e.target.checked)} className="h-3.5 w-3.5 accent-ink" />
-              仅上班日生效，跟随大小周
-            </label>
-            <Button type="submit">
-              <Plus />
-              添加节律
-            </Button>
-          </div>
-        </form>
-      </section>
-    </CalDialog>
+              <Field label="频率">
+                <Segmented
+                  className="flex w-full [&>button]:flex-1"
+                  value={mode}
+                  onChange={setMode}
+                  options={[
+                    { value: 'interval', label: '按间隔' },
+                    { value: 'daily-time', label: '每天定点' },
+                  ]}
+                />
+              </Field>
+              {mode === 'interval' ? (
+                <Field label="每隔（分钟）">
+                  <Input
+                    type="number"
+                    min={1}
+                    max={480}
+                    value={intervalMinutes}
+                    onChange={(e) => setIntervalMinutes(Number(e.target.value))}
+                  />
+                </Field>
+              ) : (
+                <Field label="每天时刻">
+                  <TimePicker value={dailyTime} onChange={setDailyTime} className={PICKER_CLS} />
+                </Field>
+              )}
+              {action === 'market_digest' && (
+                <Field label="波动阈值（%）">
+                  <Input
+                    type="number"
+                    min={0.5}
+                    max={30}
+                    step={0.5}
+                    value={digestThreshold}
+                    onChange={(e) => setDigestThreshold(Number(e.target.value) || 3)}
+                  />
+                </Field>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Checkbox
+                checked={workdaysOnly}
+                onChange={setWorkdaysOnly}
+                label={<span className="text-[12px] font-normal text-ink-2">仅上班日生效，跟随大小周</span>}
+              />
+              <Button type="submit">
+                <Plus />
+                添加节律
+              </Button>
+            </div>
+          </form>
+        </section>
+      </CalDialog>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onOpenChange={(next) => {
+          if (!next) setPendingDelete(null)
+        }}
+        title="删除这条节律？"
+        description={pendingDelete ? `「${pendingDelete.title}」的倒计时与今日统计会一并清掉，删掉要重新配一遍。` : undefined}
+        confirmText="删除"
+        danger
+        onConfirm={() => {
+          if (pendingDelete) onDelete(pendingDelete.id)
+          setPendingDelete(null)
+        }}
+      />
+    </>
   )
 }
 
@@ -2612,21 +2674,21 @@ function CitySelectorModal({
 
   return (
     <CalDialog open={open} onClose={onClose} eyebrow="天气位置" title="城市与定位">
-      <section className="mb-[15px] flex items-start justify-between gap-3.5 rounded-[9px] border border-line bg-[#F7F8FB] p-3">
+      <section className="mb-4 flex items-start justify-between gap-3.5 rounded-[10px] border border-line bg-wash p-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-[11.5px] font-bold">
+          <div className="flex items-center gap-1.5 text-[12.5px] font-bold">
             <ShieldCheck className="h-3.5 w-3.5 text-jade" />
             DNS 泄漏探测 · 绕过代理
           </div>
-          <p className="mt-1 text-[10px] leading-relaxed text-ink-muted">
+          <p className="mt-1 text-[11.5px] leading-relaxed text-ink-muted">
             通过物理网卡向国内递归 DNS 发起 ECS 探测，开启 VPN 时也能识别真实所在城市。
           </p>
-          <div className="mt-1.5 text-[10px] font-semibold leading-snug">
+          <div className="mt-1.5 text-[11.5px] font-semibold leading-snug">
             当前：{currentCity.name}
             {currentCity.ip ? ` · ${currentCity.ip}` : ''}
             {currentCity.isp ? `（${currentCity.isp}）` : ''}
           </div>
-          <div className="mt-px font-mono text-[9px] tracking-[-0.03em] text-faint">
+          <div className="mt-px font-mono text-[10px] tracking-[-0.03em] text-faint">
             通道：{currentCity.via || (cityMode === 'auto' ? '自动定位' : '手动选择')}
             {currentCity.dnsServer ? ` · ${currentCity.dnsServer}` : ''}
           </div>
@@ -2640,12 +2702,12 @@ function CitySelectorModal({
       <Field label="手动选择城市">
         <div className="relative flex items-center">
           <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-faint" />
-          <input
+          <Input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜索城市名或拼音，例如：杭州、chengdu"
-            className={`${INPUT_CLS} pl-8`}
+            className="pl-8 pr-2.5"
             autoComplete="off"
           />
         </div>
@@ -2660,25 +2722,22 @@ function CitySelectorModal({
               type="button"
               aria-pressed={active}
               onClick={() => onSelectManual(c)}
-              className={`flex flex-col items-start gap-1 rounded-[12px] border px-2.5 py-2 text-left text-[11.5px] font-semibold leading-tight transition-colors ${active
-                ? 'border-cobalt/50 bg-cobalt-wash text-cobalt-deep shadow-[inset_0_0_0_1px_rgba(59,91,217,0.28)]'
-                : 'border-[rgba(17,21,28,0.07)] bg-white text-ink-2 hover:border-cobalt/30 hover:bg-cobalt/[0.04]'
-                }`}
+              className={`flex flex-col items-start gap-1 rounded-[7px] border px-2.5 py-2 text-left text-[12px] font-semibold leading-tight ${active ? CHOICE_ACTIVE_CLS : CHOICE_CLS}`}
             >
               {c.name}
-              <small className={`text-[9px] font-medium tabular-nums ${active ? 'text-cobalt' : 'text-faint'}`}>
+              <small className={`text-[10px] font-medium tabular-nums ${active ? 'text-cobalt' : 'text-faint'}`}>
                 {c.province || `北纬 ${c.lat.toFixed(1)}°`}
               </small>
             </button>
           )
         })}
         {results.length === 0 && (
-          <p className="col-span-4 rounded-[8px] border border-dashed border-line-strong px-3 py-5 text-center text-[10.5px] text-faint">
+          <p className="col-span-4 rounded-[10px] border border-dashed border-line-strong px-3 py-5 text-center text-[11.5px] text-faint">
             {query ? '没有匹配的城市' : '输入城市名开始搜索'}
           </p>
         )}
       </div>
-      <p className="mt-2.5 text-[9.5px] leading-relaxed text-faint">当前为{cityMode === 'auto' ? '自动定位' : '手动城市'}，手动选择后会切换为手动城市。</p>
+      <p className="mt-3 text-[11px] leading-relaxed text-faint">当前为{cityMode === 'auto' ? '自动定位' : '手动城市'}，手动选择后会切换为手动城市。</p>
     </CalDialog>
   )
 }
@@ -2726,33 +2785,33 @@ function AlmanacModal({
       title="看日子"
       width={720}
       headExtra={
-        <div className="cal-segmented" role="tablist" aria-label="黄历面板">
-          <button type="button" role="tab" aria-selected={tab === 'day'} onClick={() => setTab('day')}>
-            当日黄历
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'pick'} onClick={() => setTab('pick')}>
-            择吉看日子
-          </button>
-        </div>
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'day', label: '当日黄历' },
+            { value: 'pick', label: '择吉看日子' },
+          ]}
+        />
       }
     >
       {tab === 'day' ? (
         <>
-          <div className="almanac-hero mb-3 flex items-start justify-between gap-3.5">
+          <div className="almanac-hero mb-3 flex items-start justify-between gap-3.5 p-3.5">
             <div className="min-w-0">
-              <div className="text-[10px] font-semibold tracking-[0.02em] text-cobalt-deep">
+              <div className="text-[11px] font-semibold tracking-[0.02em] text-cobalt-deep">
                 {selectedDetail.solarYear}年{selectedDetail.solarMonth}月{selectedDetail.solarDay}日 · {selectedDetail.weekdayCN}
               </div>
               <div className="mt-0.5 text-[30px] leading-tight tracking-[-0.04em] text-cobalt">农历{selectedDetail.lunarFullText}</div>
-              <div className="mt-1 text-[10px] leading-relaxed text-ink-muted">
+              <div className="mt-1 text-[11.5px] leading-relaxed text-ink-muted">
                 {selectedDetail.ganZhiYear}年 {selectedDetail.ganZhiMonth}月 {selectedDetail.ganZhiDay}日 · {selectedDetail.zodiac}年 · 纳音{selectedDetail.naYin}
               </div>
             </div>
             <div className="flex flex-none flex-col items-end gap-1.5 text-right">
-              <span className="inline-flex h-[22px] items-center rounded-full bg-cobalt px-2 text-[9.5px] font-semibold text-white">
+              <span className="inline-flex h-[22px] items-center rounded-full bg-cobalt px-2 text-[10.5px] font-semibold text-white">
                 {selectedDetail.zhiShen} · {selectedDetail.zhiShenLuck}
               </span>
-              <span className="text-[10px] leading-snug text-ink-muted">
+              <span className="text-[11px] leading-snug text-ink-muted">
                 建除：{selectedDetail.jianChu}日
                 <br />
                 {selectedDetail.chongSha}
@@ -2762,28 +2821,28 @@ function AlmanacModal({
             </div>
           </div>
 
-          <div className="mb-2.5 grid grid-cols-2 gap-2.5">
-            <div className="rounded-[14px] border border-[#C5E3D9] bg-jade-wash px-3 py-3">
+          <div className="mb-3 grid grid-cols-2 gap-2.5">
+            <div className="rounded-[12px] border border-[#C5E3D9] bg-jade-wash px-3 py-3">
               <div className="mb-1.5 flex items-center gap-1.5">
                 <span className="cal-seal-yi h-[22px] w-[22px] text-[11px]">宜</span>
-                <strong className="text-[10.5px] text-jade">宜</strong>
+                <strong className="text-[11.5px] text-jade">宜</strong>
               </div>
               <div className="flex flex-wrap gap-1">
                 {selectedDetail.yi.map((y) => (
-                  <span key={y} className="inline-flex h-6 items-center rounded-full border border-[#CBE7DE] bg-white px-2 text-[10.5px] text-jade">
+                  <span key={y} className="inline-flex h-6 items-center rounded-full border border-[#CBE7DE] bg-sheet px-2 text-[11.5px] text-jade">
                     {y}
                   </span>
                 ))}
               </div>
             </div>
-            <div className="rounded-[14px] border border-[#F3C9C4] bg-danger-wash px-3 py-3">
+            <div className="rounded-[12px] border border-[#F3C9C4] bg-danger-wash px-3 py-3">
               <div className="mb-1.5 flex items-center gap-1.5">
                 <span className="cal-seal-ji h-[22px] w-[22px] text-[11px]">忌</span>
-                <strong className="text-[10.5px] text-[var(--cf-cat-important)]">忌</strong>
+                <strong className="text-[11.5px] text-[var(--cf-cat-important)]">忌</strong>
               </div>
               <div className="flex flex-wrap gap-1">
                 {selectedDetail.ji.map((j) => (
-                  <span key={j} className="inline-flex h-6 items-center rounded-full border border-[#F5CFCB] bg-white px-2 text-[10.5px] text-[var(--cf-cat-important)]">
+                  <span key={j} className="inline-flex h-6 items-center rounded-full border border-[#F5CFCB] bg-sheet px-2 text-[11.5px] text-[var(--cf-cat-important)]">
                     {j}
                   </span>
                 ))}
@@ -2798,26 +2857,26 @@ function AlmanacModal({
               ['纳音', selectedDetail.naYin],
               ['彭祖百忌', selectedDetail.pengZu],
             ].map(([k, v]) => (
-              <dl key={k} className="rounded-[12px] border border-[rgba(17,21,28,0.06)] bg-white/70 px-3 py-2.5">
-                <dt className="mb-0.5 text-[9px] text-faint">{k}</dt>
-                <dd className="text-[11px] font-semibold leading-relaxed">{v}</dd>
+              <dl key={k} className="rounded-[10px] border border-line bg-sheet px-3 py-2.5">
+                <dt className="mb-0.5 text-[10.5px] text-faint">{k}</dt>
+                <dd className="text-[12px] font-semibold leading-relaxed">{v}</dd>
               </dl>
             ))}
           </div>
 
           <div className="mb-1.5 flex items-center justify-between">
-            <h3 className="text-[11.5px] font-bold">十二时辰吉凶</h3>
-            <span className="text-[9.5px] text-faint">{selectedDetail.shiChen.filter((s) => s.isLucky).length} 个吉时</span>
+            <h3 className="text-[12.5px] font-bold">十二时辰吉凶</h3>
+            <span className="text-[11px] text-faint">{selectedDetail.shiChen.filter((s) => s.isLucky).length} 个吉时</span>
           </div>
           <div className="grid grid-cols-4 gap-1.5">
             {selectedDetail.shiChen.map((sc) => (
-              <div key={sc.zhi} className="flex items-center justify-between gap-1 rounded-[9px] border border-[rgba(255,255,255,0.9)] bg-white/60 px-1.5 py-1.5">
+              <div key={sc.zhi} className="flex items-center justify-between gap-1 rounded-[7px] border border-line bg-sheet px-2 py-1.5">
                 <span className="min-w-0">
-                  <span className="block truncate text-[9.5px] font-semibold leading-tight">{sc.ganZhi}时</span>
-                  <span className="block font-mono text-[7.5px] text-faint">{sc.timeRange}</span>
+                  <span className="block truncate text-[11px] font-semibold leading-tight">{sc.ganZhi}时</span>
+                  <span className="block font-mono text-[9px] text-faint">{sc.timeRange}</span>
                 </span>
                 <span
-                  className={`grid h-4 w-4 flex-none place-items-center rounded-full text-[8px] font-bold ${sc.isLucky ? 'bg-jade-wash text-jade' : 'bg-danger-wash text-[var(--cf-cat-important)]'
+                  className={`grid h-4 w-4 flex-none place-items-center rounded-full text-[9px] font-bold ${sc.isLucky ? 'bg-jade-wash text-jade' : 'bg-danger-wash text-[var(--cf-cat-important)]'
                     }`}
                 >
                   {sc.isLucky ? '吉' : '凶'}
@@ -2835,17 +2894,16 @@ function AlmanacModal({
                 type="button"
                 aria-pressed={topic === t.id}
                 onClick={() => setTopic(t.id)}
-                className={`flex flex-col items-start gap-px rounded-[7px] border px-2 py-2 text-left transition-colors ${topic === t.id ? 'border-cobalt bg-cobalt-wash shadow-[inset_0_0_0_1px_var(--cf-accent)]' : 'border-line bg-white hover:border-line-strong'
-                  }`}
+                className={`flex flex-col items-start gap-px rounded-[7px] border px-2 py-2 text-left ${topic === t.id ? CHOICE_ACTIVE_CLS : CHOICE_CLS}`}
               >
-                <span className="text-[11px] font-semibold">{t.label}</span>
-                <span className="max-w-full truncate text-[8.5px] text-faint">{t.desc}</span>
+                <span className="text-[12px] font-semibold">{t.label}</span>
+                <span className="max-w-full truncate text-[10px] font-normal text-faint">{t.desc}</span>
               </button>
             ))}
           </div>
 
-          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-line bg-[#F7F8FB] px-2.5 py-2">
-            <div className="flex items-center gap-1.5 text-[10px] text-ink-muted">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-line bg-wash px-3 py-2">
+            <div className="flex items-center gap-1.5 text-[11.5px] text-ink-muted">
               <Check className="h-3 w-3" />
               未来
               {[15, 30, 60].map((n) => (
@@ -2854,20 +2912,20 @@ function AlmanacModal({
                   type="button"
                   aria-pressed={rangeDays === n}
                   onClick={() => setRangeDays(n)}
-                  className={`h-[25px] rounded-[5px] border px-2 text-[9.5px] ${rangeDays === n ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink-muted'
-                    }`}
+                  className={`h-7 rounded-[7px] border px-2 text-[11.5px] transition-colors ${rangeDays === n ? 'border-ink bg-ink font-semibold text-white' : CHOICE_CLS}`}
                 >
                   {n} 天
                 </button>
               ))}
             </div>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10.5px] text-ink-muted">
-              <input type="checkbox" checked={weekendOnly} onChange={(e) => setWeekendOnly(e.target.checked)} className="h-3.5 w-3.5 accent-ink" />
-              只看周末 / 假日
-            </label>
+            <Checkbox
+              checked={weekendOnly}
+              onChange={setWeekendOnly}
+              label={<span className="text-[12px] font-normal text-ink-2">只看周末 / 假日</span>}
+            />
           </div>
 
-          <div className="mb-2 flex items-center justify-between text-[10px] text-ink-muted">
+          <div className="mb-2 flex items-center justify-between text-[11.5px] text-ink-muted">
             <span>
               宜 <strong className="text-ink">{AUSPICIOUS_TOPICS.find((t) => t.id === topic)?.label ?? topic}</strong> 的吉日
             </span>
@@ -2876,31 +2934,31 @@ function AlmanacModal({
 
           <div className="flex max-h-[320px] flex-col gap-1.5 overflow-y-auto overscroll-contain pr-0.5">
             {matches.map(({ detail, daysFromNow, isWeekend }) => (
-              <div key={detail.dateKey} className="flex items-center justify-between gap-3 rounded-[7px] border border-line bg-white px-2.5 py-2">
+              <div key={detail.dateKey} className="flex items-center justify-between gap-3 rounded-[10px] border border-line bg-sheet px-3 py-2">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[12px] font-semibold">
                     {detail.solarMonth}月{detail.solarDay}日 · {detail.weekdayCN}
-                    <span className="text-[9.5px] font-semibold text-ochre">农历{detail.lunarFullText}</span>
-                    {isWeekend && <span className="rounded border border-line bg-[#F7F8FB] px-1 text-[8.5px] font-medium text-ink-muted">周末</span>}
-                    {detail.statutory?.type === 'rest' && <span className="rounded border border-line bg-[#F7F8FB] px-1 text-[8.5px] font-medium text-ink-muted">{detail.statutory.label}</span>}
+                    <span className="text-[11px] font-semibold text-ochre">农历{detail.lunarFullText}</span>
+                    {isWeekend && <span className="rounded border border-line bg-wash px-1 text-[10px] font-medium text-ink-muted">周末</span>}
+                    {detail.statutory?.type === 'rest' && <span className="rounded border border-line bg-wash px-1 text-[10px] font-medium text-ink-muted">{detail.statutory.label}</span>}
                   </div>
-                  <div className="mt-0.5 text-[9px] leading-relaxed text-ink-muted">
+                  <div className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
                     宜：{detail.yi.slice(0, 5).join(' · ')}
                   </div>
                 </div>
                 <div className="flex flex-none items-center gap-1.5">
-                  <span className="text-[9px] text-faint">{daysFromNow === 0 ? '今天' : `${daysFromNow} 天后`}</span>
-                  <Button variant="ghost" size="xs" onClick={() => onJumpToDate(detail.dateKey)} className="h-[25px] px-2 text-[9.5px]">
+                  <span className="text-[10.5px] text-faint">{daysFromNow === 0 ? '今天' : `${daysFromNow} 天后`}</span>
+                  <Button variant="ghost" size="xs" onClick={() => onJumpToDate(detail.dateKey)}>
                     查看
                   </Button>
-                  <Button variant="outline" size="xs" onClick={() => onJumpToDate(detail.dateKey, topic)} className="h-[25px] px-2 text-[9.5px]">
+                  <Button variant="outline" size="xs" onClick={() => onJumpToDate(detail.dateKey, topic)}>
                     记为事项
                   </Button>
                 </div>
               </div>
             ))}
             {matches.length === 0 && (
-              <p className="rounded-[8px] border border-dashed border-line-strong px-3 py-6 text-center text-[10.5px] text-faint">
+              <p className="rounded-[10px] border border-dashed border-line-strong px-3 py-6 text-center text-[11.5px] text-faint">
                 这段时间没有合适的日子，换个事项或放宽筛选再看看。
               </p>
             )}
@@ -2934,6 +2992,8 @@ function AllEventsModal({
 }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<'all' | EventCategory>('all')
+  /* 列表里的删除键原来点一下就删；这里和编辑弹窗一样先确认 */
+  const [pendingDelete, setPendingDelete] = useState<CalendarEventItem | null>(null)
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -2956,103 +3016,127 @@ function AllEventsModal({
   }, [filtered])
 
   return (
-    <CalDialog
-      open={open}
-      onClose={onClose}
-      eyebrow="日程总览"
-      title="全部事项"
-      width={680}
-      headExtra={
-        <Button size="xs" onClick={onAdd}>
-          <Plus />
-          新增
-        </Button>
-      }
-    >
-      <div className="mb-3 flex flex-wrap items-center gap-2.5">
-        <div className="relative flex min-w-[220px] flex-1 items-center">
-          <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-faint" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索标题、备注或日期"
-            aria-label="搜索全部事项"
-            className={`${INPUT_CLS} pl-8 text-xs`}
-            autoComplete="off"
-          />
-        </div>
-        <div className="cal-filter-row" role="group" aria-label="按分类筛选全部事项">
-          <button type="button" className="cal-filter-btn" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
-            <span className="cal-filter-dot" style={{ background: 'var(--cf-ink)' }} />
-            全部
-          </button>
-          {CATEGORY_ORDER.map((cat) => (
-            <button key={cat} type="button" className="cal-filter-btn" aria-pressed={filter === cat} onClick={() => setFilter(cat)}>
-              <span className="cal-filter-dot" style={{ background: CATEGORY_META[cat].css }} />
-              {CATEGORY_META[cat].label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {groups.length === 0 && <p className="rounded-[8px] border border-dashed border-line-strong px-3 py-8 text-center text-[10.5px] text-faint">没有匹配的事项。</p>}
-      {groups.map(({ key, list }) => (
-        <div key={key} className="mb-3.5">
-          <div className="mb-1 flex items-center gap-1.5 border-b border-line pb-1 text-[9.5px] font-semibold tracking-[0.04em] text-faint">
-            {key}
-            <span className="font-mono text-[8.5px] font-normal">{list.length}</span>
+    <>
+      <CalDialog
+        open={open}
+        onClose={onClose}
+        eyebrow="日程总览"
+        title="全部事项"
+        width={680}
+        headExtra={
+          <Button size="xs" onClick={onAdd}>
+            <Plus />
+            新增
+          </Button>
+        }
+      >
+        <div className="mb-3 flex flex-wrap items-center gap-2.5">
+          <div className="relative flex min-w-[220px] flex-1 items-center">
+            <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-faint" />
+            <Input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="搜索标题、备注或日期"
+              aria-label="搜索全部事项"
+              className="pl-8 pr-2.5"
+              autoComplete="off"
+            />
           </div>
-          {list.map((ev) => {
-            const meta = CATEGORY_META[ev.category]
-            const done = !!ev.done
-            return (
-              <div
-                key={ev.id}
-                className={`group flex items-center justify-between gap-2.5 rounded-[6px] px-2 py-1.5 hover:bg-wash ${done ? 'opacity-70' : ''
-                  } ${ev.dateKey < formatDateKey(new Date()) ? 'opacity-65' : ''}`}
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <button
-                    type="button"
-                    aria-label={`${done ? '恢复' : '完成'}：${ev.title}`}
-                    aria-pressed={done}
-                    onClick={() => onToggleDone(ev.id)}
-                    className="grid h-4 w-4 flex-none place-items-center rounded-full border"
-                    style={
-                      done
-                        ? { background: meta.css, borderColor: meta.css }
-                        : { background: 'white', borderColor: 'var(--cf-line-strong)' }
-                    }
-                  >
-                    <Check className={`h-2.5 w-2.5 text-white ${done ? '' : 'opacity-0'}`} strokeWidth={2.2} />
-                  </button>
-                  <div className="flex min-w-0 flex-col gap-px">
-                    <span className={`truncate text-[11px] font-semibold ${done ? 'text-faint line-through' : ''}`}>{ev.title}</span>
-                    <span className="flex items-center gap-1.5 text-[8.5px] text-ink-muted">
-                      <span className="font-mono">{ev.time}</span>
-                      <span className="inline-flex items-center gap-1">
-                        <span className="h-1 w-1 rounded-full" style={{ background: meta.css }} />
-                        {meta.label}
+          <div className="cal-filter-row" role="group" aria-label="按分类筛选全部事项">
+            <button type="button" className="cal-filter-btn" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
+              <span className="cal-filter-dot" style={{ background: 'var(--cf-ink)' }} />
+              全部
+            </button>
+            {CATEGORY_ORDER.map((cat) => (
+              <button key={cat} type="button" className="cal-filter-btn" aria-pressed={filter === cat} onClick={() => setFilter(cat)}>
+                <span className="cal-filter-dot" style={{ background: CATEGORY_META[cat].css }} />
+                {CATEGORY_META[cat].label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {groups.length === 0 && <p className="rounded-[10px] border border-dashed border-line-strong px-3 py-8 text-center text-[11.5px] text-faint">没有匹配的事项。</p>}
+        {groups.map(({ key, list }) => (
+          <div key={key} className="mb-4">
+            <div className="mb-1 flex items-center gap-1.5 border-b border-line pb-1 text-[11px] font-semibold tracking-[0.04em] text-faint">
+              {key}
+              <span className="font-mono text-[10px] font-normal">{list.length}</span>
+            </div>
+            {list.map((ev) => {
+              const meta = CATEGORY_META[ev.category]
+              const done = !!ev.done
+              return (
+                <div
+                  key={ev.id}
+                  className={`group flex items-center justify-between gap-2.5 rounded-[7px] px-2 py-1.5 hover:bg-wash ${done ? 'opacity-70' : ''
+                    } ${ev.dateKey < formatDateKey(new Date()) ? 'opacity-65' : ''}`}
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <button
+                      type="button"
+                      aria-label={`${done ? '恢复' : '完成'}：${ev.title}`}
+                      aria-pressed={done}
+                      onClick={() => onToggleDone(ev.id)}
+                      className="grid h-4 w-4 flex-none place-items-center rounded-full border"
+                      style={
+                        done
+                          ? { background: meta.css, borderColor: meta.css }
+                          : { background: 'var(--cf-sheet)', borderColor: 'var(--cf-line-strong)' }
+                      }
+                    >
+                      <Check className={`h-2.5 w-2.5 text-white ${done ? '' : 'opacity-0'}`} strokeWidth={2.2} />
+                    </button>
+                    <div className="flex min-w-0 flex-col gap-px">
+                      <span className={`truncate text-[12.5px] font-semibold ${done ? 'text-faint line-through' : ''}`}>{ev.title}</span>
+                      <span className="flex items-center gap-1.5 text-[10.5px] text-ink-muted">
+                        <span className="font-mono">{ev.time}</span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="h-1 w-1 rounded-full" style={{ background: meta.css }} />
+                          {meta.label}
+                        </span>
+                        {ev.repeat && ev.repeat !== 'none' && <span className="text-jade">{REPEAT_LABEL[ev.repeat]}</span>}
+                        {ev.note && <span className="truncate">· {ev.note}</span>}
                       </span>
-                      {ev.repeat && ev.repeat !== 'none' && <span className="text-jade">{REPEAT_LABEL[ev.repeat]}</span>}
-                      {ev.note && <span className="truncate">· {ev.note}</span>}
-                    </span>
+                    </div>
+                  </div>
+                  <div className="flex flex-none items-center gap-px opacity-40 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                    <Button variant="ghost" size="icon-sm" onClick={() => onEdit(ev)} title="编辑" aria-label={`编辑：${ev.title}`}>
+                      <Pencil className="h-3 w-3" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => setPendingDelete(ev)}
+                      className="hover:text-danger"
+                      title="删除"
+                      aria-label={`删除：${ev.title}`}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </Button>
                   </div>
                 </div>
-                <div className="flex flex-none items-center gap-px opacity-40 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                  <button type="button" onClick={() => onEdit(ev)} className="cal-icon-btn h-[25px] w-[25px]" title="编辑">
-                    <Pencil className="h-3 w-3" />
-                  </button>
-                  <button type="button" onClick={() => onDelete(ev.id)} className="cal-icon-btn h-[25px] w-[25px] hover:text-danger" title="删除">
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      ))}
-    </CalDialog>
+              )
+            })}
+          </div>
+        ))}
+      </CalDialog>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onOpenChange={(next) => {
+          if (!next) setPendingDelete(null)
+        }}
+        title="删除这个事项？"
+        description={pendingDelete ? `「${pendingDelete.title}」（${pendingDelete.dateKey} ${pendingDelete.time}）会从日历里移除，删掉就找不回来了。` : undefined}
+        confirmText="删除"
+        danger
+        onConfirm={() => {
+          if (pendingDelete) onDelete(pendingDelete.id)
+          setPendingDelete(null)
+        }}
+      />
+    </>
   )
 }

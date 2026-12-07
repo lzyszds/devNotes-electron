@@ -21,7 +21,8 @@ import { confirmAction } from "../ui/ConfirmDialog";
 import {
   SegmentedControl,
   SettingButton,
-  SettingsFooterSlot,
+  SettingFeedback,
+  SettingsHeaderSlot,
   SettingGroup,
   SettingInput,
   SettingPill,
@@ -29,6 +30,7 @@ import {
   SettingSwitch,
   SecretInput,
 } from "./SettingsPrimitives";
+import { loadSyncSecrets } from "../../utils/syncSecrets";
 
 /** Cloudflare 控制台里该去哪里找 SYNC_TOKEN（口令的唯一正本在 Worker 变量里，客户端不保存它） */
 const DASHBOARD_WORKERS_URL = "https://dash.cloudflare.com/?to=/:account/workers-and-pages";
@@ -184,6 +186,22 @@ export default function BackupPanel() {
     // 主进程还是「本次运行有效」，这里补一次「记住」把它落到钥匙串
     if (remember && !syncSecretsInfo.remembered) {
       await setSyncRemember(true);
+    }
+    /*
+     * 回读主进程的真实状态再报结果。
+     *
+     * 钥匙串写入可能静默失败（钥匙串被锁、访问被拒、系统根本没有钥匙串），而界面
+     * 早先只看「用户勾了记住」就报「已写入本机钥匙串」—— 用户以为存好了，重启照样
+     * 得重填，正是反馈里说的那个症状。现在以主进程回读为准，失败就明说。
+     */
+    const actual = remember ? await loadSyncSecrets() : null;
+    if (remember && !actual?.remembered) {
+      setTestResult({
+        ok: false,
+        message:
+          "配置已保存，但口令没能写进系统钥匙串（钥匙串被锁定或拒绝了访问），重启后需要重新填写",
+      });
+      return;
     }
     setTestResult({
       ok: true,
@@ -614,42 +632,34 @@ export default function BackupPanel() {
         </details>
       </SettingGroup>
 
-      <SettingsFooterSlot
+      {/*
+        测试/保存结论放在面板里而不是顶栏：SettingsHeaderSlot 的 status 在窄窗口
+        会整段隐藏，而「口令没写进钥匙串」这类结论丢了就等于骗用户。
+      */}
+      {testResult && (
+        <SettingFeedback tone={testResult.ok ? "ok" : "err"}>
+          {testResult.message}
+        </SettingFeedback>
+      )}
+
+      <SettingsHeaderSlot
         status={
-          <span
-            className={`truncate ${
-              testResult
-                ? testResult.ok
-                  ? "text-jade"
-                  : "text-danger"
-                : ""
-            }`}
-          >
-            {testResult
-              ? testResult.message
-              : remember
-              ? "口令保存在系统钥匙串，随保存一起生效"
-              : "口令仅本次运行有效，重启后需重新填写"}
-          </span>
+          remember
+            ? "口令保存在系统钥匙串，随保存一起生效"
+            : "口令仅本次运行有效，重启后需重新填写"
         }
-        actions={
-          <>
-            <SettingButton
-              disabled={isTesting}
-              onClick={() => void handleTestConnection()}
-            >
-              {isTesting && <Loader2 size={13} className="animate-spin" />}
-              测试连接
-            </SettingButton>
-            <SettingButton
-              variant="primary"
-              onClick={() => void handleSaveConfig()}
-            >
-              保存设置
-            </SettingButton>
-          </>
-        }
-      />
+      >
+        <SettingButton
+          disabled={isTesting}
+          onClick={() => void handleTestConnection()}
+        >
+          {isTesting && <Loader2 size={13} className="animate-spin" />}
+          测试连接
+        </SettingButton>
+        <SettingButton variant="primary" onClick={() => void handleSaveConfig()}>
+          保存设置
+        </SettingButton>
+      </SettingsHeaderSlot>
     </div>
   );
 }

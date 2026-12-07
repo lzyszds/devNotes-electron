@@ -269,6 +269,7 @@ export function buildDnsConfig(dns: DnsConfig, fakeIpEnabled: boolean, proxyDeto
   const foreign = dnsServerFromUrl(dns.foreign, SB_DNS_FOREIGN, proxyDetour)
   if (foreign) servers.push(foreign)
   const rules: Json[] = []
+  let dnsRuleSets = cnRuleSets
   /*
    * 1.14 的 FakeIP 是一个普通 DNS server 类型，A/AAAA 查询交给它换回 fake IP，
    * 真正解析时需要带回真实域名再查（见下方 route 规则里的 resolve 动作）。
@@ -282,9 +283,23 @@ export function buildDnsConfig(dns: DnsConfig, fakeIpEnabled: boolean, proxyDeto
       ...(dns.fakeIpv6Range ? { inet6_range: dns.fakeIpv6Range } : {}),
     })
     rules.push({ query_type: ['A', 'AAAA'], server: SB_DNS_FAKEIP })
+    /*
+     * 上面这条 query_type 一出现，1.14 就关掉了 legacy DNS 模式；该模式下 DNS 规则
+     * 引用「纯 IP 规则集」（geoip-cn 只含 ip_cidr）又没写 match_response，核心在
+     * 规则集加载完时直接拒绝启动：
+     *   FATAL start service: initialize rule-set[1]: initial rule-set: geoip-cn:
+     *   validate dns rule[1]: Legacy Address Filter Fields in DNS rules is deprecated …
+     * 1.14.2 实测：不带 TUN（没有这条 query_type）只是 WARN，TUN + FakeIP 必 FATAL。
+     * A/AAAA 已经在上面被 FakeIP 截走，geoip-cn 放在这条规则里本来就匹配不到，
+     * 所以这里直接剔掉纯 IP 规则集，域名型的 geosite-cn 照常分流国内 DNS。
+     * 非 FakeIP 模式仍保留 geoip-cn（按解析结果的 IP 决定是否走国内 DNS），代价是
+     * 每次启动一条弃用 WARN；1.16 移除后要和 download_detour 一起换成
+     * evaluate + match_response（见 buildFromContext 里规则集下载的注释）。
+     */
+    dnsRuleSets = cnRuleSets.filter((tag) => tag !== BUILTIN_RULESET_GEOIP_CN)
   }
-  if (dns.useRuleSet && cnRuleSets.length) {
-    rules.push({ rule_set: cnRuleSets, server: SB_DNS_DOMESTIC })
+  if (dns.useRuleSet && dnsRuleSets.length) {
+    rules.push({ rule_set: dnsRuleSets, server: SB_DNS_DOMESTIC })
   }
   rules.push({ server: SB_DNS_FOREIGN })
   return {
@@ -370,7 +385,7 @@ function customFinal(rules: ProxyRule[]): ProxyRule | undefined {
 /* ---------------- 主编译 ---------------- */
 
 export function buildFromContext(ctx: BuildContext): BuiltConfig {
-  const { profile, nodes, routeMode, localPort } = ctx
+  const { profile, nodes, localPort } = ctx
   const groupTags = new Set(profile.policyGroups.map((group) => group.tag))
   const nodeTags = new Set(nodes.map(nodeTag))
   const tunEnabled = Boolean(profile.tun?.enabled)
@@ -462,9 +477,12 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
   const cnRuleSetTags = uniqueRuleSets.map((item) => String(item.tag)).filter((tag) => tag === BUILTIN_RULESET_CN || tag === BUILTIN_RULESET_GEOIP_CN)
 
   /* --- 路由 --- */
+  /*
+   * 分流模式不再参与编译：global / direct 由下面 route.rules 里的 clash_mode 规则表达，
+   * 内核运行时的模式决定这两条规则命不命中。好处是切模式永远走 Clash API 热切，
+   * 不用重载、不断流；也顺带修掉了「配置按 direct 编译之后热切回 rule 却没有规则」的坑。
+   */
   const finalTarget = (() => {
-    if (routeMode === 'direct') return SB_DIRECT
-    if (routeMode === 'global') return seenTags.has(mainGroupTag) ? mainGroupTag : SB_DIRECT
     const finalRule = customFinal(profile.customRules)
     if (finalRule) return resolveOutboundTag(finalRule.target)
     // 默认兜底走「漏网之鱼」组，没有就主组
@@ -483,17 +501,28 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
   // 命中 DNS 规则里转给 fakeip 的查询本来就是走 fakeip，剩下的 DNS 请求全部交给境外/国内解析器
   if (tunEnabled) routeRules.push({ port: 53, action: 'hijack-dns' })
   routeRules.push({ ip_is_private: true, outbound: SB_DIRECT })
+  /*
+   * 全局 / 直连两种模式靠 clash_mode 规则表达。
+   *
+   * sing-box 的 Clash API 并不是自带三态的：只有 route.rules 里出现过 clash_mode，
+   * /configs 的 mode-list 才会列出对应模式，PATCH /configs 也才会真的切。
+   * 不写这两条时 mode-list 只有 ["rule"]，PATCH 照样回 204 —— 界面以为切成功了，
+   * 内核其实一直按规则分流（1.14.2 实测，curl 经代理的出口跟着变）。
+   * 另外 clash_api.default_mode 必须保持 rule：mode-list 是「default_mode ∪ 规则里的
+   * clash_mode」，默认模式一旦是 global / direct，rule 就不在列表里，再也热切不回来。
+   * 顺序放在 ip_is_private 之后：全局模式下局域网 / 回环仍然直连，不会把本机流量丢进节点。
+   */
+  routeRules.push({ clash_mode: 'global', outbound: seenTags.has(mainGroupTag) ? mainGroupTag : SB_DIRECT })
+  routeRules.push({ clash_mode: 'direct', outbound: SB_DIRECT })
 
-  if (routeMode === 'rule') {
-    for (const rule of effectiveCustomRules(profile.customRules)) {
-      if (rule.type === 'FINAL') continue
-      const compiled = compileRule(rule, ruleSetTags)
-      if (compiled && !('final' in compiled)) routeRules.push(compiled)
-    }
-    // 没写 FINAL 时，内置的国内直连规则集兜底
-    const cnSets = [BUILTIN_RULESET_GEOIP_CN, BUILTIN_RULESET_CN].filter((tag) => ruleSetTags.has(tag))
-    if (cnSets.length) routeRules.push({ rule_set: cnSets, outbound: SB_DIRECT })
+  for (const rule of effectiveCustomRules(profile.customRules)) {
+    if (rule.type === 'FINAL') continue
+    const compiled = compileRule(rule, ruleSetTags)
+    if (compiled && !('final' in compiled)) routeRules.push(compiled)
   }
+  // 没写 FINAL 时，内置的国内直连规则集兜底
+  const cnSets = [BUILTIN_RULESET_GEOIP_CN, BUILTIN_RULESET_CN].filter((tag) => ruleSetTags.has(tag))
+  if (cnSets.length) routeRules.push({ rule_set: cnSets, outbound: SB_DIRECT })
 
   // 兜底是 REJECT 时用末位规则表达（见上面 route.final 的说明）；放最后，等价于 FINAL
   if (finalTarget === SB_REJECT) routeRules.push({ action: 'reject' })
@@ -518,7 +547,9 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
       clash_api: {
         external_controller: `127.0.0.1:${CLASH_API_PORT}`,
         secret: CLASH_API_SECRET,
-        // 打开默认模式，连接表里才能拿到进程名 / 域名（活动连接页依赖这个）
+        // 必须恒为 rule（不能跟着 store 里的分流模式走）：mode-list = default_mode ∪ 规则里的
+        // clash_mode，默认模式一旦是 global / direct，rule 就从列表里消失、再也热切不回来。
+        // 用户上次选的非 rule 模式由 core.spawnCore 在内核起来后 PATCH 回去。
         default_mode: 'rule',
       },
       /*

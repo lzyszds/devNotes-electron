@@ -288,7 +288,10 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
     }
 
   /* ---- 运行时 ---- */
-  ipcMain.handle('proxy:get-state', async () => core.getRuntimeState(store))
+  ipcMain.handle('proxy:get-state', async () => {
+    await core.refreshSystemProxyOwnership()
+    return core.getRuntimeState(store)
+  })
   ipcMain.handle('proxy:get-config', () => storeApi.summary(store))
   ipcMain.handle('proxy:start', wrap(async () => {
     await startMitmWithProfileIfEnabled(store)
@@ -567,9 +570,16 @@ async function fetchSubscription(store: Store, sub: SubscriptionSource): Promise
         continue
       }
       if (!response.ok) {
-        lastError = response.status === 403
-          ? '订阅获取失败：HTTP 403（机场按 User-Agent 拒绝了这个请求）'
-          : `订阅获取失败：HTTP ${response.status}`
+        /*
+         * 403 以前一律写成「机场按 User-Agent 拒绝了这个请求」，但实测同一条订阅换 12 种
+         * UA（clash / mihomo / Shadowrocket / v2rayN / 浏览器 / 不带 UA）拿到的都是同一个
+         * 403 或 404 页面 —— 真正的原因在机场那边（链接失效、账号异常、按 IP 拦截）。
+         * 把锅甩给 UA 会让用户白折腾一轮，所以这里只陈述事实并给出下一步。
+         */
+        lastError =
+          response.status === 403 || response.status === 404
+            ? `订阅获取失败：HTTP ${response.status}（机场拒绝了这条订阅链接，多半是链接已失效、账号异常或被按 IP 拦截；可先在浏览器里打开该链接确认）`
+            : `订阅获取失败：HTTP ${response.status}`
         continue
       }
       const text = await response.text()
@@ -683,6 +693,9 @@ export async function shutdownProxySystem(store: Store): Promise<void> {
 /** 初始化时的清理：版本不一致的旧二进制缓存 */
 export function initializeProxySystem(): void {
   core.cleanupStaleCore()
+  // 两个实例同时开着时，系统代理可能指向对方。所有改了「会重载内核」的设置都以 get-state
+  // 收尾，在这里补一次归属检查，工作台和托盘展示的「是否接管系统流量」就不会骗人
+  core.refreshSystemProxyOwnership().catch(() => undefined)
 }
 
 export type { ProxyNode, MitmConfig }

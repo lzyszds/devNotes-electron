@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Activity,
   BarChart3,
+  ChartColumn,
   FileText,
   Loader2,
   Power,
@@ -37,10 +38,11 @@ import RulesView from './views/RulesView'
 import MitmView from './views/MitmView'
 import ProfilesView from './views/ProfilesView'
 import SettingsView from './views/SettingsView'
+import TrafficView from './views/TrafficView'
 import ImportDialog from './components/ImportDialog'
 import type { ProxyRouteMode, SubscriptionFormat } from './proxyTypes'
 
-type ViewId = 'overview' | 'policies' | 'activity' | 'rules' | 'mitm' | 'profiles' | 'settings'
+type ViewId = 'overview' | 'policies' | 'activity' | 'rules' | 'mitm' | 'profiles' | 'settings' | 'traffic'
 
 const NAV: Array<{ id: ViewId; label: string; icon: LucideIcon }> = [
   { id: 'overview', label: '概览', icon: BarChart3 },
@@ -49,6 +51,7 @@ const NAV: Array<{ id: ViewId; label: string; icon: LucideIcon }> = [
   { id: 'rules', label: '规则', icon: FileText },
   { id: 'mitm', label: '抓包与改写', icon: Radar },
   { id: 'profiles', label: '订阅与配置', icon: Server },
+  { id: 'traffic', label: '流量统计', icon: ChartColumn },
   { id: 'settings', label: '设置与日志', icon: Settings2 },
 ]
 
@@ -215,23 +218,23 @@ export default function ProxyWorkbench() {
                 aria-pressed={proxyOn}
                 aria-label={proxyOn ? '停止代理' : '启动代理'}
                 className={cn(
-                  'flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+                  'flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border transition-colors disabled:cursor-not-allowed disabled:opacity-60',
                   proxyOn
                     ? 'border-jade/30 bg-jade-wash text-jade hover:brightness-[0.97]'
-                    : 'border-line bg-white text-ink-muted hover:text-ink',
+                    : 'border-notion-200 bg-white text-notion-muted hover:text-notion-ink',
                 )}
               >
-                {switching || runtime.busy ? <Loader2 size={14} className="animate-spin" /> : <Power size={14} />}
+                {switching || runtime.busy ? <Loader2 size={15} className="animate-spin" /> : <Power size={15} />}
               </button>
             </Tooltip>
             <Tooltip content="复制终端代理命令">
-              <button type="button" onClick={() => void copyTerminal()} aria-label="复制终端代理命令" className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-ink-muted hover:bg-wash hover:text-ink">
-                <Terminal size={14} />
+              <button type="button" onClick={() => void copyTerminal()} aria-label="复制终端代理命令" className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-notion-muted hover:bg-notion-150 hover:text-notion-ink">
+                <Terminal size={15} />
               </button>
             </Tooltip>
             <Tooltip content="导入订阅或节点">
-              <button type="button" onClick={() => setImportOpen(true)} aria-label="导入" className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-ink-muted hover:bg-wash hover:text-ink">
-                <RefreshCw size={14} />
+              <button type="button" onClick={() => setImportOpen(true)} aria-label="导入" className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-notion-muted hover:bg-notion-150 hover:text-notion-ink">
+                <RefreshCw size={15} />
               </button>
             </Tooltip>
           </>
@@ -247,21 +250,21 @@ export default function ProxyWorkbench() {
             open
             title="代理工作台"
             action={
-              <span className="font-mono text-[10px] text-faint tabular-nums">{proxyOn ? 'ON' : 'OFF'}</span>
+              <span className="font-mono text-[11px] text-notion-faint tabular-nums">{proxyOn ? 'ON' : 'OFF'}</span>
             }
           >
-            <div className="relative mb-1.5 flex items-center">
-              <Search size={12} className="pointer-events-none absolute left-2 text-faint" />
+            <div className="relative mb-2 flex items-center">
+              <Search size={14} className="pointer-events-none absolute left-2.5 text-notion-faint" />
               <input
                 ref={searchRef}
                 value={navQuery}
                 onChange={(event) => setNavQuery(event.target.value)}
                 placeholder="搜索视图 · ⌘K"
                 aria-label="搜索视图"
-                className="h-7 w-full rounded-full border border-line bg-white/70 pr-2 pl-6 text-[12px] text-ink outline-none placeholder:text-faint focus:ring-2 focus:ring-cobalt/20"
+                className="h-8 w-full rounded-lg border border-notion-200 bg-white pr-2 pl-8 text-[13px] text-notion-ink outline-none placeholder:text-notion-faint focus:ring-2 focus:ring-notion-300"
               />
             </div>
-            <nav aria-label="代理工作台视图">
+            <nav aria-label="代理工作台视图" className="space-y-0.5">
               {navItems.map((item) => {
                 const selected = item.id === view
                 return (
@@ -275,32 +278,32 @@ export default function ProxyWorkbench() {
                     }}
                     aria-current={selected ? 'page' : undefined}
                     className={cn(
-                      'flex h-7 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-[12.5px] transition-colors',
+                      'flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] transition-colors',
                       selected
-                        ? 'bg-white font-semibold text-ink shadow-[0_1px_2px_rgba(17,21,28,.08),inset_0_0_0_1px_rgba(17,21,28,.04)]'
-                        : 'font-medium text-ink-muted hover:bg-white/60 hover:text-ink',
+                        ? 'bg-notion-150 font-semibold text-notion-ink'
+                        : 'font-medium text-notion-muted hover:bg-notion-100 hover:text-notion-ink',
                     )}
                   >
-                    <item.icon size={13} className={selected ? 'text-cobalt' : 'text-faint'} />
+                    <item.icon size={15} className={selected ? 'text-notion-ink' : 'text-notion-faint'} />
                     {item.label}
                   </button>
                 )
               })}
             </nav>
             {runtime.error && (
-              <p className="mt-2 rounded-md bg-danger-wash px-2 py-1.5 text-[10.5px] leading-relaxed break-all text-danger">
+              <p className="mt-2 rounded-md bg-danger-wash px-2 py-1.5 text-[11.5px] leading-relaxed break-all text-danger">
                 {runtime.error}
               </p>
             )}
           </WorkspaceTreePanel>
 
           <WorkspaceListPanel
-            // 每个视图根容器自带 p-4 与滚动，这里清掉列表默认内边距，避免双重留白把内容挤窄
+            // 每个视图根容器自带内边距与滚动，这里清掉列表默认内边距，避免双重留白把内容挤窄
             bodyClassName="p-0 space-y-0 overflow-hidden"
             header={
-              <div className="flex min-w-0 items-center gap-1.5">
-                <active.icon size={13} className="text-cobalt" />
-                <span className="text-xs font-bold text-ink">{active.label}</span>
+              <div className="flex min-w-0 items-center gap-2">
+                <active.icon size={15} className="shrink-0 text-notion-muted" />
+                <span className="truncate text-[14px] font-semibold text-notion-ink">{active.label}</span>
               </div>
             }
           >
@@ -311,6 +314,7 @@ export default function ProxyWorkbench() {
               {view === 'rules' && <RulesView />}
               {view === 'mitm' && <MitmView />}
               {view === 'profiles' && <ProfilesView />}
+              {view === 'traffic' && <TrafficView />}
               {view === 'settings' && <SettingsView />}
             </div>
           </WorkspaceListPanel>

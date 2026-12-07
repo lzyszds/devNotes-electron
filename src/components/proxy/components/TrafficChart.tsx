@@ -1,7 +1,7 @@
 /*
  * 实时上下行速率折线图（纯 SVG，不引图表库）。
  *
- * 两条面积线叠在同一坐标系里：上行是靛蓝、下行是翠绿。采样点固定 60 个，
+ * 两条面积线叠在同一坐标系里：上行是炭黑、下行是翠绿。采样点固定 60 个，
  * 纵轴按当前窗口里的最大值自适应 —— 速率跨度从几 KB 到几十 MB，固定刻度
  * 要么挤成一条直线、要么直接顶出画布。
  */
@@ -9,9 +9,11 @@ import { useMemo } from 'react'
 import type { TrafficSample } from '../proxyTypes'
 
 const WIDTH = 600
-const HEIGHT = 132
+const HEIGHT = 160
 const PAD_TOP = 8
 const PAD_BOTTOM = 4
+/** 上行用炭黑而不是主动作色：图表是背景信息，不该跟页面上的主按钮抢注意力 */
+const UP_COLOR = '#1C1C1C'
 
 function pathOf(values: number[], max: number): { line: string; area: string } {
   const step = values.length > 1 ? WIDTH / (values.length - 1) : WIDTH
@@ -36,7 +38,7 @@ export default function TrafficChart({ samples }: { samples: TrafficSample[] }) 
 
   if (samples.length < 2) {
     return (
-      <div className="flex h-[132px] items-center justify-center text-[11px] text-ink-muted">
+      <div className="flex h-[160px] items-center justify-center text-[13px] text-notion-muted">
         等待速率采样…
       </div>
     )
@@ -48,12 +50,12 @@ export default function TrafficChart({ samples }: { samples: TrafficSample[] }) 
       preserveAspectRatio="none"
       role="img"
       aria-label={`实时速率，峰值 ${Math.round(max)} 字节每秒`}
-      className="h-[132px] w-full"
+      className="h-[160px] w-full"
     >
       <defs>
         <linearGradient id="proxy-up-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--cf-accent)" stopOpacity="0.28" />
-          <stop offset="100%" stopColor="var(--cf-accent)" stopOpacity="0" />
+          <stop offset="0%" stopColor={UP_COLOR} stopOpacity="0.2" />
+          <stop offset="100%" stopColor={UP_COLOR} stopOpacity="0" />
         </linearGradient>
         <linearGradient id="proxy-down-fill" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="var(--cf-jade)" stopOpacity="0.28" />
@@ -74,7 +76,7 @@ export default function TrafficChart({ samples }: { samples: TrafficSample[] }) 
       <path d={down.area} fill="url(#proxy-down-fill)" />
       <path d={up.area} fill="url(#proxy-up-fill)" />
       <path d={down.line} fill="none" stroke="var(--cf-jade)" strokeWidth="1.5" strokeLinejoin="round" />
-      <path d={up.line} fill="none" stroke="var(--cf-accent)" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d={up.line} fill="none" stroke={UP_COLOR} strokeWidth="1.5" strokeLinejoin="round" />
     </svg>
   )
 }

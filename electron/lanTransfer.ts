@@ -8,10 +8,10 @@ import type { AddressInfo } from 'net'
 import { LAN_TRANSFER_PAGE } from './lanTransferPage'
 
 /*
- * 局域网中转台：一个二维码，手机扫一次就能双向传。
- * - 手机 → 电脑：图片、文件、文字。文件落到应用数据目录，图片 / 文字可以自动复制到剪贴板。
- * - 电脑 → 手机：电脑添加的文件和文字，手机页面上列出来点击下载或复制。
- * 服务只在工具打开期间运行；每次开启换新令牌，关闭时清空发出去的列表。
+ * 局域网中转台：一个二维码，同一 Wi-Fi 下的任意设备扫一次就能双向传。
+ * - 设备 → 电脑：图片、文件、文字。文件落到应用数据目录，图片 / 文字可以自动复制到剪贴板。
+ * - 电脑 → 设备：电脑添加的文件和文字，对方页面上列出来点击下载或复制。
+ * 服务只在工具打开期间运行；配对令牌持久化（见 loadPairing），只有用户点「更换」才换。
  */
 
 const MAX_UPLOAD_BYTES = 200 * 1024 * 1024
@@ -35,8 +35,8 @@ const EXT_BY_MIME: Record<string, string> = {
 }
 
 export type InboxEntry =
-  | { kind: 'file'; id: string; name: string; size: number; mime: string; receivedAt: number }
-  | { kind: 'text'; id: string; text: string; receivedAt: number }
+  | { kind: 'file'; id: string; name: string; size: number; mime: string; receivedAt: number; peerId?: string }
+  | { kind: 'text'; id: string; text: string; receivedAt: number; peerId?: string }
 
 export type OutboxEntry =
   | { kind: 'file'; id: string; name: string; size: number; path: string; addedAt: number }
@@ -48,6 +48,47 @@ export interface LanStatus {
 }
 
 export type InboxEvent = { entry: InboxEntry }
+
+/** 对端设备类型：靠 UA + 落地页报上来的 Client Hints 判断，不再说「手机」 */
+export type LanDeviceKind = 'phone' | 'tablet' | 'desktop' | 'bot' | 'unknown'
+
+export interface LanPeer {
+  id: string
+  /** 对方在落地页填的名字；没填就是按 UA / Client Hints 推断出来的型号 */
+  name: string
+  /** true = 名字是对方自己填的；false = 我们推断的 */
+  named: boolean
+  kind: LanDeviceKind
+  /** 如 "iOS 17.5" / "Android 14" / "Windows 11"；认不出来时为空串 */
+  os: string
+  /** 如 "Safari 17" / "Chrome 126" / "微信 8" */
+  browser: string
+  /** 机型，如 "Pixel 8" / "SM-S9180"；iPhone / 桌面拿不到时为空串 */
+  model: string
+  ip: string
+  ua: string
+  /** 落地页报上来的屏幕，如 "390x844@3" */
+  screen: string
+  language: string
+  firstSeen: number
+  lastSeen: number
+  requests: number
+  uploads: number
+  downloads: number
+  /** 最近 PEER_ONLINE_MS 内还有请求就算在线（落地页每 2s 轮询一次） */
+  online: boolean
+}
+
+/** 大图预览：原字节直出（Chromium 解得动的格式）或主进程解码后按需降采样 */
+export interface LanImagePayload {
+  dataUrl: string
+  /** true = 超过预算被缩过，界面上要提示「已按 4096px 预览」 */
+  downscaled: boolean
+  /** 主进程解码过才有值；原字节直出时为 0，交给渲染层读 naturalWidth */
+  width: number
+  height: number
+  bytes: number
+}
 
 const dataDir = () => path.join(app.getPath('userData'), 'lan-transfer')
 const filesDir = () => {
@@ -65,6 +106,53 @@ let port = 0
 let token = ''
 let autoCopy = true
 let onInbox: ((event: InboxEvent) => void) | null = null
+
+/* ---------------- 配对令牌（持久化） ---------------- */
+
+const pairingFile = () => path.join(dataDir(), 'pairing.json')
+
+interface Pairing {
+  token: string
+  /** 上次成功监听的端口；下次优先复用，地址里的哈希和端口都不变 */
+  port: number
+}
+
+let pairing: Pairing | null = null
+
+/**
+ * 令牌和端口落盘。
+ *
+ * 以前每次 startLanTransfer() 都随机一个新令牌，而工具被 LRU 淘汰、托盘回收、
+ * 应用重启之后都会重新挂载并重开服务 —— 于是地址里的哈希每次进页面都变，
+ * 对方收藏的地址也立刻失效。现在令牌连同端口写进 pairing.json，
+ * 只有 rotateLanToken()（用户点「更换」）才会换。
+ */
+function loadPairing(): Pairing {
+  if (pairing) return pairing
+  let token = ''
+  let port = 0
+  try {
+    const parsed = JSON.parse(fs.readFileSync(pairingFile(), 'utf8')) as Partial<Pairing>
+    if (typeof parsed?.token === 'string' && /^[a-f0-9]{32}$/.test(parsed.token)) token = parsed.token
+    if (Number.isInteger(parsed?.port) && (parsed.port as number) > 0 && (parsed.port as number) < 65536) {
+      port = parsed.port as number
+    }
+  } catch {
+    // 首次使用 / 文件损坏：下面重新生成
+  }
+  if (!token) token = crypto.randomBytes(16).toString('hex')
+  pairing = { token, port }
+  return pairing
+}
+
+function savePairing() {
+  if (!pairing) return
+  const payload = JSON.stringify(pairing)
+  void fs.promises
+    .mkdir(dataDir(), { recursive: true })
+    .then(() => fs.promises.writeFile(pairingFile(), payload))
+    .catch(() => {})
+}
 
 /**
  * 收件文件 + 缩略图的索引缓存：id → 磁盘文件名。
@@ -158,6 +246,259 @@ function newId() {
   return crypto.randomBytes(8).toString('hex')
 }
 
+/* ---------------- 对端设备识别 ---------------- */
+
+/** 落地页每 2s 轮询一次 /state，45s 内还有请求就认为设备还连着 */
+const PEER_ONLINE_MS = 45_000
+const MAX_PEERS = 50
+const PEER_TTL_MS = 14 * 24 * 60 * 60 * 1000
+
+type StoredPeer = Omit<LanPeer, 'online'>
+
+const peersFile = () => path.join(dataDir(), 'peers.json')
+const peers = new Map<string, StoredPeer>()
+let peersLoaded = false
+let peersSaveTimer: ReturnType<typeof setTimeout> | null = null
+
+function loadPeers() {
+  if (peersLoaded) return
+  peersLoaded = true
+  try {
+    const parsed = JSON.parse(fs.readFileSync(peersFile(), 'utf8')) as StoredPeer[]
+    if (!Array.isArray(parsed)) return
+    for (const peer of parsed) {
+      if (peer && typeof peer.id === 'string' && typeof peer.name === 'string') peers.set(peer.id, peer)
+    }
+  } catch {
+    // 首次使用 / 文件损坏：当作没有历史设备
+  }
+}
+
+/**
+ * 落盘只跟「身份字段变了」有关：lastSeen / requests 每次请求都在动，
+ * 跟着写盘等于每台设备每 2s 写一次小文件，没意义。
+ */
+function savePeers() {
+  if (peersSaveTimer) clearTimeout(peersSaveTimer)
+  peersSaveTimer = setTimeout(() => {
+    peersSaveTimer = null
+    const payload = JSON.stringify([...peers.values()])
+    void fs.promises
+      .mkdir(dataDir(), { recursive: true })
+      .then(() => fs.promises.writeFile(peersFile(), payload))
+      .catch(() => {})
+  }, 500)
+}
+
+function prunePeers(now: number) {
+  for (const [id, peer] of peers) {
+    if (now - peer.lastSeen > PEER_TTL_MS) peers.delete(id)
+  }
+  if (peers.size <= MAX_PEERS) return
+  const sorted = [...peers.entries()].sort((a, b) => b[1].lastSeen - a[1].lastSeen)
+  peers.clear()
+  for (const [id, peer] of sorted.slice(0, MAX_PEERS)) peers.set(id, peer)
+}
+
+interface PeerHints {
+  name: string
+  screen: string
+  language: string
+  platform: string
+  platformVersion: string
+  model: string
+  touch: number
+}
+
+function headerText(req: http.IncomingMessage, name: string): string {
+  const raw = req.headers[name]
+  const value = Array.isArray(raw) ? raw[0] : raw
+  if (!value) return ''
+  let text = String(value)
+  // 落地页先 encodeURIComponent 再放进请求头（非 ASCII 不能直接进 header）
+  try {
+    text = decodeURIComponent(text)
+  } catch {
+    // 不是合法编码就按原样用
+  }
+  return text.replace(/[\u0000-\u001f\u007f]/g, '').trim()
+}
+
+/**
+ * 局域网是 http，Chromium 不会发 Sec-CH-UA-*（Client Hints 只在安全上下文里发），
+ * 所以设备信息改由落地页自己采集后放进 X-Lan-* 请求头送过来。
+ */
+function readHints(req: http.IncomingMessage): PeerHints {
+  return {
+    name: headerText(req, 'x-lan-device').slice(0, 40),
+    screen: headerText(req, 'x-lan-screen').slice(0, 32),
+    language: headerText(req, 'x-lan-lang').slice(0, 16),
+    platform: headerText(req, 'x-lan-platform').slice(0, 32),
+    platformVersion: headerText(req, 'x-lan-platform-version').slice(0, 16),
+    model: headerText(req, 'x-lan-model').slice(0, 48),
+    touch: Number(headerText(req, 'x-lan-touch')) || 0,
+  }
+}
+
+function pick(re: RegExp, text: string): string {
+  return re.exec(text)?.[1] ?? ''
+}
+
+/** 版本号只取主版本，够用来区分「谁的浏览器」 */
+function major(version: string): string {
+  return version.split('.')[0] ?? ''
+}
+
+function detectBrowser(ua: string): string {
+  if (/MicroMessenger\//i.test(ua)) return `微信 ${major(pick(/MicroMessenger\/([\d.]+)/i, ua))}`.trim()
+  if (/QQ\//i.test(ua)) return 'QQ'
+  if (/Weibo/i.test(ua)) return '微博'
+  if (/DingTalk/i.test(ua)) return '钉钉'
+  if (/AlipayClient/i.test(ua)) return '支付宝'
+  const edge = pick(/Edg(?:A|iOS)?\/([\d.]+)/i, ua)
+  if (edge) return `Edge ${major(edge)}`
+  const opera = pick(/(?:OPR|Opera)[/ ]([\d.]+)/i, ua)
+  if (opera) return `Opera ${major(opera)}`
+  const samsung = pick(/SamsungBrowser\/([\d.]+)/i, ua)
+  if (samsung) return `三星浏览器 ${major(samsung)}`
+  const firefox = pick(/F(?:irefox|iOS)\/([\d.]+)/i, ua)
+  if (firefox) return `Firefox ${major(firefox)}`
+  const crios = pick(/CriOS\/([\d.]+)/i, ua)
+  if (crios) return `Chrome ${major(crios)}`
+  const chrome = pick(/Chrome\/([\d.]+)/i, ua)
+  if (chrome) return `Chrome ${major(chrome)}`
+  if (/Safari\//i.test(ua)) return `Safari ${major(pick(/Version\/([\d.]+)/i, ua))}`.trim()
+  return '未知浏览器'
+}
+
+function detectOs(ua: string, hints: PeerHints): string {
+  if (/HarmonyOS|OpenHarmony/i.test(ua)) {
+    const version = pick(/HarmonyOS[ /]?([\d.]+)/i, ua)
+    return version ? `HarmonyOS ${version}` : 'HarmonyOS'
+  }
+  if (/iPhone|iPad|iPod/i.test(ua)) {
+    const version = pick(/OS (\d+[._]\d+(?:[._]\d+)?)/, ua).replace(/_/g, '.')
+    return version ? `iOS ${version}` : 'iOS'
+  }
+  if (/Android/i.test(ua)) {
+    const version = pick(/Android (\d+(?:\.\d+)*)/, ua) || major(hints.platformVersion)
+    return version ? `Android ${version}` : 'Android'
+  }
+  if (/CrOS/i.test(ua)) return 'ChromeOS'
+  if (/Windows/i.test(ua) || /Windows/i.test(hints.platform)) {
+    // UA 里 Win10 与 Win11 都是 NT 10.0，只能靠 Client Hints 的 platformVersion（≥13 才是 11）
+    const hinted = Number(major(hints.platformVersion))
+    if (Number.isFinite(hinted) && hinted > 0) return `Windows ${hinted >= 13 ? 11 : 10}`
+    const nt = pick(/Windows NT ([\d.]+)/, ua)
+    return nt === '10.0' ? 'Windows 10 / 11' : nt ? `Windows ${nt}` : 'Windows'
+  }
+  if (/Mac OS X|Macintosh/i.test(ua) || /macOS/i.test(hints.platform)) {
+    const version = (hints.platformVersion || pick(/Mac OS X (\d+[._]\d+(?:[._]\d+)?)/, ua)).replace(/_/g, '.')
+    const short = version.split('.').slice(0, 2).join('.')
+    return short ? `macOS ${short}` : 'macOS'
+  }
+  if (/Linux|X11/i.test(ua)) return 'Linux'
+  return ''
+}
+
+function detectDevice(ua: string, hints: PeerHints): { kind: LanDeviceKind; os: string; browser: string; model: string; fallback: string } {
+  const browser = detectBrowser(ua)
+  const os = detectOs(ua, hints)
+  if (/bot|crawler|spider|slurp|curl\/|wget\/|python-requests|go-http-client|okhttp|java\//i.test(ua)) {
+    return { kind: 'bot', os, browser: '脚本 / 爬虫', model: '', fallback: '脚本 / 爬虫' }
+  }
+  const model =
+    hints.model ||
+    // Android 的机型夹在「Android x.y;」和「)」之间，例如 "Pixel 8 Build/UQ1A"
+    pick(/Android [\d.]+; ([^;)]+)/i, ua)
+      .replace(/\s*Build.*$/i, '')
+      .replace(/\s*wv$/i, '')
+      .trim()
+  if (/iPhone|iPod/i.test(ua)) return { kind: 'phone', os, browser, model, fallback: model || 'iPhone' }
+  if (/iPad/i.test(ua)) {
+    return { kind: 'tablet', os: os.replace(/^iOS\b/, 'iPadOS'), browser, model, fallback: model || 'iPad' }
+  }
+  if (/Android/i.test(ua)) {
+    const tablet = !/Mobile/i.test(ua) || /tab|pad|fold/i.test(model)
+    return { kind: tablet ? 'tablet' : 'phone', os, browser, model, fallback: model || (tablet ? 'Android 平板' : 'Android 手机') }
+  }
+  // iPadOS 13+ 把 UA 伪装成 Macintosh（版本号也停在 10.15），只能靠触点数把它从 Mac 里摘出来
+  if (/Macintosh|Mac OS X/i.test(ua) && hints.touch > 1) {
+    return { kind: 'tablet', os: 'iPadOS', browser, model, fallback: model || 'iPad' }
+  }
+  if (/Windows|Macintosh|Mac OS X|CrOS|Linux|X11/i.test(ua)) {
+    return { kind: 'desktop', os, browser, model, fallback: os ? `${os.split(' ')[0]} 电脑` : '电脑' }
+  }
+  return { kind: 'unknown', os, browser, model, fallback: os || '未知设备' }
+}
+
+/** Node 给的 IPv4 可能是 ::ffff:192.168.1.5 这种映射形式 */
+function normalizeIp(address: string): string {
+  return address.replace(/^::ffff:/, '') || '未知'
+}
+
+/**
+ * 每个过了令牌校验的请求都会走到这里：对端设备按「IP + UA」聚成一条记录。
+ * 名字、机型这类字段每次请求都覆盖 —— 对方可能刚在落地页改了名字，
+ * 浏览器升级也会让 UA 变（此时会多出一条新记录，旧记录自然沉底）。
+ */
+function touchPeer(req: http.IncomingMessage): StoredPeer {
+  loadPeers()
+  const ip = normalizeIp(req.socket.remoteAddress ?? '')
+  const ua = String(req.headers['user-agent'] ?? '')
+  const hints = readHints(req)
+  const info = detectDevice(ua, hints)
+  const id = crypto.createHash('sha1').update(`${ip}|${ua}`).digest('hex').slice(0, 12)
+  const now = Date.now()
+  const prev = peers.get(id)
+  const identity = (peer: StoredPeer) =>
+    JSON.stringify([peer.name, peer.named, peer.kind, peer.os, peer.browser, peer.model, peer.screen, peer.language])
+  const before = prev ? identity(prev) : ''
+
+  const peer: StoredPeer = prev ?? {
+    id,
+    name: info.fallback,
+    named: false,
+    kind: info.kind,
+    os: info.os,
+    browser: info.browser,
+    model: info.model,
+    ip,
+    ua,
+    screen: '',
+    language: '',
+    firstSeen: now,
+    lastSeen: now,
+    requests: 0,
+    uploads: 0,
+    downloads: 0,
+  }
+  peer.ip = ip
+  peer.ua = ua
+  peer.kind = info.kind
+  peer.os = info.os || peer.os
+  peer.browser = info.browser || peer.browser
+  peer.model = info.model || peer.model
+  peer.screen = hints.screen || peer.screen
+  peer.language = hints.language || peer.language
+  peer.named = Boolean(hints.name)
+  peer.name = hints.name || info.fallback
+  peer.lastSeen = now
+  peer.requests += 1
+  peers.set(id, peer)
+  prunePeers(now)
+  if (identity(peer) !== before) savePeers()
+  return peer
+}
+
+export function listPeers(): LanPeer[] {
+  loadPeers()
+  const now = Date.now()
+  return [...peers.values()]
+    .map((peer) => ({ ...peer, online: now - peer.lastSeen < PEER_ONLINE_MS }))
+    .sort((a, b) => Number(b.online) - Number(a.online) || b.lastSeen - a.lastSeen)
+}
+
 /** 只认纯文件名，防止通过 IPC 传 ../ 之类的路径 */
 function safeName(name: string) {
   return path.basename(name) === name && !name.startsWith('.') ? name : null
@@ -186,7 +527,7 @@ function readBody(req: http.IncomingMessage, limit: number): Promise<string> {
   })
 }
 
-function receiveFile(req: http.IncomingMessage, res: http.ServerResponse) {
+function receiveFile(req: http.IncomingMessage, res: http.ServerResponse, peer: StoredPeer) {
   const mime = (req.headers['content-type'] ?? 'application/octet-stream').split(';')[0].trim().toLowerCase()
   const declared = Number(req.headers['content-length'] ?? 0)
   if (declared > MAX_UPLOAD_BYTES) {
@@ -229,7 +570,8 @@ function receiveFile(req: http.IncomingMessage, res: http.ServerResponse) {
     fs.rename(tmp, target, (err) => {
       if (err) return fail(500, '保存失败')
       indexStoredFile(storedName)
-      const entry: InboxEntry = { kind: 'file', id, name: rawName || storedName, size: written, mime, receivedAt: Date.now() }
+      const entry: InboxEntry = { kind: 'file', id, name: rawName || storedName, size: written, mime, receivedAt: Date.now(), peerId: peer.id }
+      peer.uploads += 1
       pushInbox(entry)
       if (autoCopy && mime.startsWith('image/')) void copyImageFile(target).catch(() => {})
       onInbox?.({ entry })
@@ -238,13 +580,14 @@ function receiveFile(req: http.IncomingMessage, res: http.ServerResponse) {
   })
 }
 
-async function receiveText(req: http.IncomingMessage, res: http.ServerResponse) {
+async function receiveText(req: http.IncomingMessage, res: http.ServerResponse, peer: StoredPeer) {
   try {
     const body = await readBody(req, MAX_TEXT_CHARS * 4)
     const text = String((JSON.parse(body) as { text?: unknown }).text ?? '')
     if (!text.trim()) return sendJson(res, 400, { ok: false, error: '内容为空' })
     if (text.length > MAX_TEXT_CHARS) return sendJson(res, 413, { ok: false, error: '文字太长' })
-    const entry: InboxEntry = { kind: 'text', id: newId(), text, receivedAt: Date.now() }
+    const entry: InboxEntry = { kind: 'text', id: newId(), text, receivedAt: Date.now(), peerId: peer.id }
+    peer.uploads += 1
     pushInbox(entry)
     if (autoCopy) void clipboard.writeText(text)
     onInbox?.({ entry })
@@ -254,11 +597,13 @@ async function receiveText(req: http.IncomingMessage, res: http.ServerResponse) 
   }
 }
 
-function sendDownload(id: string, res: http.ServerResponse, method: string) {
+function sendDownload(id: string, res: http.ServerResponse, method: string, peer: StoredPeer) {
   const item = outbox.find((entry) => entry.id === id && entry.kind === 'file')
   if (!item || item.kind !== 'file') return notFound(res)
   fs.stat(item.path, (err, stat) => {
     if (err || !stat.isFile()) return notFound(res)
+    // HEAD 只是探测，真正取走文件才算一次下载
+    if (method === 'GET') peer.downloads += 1
     res.writeHead(200, {
       'Content-Type': 'application/octet-stream',
       'Content-Length': stat.size,
@@ -284,6 +629,9 @@ function handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
   const rest = pathname.slice(base.length)
   if (rest !== '' && !rest.startsWith('/')) return notFound(res)
 
+  // 过了令牌校验才登记对端设备：随便扫端口的请求不该出现在设备列表里
+  const peer = touchPeer(req)
+
   if (req.method === 'GET' && rest === '') {
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
@@ -303,10 +651,10 @@ function handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
     })
     return
   }
-  if (req.method === 'POST' && rest === '/upload') return receiveFile(req, res)
-  if (req.method === 'POST' && rest === '/text') return void receiveText(req, res)
+  if (req.method === 'POST' && rest === '/upload') return receiveFile(req, res, peer)
+  if (req.method === 'POST' && rest === '/text') return void receiveText(req, res, peer)
   const download = /^\/download\/([a-f0-9]{16})$/.exec(rest)
-  if (download && (req.method === 'GET' || req.method === 'HEAD')) return sendDownload(download[1], res, req.method)
+  if (download && (req.method === 'GET' || req.method === 'HEAD')) return sendDownload(download[1], res, req.method, peer)
   notFound(res)
 }
 
@@ -333,20 +681,53 @@ function getLanAddress(): string | null {
   return candidates.find(isPrivate) ?? candidates[0] ?? null
 }
 
-/** 开启服务。每次开启换一个新令牌，旧二维码立即失效 */
-export function startLanTransfer(): Promise<LanStatus> {
-  loadInbox()
-  if (server) return Promise.resolve(status())
-  token = crypto.randomBytes(16).toString('hex')
+function listen(preferred: number): Promise<http.Server> {
   return new Promise((resolve, reject) => {
     const next = http.createServer(handleRequest)
-    next.once('error', reject)
-    next.listen(0, '0.0.0.0', () => {
-      server = next
-      port = (next.address() as AddressInfo).port
-      resolve(status())
+    const onError = (err: Error) => reject(err)
+    next.once('error', onError)
+    next.listen(preferred, '0.0.0.0', () => {
+      next.removeListener('error', onError)
+      resolve(next)
     })
   })
+}
+
+/** 开启服务。令牌与端口都来自 pairing.json —— 进页面、重启应用都不会换 */
+export async function startLanTransfer(): Promise<LanStatus> {
+  loadInbox()
+  if (server) return status()
+  const pair = loadPairing()
+  token = pair.token
+  let next: http.Server
+  try {
+    next = await listen(pair.port)
+  } catch (err) {
+    // 记住的端口被别的东西占了（上次没退干净 / 别的应用）：退回随机端口，令牌不变
+    if (!pair.port) throw err
+    next = await listen(0)
+  }
+  // 运行期的 socket 错误不该把主进程带崩（没有监听者时 Node 会直接抛）
+  next.on('error', () => {})
+  server = next
+  port = (next.address() as AddressInfo).port
+  if (pair.port !== port) {
+    pair.port = port
+    savePairing()
+  }
+  return status()
+}
+
+/**
+ * 只换令牌、不重启服务：旧二维码 / 旧收藏地址立刻失效，
+ * 端口和已经连着的设备都不受影响（令牌只是 URL 前缀）。
+ */
+export function rotateLanToken(): LanStatus {
+  const pair = loadPairing()
+  pair.token = crypto.randomBytes(16).toString('hex')
+  savePairing()
+  token = pair.token
+  return status()
 }
 
 /** 停止服务，并清空电脑发出去的列表（它只属于这一次会话） */
@@ -394,6 +775,75 @@ export function readInboxThumb(id: string): string | null {
   const image = nativeImage.createFromPath(file)
   if (image.isEmpty()) return null
   return image.resize({ width: 160, quality: 'good' }).toDataURL()
+}
+
+/**
+ * 预览用的原图。
+ *
+ * 以前预览直接拿 160px 的缩略图去放大，糊是必然的。这里分两条路：
+ * - Chromium 自己解得动的小图：原字节 base64 直出，主进程不解码
+ *   （省掉主进程那份位图，渲染进程只解一次）。
+ * - 超过预算或 Chromium 解不动的格式（HEIC 等）：主进程解码一次，
+ *   长边超过 4096 / 像素超过 24MP 就缩一遍再编码，避免一张 100MP 的照片
+ *   把渲染进程撑到几百 MB。
+ */
+const RAW_IMAGE_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'image/bmp',
+  'image/avif',
+  'image/svg+xml',
+])
+const RAW_IMAGE_BUDGET = 6 * 1024 * 1024
+const MAX_PREVIEW_EDGE = 4096
+const MAX_PREVIEW_PIXELS = 24 * 1024 * 1024
+
+export async function readInboxImage(id: string): Promise<LanImagePayload | null> {
+  loadInbox()
+  const entry = inbox.find((item) => item.id === id && item.kind === 'file')
+  if (!entry || entry.kind !== 'file' || !entry.mime.startsWith('image/')) return null
+  const file = findStoredFile(id)
+  if (!file) return null
+  const stat = await fs.promises.stat(file).catch(() => null)
+  if (!stat?.isFile()) return null
+
+  if (RAW_IMAGE_MIMES.has(entry.mime) && stat.size <= RAW_IMAGE_BUDGET) {
+    const buffer = await fs.promises.readFile(file)
+    return {
+      dataUrl: `data:${entry.mime};base64,${buffer.toString('base64')}`,
+      downscaled: false,
+      width: 0,
+      height: 0,
+      bytes: buffer.length,
+    }
+  }
+
+  const image = nativeImage.createFromPath(file)
+  if (image.isEmpty()) return null
+  const { width, height } = image.getSize()
+  const ratio = Math.min(
+    1,
+    MAX_PREVIEW_EDGE / Math.max(1, width, height),
+    Math.sqrt(MAX_PREVIEW_PIXELS / Math.max(1, width * height)),
+  )
+  const out =
+    ratio < 1
+      ? image.resize({ width: Math.round(width * ratio), height: Math.round(height * ratio), quality: 'good' })
+      : image
+  // 照片走 JPEG（PNG 会把一张 4K 图吹到几十 MB），带透明通道的格式保留 PNG
+  const keepAlpha = entry.mime === 'image/png' || entry.mime === 'image/webp' || entry.mime === 'image/gif'
+  const buffer = keepAlpha ? out.toPNG() : out.toJPEG(90)
+  const mime = keepAlpha ? 'image/png' : 'image/jpeg'
+  const size = out.getSize()
+  return {
+    dataUrl: `data:${mime};base64,${buffer.toString('base64')}`,
+    downscaled: ratio < 1,
+    width: size.width,
+    height: size.height,
+    bytes: buffer.length,
+  }
 }
 
 function findStoredFile(id: string): string | null {

@@ -53,6 +53,8 @@ const START_TIMEOUT = 15000
 
 let coreProcess: ChildProcess | null = null
 let activeStore: Store | null = null
+/** 最近一次检查时系统代理是否攥在别的实例手里（reload 时据此跳过系统代理操作） */
+let activeStoreHeldByOther = false
 let stopping = false
 /** 平滑重载期间为 true：旧进程的 exit 事件不应该触发系统代理还原，也不该报错 */
 let reloading = false
@@ -357,20 +359,42 @@ function pushLog(level: CoreLogEntry['level'], message: string): void {
   }
 }
 
+/** sing-box 的日志行里嵌着 ANSI 颜色码，界面直接显示会看到一串 `[36mINFO[0m` */
+const ANSI = /\x1b\[[0-9;]*m/g
+
+/**
+ * 从 sing-box 的日志行里认出等级。
+ *
+ * 内核把 INFO / WARN / ERROR 全写 stderr，所以不能按流分等级 —— 以前整个 stderr 都记成
+ * warn，界面的日志面板于是「满屏 warn」，用户看到的「莫名其妙的报错」大多就是这么来的。
+ * 两种行首都要认：带时间戳的（`+0800 2026-12-07 20:19:56 INFO …`，配置里开了 timestamp）
+ * 和启动阶段的（`WARN[0000] …`）。认不出来就返回 null，交给调用方按流兜底。
+ */
+function levelOfLine(plain: string): CoreLogEntry['level'] | null {
+  const match = plain.match(/^(?:[+-]\d{4}\s+)?(?:\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+)?(DEBUG|INFO|WARN|WARNING|ERROR|FATAL)\b/)
+  const token = match?.[1]
+  if (!token) return null
+  if (token === 'DEBUG') return 'debug'
+  if (token === 'INFO') return 'info'
+  if (token === 'WARN' || token === 'WARNING') return 'warn'
+  return 'error'
+}
+
 /** 把子进程输出按行拆开；\r 进度条（如规则集下载）等同换行 */
 function attachLogStream(child: ChildProcess): void {
-  const make = (stream: NodeJS.ReadableStream | null | undefined, level: CoreLogEntry['level']) => {
+  const make = (stream: NodeJS.ReadableStream | null | undefined, fallback: CoreLogEntry['level']) => {
     let buffer = ''
     stream?.on('data', (chunk: Buffer | string) => {
       buffer += chunk.toString()
       const lines = buffer.split(/\r?\n|\r/)
       buffer = lines.pop() ?? ''
       for (const line of lines) {
-        const text = line.trim()
-        if (text) pushLog(level, text)
+        const text = line.replace(ANSI, '').trim()
+        if (text) pushLog(levelOfLine(text) ?? fallback, text)
       }
       if (buffer.length > 8192) {
-        pushLog(level, buffer.slice(0, 8192))
+        const text = buffer.replace(ANSI, '').trim()
+        if (text) pushLog(levelOfLine(text) ?? fallback, text)
         buffer = ''
       }
     })
@@ -476,10 +500,43 @@ function desiredSystemProxyPort(store: Store): number {
   return override?.port ?? getLocalPort(store)
 }
 
-async function ensureSystemProxy(store: Store): Promise<void> {
+/**
+ * 系统代理此刻正被另一个实例（打包版 + 开发版常同时开着）接管：指向的本机端口是别人的。
+ *
+ * 「本机端口」不等于「我们自己的端口」—— 两边默认端口、连开两个开发实例都可能撞上，
+ * 所以再从设置里拿对方的「接管模式」（mitm-system）和代理端口做一次确认；
+ * 没有那批设置的就按端口不同处理（最常见的打包版 + 开发版就是这种）。
+ * 确认是别人的，就什么都不动：既不改写系统代理，也不在退出时把它还原掉，谁接管谁负责还。
+ */
+async function systemProxyOwnedByOther(store: Store, current: SystemProxyConfig): Promise<boolean> {
   const port = desiredSystemProxyPort(store)
-  const current = await getSystemProxySafe(store)
+  if (!current.enabled || current.host !== '127.0.0.1' || current.port === port) return false
+  try {
+    const other = new Store({
+      name: 'config',
+      cwd: app.getPath('appData'),
+      projectName: OTHER_INSTANCE_STORE,
+    })
+    const foreign =
+      other.get('proxy-system-proxy:mitm-system') === true ||
+      Number(other.get('proxy-client-local-port')) === current.port
+    return foreign
+  } catch {
+    return true
+  }
+}
+
+async function ensureSystemProxy(store: Store, preRead?: Promise<SystemProxyConfig | null>): Promise<void> {
+  const port = desiredSystemProxyPort(store)
+  // 读系统代理要跑一串 networksetup，跟内核启动没有依赖关系，调用方可以提前发起
+  const current = await (preRead ?? getSystemProxySafe(store))
   if (!current) return
+  if (await systemProxyOwnedByOther(store, current)) {
+    activeStoreHeldByOther = true
+    pushLog('info', `系统代理当前由另一个实例接管（端口 ${current.port}），本实例只监听 ${port}，不修改系统代理`)
+    return
+  }
+  activeStoreHeldByOther = false
   // 已经指到同一个端口就别再走一遍 networksetup：切节点不该碰系统代理
   if (current.enabled && current.host === '127.0.0.1' && current.port === port && current.protocol === 'http') return
   await setSystemProxy(store, {
@@ -489,6 +546,18 @@ async function ensureSystemProxy(store: Store): Promise<void> {
     protocol: 'http',
     bypass: current.bypass || '<local>',
   })
+}
+
+/** 另一个实例的 userData 目录名（productName 小写，与 migrateUserData 的旧目录表同源） */
+const OTHER_INSTANCE_STORE = 'devnotes'
+
+/** 刷新「系统代理是否归本实例」的标记（只读检查，不改系统代理） */
+export async function refreshSystemProxyOwnership(): Promise<boolean> {
+  const store = activeStore
+  if (!store) return activeStoreHeldByOther
+  const current = await getSystemProxySafe(store)
+  activeStoreHeldByOther = current ? await systemProxyOwnedByOther(store, current) : false
+  return activeStoreHeldByOther
 }
 
 /**
@@ -501,9 +570,20 @@ async function restoreSystemProxy(): Promise<void> {
   const current = await getSystemProxySafe(store)
   if (!current) return
   const ours = [getLocalPort(store), systemProxyOverride?.(store)?.port].filter((port): port is number => Boolean(port))
-  if (current.host === '127.0.0.1' && ours.includes(current.port)) {
-    await setSystemProxy(store, { ...current, enabled: false }).catch(() => undefined)
+  if (current.host !== '127.0.0.1' || !ours.includes(current.port)) return
+  // 端口对得上也不一定是自己写的（默认端口/连开两个开发实例会撞）：确认是本实例接管的才还原
+  try {
+    const own = new Store()
+    const activelyOwned =
+      own.get('proxy-system-proxy:mitm-system') === true ||
+      own.get('proxy-client-route-mode') === 'rule' ||
+      own.get('proxy-client-route-mode') === 'global' ||
+      own.get('proxy-client-route-mode') === 'direct'
+    if (!activelyOwned) return
+  } catch {
+    return
   }
+  await setSystemProxy(store, { ...current, enabled: false }).catch(() => undefined)
 }
 
 /* ---------------- 进程控制 ---------------- */
@@ -512,31 +592,69 @@ function isRunning(): boolean {
   return Boolean(coreProcess && coreProcess.exitCode === null && !coreProcess.killed)
 }
 
+/**
+ * 内核起不来时给用户看的一句话。
+ *
+ * 以前是把最近 20 行日志拼起来再截后 600 字，结果往往从半个词开始（「x 核心…」），
+ * 真正的 FATAL 行还经常被截掉。现在只挑最像根因的一行：优先内核自己的 FATAL / ERROR，
+ * 其次最后一行 —— 我们自己 push 的「sing-box 意外退出」只是结果，不能盖住原因。
+ */
+function failureReason(): string {
+  const recent = getRecentLog(60)
+  for (let index = recent.length - 1; index >= 0; index--) {
+    if (/\b(FATAL|ERROR)\b/.test(recent[index].message)) return recent[index].message
+  }
+  return recent[recent.length - 1]?.message ?? ''
+}
+
+/** lastError 是要直接摆到界面上的，类型契约写的是「单行摘要」，别塞多行日志进去 */
+function singleLine(text: string, limit = 300): string {
+  const flat = text.replace(/\s*\n\s*/g, ' ').trim()
+  return flat.length > limit ? `${flat.slice(0, limit)}…` : flat
+}
+
 function waitForCore(child: ChildProcess, port: number, timeout = START_TIMEOUT): Promise<void> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`代理核心启动超时（端口 ${port}）`)), timeout)
+    let settled = false
+    const timer = setTimeout(() => {
+      settled = true
+      reject(new Error(`代理核心启动超时（端口 ${port}）`))
+    }, timeout)
     const onExit = (code: number | null) => {
+      if (settled) return
+      settled = true
       clearTimeout(timer)
-      reject(new Error(`sing-box 启动失败（${code ?? '未知'}）：${getRecentLog(20).map((item) => item.message).join('\n').slice(-600)}`))
+      const reason = failureReason()
+      reject(new Error(`sing-box 启动失败（${code ?? '未知'}）${reason ? `：${reason}` : ''}`))
     }
     child.once('exit', onExit)
+    /*
+     * 探测节奏：热启动（规则集已在 cache.db 里）内核 50ms 左右就监听完了，
+     * 原来固定先等 300ms 再开始探测，等于每次白送四分之一秒；
+     * 改成立刻探、前 1 秒每 50ms 一次，之后退回 250ms —— 冷启动要现下规则集，
+     * 那几秒没必要空转着连端口。
+     */
+    const startedAt = Date.now()
     // mixed 入站监听成功后会开始接受连接，直接探测本地端口最可靠
     const probe = () => {
-      if (child.exitCode !== null) return
+      if (settled || child.exitCode !== null) return
       const socket = new net.Socket()
       socket.once('connect', () => {
         socket.destroy()
+        if (settled) return
+        settled = true
         clearTimeout(timer)
         child.off('exit', onExit)
         resolve()
       })
       socket.once('error', () => {
         socket.destroy()
-        setTimeout(probe, 250)
+        if (settled) return
+        setTimeout(probe, Date.now() - startedAt < 1000 ? 50 : 250)
       })
       socket.connect(port, '127.0.0.1')
     }
-    setTimeout(probe, 300)
+    probe()
   })
 }
 
@@ -567,9 +685,12 @@ async function killChild(child: ChildProcess, graceMs: number): Promise<void> {
 /**
  * 拉起核心进程（不碰系统代理、不 check）。调用方负责：停止旧进程、校验配置、
  * 起好后挂系统代理。返回时端口已经在监听。
+ *
+ * written 由调用方传入：check 之前已经写过一份配置了，这里再 build + stringify + 落盘
+ * 一遍纯属重复（90 个节点时是几十毫秒 + 两次磁盘写）。
  */
-async function spawnCore(store: Store, binary: string): Promise<ChildProcess> {
-  const { configPath: target, serialized } = writeConfig(store)
+async function spawnCore(store: Store, binary: string, written?: { configPath: string; serialized: string }): Promise<ChildProcess> {
+  const { configPath: target, serialized } = written ?? writeConfig(store)
   const port = getLocalPort(store)
   const child = spawn(binary, ['run', '-c', target], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
   coreProcess = child
@@ -593,6 +714,15 @@ async function spawnCore(store: Store, binary: string): Promise<ChildProcess> {
   })
   await waitForCore(child, port)
   lastGoodConfig = serialized
+  /*
+   * 配置里的 clash_api.default_mode 恒为 rule（否则 mode-list 里会没有 rule、再也热切不回来，
+   * 见 configBuilder 的 clash_mode 注释），所以用户上次选的全局 / 直连要在内核起来后补一刀。
+   * 切不成只记日志：规则分流照常可用，比为了切模式再重载一次（断流 + 再挂一遍系统代理）划算。
+   */
+  const mode = getRouteMode(store)
+  if (mode !== 'rule' && !(await clashApi.setMode(mode))) {
+    pushLog('warn', `分流模式切回「${mode}」失败，当前按规则分流`)
+  }
   return child
 }
 
@@ -630,19 +760,21 @@ export async function startProxy(store: Store): Promise<ProxyRuntimeState> {
   return withBusy('启动中', async () => {
     lastError = ''
     pushLog('info', '正在准备 sing-box 核心…')
+    // 读系统代理（macOS 上一串 networksetup）跟内核启动互不依赖，提前并行发起
+    const systemProxyRead = getSystemProxySafe(store)
     let binary: string
     try {
       binary = await ensureCore()
     } catch (error) {
-      lastError = error instanceof Error ? error.message : String(error)
+      lastError = singleLine(error instanceof Error ? error.message : String(error))
       pushLog('error', lastError)
       throw error
     }
 
-    const { configPath: target } = writeConfig(store)
-    const check = await checkConfig(binary, target)
+    const written = writeConfig(store)
+    const check = await checkConfig(binary, written.configPath)
     if (!check.ok) {
-      lastError = check.error || 'sing-box 配置校验失败'
+      lastError = singleLine(check.error || 'sing-box 配置校验失败')
       pushLog('error', lastError)
       throw new Error(lastError)
     }
@@ -655,13 +787,13 @@ export async function startProxy(store: Store): Promise<ProxyRuntimeState> {
     reloading = false
 
     try {
-      await spawnCore(store, binary)
+      await spawnCore(store, binary, written)
     } catch (error) {
-      lastError = error instanceof Error ? error.message : String(error)
+      lastError = singleLine(error instanceof Error ? error.message : String(error))
       pushLog('error', lastError)
       throw error
     }
-    await ensureSystemProxy(store)
+    await ensureSystemProxy(store, systemProxyRead)
     pushLog('info', `sing-box ${CORE_VERSION} 已启动，混合端口 ${getLocalPort(store)}`)
     return getRuntimeState(store)
   })
@@ -674,7 +806,11 @@ export async function startProxy(store: Store): Promise<ProxyRuntimeState> {
 export async function reloadCore(store: Store): Promise<ProxyRuntimeState> {
   activeStore = store
   if (!isRunning()) return startProxy(store)
+  // 系统代理归别的实例时只换内核进程，不去别人的端口上折腾
+  const systemProxyHeldByOther = activeStoreHeldByOther
   return withBusy('重载配置', async () => {
+    // 同 startProxy：读系统代理与 check / 拉起内核并行；归别人就干脆不读
+    const systemProxyRead = systemProxyHeldByOther ? Promise.resolve(null) : getSystemProxySafe(store)
     let binary: string
     try {
       binary = await ensureCore()
@@ -682,8 +818,8 @@ export async function reloadCore(store: Store): Promise<ProxyRuntimeState> {
       lastError = error instanceof Error ? error.message : String(error)
       throw error
     }
-    const { configPath: target } = writeConfig(store)
-    const check = await checkConfig(binary, target)
+    const written = writeConfig(store)
+    const check = await checkConfig(binary, written.configPath)
     if (!check.ok) {
       lastError = check.error || 'sing-box 配置校验失败'
       pushLog('error', lastError)
@@ -700,16 +836,16 @@ export async function reloadCore(store: Store): Promise<ProxyRuntimeState> {
     reloading = false
 
     try {
-      await spawnCore(store, binary)
+      await spawnCore(store, binary, written)
     } catch (error) {
-      lastError = error instanceof Error ? error.message : String(error)
+      lastError = singleLine(error instanceof Error ? error.message : String(error))
       pushLog('error', lastError)
       // 新进程起不来 → 尽量把代理收回元，避免系统代理指向死端口
-      await restoreSystemProxy().catch(() => undefined)
+      if (!systemProxyHeldByOther) await restoreSystemProxy().catch(() => undefined)
       throw error
     }
     lastError = ''
-    await ensureSystemProxy(store)
+    if (!systemProxyHeldByOther) await ensureSystemProxy(store, systemProxyRead)
     pushLog('info', '配置已平滑重载')
     return getRuntimeState(store)
   })

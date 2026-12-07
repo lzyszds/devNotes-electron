@@ -6,22 +6,26 @@
  */
 import { useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Loader2, Search, Zap } from 'lucide-react'
-import { Button, ToolEmpty, pillClass } from '@/components/ui'
+import { Button, ToolEmpty } from '@/components/ui'
 import { useToast } from '@/components/ui/Toast'
 import { cn } from '@/lib/utils'
 import { getProxyWorkbench } from '@/platform/proxyWorkbench'
 import { activeProfileOf, useProxyStore } from '../useProxyStore'
-import type { LatencyResult, PolicyGroup, ProxyNode } from '../proxyTypes'
+import ScrollRow from '../components/ScrollRow'
+import { REGION_LABEL, RegionBadge, TagLabel, groupIconOf, isBuiltinTag, regionFromFlag, stripEmoji } from '../components/TagLabel'
+import type { LatencyResult, PolicyGroup, PolicyGroupType, ProxyNode } from '../proxyTypes'
 
 type Latency = { state: 'testing' | 'ok' | 'fail'; ms?: number }
 
-const REGION_LABEL: Record<string, string> = {
-  HK: '香港', TW: '台湾', JP: '日本', SG: '新加坡', KR: '韩国', US: '美国',
-  UK: '英国', DE: '德国', MY: '马来', CA: '加拿大', AU: '澳洲', FR: '法国', NL: '荷兰',
+/** 组类型给中文名：内核里的 selector / urltest 是给配置看的，界面上说人话 */
+const GROUP_TYPE_LABEL: Record<PolicyGroupType, string> = {
+  selector: '手动选择',
+  urltest: '自动测速',
+  fallback: '故障转移',
 }
 
 function latencyTone(latency?: Latency): string {
-  if (!latency || latency.state !== 'ok') return 'text-ink-muted'
+  if (!latency || latency.state !== 'ok') return 'text-notion-muted'
   const ms = latency.ms ?? 0
   if (ms <= 120) return 'text-jade'
   if (ms <= 240) return 'text-ochre'
@@ -47,8 +51,10 @@ export default function PoliciesView() {
   const regions = useMemo(() => {
     const counts = new Map<string, number>()
     for (const node of config.nodes) {
-      if (!node.regionCode) continue
-      counts.set(node.regionCode, (counts.get(node.regionCode) ?? 0) + 1)
+      // 解析层认不出地区时用节点名里的国旗兜底，否则这些节点在筛选条里永远点不到
+      const code = node.regionCode || regionFromFlag(node.name)
+      if (!code) continue
+      counts.set(code, (counts.get(code) ?? 0) + 1)
     }
     return [...counts.entries()].sort((a, b) => b[1] - a[1])
   }, [config.nodes])
@@ -114,9 +120,9 @@ export default function PoliciesView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b border-line-soft px-4 py-2.5">
-        <div className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-full border border-line bg-white/70 px-2.5">
-          <Search size={13} className="shrink-0 text-faint" />
+      <div className="flex shrink-0 items-center gap-2.5 border-b border-notion-200 px-5 py-3">
+        <div className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-notion-200 bg-white px-3">
+          <Search size={15} className="shrink-0 text-notion-faint" />
           <input
             ref={searchRef}
             data-proxy-search
@@ -125,29 +131,64 @@ export default function PoliciesView() {
               // 受控值只在确实变化时回写：程序化聚焦 / 全选不应冲掉正在输入的内容
               if (event.target.value !== query) setQuery(event.target.value)
             }}
-            placeholder="搜索节点…"
+            placeholder="搜索节点名或服务器…"
             aria-label="搜索节点"
-            className="w-full bg-transparent text-[12px] text-ink placeholder:text-faint focus:outline-none"
+            className="w-full bg-transparent text-[13px] text-notion-ink placeholder:text-notion-faint focus:outline-none"
           />
         </div>
-        <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11.5px]" onClick={() => void testAll()} disabled={testingAll || config.nodes.length === 0}>
-          {testingAll ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}
+        <span className="hidden shrink-0 text-[12px] text-notion-muted tabular-nums sm:inline">{config.nodes.length} 个节点</span>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-9 shrink-0 border-notion-200 px-3 text-[13px] text-notion-ink hover:bg-notion-150"
+          onClick={() => void testAll()}
+          disabled={testingAll || config.nodes.length === 0}
+        >
+          {testingAll ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
           全部测速
         </Button>
       </div>
+
       {regions.length > 0 && (
-        <div className="scrollbar-hide flex shrink-0 items-center gap-1 overflow-x-auto px-4 py-2" role="group" aria-label="按地区筛选">
-          <button type="button" onClick={() => setRegion('all')} className={pillClass(region === 'all')}>全部</button>
-          {regions.map(([code, count]) => (
-            <button key={code} type="button" onClick={() => setRegion(code)} className={pillClass(region === code)}>
-              {REGION_LABEL[code] ?? code}
-              <span className="font-mono text-[10px] tabular-nums opacity-70">{count}</span>
+        <div className="shrink-0 border-b border-notion-200 px-5 py-1.5">
+          <ScrollRow ariaLabel="按地区筛选">
+            <button
+              type="button"
+              data-scroll-item
+              onClick={() => setRegion('all')}
+              aria-pressed={region === 'all'}
+              className={cn(
+                'inline-flex h-8 shrink-0 snap-start items-center gap-1.5 rounded-full px-3.5 text-[13px] transition-colors',
+                region === 'all'
+                  ? 'bg-notion-char font-semibold text-white'
+                  : 'text-notion-muted hover:bg-notion-150 hover:text-notion-ink',
+              )}
+            >
+              全部
             </button>
-          ))}
+            {regions.map(([code, count]) => (
+              <button
+                key={code}
+                type="button"
+                data-scroll-item
+                onClick={() => setRegion(code)}
+                aria-pressed={region === code}
+                className={cn(
+                  'inline-flex h-8 shrink-0 snap-start items-center gap-1.5 rounded-full px-3.5 text-[13px] transition-colors',
+                  region === code
+                    ? 'bg-notion-char font-semibold text-white'
+                    : 'text-notion-muted hover:bg-notion-150 hover:text-notion-ink',
+                )}
+              >
+                {REGION_LABEL[code] ?? code}
+                <span className={cn('text-[11px] tabular-nums', region === code ? 'text-white/70' : 'text-notion-faint')}>{count}</span>
+              </button>
+            ))}
+          </ScrollRow>
         </div>
       )}
 
-      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-4 [scrollbar-gutter:stable]">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-5 [scrollbar-gutter:stable]">
         {groups.map((group) => (
           <GroupCard
             key={group.id}
@@ -188,10 +229,12 @@ function GroupCard({
   onSelect: (tag: string) => void
   onTest: (tag: string) => void
 }) {
+  const Icon = groupIconOf(group.tag, group.icon)
   const members = group.members.filter((tag) => {
     const node = nodeById.get(tag)
     if (node) {
-      if (region !== 'all' && node.regionCode !== region) return false
+      const code = node.regionCode || regionFromFlag(node.name)
+      if (region !== 'all' && code !== region) return false
       if (query && !node.name.toLowerCase().includes(query) && !node.server.toLowerCase().includes(query)) return false
     } else if (query && !tag.toLowerCase().includes(query)) {
       return false
@@ -200,68 +243,92 @@ function GroupCard({
   })
 
   return (
-    <section className="rounded-2xl border border-line bg-glass shadow-tile">
+    <section className="rounded-xl border border-notion-200 bg-white">
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={!collapsed}
-        className="flex h-10 w-full cursor-pointer items-center gap-2 px-3.5 text-left"
+        className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 px-4 py-2.5 text-left"
       >
-        <ChevronDown size={14} className={cn('shrink-0 text-ink-muted transition-transform', collapsed && '-rotate-90')} />
-        <span className="truncate text-[12.5px] font-semibold text-ink">
-          {group.icon ? `${group.icon} ` : ''}{group.tag}
+        <ChevronDown size={15} className={cn('shrink-0 text-notion-muted transition-transform', collapsed && '-rotate-90')} />
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-notion-100 text-notion-ink">
+          <Icon size={15} aria-hidden />
         </span>
-        <span className="rounded-md bg-wash px-1.5 py-px font-mono text-[10px] text-ink-muted">{group.type}</span>
-        {group.selected && (
-          <span className="ml-auto truncate text-[11px] text-cobalt">{group.selected}</span>
-        )}
+        {/* min-w-0 必须给到截断的那一层：flex 项默认不缩到内容宽度以下，不给就会顶出卡片 */}
+        <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-notion-ink" title={group.tag}>
+          {stripEmoji(group.tag)}
+        </span>
+        <span className="shrink-0 rounded-md bg-notion-100 px-1.5 py-0.5 text-[11px] text-notion-muted" title={group.type}>
+          {GROUP_TYPE_LABEL[group.type] ?? group.type}
+        </span>
+        <span className="shrink-0 text-[12px] text-notion-muted">{group.members.length} 项</span>
       </button>
+
       {!collapsed && (
-        <div className="grid grid-cols-1 gap-1.5 border-t border-line-soft p-2.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 border-t border-notion-200 p-3 sm:grid-cols-2 2xl:grid-cols-3">
           {members.length === 0 && (
-            <p className="col-span-full px-1 py-2 text-[11.5px] text-ink-muted">没有匹配的成员</p>
+            <p className="col-span-full px-1 py-2 text-[13px] text-notion-muted">没有匹配的成员</p>
           )}
           {members.map((tag) => {
             const node = nodeById.get(tag)
             const selected = group.selected === tag
             const item = latency[tag]
+            const regionCode = node ? node.regionCode || regionFromFlag(node.name) : ''
             return (
               <div
                 key={tag}
                 className={cn(
-                  'group flex items-center gap-2 rounded-xl border px-2.5 py-2 transition-colors',
-                  selected ? 'border-cobalt/30 bg-cobalt-wash/40' : 'border-line-soft bg-white/60 hover:border-line',
+                  'flex min-h-[52px] items-center gap-2 rounded-lg border px-3 py-2 transition-colors',
+                  selected ? 'border-notion-char bg-notion-100' : 'border-notion-200 bg-white hover:border-notion-300',
                 )}
               >
-                <button type="button" onClick={() => onSelect(tag)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left">
-                  {node?.regionCode && (
-                    <span className="flex h-6 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-wash font-mono text-[10px] font-semibold text-ink-muted">
-                      {node.regionCode}
-                    </span>
-                  )}
-                  <span className="min-w-0">
-                    <span className="flex items-center gap-1">
-                      <span className="truncate text-[12.5px] font-medium text-ink">{node?.name ?? tag}</span>
-                      {selected && <Check size={12} className="shrink-0 text-cobalt" />}
-                    </span>
-                    {node && (
-                      <span className="block truncate font-mono text-[10px] text-faint">
-                        {node.protocol.toUpperCase()} · {node.server}:{node.port}
+                <button
+                  type="button"
+                  onClick={() => onSelect(tag)}
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"
+                >
+                  {node ? (
+                    <>
+                      <RegionBadge code={regionCode} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13.5px] font-medium text-notion-ink" title={node.name}>
+                          {stripEmoji(node.name)}
+                        </span>
+                        <span className="block truncate font-mono text-[11.5px] text-notion-faint">
+                          {node.protocol.toUpperCase()} · {node.server}:{node.port}
+                        </span>
                       </span>
-                    )}
-                  </span>
+                    </>
+                  ) : (
+                    <TagLabel
+                      tag={tag}
+                      size={15}
+                      className="min-w-0 flex-1"
+                      textClassName={cn('text-[13.5px] font-medium', isBuiltinTag(tag) ? 'text-notion-muted' : 'text-notion-ink')}
+                    />
+                  )}
+                  {selected && <Check size={14} className="shrink-0 text-notion-ink" aria-label="当前选中" />}
                 </button>
-                <span className={cn('shrink-0 font-mono text-[11px] tabular-nums', latencyTone(item))}>
-                  {item?.state === 'testing' ? <Loader2 size={12} className="animate-spin" /> : item?.state === 'ok' ? `${item.ms} ms` : item?.state === 'fail' ? '超时' : '—'}
+                <span className={cn('shrink-0 font-mono text-[12px] tabular-nums', latencyTone(item))}>
+                  {item?.state === 'testing' ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : item?.state === 'ok' ? (
+                    `${item.ms} ms`
+                  ) : item?.state === 'fail' ? (
+                    '超时'
+                  ) : (
+                    '—'
+                  )}
                 </span>
                 {node && (
+                  // 测速按钮常驻：原来只在 hover 时显形，触屏上根本点不到
                   <button
                     type="button"
-                    aria-label={`测试 ${node.name} 延迟`}
+                    aria-label={`测试 ${stripEmoji(node.name)} 延迟`}
                     onClick={() => onTest(tag)}
-                    className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted opacity-0 transition-opacity group-hover:opacity-100 hover:bg-cobalt-wash hover:text-cobalt"
+                    className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-notion-muted transition-colors hover:bg-notion-150 hover:text-notion-ink"
                   >
-                    <Zap size={13} />
+                    <Zap size={14} />
                   </button>
                 )}
               </div>

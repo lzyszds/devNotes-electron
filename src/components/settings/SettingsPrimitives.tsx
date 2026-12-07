@@ -31,9 +31,6 @@ export interface SettingsChromeContextValue {
   active: boolean;
   /** 顶栏右侧动作区容器（由 SettingsModal 挂载） */
   headerSlotEl: HTMLElement | null;
-  /** 底部操作栏左/右容器（由 SettingsModal 挂载） */
-  footerStatusEl: HTMLElement | null;
-  footerActionsEl: HTMLElement | null;
   /** 搜索跳转定位的目标 settingId（用于短暂高亮提醒） */
   highlightedSettingId: string | null;
 }
@@ -41,41 +38,42 @@ export interface SettingsChromeContextValue {
 export const SettingsChromeContext = createContext<SettingsChromeContextValue>({
   active: false,
   headerSlotEl: null,
-  footerStatusEl: null,
-  footerActionsEl: null,
   highlightedSettingId: null,
 });
 
 /**
- * 把子面板自己的顶栏动作（如快捷键的「全部恢复默认 / 保存并生效」）
- * 传送到 SettingsModal 固定顶栏右侧；仅当前面板激活时挂载，避免多面板抢占槽位。
+ * 把子面板的「状态说明 + 操作按钮」传送到 SettingsModal 固定顶栏右侧；
+ * 仅当前面板激活时挂载，避免多面板抢占槽位。
+ *
+ * 为什么统一在顶栏：早期只有快捷键页这么做，云端与模型那几页把「测试 / 保存」
+ * 放在弹窗底栏 —— 同一个弹窗里两套位置，用户每次都要找一遍。现在全站只有这一个
+ * 槽位，按钮永远在同一个地方。
+ *
+ * status 在窄窗口（<md）隐藏：顶栏右侧是 shrink-0 的，状态文字再挤就会把标题
+ * 压到没地方；按钮本身任何宽度都要留着。完整文案挂在 title 上，悬停可看。
  */
-export function SettingsHeaderSlot({ children }: { children: ReactNode }) {
-  const { active, headerSlotEl } = useContext(SettingsChromeContext);
-  if (!active || !headerSlotEl) return null;
-  return createPortal(children, headerSlotEl);
-}
-
-/**
- * 把子面板的「测试 + 保存」底栏传送到 SettingsModal 底部固定条；
- * 传入 status（左侧状态说明）与 actions（右侧按钮组）。
- */
-export function SettingsFooterSlot({
+export function SettingsHeaderSlot({
   status,
-  actions,
+  children,
 }: {
   status?: ReactNode;
-  actions: ReactNode;
+  children: ReactNode;
 }) {
-  const { active, footerStatusEl, footerActionsEl } = useContext(
-    SettingsChromeContext
-  );
-  if (!active || !footerStatusEl || !footerActionsEl) return null;
-  return (
+  const { active, headerSlotEl } = useContext(SettingsChromeContext);
+  if (!active || !headerSlotEl) return null;
+  return createPortal(
     <>
-      {createPortal(status ?? null, footerStatusEl)}
-      {createPortal(actions, footerActionsEl)}
-    </>
+      {status != null && status !== false && (
+        <span
+          title={typeof status === "string" ? status : undefined}
+          className="hidden md:inline-block min-w-0 max-w-[200px] truncate text-[11.5px] text-ink-muted"
+        >
+          {status}
+        </span>
+      )}
+      {children}
+    </>,
+    headerSlotEl
   );
 }
 

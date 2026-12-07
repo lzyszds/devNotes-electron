@@ -19,6 +19,40 @@ import { collectMarketDigest } from '../utils/marketDigest'
 
 type ToastFn = (message: string, tone?: 'default' | 'error') => void
 
+/*
+ * 补发窗口：计划时刻已过但还没触发时，多久之内还补发。
+ * 30 分钟足够覆盖「定时器被后台节流 / 短暂休眠 / 窗口刚从托盘唤回」造成的漂移，
+ * 又不会让应用隔了一整天再打开时把当天所有提醒一次性刷出来。
+ */
+const CATCH_UP_MINUTES = 30
+
+/** 计划时刻（HH:mm）距现在多少分钟；只算今天，还没到返回负数，解析不了返回 Infinity */
+function minutesSinceScheduled(hhmm: string, now: Date): number {
+  const [h, m] = hhmm.split(':').map(Number)
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return Infinity
+  const scheduled = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0, 0)
+  return (now.getTime() - scheduled.getTime()) / 60_000
+}
+
+/*
+ * 系统通知失败要出声：主进程那边等 show / failed 事件，失败会返回 { ok:false, reason }，
+ * 但渲染层一直是 `void` 掉 —— 打包版换了 bundle id（com.devnotes.app），通知授权是一条全新条目，
+ * 用户没在 系统设置 › 通知 里放行时 macOS 会直接把通知丢掉，界面上一点反馈都没有，
+ * 这就是「打包之后提醒好像没什么用」的直接观感。同一次运行只提示一次，免得每条提醒都刷一遍。
+ */
+let systemNotifyFailureShown = false
+function notifySystem(title: string, body: string, showToast?: ToastFn) {
+  const pending = platform.notifications.show?.(title, body, { focusMainWindow: true })
+  if (!pending) return
+  void pending
+    .then((res) => {
+      if (!res || res.ok !== false || systemNotifyFailureShown) return
+      systemNotifyFailureShown = true
+      showToast?.(`系统通知没能弹出（${res.reason ?? '未知原因'}），请到 系统设置 › 通知 里允许 devNotes`, 'error')
+    })
+    .catch(() => {})
+}
+
 function resolveNotifyMode(task: TimedTaskItem): TimedTaskNotifyMode {
   return task.notifyMode || 'both'
 }
@@ -31,7 +65,7 @@ function dispatchNotify(task: TimedTaskItem, title: string, body: string, showTo
   const mode = resolveNotifyMode(task)
   if (mode !== 'in-app') {
     /* focusMainWindow：点通知能把藏到托盘的主窗口唤回来，否则点一下没有任何反馈 */
-    void platform.notifications.show?.(title, body, { focusMainWindow: true })
+    notifySystem(title, body, showToast)
   }
   if (mode !== 'system') {
     showToast?.(`⏰ ${task.title}：${task.description || '时间到了'}`, 'default')
@@ -70,19 +104,13 @@ async function runTaskAction(task: TimedTaskItem, showToast?: ToastFn) {
         return
       }
       if (viaSystem) {
-        void platform.notifications.show?.(digest.title, digest.body, {
-          focusMainWindow: true,
-        })
+        notifySystem(digest.title, digest.body, showToast)
       }
       if (viaToast) showToast?.(`📡 ${digest.title}`, 'default')
     } catch (err) {
       const message = err instanceof Error ? err.message : '行情巡检失败'
       if (viaSystem) {
-        void platform.notifications.show?.(
-          `📡 ${task.title} · 巡检失败`,
-          message,
-          { focusMainWindow: true },
-        )
+        notifySystem(`📡 ${task.title} · 巡检失败`, message, showToast)
       }
       if (viaToast) showToast?.(message, 'error')
     }
@@ -114,8 +142,6 @@ export function useAppReminderRunner(showToast?: ToastFn) {
       const now = Date.now()
       const curDate = new Date(now)
       const curDateKey = formatDateKey(curDate)
-      const curHHmm = `${String(curDate.getHours()).padStart(2, '0')}:${String(curDate.getMinutes()).padStart(2, '0')}`
-      const curSec = curDate.getSeconds()
 
       const state = useCalendarStore.getState()
       const isWorkday = getDayWorkStatus(curDate, state.workSchedule) === 'work'
@@ -143,10 +169,15 @@ export function useAppReminderRunner(showToast?: ToastFn) {
           } else {
             void runTaskAction(task, toastRef.current)
           }
-        } else if (task.mode === 'daily-time' && curSec < 2 && task.dailyTime === curHHmm) {
-          const alreadyFiredThisMinute =
-            task.lastFiredAt && now - task.lastFiredAt < 65 * 1000
-          if (alreadyFiredThisMinute) continue
+        } else if (task.mode === 'daily-time') {
+          /*
+           * 每天定点：原来是「必须落在这一分钟的前两秒」，定时器被后台节流或系统休眠
+           * 打断一次就整分钟错过，而且当天不再补。改成「这一刻已过、今天还没触发过就补发」。
+           */
+          const late = minutesSinceScheduled(task.dailyTime, curDate)
+          const firedToday =
+            task.todayCountDateKey === curDateKey && (task.todayTriggeredCount ?? 0) > 0
+          if (late < 0 || late > CATCH_UP_MINUTES || firedToday) continue
 
           markTaskFired(task, now, curDateKey)
           if (task.action === 'market_digest') {
@@ -161,24 +192,28 @@ export function useAppReminderRunner(showToast?: ToastFn) {
         }
       }
 
-      /* 日历事项到点提醒 */
-      if (curSec < 3) {
-        for (const ev of state.events) {
-          if (ev.done || !ev.remindEnabled) continue
-          const matchDay =
-            ev.dateKey === curDateKey ||
-            ev.repeat === 'daily' ||
-            (ev.repeat === 'workdays' && isWorkday)
-          if (matchDay && ev.time === curHHmm && ev.lastNotifiedDate !== curDateKey) {
-            state.updateEvent(ev.id, { lastNotifiedDate: curDateKey })
-            void platform.notifications.show?.(
-              `📅 日历事项提醒 · ${ev.title}`,
-              `计划时间 ${ev.time}${ev.note ? ` · ${ev.note}` : ''}`,
-              { focusMainWindow: true },
-            )
-            toastRef.current?.(`📅 事项提醒：${ev.title} (${ev.time})`, 'default')
-          }
-        }
+      /* 日历事项到点提醒：同样改成「已过点且今天还没提醒过就补发」，窗口见 CATCH_UP_MINUTES */
+      for (const ev of state.events) {
+        if (ev.done || !ev.remindEnabled) continue
+        const matchDay =
+          ev.dateKey === curDateKey ||
+          ev.repeat === 'daily' ||
+          (ev.repeat === 'workdays' && isWorkday)
+        if (!matchDay || ev.lastNotifiedDate === curDateKey) continue
+        const late = minutesSinceScheduled(ev.time, curDate)
+        if (late < 0 || late > CATCH_UP_MINUTES) continue
+
+        /*
+         * 标记仍然立刻落盘（否则通知失败时会每秒重试、连发半小时），但失败不再静默：
+         * 主进程返回的 { ok:false } 会由 notifySystem 冒泡成一条提示。
+         */
+        state.updateEvent(ev.id, { lastNotifiedDate: curDateKey })
+        notifySystem(
+          `📅 日历事项提醒 · ${ev.title}`,
+          `计划时间 ${ev.time}${ev.note ? ` · ${ev.note}` : ''}`,
+          toastRef.current,
+        )
+        toastRef.current?.(`📅 事项提醒：${ev.title} (${ev.time})`, 'default')
       }
     }, 1000)
 

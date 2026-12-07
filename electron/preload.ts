@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { InboxEntry, LanStatus, OutboxEntry } from './lanTransfer'
+import type { InboxEntry, LanImagePayload, LanPeer, LanStatus, OutboxEntry } from './lanTransfer'
 import type { HttpResult, PingEvent, TcpResult } from './netProbe'
 import type { LocalInterface, PublicIpResult } from './netInfo'
 import type { IpGeoLookupResult, IpGeoProbeBundle } from './ipGeo'
@@ -12,6 +12,8 @@ import type { UpdateStatus } from './updater'
 import type { MarketNewsItem, MarketQuote, GateAccountData } from './marketData'
 import type { SystemLive, LiveProcess, DiskVolume, StartupItem } from './systemMonitor'
 import type { SystemHardwareInfo, AppProcessMemory, DeveloperToolStatus } from './systemInfo'
+import type { TrafficRange, TrafficStatsSnapshot } from './proxy/trafficStats'
+import type { ResourceProgress, ResourceStatus } from './resources'
 
 export type TrayTitleMode = 'dual' | 'mem_cpu' | 'equity' | 'pnl' | 'none'
 
@@ -301,6 +303,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   syncSecretsSave: (payload: { workerToken?: string; encryptionPassword?: string; remember?: boolean }): Promise<{ remembered: boolean; available: boolean }> =>
     ipcRenderer.invoke('sync-secrets-save', payload),
   syncSecretsClear: (): Promise<void> => ipcRenderer.invoke('sync-secrets-clear'),
+
+  /** 可下载资源（内核 / 插件）：清单、手动下载与进度订阅 */
+  resourcesList: (): Promise<ResourceStatus[]> => ipcRenderer.invoke('resources-list'),
+  resourcesDownload: (id: string, force = false): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('resources-download', id, force),
+  onResourcesProgress: (callback: (progress: ResourceProgress) => void) => {
+    const listener = (_: unknown, progress: ResourceProgress) => callback(progress)
+    ipcRenderer.on('resources:progress', listener)
+    return () => {
+      ipcRenderer.removeListener('resources:progress', listener)
+    }
+  },
   
   // Notifications
   showNotification: (title: string, body: string, options?: { focusMainWindow?: boolean }) =>
@@ -384,6 +398,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   proxyGetMitmSession: (id: string) => ipcRenderer.invoke('proxy:get-mitm-session', id),
   proxyClearMitmSessions: () => ipcRenderer.invoke('proxy:clear-mitm-sessions'),
   proxySetVisible: (visible: boolean) => ipcRenderer.invoke('proxy:set-visible', visible),
+  /* 流量统计（小时/日/周/月/年）：独立命名空间，采样常驻主进程，与工作台是否打开无关 */
+  trafficStats: {
+    get: (range: TrafficRange) => ipcRenderer.invoke('traffic-stats:get', range),
+  },
   /** 订阅主进程实时推送（traffic / connections / log / mitm / state），返回取消函数 */
   onProxyEvent: (callback: (event: unknown) => void) => {
     const listener = (_e: Electron.IpcRendererEvent, payload: unknown) => callback(payload)
@@ -482,6 +500,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   lanStatus: (): Promise<LanStatus> => ipcRenderer.invoke('lan-status'),
   lanInboxList: (): Promise<InboxEntry[]> => ipcRenderer.invoke('lan-inbox-list'),
   lanInboxThumb: (id: string): Promise<string | null> => ipcRenderer.invoke('lan-inbox-thumb', id),
+  lanInboxImage: (id: string): Promise<LanImagePayload | null> => ipcRenderer.invoke('lan-inbox-image', id),
+  lanRotateToken: (): Promise<LanStatus> => ipcRenderer.invoke('lan-rotate-token'),
+  lanPeers: (): Promise<LanPeer[]> => ipcRenderer.invoke('lan-peers'),
   lanInboxCopy: (id: string): Promise<boolean> => ipcRenderer.invoke('lan-inbox-copy', id),
   lanInboxReveal: (id: string): Promise<void> => ipcRenderer.invoke('lan-inbox-reveal', id),
   lanInboxDelete: (id: string): Promise<boolean> => ipcRenderer.invoke('lan-inbox-delete', id),
@@ -794,6 +815,11 @@ declare global {
       proxyClearMitmSessions: () => Promise<unknown>
       proxySetVisible: (visible: boolean) => Promise<unknown>
       onProxyEvent: (callback: (event: unknown) => void) => () => void
+
+      /** 流量统计：按维度取聚合好的序列（见 electron/proxy/trafficStats.ts） */
+      trafficStats: {
+        get: (range: TrafficRange) => Promise<TrafficStatsSnapshot>
+      }
 
       /** 草稿纸置顶小窗 */
       scratchOpen: () => Promise<void>

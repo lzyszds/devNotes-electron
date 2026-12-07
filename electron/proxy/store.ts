@@ -10,6 +10,7 @@
  */
 import { createHash } from 'crypto'
 import type Store from 'electron-store'
+import { isPseudoNode } from './parser'
 import type {
   DnsConfig,
   MitmConfig,
@@ -215,11 +216,13 @@ export function nodeTag(node: ProxyNode): string {
 /**
  * 机场订阅里常混着「剩余流量 / 套餐到期 / 官网」这类说明行，它们不是节点。
  * 旧版迁移时没有过滤，会以 vless 之类的空链接混进节点表、在策略组里显示成假节点。
+ *
+ * 判定统一交给 parser.isPseudoNode：这里原本自己维护一份正则，两边已经出现了偏差
+ * （parser 认「有效期 / 套餐 / 订阅 / 获取」，这里不认），结果就是 parser 在导入时
+ * 拦掉的说明行，只要已经躺在节点表里就永远清不掉 —— purgePseudoNodes 用的正是这里。
  */
-const PSEUDO_NAME_RE = /剩余流量|剩餘|距离下次|套餐到期|到期|过期|過期|官网|官網|客服|重置|流量|通知|公告|telegram|官网/i
-
 export function isPseudoNodeName(name: string): boolean {
-  return PSEUDO_NAME_RE.test(name || '')
+  return isPseudoNode(name)
 }
 
 /**
@@ -450,6 +453,19 @@ export function getActiveNodeTag(store: Store): string | undefined {
 
 export function setActiveNodeTag(store: Store, tag: string): void {
   store.set('proxy-active-node', tag)
+}
+
+/** 同步更新指定策略组的 selected 字段，保证工作台与托盘重启后都能显示当前选中项 */
+export function setGroupSelected(store: Store, groupTag: string, selectedTag: string): void {
+  const profile = activeProfile(store)
+  if (!profile) return
+  let changed = false
+  const policyGroups = profile.policyGroups.map((group) => {
+    if (group.tag !== groupTag) return group
+    changed = true
+    return { ...group, selected: selectedTag }
+  })
+  if (changed) updateProfile(store, profile.id, { policyGroups })
 }
 
 /* ---------------- 汇总 ---------------- */

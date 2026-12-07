@@ -100,7 +100,7 @@ export default function RewriteDialog({
     >
       <div className="mt-3.5 mb-2 space-y-3">
         <Field label="URL 正则">
-          <Input value={pattern} onChange={(event) => setPattern(event.target.value)} placeholder="^https://api\\.example\\.com/v1/.*" className="font-mono text-[12px]" />
+          <Input value={pattern} onChange={(event) => setPattern(event.target.value)} placeholder="^https://api\\.example\\.com/v1/.*" className="font-mono text-[13px]" />
         </Field>
 
         {kind === 'url' && (
@@ -108,7 +108,7 @@ export default function RewriteDialog({
             <Field label="动作"><Select value={action} options={URL_ACTIONS} onChange={setAction} size="sm" /></Field>
             {isRedirect && (
               <Field label="目标地址">
-                <Input value={target} onChange={(event) => setTarget(event.target.value)} placeholder="https://mock.local/$1" className="font-mono text-[12px]" />
+                <Input value={target} onChange={(event) => setTarget(event.target.value)} placeholder="https://mock.local/$1" className="font-mono text-[13px]" />
               </Field>
             )}
           </>
@@ -125,11 +125,11 @@ export default function RewriteDialog({
               </Field>
             </div>
             <Field label="Header 名">
-              <Input value={headerName} onChange={(event) => setHeaderName(event.target.value)} placeholder="Authorization" className="font-mono text-[12px]" />
+              <Input value={headerName} onChange={(event) => setHeaderName(event.target.value)} placeholder="Authorization" className="font-mono text-[13px]" />
             </Field>
             {op !== 'remove' && (
               <Field label="值">
-                <Input value={headerValue} onChange={(event) => setHeaderValue(event.target.value)} placeholder="Bearer …" className="font-mono text-[12px]" />
+                <Input value={headerValue} onChange={(event) => setHeaderValue(event.target.value)} placeholder="Bearer …" className="font-mono text-[13px]" />
               </Field>
             )}
           </>
@@ -138,13 +138,13 @@ export default function RewriteDialog({
         {kind === 'map' && (
           <>
             <Field label="本地文件路径（可选）">
-              <Input value={localPath} onChange={(event) => setLocalPath(event.target.value)} placeholder="/Users/me/mock.json" className="font-mono text-[12px]" />
+              <Input value={localPath} onChange={(event) => setLocalPath(event.target.value)} placeholder="/Users/me/mock.json" className="font-mono text-[13px]" />
             </Field>
             <Field label="或内联 Mock 正文">
-              <Textarea rows={4} value={mockBody} onChange={(event) => setMockBody(event.target.value)} placeholder='{"ok": true}' className="min-h-20 resize-none font-mono text-[12px]" />
+              <Textarea rows={4} value={mockBody} onChange={(event) => setMockBody(event.target.value)} placeholder='{"ok": true}' className="min-h-20 resize-none font-mono text-[13px]" />
             </Field>
             <Field label="状态码">
-              <Input value={mockStatus} onChange={(event) => setMockStatus(event.target.value.replace(/[^0-9]/g, '').slice(0, 3))} className="w-24 font-mono text-[12px]" />
+              <Input value={mockStatus} onChange={(event) => setMockStatus(event.target.value.replace(/[^0-9]/g, '').slice(0, 3))} className="w-24 font-mono text-[13px]" />
             </Field>
           </>
         )}
@@ -163,7 +163,7 @@ function patternOf(initial?: Draft): string {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <span className="block text-[12px] font-medium text-ink">{label}</span>
+      <span className="block text-[13px] font-medium text-notion-ink">{label}</span>
       {children}
     </div>
   )

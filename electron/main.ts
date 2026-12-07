@@ -391,6 +391,17 @@ function readShortcutMap(): Record<string, string> {
   return map
 }
 
+/*
+ * 开发实例（npm run dev）与已安装的打包版常同时开着，两边都想抢「系统级」的东西：
+ * - 系统代理：代理子系统按「系统代理此刻指向谁的端口」判断归属（proxy/core.ts 的 ensureSystemProxy），
+ *   不归自己就既不改写也不还原；
+ * - 全局快捷键：同一条 accelerator 只有一个进程能注册，开发实例直接不注册，免得把平时
+ *   在用的那套吞掉、让正式版那边静默失败。
+ * 判定与 vite-plugin-electron 注入 VITE_DEV_SERVER_URL 的条件一致：由 vite 拉起、且带
+ * 开发服务器地址的才是开发实例；直接跑打包产物（无该变量）按正式实例处理。
+ */
+export const isDevInstance = !app.isPackaged && Boolean(process.env.VITE_DEV_SERVER_URL)
+
 /**
  * 按当前配置注册全部全局快捷键。
  *
@@ -399,8 +410,11 @@ function readShortcutMap(): Record<string, string> {
  *
  * 返回注册失败的 id 列表。register 返回 false 表示该组合被系统或其他应用
  * 占用，必须把结果回给设置界面，让用户知道这个键没生效 —— 不能假装成功。
+ *
+ * 开发实例不做任何注册（见 isDevInstance）。
  */
 function applyGlobalShortcuts(): { failed: string[] } {
+  if (isDevInstance) return { failed: [] }
   globalShortcut.unregisterAll()
   const map = readShortcutMap()
   const failed: string[] = []
@@ -1431,6 +1445,9 @@ function createMainWindow() {
       nodeIntegration: false,
       // 拼写检查会常驻加载词典并给每个输入框挂检查器；这是开发者工具，代码/JSON 全是「错词」，关掉
       spellcheck: false,
+      // 日历/节律的到点提醒是渲染层每秒轮询触发的：主窗口收进托盘后 Chromium 默认会节流
+      // 后台定时器（再叠上 macOS App Nap），提醒就整分钟错过。截图窗早就关掉了这项。
+      backgroundThrottling: false,
     },
     show: false
   })

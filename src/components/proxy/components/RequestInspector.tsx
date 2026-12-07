@@ -93,7 +93,7 @@ export default function RequestInspector({ detail }: { detail: MitmSessionDetail
 
   if (!detail || !view || !decoded) {
     return (
-      <div className="flex h-full items-center justify-center text-[12px] text-ink-muted">
+      <div className="flex h-full items-center justify-center text-[13px] text-notion-muted">
         选择左侧一条请求查看详情
       </div>
     )
@@ -109,8 +109,8 @@ export default function RequestInspector({ detail }: { detail: MitmSessionDetail
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-line-soft px-3">
-        <div className="inline-flex items-center gap-0.5 rounded-full bg-[rgba(17,21,28,0.045)] p-0.5">
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-notion-200 px-3">
+        <div className="inline-flex items-center gap-0.5 rounded-full bg-notion-150 p-0.5">
           {(['request', 'response'] as const).map((item) => (
             <button
               key={item}
@@ -118,8 +118,8 @@ export default function RequestInspector({ detail }: { detail: MitmSessionDetail
               onClick={() => setSide(item)}
               aria-pressed={side === item}
               className={cn(
-                'h-6 cursor-pointer rounded-full px-2.5 text-[11px] transition-all',
-                side === item ? 'bg-white font-semibold text-ink shadow-2xs' : 'font-medium text-ink-muted hover:text-ink',
+                'h-7 cursor-pointer rounded-full px-3 text-[12.5px] transition-all',
+                side === item ? 'bg-white font-semibold text-notion-ink shadow-2xs' : 'font-medium text-notion-muted hover:text-notion-ink',
               )}
             >
               {item === 'request' ? '请求' : '响应'}
@@ -128,15 +128,15 @@ export default function RequestInspector({ detail }: { detail: MitmSessionDetail
         </div>
         <div className="flex items-center gap-1">
           {side === 'request' && (
-            <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" onClick={() => void copy(toCurl(detail), 'cURL')}>
-              <Copy size={11} />
+            <Button variant="ghost" size="sm" className="h-7 px-2 text-[12.5px] text-notion-muted hover:bg-notion-150 hover:text-notion-ink" onClick={() => void copy(toCurl(detail), 'cURL')}>
+              <Copy size={13} />
               复制 cURL
             </Button>
           )}
           <button
             type="button"
             onClick={() => setExpanded((value) => !value)}
-            className="h-6 cursor-pointer rounded-md px-2 text-[11px] font-medium text-ink-muted hover:bg-wash hover:text-ink"
+            className="h-7 cursor-pointer rounded-md px-2 text-[12.5px] font-medium text-notion-muted hover:bg-notion-150 hover:text-notion-ink"
           >
             {expanded ? '收起正文' : '展开正文'}
           </button>
@@ -144,13 +144,13 @@ export default function RequestInspector({ detail }: { detail: MitmSessionDetail
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <pre className="whitespace-pre-wrap break-all px-3 py-2 font-mono text-[11px] leading-relaxed text-ink-2">
+        <pre className="whitespace-pre-wrap break-all px-3 py-2 font-mono text-[12.5px] leading-relaxed text-notion-muted">
           {headerText(view.headers) || '（无请求头）'}
         </pre>
         {expanded && (
-          <div className="border-t border-line-soft px-3 py-2">
+          <div className="border-t border-notion-200 px-3 py-2">
             {decoded.imageUrl && (
-              <img src={decoded.imageUrl} alt="响应图片预览" className="mb-2 max-h-60 max-w-full rounded-lg border border-line" />
+              <img src={decoded.imageUrl} alt="响应图片预览" className="mb-2 max-h-60 max-w-full rounded-lg border border-notion-200" />
             )}
             {body != null ? (
               <div className="relative">
@@ -162,17 +162,17 @@ export default function RequestInspector({ detail }: { detail: MitmSessionDetail
                 >
                   <Copy size={12} />
                 </button>
-                <pre className="overflow-x-auto pr-8 font-mono text-[11.5px] leading-relaxed break-all whitespace-pre-wrap text-ink">
+                <pre className="overflow-x-auto pr-8 font-mono text-[12.5px] leading-relaxed break-all whitespace-pre-wrap text-notion-ink">
                   {body}
                 </pre>
               </div>
             ) : (
-              <p className="text-[11px] text-ink-muted">
+              <p className="text-[12.5px] text-notion-muted">
                 {decoded.bytes > 0 ? `二进制内容（${decoded.bytes} 字节），无法按文本展示` : '无正文'}
               </p>
             )}
             {truncated && (
-              <p className="mt-2 text-[11px] text-ochre">正文超过单条上限，已被截断</p>
+              <p className="mt-2 text-[12.5px] text-ochre">正文超过单条上限，已被截断</p>
             )}
           </div>
         )}

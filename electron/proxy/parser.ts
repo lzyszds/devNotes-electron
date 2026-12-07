@@ -140,8 +140,13 @@ export function detectRegion(name: string): string {
   return ''
 }
 
-/** 伪信息节点：机场常在订阅里塞「剩余流量 / 到期时间 / 官网」这类假节点，不能进节点列表 */
-const PSEUDO_INFO = /剩余|剩餘|流量|到期|过期|過期|有效期|套餐|官网|官網|重置|设备数|設備|距离下次|距离|客服|网址|網址|通知|公告|群组|頻道|channel|telegram|expire|traffic|remaining|reset|website|官网|订阅/i
+/**
+ * 伪信息节点：机场常在订阅里塞「剩余流量 / 到期时间 / 官网」这类假节点，不能进节点列表。
+ *
+ * 「获取」是实测漏掉的一类：用户的订阅里有一条名为「获取: 2026-12-07 19:15:53」的
+ * 说明行，它被当成 https 节点写进了节点表，还出现在策略组成员里可以被选中。
+ */
+const PSEUDO_INFO = /剩余|剩餘|流量|到期|过期|過期|有效期|套餐|官网|官網|重置|设备数|設備|距离下次|距离|客服|网址|網址|通知|公告|群组|頻道|channel|telegram|expire|traffic|remaining|reset|website|官网|订阅|获取/i
 
 export function isPseudoNode(name: string): boolean {
   return PSEUDO_INFO.test(name || '')
@@ -161,26 +166,20 @@ function uniqueTags(items: Json[]): Json[] {
   })
 }
 
-const ALPN_TIME_SENSITIVE = [
-  'h2', 'http/1.1',
-  'h3', 'spdy/3.1', 'spdy/3', 'spdy/2', 'spdy/1',
-  'http/1.0',
-  'h2c',
-  'hq-29', 'hq-28', 'hq-27',
-  'hq-interop',
-]
-
 /**
- * 生成 reorder / uTLS 设置。原版 Clash 依赖服务端精确的 ALPN 顺序，
- * 而多数 uTLS 指纹（chrome 等）默认强制 h2,http/1.1。只要节点自己没显式给
- * 非 h2/http1.1 的 ALPN，就开启 reorder，让握手回到服务端喜欢的样子 ——
- * 大量老节点不这么写会被对端直接掐掉 TLS 握手。
+ * 生成 uTLS 设置：只写 sing-box 认的两个字段（enabled + fingerprint）。
+ *
+ * 这里原来还写过第三个字段 `reorder`（本意是让 ALPN 顺序回到服务端喜欢的样子），
+ * 但 sing-box 的 UTLSOptions 里根本没有它 —— 1.14.2 的 check 直接报
+ * `outbounds[N].tls.utls.reorder: json: unknown field "reorder"`，
+ * 而 decode 失败是整份配置级别的：只要订阅里有一个带 fp / client-fingerprint /
+ * reality 的节点，代理就完全起不来（表现为「sing-box 配置校验失败」+ 一串
+ * 看不懂的 decode 报错）。ALPN 顺序本来就由 tls.alpn 表达，这里不再插手。
  */
-function addUtls(tls: Json, fingerprint: string, alpn: string[]): void {
+function addUtls(tls: Json, fingerprint: string): void {
   const fp = fingerprint || 'chrome'
   if (fp === 'none') return
-  const reorder = !alpn.some((item) => ALPN_TIME_SENSITIVE.includes(item))
-  tls.utls = { enabled: true, fingerprint: fp, ...(reorder ? { reorder: true } : {}) }
+  tls.utls = { enabled: true, fingerprint: fp }
 }
 
 function buildTls(option: {
@@ -197,7 +196,7 @@ function buildTls(option: {
   if (option.insecure) tls.insecure = true
   const alpn = (option.alpn ?? []).map((item) => item.trim()).filter(Boolean)
   if (alpn.length) tls.alpn = alpn
-  if (option.fingerprint || option.reality) addUtls(tls, option.fingerprint || 'chrome', alpn)
+  if (option.fingerprint || option.reality) addUtls(tls, option.fingerprint || 'chrome')
   if (option.reality?.publicKey) {
     tls.reality = {
       enabled: true,
@@ -512,7 +511,15 @@ function parseShadowsocks(uri: string): Decoded | null {
           /* 保持原样 */
         }
       }
-      method = user.split(':')[0] ?? ''
+      /*
+       * 解码之后才出现冒号，所以密码必须在解码之后重新拆一次：
+       * 以前只取了 method，password 留着 url.password 的空串，
+       * 结果 sing-box check 报 `initialize outbound[N]: missing password`，
+       * 而这是整份配置级别的失败 —— 一条这种链接就能让代理起不来。
+       */
+      const colon = user.indexOf(':')
+      method = colon < 0 ? user : user.slice(0, colon)
+      if (!password && colon >= 0) password = user.slice(colon + 1)
     }
     server = url.hostname
     port = Number(url.port) || 0
@@ -529,7 +536,8 @@ function parseShadowsocks(uri: string): Decoded | null {
     }
     pluginQuery = q(url, 'plugin')
   }
-  if (!method || !server || !port) return null
+  // 密码为空也要丢：sing-box 会在 check 阶段报 missing password，整份配置跟着起不来
+  if (!method || !password || !server || !port) return null
   const outbound: Json = { type: 'shadowsocks', tag: 'proxy', server, server_port: port, method: method.toLowerCase(), password }
   if (pluginQuery) {
     const [pluginName, ...params] = decodeURIComponent(pluginQuery).split(';')
@@ -640,33 +648,20 @@ function parseSocksOrHttp(uri: string, protocol: 'socks5' | 'http' | 'https'): D
   return baseNode(proto, name, server, port, outbound, uri)
 }
 
-/** 不支持跳转的 wireguard://：wireguard://base64(...) 或 wireguard://<privateKey>@host:port?publickey=... */
-function parseWireguard(uri: string): Decoded | null {
-  const body = uri.slice('wireguard://'.length)
-  let json: Json | null = null
-  try {
-    const decoded = decodeBase64(body.split('#')[0])
-    json = JSON.parse(decoded) as Json
-  } catch {
-    json = null
-  }
-  if (!json) return null
-  const server = String(json.server ?? json.endpoint ?? '').split(':')[0]
-  const port = Number(String(json.server ?? json.endpoint ?? '').split(':')[1]) || Number(json.port)
-  if (!server || !port) return null
-  const outbound: Json = {
-    type: 'wireguard',
-    tag: 'proxy',
-    server,
-    server_port: port,
-    local_address: json.local_address ?? json.address,
-    private_key: json.private_key ?? json.privateKey,
-    peer_public_key: json.peer_public_key ?? json.publicKey,
-    ...(json.pre_shared_key ? { pre_shared_key: json.pre_shared_key } : {}),
-    ...(json.mtu ? { mtu: json.mtu } : {}),
-  }
-  const name = String(json.name ?? '')
-  return baseNode('wireguard', name, server, port, outbound, uri)
+/**
+ * wireguard:// 目前整体不收（返回 null），不是解析不了，是 sing-box 1.14 换了模型。
+ *
+ * 1.14 把 WireGuard 从「outbound」搬到了顶层 `endpoints`：
+ *   旧（1.13 及以前，outbound 写法）  { type:'wireguard', server, server_port, local_address, private_key, peer_public_key }
+ *   新（1.14，endpoint 写法）        { type:'wireguard', address, private_key, peers:[{ address, port, public_key, allowed_ips }] }
+ * 旧写法在 1.14.2 上 check 直接报 `outbounds[N].server: json: unknown field "server"`，
+ * 而这是整份配置级别的失败 —— 订阅里混进一个 wireguard 节点，代理就完全起不来。
+ * 与其继续吐一个内核不认的形状，不如先不收：用户看到的是「没有识别到节点」，
+ * 而不是一份永远起不来的配置。要真正支持得让 ProxyNode 能表达 endpoint，
+ * 并在 configBuilder 里多写一个 config.endpoints 段（已实测该写法能过 check）。
+ */
+function parseWireguard(_uri: string): Decoded | null {
+  return null
 }
 
 /* ---------------- Clash / Mihomo YAML ---------------- */
@@ -829,19 +824,7 @@ function clashProxyToSingBox(item: Record<string, unknown>): Json | null {
       ...(tls ? { tls: buildClashTls() } : {}),
     }
   }
-  if (type === 'wireguard') {
-    return {
-      type: 'wireguard',
-      tag: 'proxy',
-      server,
-      server_port: port,
-      local_address: item.ip ? [String(item.ip).includes('/') ? String(item.ip) : `${String(item.ip)}/32`] : undefined,
-      private_key: String(item['private-key'] ?? ''),
-      peer_public_key: String(item['public-key'] ?? ''),
-      ...(item['pre-shared-key'] ? { pre_shared_key: String(item['pre-shared-key']) } : {}),
-      ...(item.mtu ? { mtu: Number(item.mtu) } : {}),
-    }
-  }
+  // wireguard 同 parseWireguard：1.14 只认 endpoint 写法，吐旧 outbound 会让整份配置起不来
   return null
 }
 
@@ -1087,7 +1070,7 @@ const SINGBOX_PROTOCOLS: Record<string, ProxyProtocol> = {
   trojan: 'trojan',
   hysteria2: 'hysteria2',
   tuic: 'tuic',
-  wireguard: 'wireguard',
+  // wireguard 故意不收：1.14 只认顶层 endpoints 写法，原样搬进 outbounds 会让整份配置起不来
   socks: 'socks5',
   http: 'http',
   https: 'https',

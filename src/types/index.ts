@@ -100,3 +100,42 @@ export const jsonToolboxAliases: Record<string, JsonToolboxMode> = {
   'json-diff': 'diff',
   'json-i18n': 'i18n',
 }
+
+/* ---------------- 代理流量统计 ---------------- */
+
+/**
+ * 流量统计的渲染层契约，与 electron/proxy/trafficStats.ts 的同名类型保持一致。
+ *
+ * 放在这里而不是 proxyTypes.ts：这份类型同时被 preload 的 window 声明、hooks 与视图引用，
+ * 属于「跨层共享的 IPC 载荷」，和工具库那种纯渲染层数据不是一类东西。
+ * 改动任一边时另一边必须同步 —— IPC 传的是裸 JSON，类型对不上编译期发现不了。
+ */
+export type TrafficRange = 'hour' | 'day' | 'week' | 'month' | 'year'
+
+export interface TrafficPoint {
+  /** 桶起点（毫秒，本地时区的整点 / 整日 / 周一 / 1 号 / 1 月 1 日） */
+  t: number
+  up: number
+  down: number
+  /** 桶内峰值速率（字节/秒） */
+  peakUp: number
+  peakDown: number
+}
+
+export interface TrafficTotals {
+  up: number
+  down: number
+  peakUp: number
+  peakDown: number
+}
+
+export interface TrafficSeries {
+  range: TrafficRange
+  points: TrafficPoint[]
+  totals: TrafficTotals
+}
+
+/** 主进程 traffic-stats:get 的返回值：多一个「采样是否在跑」，界面据此提示代理没开 */
+export interface TrafficStatsSnapshot extends TrafficSeries {
+  sampling: boolean
+}

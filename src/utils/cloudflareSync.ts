@@ -1406,6 +1406,7 @@ type LegacySyncConfig = Partial<CloudflareSyncConfig> & {
 function migrateStoredConfig(
   stored: LegacySyncConfig | null,
   sessionToken: string,
+  sessionEncryptionPassword: string,
 ): { config: CloudflareSyncConfig; dropped: string[]; legacyPlainToken: string } {
   const dropped: string[] = []
   const cfg: CloudflareSyncConfig = { ...DEFAULT_CF_CONFIG, ...(stored || {}) }
@@ -1426,7 +1427,11 @@ function migrateStoredConfig(
   cfg.enableE2EE = true
   /* 口令优先用主进程钥匙串里的；钥匙串没配过时才回落到旧配置里的明文值（随后会被搬走） */
   cfg.workerToken = (sessionToken || legacyPlainToken).trim()
-  cfg.encryptionPassword = ''
+  /*
+   * 备用加密口令同样只认钥匙串：明文 store 里那一栏永远是 ''。
+   * 早先这里写死成 ''，钥匙串里存了也读不回来，用户每次启动都得重填一遍。
+   */
+  cfg.encryptionPassword = (sessionEncryptionPassword || '').trim()
   cfg.workerUrl = (cfg.workerUrl || '').trim()
   /* 旧版默认地址指向作者的个人服务器，开源产物里不再预置；指向它的旧配置一律清空重填 */
   if (cfg.workerUrl === LEGACY_DEFAULT_SERVER_URL) cfg.workerUrl = ''
@@ -1463,7 +1468,11 @@ export async function loadCloudflareConfig(): Promise<LoadSyncConfigResult> {
       purgeLegacyLocalKeys([CF_CONFIG_STORE_KEY])
     }
 
-    const { config, dropped, legacyPlainToken } = migrateStoredConfig(stored, secrets.workerToken)
+    const { config, dropped, legacyPlainToken } = migrateStoredConfig(
+      stored,
+      secrets.workerToken,
+      secrets.encryptionPassword,
+    )
 
     /*
      * 旧配置里的明文口令：搬进主进程钥匙串（如果可用），并从明文 store 里删掉。
@@ -1507,10 +1516,14 @@ export async function loadCloudflareConfig(): Promise<LoadSyncConfigResult> {
  *
  * 口令只经单向前送交给主进程：`remember` 决定它是否进钥匙串；
  * 明文配置文件里永远写 `workerToken: ''` —— 泄漏一次就够了。
+ *
+ * `remember` 不传 = 调用方没表态（只是记一下上次备份时间这类无关字段），
+ * 主进程据此**不动钥匙串**。早先这里默认 `false`，而 `false` 在主进程是「删掉条目」，
+ * 于是每次自动备份 / 拉取都把存好的口令清掉 —— 这才是「每次登录都要重填」的另一半原因。
  */
 export async function saveCloudflareConfig(
   config: CloudflareSyncConfig,
-  remember = false,
+  remember?: boolean,
 ): Promise<{ remembered: boolean; available: boolean }> {
   const { workerToken, encryptionPassword, ...rest } = config
   const result = await saveSyncSecrets({

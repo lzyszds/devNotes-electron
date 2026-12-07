@@ -19,7 +19,8 @@ import {
   SegmentedControl,
   SETTING_SELECT_CLS,
   SettingButton,
-  SettingsFooterSlot,
+  SettingFeedback,
+  SettingsHeaderSlot,
   SettingGroup,
   SettingInput,
   SettingPill,
@@ -476,37 +477,29 @@ export default function TranslateApiPanel() {
         />
       </SettingGroup>
 
-      <SettingsFooterSlot
-        status={
-          <span className="flex items-center gap-2 min-w-0">
-            <span className="truncate shrink-0">当前：{currentLabel}</span>
-            {testSummary && (
-              <span
-                className={`truncate ${
-                  testSummary.ok ? "text-jade" : "text-danger"
-                }`}
-                title={testSummary.text}
-              >
-                · {testSummary.text}
-              </span>
-            )}
-          </span>
-        }
-        actions={
-          <>
-            <SettingButton
-              disabled={isTesting}
-              onClick={() => void handleTest()}
-            >
-              {isTesting && <Loader2 size={13} className="animate-spin" />}
-              测试翻译
-            </SettingButton>
-            <SettingButton variant="primary" onClick={() => void handleSave()}>
-              保存设置
-            </SettingButton>
-          </>
-        }
-      />
+      {/*
+        状态串要在窄窗口也读得到：SettingsHeaderSlot 的 status 在 <md 会整段隐藏，
+        所以测试结论单独留一行放在面板里 —— 顶栏那截只承担「当前引擎」这种
+        一眼可省的摘要，测速结果丢了才是真丢信息。
+      */}
+      {testSummary && (
+        <SettingFeedback tone={testSummary.ok ? "ok" : "err"}>
+          {testSummary.text}
+        </SettingFeedback>
+      )}
+
+      <SettingsHeaderSlot status={`当前：${currentLabel}`}>
+        <SettingButton
+          disabled={isTesting}
+          onClick={() => void handleTest()}
+        >
+          {isTesting && <Loader2 size={13} className="animate-spin" />}
+          测试翻译
+        </SettingButton>
+        <SettingButton variant="primary" onClick={() => void handleSave()}>
+          保存设置
+        </SettingButton>
+      </SettingsHeaderSlot>
     </div>
   );
 }

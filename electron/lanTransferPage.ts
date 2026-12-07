@@ -76,6 +76,15 @@ export const LAN_TRANSFER_PAGE = `<!doctype html>
     font: inherit; font-size: 15px; color: #0f172a; outline: none; resize: vertical;
     -webkit-appearance: none; appearance: none;
   }
+  /* 设备名输入：按钮右浮动，输入框靠 overflow:hidden 自成 BFC 占掉剩余宽度 */
+  .name-row { overflow: hidden; }
+  .name-row .name {
+    display: block; overflow: hidden; width: auto; padding: 9px 12px; margin: 0;
+    border: 1px solid rgba(15,23,42,0.08); border-radius: 12px; background: #f1f7f8;
+    font: inherit; font-size: 15px; color: #0f172a; outline: none;
+    -webkit-appearance: none; appearance: none;
+  }
+  .hint { margin: 8px 4px 0; font-size: 12px; color: #64748b; }
   .btn {
     display: block; width: 100%; margin: 10px 0 0; padding: 11px; border: 0; border-radius: 12px;
     background: #0f8a9b; background-image: -webkit-linear-gradient(135deg, #0f8a9b, #14b8a6); background-image: linear-gradient(135deg, #0f8a9b, #14b8a6);
@@ -137,7 +146,8 @@ export const LAN_TRANSFER_PAGE = `<!doctype html>
     .seg button.on { background: #141b26; color: #14b8a6; }
     .pick { background: rgba(20,184,166,0.06); }
     textarea { background: #0b1119; border-color: rgba(255,255,255,0.08); color: #f1f5f9; }
-    .head, header p, .sub, .empty, footer { color: #94a3b8; }
+    .name-row .name { background: #0b1119; border-color: rgba(255,255,255,0.08); color: #f1f5f9; }
+    .head, header p, .sub, .empty, footer, .hint { color: #94a3b8; }
     .txt, .name { color: #f1f5f9; }
     .act { color: #14b8a6; }
   }
@@ -153,8 +163,18 @@ export const LAN_TRANSFER_PAGE = `<!doctype html>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h11l-3-3"/><path d="M17 17H6l3 3"/></svg>
     </div>
     <h1>局域网互传</h1>
-    <p>手机和电脑之间，文件、图片、文字都能传</p>
+    <p>同一 Wi-Fi 下，电脑和这台设备互传文件、图片、文字</p>
   </header>
+
+  <!-- 设备名：电脑端按这个名字分辨是谁传过来的 -->
+  <div class="card">
+    <div class="head"><span class="l">这台设备的名字</span><span class="r" id="name-state"></span></div>
+    <div class="name-row">
+      <button id="save-name" class="act" type="button">保存</button>
+      <input id="device-name" class="name" type="text" maxlength="24" placeholder="例如：我的 iPhone、客厅的 iPad" />
+    </div>
+    <p class="hint">电脑端会显示这个名字，方便分辨是谁传过来的</p>
+  </div>
 
   <div class="seg">
     <button id="tab-send" class="on" type="button">发给电脑</button>
@@ -190,7 +210,7 @@ export const LAN_TRANSFER_PAGE = `<!doctype html>
 
   <footer>
     仅在同一 Wi-Fi 下可用<br />
-    关闭电脑端的「局域网互传」后，此页面会失效
+    电脑端点「更换」或关闭「局域网互传」后，此页面会失效
   </footer>
 </div>
 <div class="toast" id="toast"></div>
@@ -205,6 +225,58 @@ export const LAN_TRANSFER_PAGE = `<!doctype html>
   var recvReady = false;
 
   function $(id) { return document.getElementById(id); }
+
+  /* ---------- 设备名与设备信息 ----------
+   * 局域网是 http，Chromium 不会发 Sec-CH-UA-*（Client Hints 只在安全上下文里发），
+   * 所以设备信息由页面自己采集，放进 X-Lan-* 请求头带给电脑端。
+   * 名字记在 localStorage 里，下次扫码不用再填。 */
+  var NAME_KEY = 'lan-device-name';
+  var hints = { screen: '', lang: '', platform: '', platformVersion: '', model: '', touch: '' };
+  /* 名字先读内存再读 localStorage：隐私模式下存不进去时，本次会话仍然要能告诉电脑端 */
+  var memoryName = '';
+
+  function loadName() {
+    if (memoryName) return memoryName;
+    try { memoryName = window.localStorage.getItem(NAME_KEY) || ''; } catch (e) { memoryName = ''; }
+    return memoryName;
+  }
+
+  function saveName(value) {
+    memoryName = value;
+    try { window.localStorage.setItem(NAME_KEY, value); return true; } catch (e) { return false; }
+  }
+
+  function collectHints() {
+    try {
+      hints.lang = navigator.language || '';
+      hints.touch = String(navigator.maxTouchPoints || 0);
+      hints.screen = (window.screen.width || 0) + 'x' + (window.screen.height || 0) + '@' + (window.devicePixelRatio || 1);
+      hints.platform = navigator.platform || '';
+    } catch (e) {}
+    var data = navigator.userAgentData;
+    if (!data) return;
+    if (data.platform) hints.platform = data.platform;
+    if (!data.getHighEntropyValues) return;
+    try {
+      data.getHighEntropyValues(['model', 'platformVersion']).then(function (values) {
+        if (values.model) hints.model = values.model;
+        if (values.platformVersion) hints.platformVersion = values.platformVersion;
+      }, function () {});
+    } catch (e) {}
+  }
+
+  function hintHeaders() {
+    var out = {};
+    var name = loadName();
+    if (name) out['X-Lan-Device'] = encodeURIComponent(name);
+    if (hints.screen) out['X-Lan-Screen'] = hints.screen;
+    if (hints.lang) out['X-Lan-Lang'] = hints.lang;
+    if (hints.platform) out['X-Lan-Platform'] = hints.platform;
+    if (hints.platformVersion) out['X-Lan-Platform-Version'] = hints.platformVersion;
+    if (hints.model) out['X-Lan-Model'] = hints.model;
+    if (hints.touch) out['X-Lan-Touch'] = hints.touch;
+    return out;
+  }
 
   function show(node, visible) {
     if (visible) { node.className = node.className.replace(/\\boff\\b/g, '').replace(/\\s+$/, ''); }
@@ -242,10 +314,15 @@ export const LAN_TRANSFER_PAGE = `<!doctype html>
     var xhr;
     try { xhr = new XMLHttpRequest(); } catch (e) { onDone(false, 0, ''); return; }
     xhr.open(method, url, true);
+    /* 设备信息头先铺底，业务头（Content-Type / X-Filename）后写，后者优先 */
+    var all = hintHeaders();
     if (headers) {
       for (var key in headers) {
-        if (headers.hasOwnProperty(key)) xhr.setRequestHeader(key, headers[key]);
+        if (headers.hasOwnProperty(key)) all[key] = headers[key];
       }
+    }
+    for (var head in all) {
+      if (all.hasOwnProperty(head)) xhr.setRequestHeader(head, all[head]);
     }
     if (onProgress && xhr.upload) {
       xhr.upload.onprogress = function (e) {
@@ -515,8 +592,43 @@ export const LAN_TRANSFER_PAGE = `<!doctype html>
       }
     });
   }
+  /* 设备信息要在第一次轮询之前采好，否则电脑端第一条记录只有 UA */
+  collectHints();
   poll();
   setInterval(poll, 2000);
+
+  /* ---------- 设备名输入框 ---------- */
+  (function () {
+    var input = $('device-name');
+    var state = $('name-state');
+    function mark(text) {
+      state.innerHTML = '';
+      state.appendChild(document.createTextNode(text));
+    }
+    var saved = loadName();
+    if (saved) { input.value = saved; mark('已记住'); }
+
+    function save() {
+      var value = input.value.replace(/^\s+|\s+$/g, '').slice(0, 24);
+      input.value = value;
+      var stored = saveName(value);
+      if (!value) { mark('未设置'); return; }
+      /* 存不进 localStorage（隐私模式等）也要让电脑端立刻看到，只是下次要重填 */
+      mark(stored ? '已记住' : '仅本次有效');
+      toast('电脑端会显示「' + value + '」');
+      poll();
+    }
+
+    $('save-name').onclick = save;
+    input.onkeydown = function (event) {
+      event = event || window.event;
+      if (event.keyCode !== 13) return;
+      if (event.preventDefault) event.preventDefault();
+      /* 输入法选字用的回车不是提交 */
+      if (event.isComposing) return;
+      save();
+    };
+  })();
 })();
 </script>
 </body>

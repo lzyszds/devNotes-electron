@@ -25,6 +25,13 @@ const external = ['electron', 'ws', /^@xitanggg\//, /^@arcships\//]
  */
 const isDev = process.env.NODE_ENV === 'development'
 
+/*
+ * 开发实例与已安装的打包版共用同一个 appId（com.devnotes.app），两边各自 userData，
+ * 但都会去改「系统级」的东西（系统代理、全局快捷键、托盘）。主进程根据 VITE_DEV_SERVER_URL
+ * 判断自己是不是开发实例（见 electron/main.ts 的 isDevInstance），这里只补一句说明：
+ * 该变量由 vite-plugin-electron 注入到子进程环境，不会写进用户环境。
+ */
+
 const electronPlugins = [
   electron([
     {

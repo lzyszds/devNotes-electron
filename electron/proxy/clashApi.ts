@@ -131,12 +131,17 @@ export async function testAllDelay(tags: string[], url = 'https://www.gstatic.co
 
 /**
  * PATCH /configs 切 Rule / Global / Direct。
- * Clash 的 mode 和我们的 routeMode 一一对应：global 时核心把 final 改为主组，
- * 不会改写 profile 的规则——切回 rule 立即恢复规则分流。
+ * Clash 的 mode 和我们的 routeMode 一一对应：global / direct 由配置里 route.rules 的
+ * clash_mode 规则表达（见 configBuilder），切回 rule 立即恢复规则分流。
+ *
+ * 必须读回来确认：sing-box 对「不在 mode-list 里的模式」也回 204，
+ * 只看状态码的话界面会显示成已切换、内核其实还在按原模式跑。
  */
 export async function setMode(mode: ProxyRouteMode): Promise<boolean> {
   const result = await request('/configs', { method: 'PATCH', body: JSON.stringify({ mode }) }, 5000)
-  return result !== null
+  if (result === null) return false
+  const current = await request<{ mode?: string }>('/configs')
+  return current?.mode === mode
 }
 
 /* ---------------- 连接 ---------------- */

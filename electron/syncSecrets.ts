@@ -103,6 +103,12 @@ async function keychainRead(): Promise<string> {
  *
  * 口令一律从 stdin 喂进去，不用 `-w <值>`：命令行参数会出现在 `ps` 输出里，
  * 等于换个地方再泄漏一次。
+ *
+ * 写完必须回读比对：`security add-generic-password -w`（值走 stdin）会连问两次
+ * ——「password data for new item」和「retype password for new item」—— 只喂一行时
+ * 第二次读到 EOF，security 打印 passwords don't match 后**照样以 0 退出**，条目压根
+ * 没建。早先就是只喂一行 + 只看退出码，于是每次都「写入成功」，重启后口令还是没了。
+ * 喂两行是兼容性最好的做法：将来若只问一次，多出来那行被忽略，无害。
  */
 async function keychainWrite(value: string): Promise<boolean> {
   if (process.platform === 'darwin') {
@@ -117,10 +123,15 @@ async function keychainWrite(value: string): Promise<boolean> {
           KEYCHAIN_SERVICE,
           '-w',
         ])
-        child.stdin?.end(`${value}\n`)
+        child.stdin?.end(`${value}\n${value}\n`)
         child.on('error', reject)
         child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`security exit ${code}`))))
       })
+      /* 回读校验：退出码 0 不代表写进去了，读不到原值就当失败，界面才能如实告诉用户 */
+      if ((await keychainRead()) !== value) {
+        mainLog('sync-secrets', '钥匙串写入后回读不一致，按写入失败处理')
+        return false
+      }
       return true
     } catch (err) {
       mainLog('sync-secrets', `钥匙串写入失败：${err instanceof Error ? err.message : String(err)}`)
@@ -142,6 +153,11 @@ async function keychainWrite(value: string): Promise<boolean> {
         child.on('error', reject)
         child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`secret-tool exit ${code}`))))
       })
+      /* 同样回读校验：secret-tool 没有可用钥匙串时也会安静地什么都不写 */
+      if ((await keychainRead()) !== value) {
+        mainLog('sync-secrets', 'secret-tool 写入后回读不一致，按写入失败处理')
+        return false
+      }
       return true
     } catch {
       return false
@@ -169,6 +185,11 @@ export async function loadSyncSecrets(): Promise<
   if (keychainAvailable()) {
     const sealed = await keychainRead()
     const plain = sealed ? unseal(sealed) : null
+    if (sealed && !plain) {
+      /* 有密文却解不开 = 本机密钥换过（如换机器 / userData 被换）。留一行日志，
+         否则「口令每次都要重填」只能靠猜；用户重填一次就会覆盖掉这条坏密文。 */
+      mainLog('sync-secrets', '钥匙串里有密文但本机密钥解不开，按未记住处理')
+    }
     if (plain) {
       try {
         const parsed = JSON.parse(plain) as Partial<SyncSecrets>
@@ -185,6 +206,16 @@ export async function loadSyncSecrets(): Promise<
   return { ...memoryCache, remembered, available: keychainAvailable() }
 }
 
+/**
+ * 口令的三态语义，调用方必须分清：
+ * - `remember: true`  → 明确要记住：写钥匙串；
+ * - `remember: false` → 明确不要记住：**删钥匙串条目**（用户在开关上亲手关掉）；
+ * - `remember` 不传    → 调用方没表态（比如「只是记一下上次备份时间」）：只更新内存，
+ *   绝不动钥匙串。
+ *
+ * 早先渲染层把「没表态」写成了 `false`，于是每次自动备份 / 拉取都顺手把钥匙串条目
+ * 删掉 —— 存得再牢也会在下次备份时被清空。
+ */
 export async function saveSyncSecrets(
   payload: Partial<SyncSecrets> & { remember?: boolean },
 ): Promise<{ remembered: boolean; available: boolean }> {
@@ -203,11 +234,12 @@ export async function saveSyncSecrets(
   }
   if (payload.remember === true || remembered) {
     const ok = await keychainWrite(seal(JSON.stringify(memoryCache)))
-    /* 写失败也保住内存里这一份：本次运行照常可用，只是退出后要重填 */
-    remembered = ok && payload.remember !== false
+    /* 写失败也保住内存里这一份：本次运行照常可用，只是退出后要重填。
+       能走到这个分支说明 remember 不是 false（上面已经拦掉了），所以结果只看写没写成。 */
+    remembered = ok
     return { remembered, available: keychainAvailable() }
   }
-  /* 没说要不要记住：默认不落盘 */
+  /* 没说要不要记住、且此前也没记住过：默认不落盘 */
   return { remembered, available: keychainAvailable() }
 }
 

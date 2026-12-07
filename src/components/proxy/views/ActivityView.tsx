@@ -5,6 +5,10 @@
  * 所以行操作里不放「断开」——放一个点了没反应的按钮比没有更糟。
  * 一键加规则插到自定义规则最前面：自定义规则优先级本就高于规则集，
  * 插在顶部才能保证立刻盖过已有规则。
+ *
+ * 表格整体放进横向滚动容器并给一个最小宽度：列宽原来全靠 minmax(0,1fr) 压缩，
+ * 窗口一窄「出口链路 / 命中规则」被压到只剩一两个字，右侧的上下行流量列直接
+ * 掉出可视区且滚不到 —— 现在窄了就横滚，列宽始终保持可读。
  */
 import { useMemo, useRef, useState } from 'react'
 import { Radio, Search } from 'lucide-react'
@@ -14,15 +18,19 @@ import VirtualList from '@/components/ui/VirtualList'
 import { cn } from '@/lib/utils'
 import { getProxyWorkbench } from '@/platform/proxyWorkbench'
 import { activeProfileOf, useProxyStore } from '../useProxyStore'
+import { TagLabel, isBuiltinTag, stripEmoji } from '../components/TagLabel'
 import type { ProxyConnection, ProxyRule, RuleType } from '../proxyTypes'
 
-const ROW_HEIGHT = 34
+const ROW_HEIGHT = 40
 
+/** target 是要写进规则的出站 tag，必须与配置里的字符串一字不差；label 只是给人看的 */
 const QUICK_TARGETS: Array<{ label: string; target: string }> = [
   { label: '直连', target: 'DIRECT' },
   { label: '代理', target: '🚀 节点选择' },
   { label: '拒绝', target: 'REJECT' },
 ]
+
+const COLUMNS = 'grid-cols-[76px_64px_140px_minmax(0,1.6fr)_56px_minmax(0,1fr)_minmax(0,1.1fr)_84px_84px]'
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -48,6 +56,15 @@ export default function ActivityView() {
   const [activeOnly, setActiveOnly] = useState(false)
   const [pendingId, setPendingId] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+
+  /*
+   * 链路里的每一跳可能是策略组、内置出站或具体节点。只有前两者才配图标 ——
+   * 给节点名也套一个「节点选择」的图标会误导人以为那是个组。
+   */
+  const groupTags = useMemo(
+    () => new Set((activeProfileOf(config)?.policyGroups ?? []).map((group) => group.tag)),
+    [config],
+  )
 
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase()
@@ -85,7 +102,7 @@ export default function ActivityView() {
       const rule: ProxyRule = { id: newRuleId(), enabled: true, type, value, target }
       await api.updateProfile(profile.id, { customRules: [rule, ...(latest?.customRules ?? [])] })
       await refreshConfig()
-      showToast(`已添加规则：${value} → ${target}`)
+      showToast(`已添加规则：${value} → ${stripEmoji(target)}`)
     } catch (error) {
       showErrorToast(error)
     }
@@ -93,9 +110,9 @@ export default function ActivityView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-3 border-b border-line-soft px-4 py-2.5">
-        <div className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-full border border-line bg-white/70 px-2.5">
-          <Search size={13} className="shrink-0 text-faint" />
+      <div className="flex shrink-0 items-center gap-3 border-b border-notion-200 px-5 py-3">
+        <div className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-notion-200 bg-white px-3">
+          <Search size={15} className="shrink-0 text-notion-faint" />
           <input
             ref={searchRef}
             data-proxy-search
@@ -105,72 +122,95 @@ export default function ActivityView() {
             }}
             placeholder="搜索域名、进程、规则或出口…"
             aria-label="搜索连接"
-            className="w-full bg-transparent text-[12px] text-ink placeholder:text-faint focus:outline-none"
+            className="w-full bg-transparent text-[13px] text-notion-ink placeholder:text-notion-faint focus:outline-none"
           />
         </div>
         <Switch checked={activeOnly} onChange={setActiveOnly} label="仅看活跃" />
-        <span className="shrink-0 font-mono text-[11px] text-ink-muted tabular-nums">{filtered.length} 条</span>
-      </div>
-
-      <div className="grid h-7 shrink-0 grid-cols-[64px_52px_110px_minmax(0,1.4fr)_44px_minmax(0,1fr)_minmax(0,1fr)_64px_64px] items-center gap-2 border-b border-line-soft px-4 text-[10.5px] font-medium text-ink-muted">
-        <span>时间</span><span>状态</span><span>进程</span><span>目标</span><span>网络</span>
-        <span>命中规则</span><span>出口链路</span><span className="text-right">上传</span><span className="text-right">下载</span>
+        <span className="shrink-0 text-[12px] text-notion-muted tabular-nums">{filtered.length} 条</span>
       </div>
 
       {filtered.length === 0 ? (
         <ToolEmpty icon={Radio} title={connections.length === 0 ? '还没有连接' : '没有匹配的连接'} hint="代理运行后，这里实时显示每个应用的连接" />
       ) : (
-        <VirtualList
-          items={filtered}
-          rowHeight={ROW_HEIGHT}
-          getRowKey={(item) => item.id}
-          className="min-h-0 flex-1"
-          renderRow={(item) => (
-            <Popover open={pendingId === item.id} onOpenChange={(open) => setPendingId(open ? item.id : null)}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  className="grid h-full w-full cursor-pointer grid-cols-[64px_52px_110px_minmax(0,1.4fr)_44px_minmax(0,1fr)_minmax(0,1fr)_64px_64px] items-center gap-2 px-4 text-left text-[11.5px] hover:bg-wash"
-                >
-                  <span className="font-mono text-[10.5px] text-ink-muted tabular-nums">{formatTime(item.start)}</span>
-                  <span className={cn('inline-flex items-center gap-1 text-[11px]', item.closedAt ? 'text-faint' : 'text-jade')}>
-                    <span className={cn('h-1.5 w-1.5 rounded-full', item.closedAt ? 'bg-notion-300' : 'bg-jade')} />
-                    {item.closedAt ? '关闭' : '活跃'}
-                  </span>
-                  <span className="truncate text-ink-2">{item.process || '—'}</span>
-                  <span className="truncate font-mono text-[11px] text-ink">{item.destination}</span>
-                  <span className="font-mono text-[10px] text-ink-muted uppercase">{item.network}</span>
-                  <span className="truncate text-ink-muted">{item.rule}{item.rulePayload ? ` ${item.rulePayload}` : ''}</span>
-                  <span className="truncate text-ink-2">{item.chains.join(' → ') || '—'}</span>
-                  <span className="text-right font-mono text-[10.5px] text-ink-muted tabular-nums">{formatBytes(item.upload)}</span>
-                  <span className="text-right font-mono text-[10.5px] text-ink-muted tabular-nums">{formatBytes(item.download)}</span>
-                </button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-56 p-1.5">
-                <p className="px-2 py-1 text-[10.5px] font-medium text-ink-muted">一键加规则 · {item.host}</p>
-                {QUICK_TARGETS.map((option) => (
-                  <button
-                    key={option.target}
-                    type="button"
-                    onClick={() => void addRule(item, option.target, false)}
-                    className="flex h-7 w-full cursor-pointer items-center rounded-md px-2 text-left text-[12px] text-ink hover:bg-wash"
-                  >
-                    此域名走{option.label}
-                  </button>
-                ))}
-                {item.process && (
-                  <button
-                    type="button"
-                    onClick={() => void addRule(item, 'DIRECT', true)}
-                    className="flex h-7 w-full cursor-pointer items-center rounded-md px-2 text-left text-[12px] text-ink hover:bg-wash"
-                  >
-                    进程 {item.process} 直连
-                  </button>
-                )}
-              </PopoverContent>
-            </Popover>
-          )}
-        />
+        <div className="min-h-0 flex-1 overflow-x-auto">
+          {/* 表头和行共用同一套列宽；窄窗口下整张表横滚，而不是把列压扁 */}
+          <div className="flex h-full min-h-0 min-w-[960px] flex-col">
+            <div className={cn('grid h-9 shrink-0 items-center gap-2 border-b border-notion-200 px-5 text-[12px] font-medium text-notion-muted', COLUMNS)}>
+              <span>时间</span><span>状态</span><span>进程</span><span>目标</span><span>网络</span>
+              <span>命中规则</span><span>出口链路</span><span className="text-right">上传</span><span className="text-right">下载</span>
+            </div>
+
+            <VirtualList
+              items={filtered}
+              rowHeight={ROW_HEIGHT}
+              getRowKey={(item) => item.id}
+              className="min-h-0 flex-1"
+              renderRow={(item) => (
+                <Popover open={pendingId === item.id} onOpenChange={(open) => setPendingId(open ? item.id : null)}>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className={cn('grid h-full w-full cursor-pointer items-center gap-2 px-5 text-left text-[13px] hover:bg-notion-100', COLUMNS)}
+                    >
+                      <span className="font-mono text-[12px] text-notion-muted tabular-nums">{formatTime(item.start)}</span>
+                      <span className={cn('inline-flex items-center gap-1.5 text-[12px]', item.closedAt ? 'text-notion-faint' : 'text-jade')}>
+                        <span className={cn('h-1.5 w-1.5 rounded-full', item.closedAt ? 'bg-notion-300' : 'bg-jade')} />
+                        {item.closedAt ? '关闭' : '活跃'}
+                      </span>
+                      <span className="truncate text-notion-ink">{item.process || '—'}</span>
+                      <span className="truncate font-mono text-[12.5px] text-notion-ink">{item.destination}</span>
+                      <span className="font-mono text-[11.5px] text-notion-muted uppercase">{item.network}</span>
+                      <span className="truncate text-notion-muted" title={`${item.rule} ${item.rulePayload}`}>
+                        {item.rule}
+                        {item.rulePayload ? ` ${item.rulePayload}` : ''}
+                      </span>
+                      <span className="flex min-w-0 items-center gap-1 overflow-hidden" title={item.chains.join(' → ')}>
+                        {item.chains.length === 0 && <span className="text-notion-faint">—</span>}
+                        {item.chains.map((chain, index) => (
+                          <span key={`${chain}-${index}`} className="flex min-w-0 items-center gap-1">
+                            {index > 0 && <span className="shrink-0 text-notion-faint">→</span>}
+                            {groupTags.has(chain) || isBuiltinTag(chain) ? (
+                              <TagLabel tag={chain} size={13} className="min-w-0" textClassName="text-[12.5px] text-notion-ink" />
+                            ) : (
+                              <span className="min-w-0 truncate text-[12.5px] text-notion-ink" title={chain}>
+                                {stripEmoji(chain)}
+                              </span>
+                            )}
+                          </span>
+                        ))}
+                      </span>
+                      <span className="text-right font-mono text-[12px] text-notion-muted tabular-nums">{formatBytes(item.upload)}</span>
+                      <span className="text-right font-mono text-[12px] text-notion-muted tabular-nums">{formatBytes(item.download)}</span>
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-64 p-1.5">
+                    <p className="px-2 py-1.5 text-[12px] font-medium text-notion-muted">一键加规则 · {item.host}</p>
+                    {QUICK_TARGETS.map((option) => (
+                      <button
+                        key={option.target}
+                        type="button"
+                        onClick={() => void addRule(item, option.target, false)}
+                        className="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 text-left text-[13px] text-notion-ink hover:bg-notion-100"
+                      >
+                        <span>此域名走{option.label}</span>
+                        <span className="truncate text-[11.5px] text-notion-faint">{stripEmoji(option.target)}</span>
+                      </button>
+                    ))}
+                    {item.process && (
+                      <button
+                        type="button"
+                        onClick={() => void addRule(item, 'DIRECT', true)}
+                        className="flex h-8 w-full cursor-pointer items-center rounded-md px-2 text-left text-[13px] text-notion-ink hover:bg-notion-100"
+                      >
+                        进程 {item.process} 直连
+                      </button>
+                    )}
+                  </PopoverContent>
+                </Popover>
+              )}
+            />
+          </div>
+        </div>
       )}
     </div>
   )

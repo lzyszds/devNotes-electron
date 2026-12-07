@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { Copy, Trash2 } from 'lucide-react'
-import { Button, Input, Select, Switch, ToolCard, ToolCardHeader, iconButtonClass } from '@/components/ui'
+import { Button, Input, Select, Switch, ToolCard, iconButtonClass } from '@/components/ui'
 import { useToast } from '@/components/ui/Toast'
 import { copyText } from '@/utils/clipboard'
 import { cn } from '@/lib/utils'
@@ -23,8 +23,8 @@ const LEVELS: Array<{ value: CoreLogEntry['level'] | 'all'; label: string }> = [
 ]
 
 const LEVEL_TONE: Record<CoreLogEntry['level'], string> = {
-  debug: 'text-faint',
-  info: 'text-ink-2',
+  debug: 'text-notion-faint',
+  info: 'text-notion-muted',
   warn: 'text-ochre',
   error: 'text-danger',
 }
@@ -34,6 +34,19 @@ const TUN_STACKS: Array<{ value: 'system' | 'gvisor' | 'mixed'; label: string }>
   { value: 'system', label: 'system' },
   { value: 'gvisor', label: 'gvisor' },
 ]
+
+/** 卡片标题条：统一在这里画，标题与说明都回到正文尺寸 */
+function CardHead({ title, meta, actions }: { title: string; meta?: string; actions?: React.ReactNode }) {
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-3 border-b border-notion-200 px-4 py-2.5">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
+        <h3 className="text-[14px] font-semibold text-notion-ink">{title}</h3>
+        {meta && <span className="text-[12px] text-notion-muted">{meta}</span>}
+      </div>
+      {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
+    </div>
+  )
+}
 
 export default function SettingsView() {
   const runtime = useProxyStore((s) => s.runtime)
@@ -107,22 +120,22 @@ export default function SettingsView() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-4 [scrollbar-gutter:stable]">
+    <div className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-5 [scrollbar-gutter:stable]">
       <ToolCard fill={false}>
-        <ToolCardHeader title="本地端口" meta="SOCKS5 与 HTTP 共用，运行中修改会重启核心" />
+        <CardHead title="本地端口" meta="SOCKS5 与 HTTP 共用，运行中修改会重启核心" />
         <form
           onSubmit={(event) => {
             event.preventDefault()
             savePort()
           }}
-          className="flex items-center gap-2 p-3.5"
+          className="flex flex-wrap items-center gap-2.5 p-4"
         >
           <Input
             inputMode="numeric"
             value={port}
             onChange={(event) => setPort(event.target.value.replace(/[^0-9]/g, '').slice(0, 5))}
             aria-label="本地代理端口"
-            className="w-28 font-mono text-[12.5px]"
+            className="h-9 w-28 font-mono text-[13.5px]"
           />
           {[7891, 7890, 1080, 20171].map((preset) => (
             <button
@@ -130,14 +143,22 @@ export default function SettingsView() {
               type="button"
               onClick={() => setPort(String(preset))}
               className={cn(
-                'h-7 cursor-pointer rounded-md border px-2 font-mono text-[11px] transition-colors',
-                port === String(preset) ? 'border-cobalt bg-cobalt text-white' : 'border-line bg-white text-ink-muted hover:text-ink',
+                'h-9 cursor-pointer rounded-lg border px-3 font-mono text-[13px] transition-colors',
+                port === String(preset)
+                  ? 'border-notion-char bg-notion-char text-white'
+                  : 'border-notion-200 bg-white text-notion-muted hover:bg-notion-150 hover:text-notion-ink',
               )}
             >
               {preset}
             </button>
           ))}
-          <Button type="submit" size="sm" className="ml-auto h-7 px-3 text-[11.5px]" disabled={Number(port) === runtime.localPort}>
+          <Button
+            type="submit"
+            variant="outline"
+            size="sm"
+            className="ml-auto h-9 border-notion-char bg-notion-char px-4 text-[13px] text-white hover:bg-notion-ink"
+            disabled={Number(port) === runtime.localPort}
+          >
             保存
           </Button>
         </form>
@@ -145,8 +166,8 @@ export default function SettingsView() {
 
       {profile && (
         <ToolCard fill={false}>
-          <ToolCardHeader title="DNS 分流" meta="国内直连解析，境外走代理出口" />
-          <div className="grid grid-cols-1 gap-3 p-3.5 sm:grid-cols-2">
+          <CardHead title="DNS 分流" meta="国内直连解析，境外走代理出口" />
+          <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2">
             <DnsField label="国内 DNS" value={profile.dns.domestic} onCommit={(domestic) => void saveDns({ domestic })} />
             <DnsField label="境外 DNS" value={profile.dns.foreign} onCommit={(foreign) => void saveDns({ foreign })} />
             <DnsField label="FakeIP 网段" value={profile.dns.fakeIpRange} onCommit={(fakeIpRange) => void saveDns({ fakeIpRange })} />
@@ -164,8 +185,8 @@ export default function SettingsView() {
 
       {profile && (
         <ToolCard fill={false}>
-          <ToolCardHeader title="TUN 增强模式" meta={runtime.tunActive ? '虚拟网卡已接管' : '未启用'} />
-          <div className="space-y-3 p-3.5">
+          <CardHead title="TUN 增强模式" meta={runtime.tunActive ? '虚拟网卡已接管' : '未启用'} />
+          <div className="space-y-4 p-4">
             <Switch
               checked={runtime.tunActive}
               onChange={(on) => void run(() => getProxyWorkbench().setTunEnabled(on), on ? 'TUN 已开启' : 'TUN 已关闭')}
@@ -173,9 +194,9 @@ export default function SettingsView() {
               label="启用 TUN"
               description="首次开启需要系统授权；接管终端、UDP 与不支持系统代理的应用"
             />
-            <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <span className="block text-[12px] font-medium text-ink">网络栈</span>
+                <span className="block text-[13px] font-medium text-notion-ink">网络栈</span>
                 <Select value={profile.tun.stack} options={TUN_STACKS} onChange={(stack) => void saveTun({ stack })} size="sm" />
               </div>
               <Switch
@@ -190,38 +211,38 @@ export default function SettingsView() {
       )}
 
       <ToolCard fill={false}>
-        <ToolCardHeader title="绕过列表" meta="系统代理默认绕过局域网、.local 与本机回环，由主进程维护" />
+        <CardHead title="绕过列表" meta="系统代理默认绕过局域网、.local 与本机回环，由主进程维护" />
       </ToolCard>
 
-      <ToolCard fill={false} className="min-h-[260px]">
-        <ToolCardHeader
+      <ToolCard fill={false}>
+        <CardHead
           title="内核日志"
           meta={`${visibleLogs.length} 条`}
           actions={
-            <div className="flex items-center gap-1.5">
-              <div className="w-24">
+            <>
+              <div className="w-28">
                 <Select value={level} options={LEVELS} onChange={setLevel} size="sm" />
               </div>
               <button type="button" aria-label="复制日志" onClick={() => void copyLogs()} className={iconButtonClass('neutral')}>
-                <Copy size={13} />
+                <Copy size={14} />
               </button>
               <button type="button" aria-label="清空日志" onClick={clearLogs} className={iconButtonClass('neutral')}>
-                <Trash2 size={13} />
+                <Trash2 size={14} />
               </button>
-            </div>
+            </>
           }
         />
-        <div ref={logRef} className="max-h-[320px] min-h-[160px] overflow-y-auto bg-white/40 px-3 py-2 font-mono text-[11px] leading-relaxed">
-          {visibleLogs.length === 0 && <p className="text-ink-muted">暂无日志</p>}
+        <div ref={logRef} className="max-h-[360px] min-h-[180px] overflow-y-auto bg-notion-50 px-4 py-3 font-mono text-[12.5px] leading-relaxed">
+          {visibleLogs.length === 0 && <p className="text-notion-muted">暂无日志</p>}
           {visibleLogs.map((entry, index) => (
             <p key={`${entry.t}-${index}`} className="break-all whitespace-pre-wrap">
-              <span className="text-faint">{new Date(entry.t).toLocaleTimeString()}</span>{' '}
+              <span className="text-notion-faint">{new Date(entry.t).toLocaleTimeString()}</span>{' '}
               <span className={cn('font-semibold', LEVEL_TONE[entry.level])}>{entry.level}</span>{' '}
-              <span className="text-ink-2">{entry.message}</span>
+              <span className="text-notion-ink">{entry.message}</span>
             </p>
           ))}
         </div>
-        <div className="flex items-center justify-end border-t border-line-soft px-3 py-1.5">
+        <div className="flex items-center justify-end border-t border-notion-200 px-4 py-2">
           <Switch checked={autoScroll} onChange={setAutoScroll} label="自动滚动" />
         </div>
       </ToolCard>
@@ -235,14 +256,14 @@ function DnsField({ label, value, onCommit }: { label: string; value: string; on
   useEffect(() => setDraft(value), [value])
   return (
     <div className="space-y-1.5">
-      <label className="block text-[12px] font-medium text-ink">{label}</label>
+      <label className="block text-[13px] font-medium text-notion-ink">{label}</label>
       <Input
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={() => {
           if (draft.trim() !== value) onCommit(draft.trim())
         }}
-        className="font-mono text-[12px]"
+        className="h-9 font-mono text-[13px]"
       />
     </div>
   )

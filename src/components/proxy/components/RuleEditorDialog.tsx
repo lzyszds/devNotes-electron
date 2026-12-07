@@ -6,6 +6,7 @@
  */
 import { useRef, useState } from 'react'
 import { Button, FormDialog, Input, Select, Switch, Textarea } from '@/components/ui'
+import { stripEmoji } from './TagLabel'
 import type { ProxyRule, RuleType } from '../proxyTypes'
 
 const RULE_TYPES: Array<{ value: RuleType; label: string }> = [
@@ -87,12 +88,12 @@ export default function RuleEditorDialog({
     >
       <div className="mt-3.5 mb-2 space-y-3">
         <div className="space-y-1.5">
-          <span className="block text-[12px] font-medium text-ink">规则类型</span>
+          <span className="block text-[13px] font-medium text-notion-ink">规则类型</span>
           <Select value={type} options={RULE_TYPES} onChange={setType} size="sm" />
         </div>
         {needsValue && (
           <div className="space-y-1.5">
-            <label htmlFor="proxy-rule-value" className="block text-[12px] font-medium text-ink">
+            <label htmlFor="proxy-rule-value" className="block text-[13px] font-medium text-notion-ink">
               匹配值
             </label>
             <Input
@@ -101,17 +102,18 @@ export default function RuleEditorDialog({
               value={value}
               onChange={(event) => setValue(event.target.value)}
               placeholder={VALUE_PLACEHOLDER[type]}
-              className="font-mono text-[12px]"
+              className="font-mono text-[13px]"
             />
           </div>
         )}
         <div className="space-y-1.5">
-          <span className="block text-[12px] font-medium text-ink">出口</span>
+          <span className="block text-[13px] font-medium text-notion-ink">出口</span>
+          {/* value 必须是原始 tag（规则按它匹配内核出站），只把展示文案里的 emoji 摘掉 */}
           <Select
             value={target}
             options={(targets.length ? targets : ['DIRECT', 'REJECT']).map((item) => ({
               value: item,
-              label: item,
+              label: stripEmoji(item),
             }))}
             onChange={setTarget}
             size="sm"
@@ -126,7 +128,7 @@ export default function RuleEditorDialog({
           />
         )}
         <div className="space-y-1.5">
-          <label htmlFor="proxy-rule-comment" className="block text-[12px] font-medium text-ink">
+          <label htmlFor="proxy-rule-comment" className="block text-[13px] font-medium text-notion-ink">
             备注（可选）
           </label>
           <Textarea
@@ -135,7 +137,7 @@ export default function RuleEditorDialog({
             value={comment}
             onChange={(event) => setComment(event.target.value)}
             placeholder="这条规则是干什么的"
-            className="min-h-14 resize-none text-[12px]"
+            className="min-h-14 resize-none text-[13px]"
           />
         </div>
         <Switch checked={enabled} onChange={setEnabled} label="立即启用" />

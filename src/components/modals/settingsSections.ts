@@ -1,6 +1,7 @@
 import {
   Bot,
   Cloud,
+  Download,
   Keyboard,
   Languages,
   ShieldCheck,
@@ -21,6 +22,7 @@ import type { ComponentType } from "react";
 export type SettingsSection =
   | "general"
   | "shortcuts"
+  | "resources"
   | "backup"
   | "ai-channel"
   | "translate-api"
@@ -63,6 +65,14 @@ export const SETTINGS_SECTIONS: SectionMeta[] = [
     hint: "系统权限状态与授权引导",
     group: "workspace",
     icon: ShieldCheck,
+  },
+  {
+    id: "resources",
+    label: "资源下载",
+    subtitle: "按需下载插件与内核到本机，缺失时在这里手动补齐",
+    hint: "插件与内核的下载、版本与本地路径",
+    group: "workspace",
+    icon: Download,
   },
   {
     id: "ai-channel",
