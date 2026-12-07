@@ -35,6 +35,7 @@ import {
   CopyButton,
   CopyImageButton,
   PreviewButton,
+  LiquidDropzone,
 } from '../ui'
 import Tooltip from '../ui/Tooltip'
 import { useToast } from '../ui/Toast'
@@ -66,11 +67,10 @@ export default function QrCodeTool() {
   const [decoded, setDecoded] = useState<DecodedInfo | null>(null)
   const [decodeError, setDecodeError] = useState('')
   const [decoding, setDecoding] = useState(false)
-  const [dragging, setDragging] = useState(false)
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const previewUrlRef = useRef('')
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   /** 换图时释放上一张的 objectURL，否则每解一张就漏一份内存 */
   const replacePreview = (url: string) => {
@@ -311,45 +311,15 @@ export default function QrCodeTool() {
                   />
                 </div>
               ) : (
-                <div
-                  onDragOver={(e) => {
-                    e.preventDefault()
-                    setDragging(true)
+                <LiquidDropzone
+                  title="拖入二维码图片，或点击选择"
+                  hint="支持反色二维码 · 正反两种都会尝试"
+                  accept="image/*"
+                  onFiles={async (files) => {
+                    if (files[0]) await decodeFile(files[0])
                   }}
-                  onDragLeave={() => setDragging(false)}
-                  onDrop={(e) => {
-                    e.preventDefault()
-                    setDragging(false)
-                    const file = e.dataTransfer.files?.[0]
-                    if (file) void decodeFile(file)
-                  }}
-                  onClick={() => fileInputRef.current?.click()}
-                  className={`flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-12 cursor-pointer transition-colors ${
-                    dragging
-                      ? 'border-notion-char bg-notion-150'
-                      : 'border-notion-300 hover:border-[#D4D4D0]'
-                  }`}
-                >
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0]
-                      if (file) void decodeFile(file)
-                      // 清 value，否则连续选同一张图不再触发 change
-                      e.target.value = ''
-                    }}
-                  />
-                  <ScanLine size={24} className="text-notion-faint" />
-                  <p className="text-[12px] font-medium text-notion-ink">
-                    拖入图片，或点击选择
-                  </p>
-                  <p className="text-[11px] text-notion-muted">
-                    支持反色二维码，会同时尝试正反两种
-                  </p>
-                </div>
+                  doneLabel="图片已读取"
+                />
               )}
             </div>
           </ToolCard>
@@ -564,6 +534,18 @@ export default function QrCodeTool() {
             <ImageUp size={14} />
             <span>{decodePreview ? '重新选择图片' : '选择图片'}</span>
           </button>
+          {/* 拖放区的隐藏输入随解码视图卸载；底栏按钮常驻，所以单独挂一个同样的选择器 */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) void decodeFile(file)
+              e.target.value = ''
+            }}
+          />
         </ToolActionBar>
       )}
     </ToolShell>

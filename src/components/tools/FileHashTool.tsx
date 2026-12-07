@@ -1,6 +1,6 @@
 import { platform } from '../../platform'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, FileWarning, Fingerprint, Loader2, Upload, X, XCircle } from 'lucide-react'
+import { CheckCircle2, FileWarning, Fingerprint, Loader2, X, XCircle } from 'lucide-react'
 import { useToolDirty } from '../../utils/toolDirtyBus'
 import { setToolBusy } from '../../utils/toolTabs'
 import {
@@ -10,6 +10,7 @@ import {
   META,
   SECTION_LABEL,
   ToolBadge,
+  LiquidDropzone,
   ToolCard,
   ToolCardHeader,
   ToolEmpty,
@@ -60,7 +61,6 @@ export default function FileHashTool() {
   }, [busy])
   const [progress, setProgress] = useState<{ path: string; readBytes: number; totalBytes: number } | null>(null)
   const [error, setError] = useState('')
-  const [dragging, setDragging] = useState(false)
   const requestRef = useRef(0)
 
   // 大文件计算时，主进程会推送进度
@@ -155,33 +155,18 @@ export default function FileHashTool() {
         {/* 左：文件与设置 */}
         <div className="flex flex-col gap-4">
           <ToolCard fill={false}>
-            <div
-              onDragOver={(e) => {
-                e.preventDefault()
-                setDragging(true)
-              }}
-              onDragLeave={(e) => {
-                if (e.currentTarget.contains(e.relatedTarget as Node)) return
-                setDragging(false)
-              }}
-              onDrop={(e) => {
-                e.preventDefault()
-                setDragging(false)
-                const paths = api?.filePathsFromFiles?.(Array.from(e.dataTransfer.files ?? [])) ?? []
-                addPaths(paths)
-              }}
-              className={`m-3.5 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-7 text-center transition-colors ${
-                dragging
-                  ? 'border-notion-char bg-notion-150'
-                  : 'border-notion-300'
-              }`}
-            >
-              <Upload size={18} className="text-notion-muted" />
-              <p className="text-[12.5px] font-semibold text-notion-ink">把文件拖到这里</p>
-              <button type="button" onClick={() => void pick()} className="text-[11.5px] font-semibold text-notion-ink underline decoration-[#D4D4D0] hover:decoration-notion-char">
-                或点击选择文件
-              </button>
-              <p className={META}>大文件在后台流式计算，不会卡住界面</p>
+            <div className="m-3.5">
+              <LiquidDropzone
+                title="把文件拖到这里"
+                hint="大文件在后台流式计算，不会卡住界面"
+                multiple
+                onFiles={(dropped) => {
+                  const paths = api?.filePathsFromFiles?.(dropped) ?? []
+                  if (paths.length) addPaths(paths)
+                  else void pick()
+                }}
+                doneLabel="文件已加入队列"
+              />
             </div>
 
             {files.length > 0 && (

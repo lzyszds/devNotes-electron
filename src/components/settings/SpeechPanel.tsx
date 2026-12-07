@@ -68,17 +68,16 @@ function SliderRow({
       stack
       label={label}
       description={hint}
-      // 当前值紧贴滑杆右端、与最大值刻度共线，用户拖动时眼睛不用在标题行与刻度行之间来回跳
       badge={
-        <span className="font-mono text-[11px] font-normal text-faint tabular-nums w-7 shrink-0">
-          {max.toFixed(decimals)}
-        </span>
+        <SettingPill className="font-mono tabular-nums">
+          {value.toFixed(decimals)}
+          {unit}
+        </SettingPill>
       }
     >
       <div className="flex items-center gap-3">
-        <span className="w-7 shrink-0 text-[12px] font-mono font-medium text-ink-2 tabular-nums">
-          {value.toFixed(decimals)}
-          {unit}
+        <span className="w-8 shrink-0 text-[11px] font-mono text-faint tabular-nums">
+          {min.toFixed(decimals)}
         </span>
         <input
           type="range"
@@ -99,6 +98,9 @@ function SliderRow({
           }
           className="settings-range flex-1 min-w-0"
         />
+        <span className="w-8 shrink-0 text-right text-[11px] font-mono text-faint tabular-nums">
+          {max.toFixed(decimals)}
+        </span>
       </div>
     </SettingRow>
   );

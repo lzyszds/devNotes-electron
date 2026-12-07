@@ -103,14 +103,16 @@
 /*
  * 按钮点击涟漪的宿主约束（涟漪见 utils/clickRipple.ts）：
  * 涟漪 span 绝对定位在按钮内、靠 overflow 裁在圆角里，这两条就是给它兜底的。
- * 故意只用元素选择器（特异性最低）：带 .absolute / .overflow-visible 等工具类、
- * 或自身已定位/已控溢出的按钮不受影响 —— Tailwind v3 下工具类总能赢。
- * 菜单类浮层（Select 等）都走 portal，overflow 不会裁到它们。
+ * 必须放进 @layer base：Tailwind v4 下未分层的元素选择器会压过 @layer utilities，
+ * 导致所有 <button className="absolute ..."> 被强制变成 position: relative（例如密码框
+ * 右侧的显隐眼睛按钮、搜索框右侧清空按钮会掉出框外）。放进 @layer base 后工具类总能赢。
  */
-button {
-  position: relative;
-  overflow: hidden;
-  cursor: pointer;
+@layer base {
+  button {
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+  }
 }
 
 /*
@@ -234,37 +236,39 @@ button {
   --theme-dark-hover-rgb: 41 41 41;
 }
 
-input[type="checkbox"] {
-  accent-color: rgb(var(--brand-600-rgb, 33 131 151));
-  cursor: pointer;
-}
+@layer base {
+  input[type="checkbox"] {
+    accent-color: rgb(var(--brand-600-rgb, 33 131 151));
+    cursor: pointer;
+  }
 
-/* ================= 唯一的 Notion 极简暖灰阶主题 ================= */
-html,
-body,
-#root {
-  margin: 0;
-  width: 100%;
-  height: 100vh;
-  overflow: hidden;
-  background-color: #ffffff;
-  color: #191918;
-}
+  /* ================= 唯一的 Notion 极简暖灰阶主题 ================= */
+  html,
+  body,
+  #root {
+    margin: 0;
+    width: 100%;
+    height: 100vh;
+    overflow: hidden;
+    background-color: #ffffff;
+    color: #191918;
+  }
 
-body {
-  background-color: #ffffff;
-  color: #191918;
-}
+  body {
+    background-color: #ffffff;
+    color: #191918;
+  }
 
-button,
-input,
-textarea,
-select {
-  font-family: inherit;
-}
+  button,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+  }
 
-textarea {
-  tab-size: 2;
+  textarea {
+    tab-size: 2;
+  }
 }
 
 /* 极致细腻自定义滚动条 */
@@ -4034,27 +4038,26 @@ select:focus-visible {
 /*
  * 设置弹窗内容区。
  *
- * 之前用 ::before/::after 粘性渐变提示滚动边界，会让滚动容器多出两条 sticky 层：
- * 每次滚动都要重新定位，弹窗淡入期间背后内容还在合成时尤其拖帧，滚动手感只有 30fps
- * 左右。滚动边界提示拿掉（头部/底部操作栏本身就有分隔线），只保留滚动容器本体。
+ * 1) 之前用 ::before/::after 粘性渐变提示滚动边界，会让滚动容器多出两条 sticky 层，
+ *    已移除；这里进一步改用固定 5px 轨道（overflow-y: scroll，与全局 ::-webkit-scrollbar
+ *    同宽），去掉 scrollbar-gutter: stable，避免 macOS 系统滚动条宽与自定义 5px 槽位
+ *    不一致导致的宽度抖动；
+ * 2) 加上 contain: layout style paint 与 will-change: scroll-position，让滚动画布独占
+ *    稳定合成层，避免与外层弹窗圆角裁切互相重绘闪缩。
  */
 .settings-scroller {
-  overflow-y: auto;
+  overflow-y: scroll;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  contain: layout style paint;
+  will-change: scroll-position;
 }
 
 /*
  * 设置弹窗：原地淡入 + 极小缩放。
  *
- * 动画只动 opacity 与独立的 scale 属性，不碰 transform。
- * 弹窗的居中用 Tailwind v4 的 translate 工具类（独立的 translate 属性），
- * 而 transform 动画会与它叠加：之前套用通用的 content-show，
- * 动画期间等于把 -50% 又平移了一遍，弹窗从左上角斜着飞进来再归位。
- * 用 scale 属性则与 translate 互不影响，位置全程稳定。
- *
- * 时间压到 110ms：面板底下不再有 backdrop-blur，缩放只是合成层变换，
- * 打开手感更跟手。
+ * open 态用 backwards 而非 both：110ms 入场播完后立刻撤掉动画填充，
+ * 避免 scale: 1 长期驻留在 DialogPrimitive.Content 上，在 Chromium/macOS 下
+ * 与内部滚动层、圆角 overflow-hidden 叠加引起滚动画帧闪缩。
  */
 @keyframes settings-dialog-fade-in {
   from {
@@ -4081,7 +4084,7 @@ select:focus-visible {
 }
 
 .settings-dialog-enter[data-state="open"] {
-  animation: settings-dialog-fade-in 110ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: settings-dialog-fade-in 110ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .settings-dialog-enter[data-state="closed"] {
@@ -6284,4 +6287,178 @@ dialog.toast-detail-dialog:not([open]) {
   .ws-home-primary {
     transition: none;
   }
+}
+
+/* ==========================================================================
+ * 液态吸附拖放区（LiquidDropzone）
+ *
+ * 设计稿（minimal-motion-lab）用冷蓝 + slate 灰；这里只搬「形与动」：
+ * 变形描边、角落准星、涟漪、过冲回弹。颜色全部落到 --cf-* 暖灰阶与主动作色，
+ * 毛玻璃 / 马卡龙两套主题、深色模式都不用另写一份。
+ * 尺寸与状态由组件挂类：.cf-dropzone--active（悬停/锁定）、--done、--rejected。
+ * ========================================================================== */
+.cf-dropzone {
+  /* 底色垫在 SVG 填充下面：马卡龙下画布是暖纸，纯白卡片仍然清楚 */
+  border-radius: 26px;
+  background: color-mix(in srgb, var(--cf-sheet) 55%, transparent);
+  box-shadow: 0 18px 40px -28px rgba(48, 44, 36, 0.35);
+  transition: background-color 0.25s ease, box-shadow 0.25s ease;
+}
+.cf-dropzone--active {
+  background: color-mix(in srgb, var(--cf-sheet) 82%, transparent);
+  box-shadow: 0 22px 48px -30px rgba(48, 44, 36, 0.45);
+}
+.cf-dropzone--rejected {
+  background: color-mix(in srgb, var(--cf-danger, #c0392b) 6%, var(--cf-sheet));
+}
+
+.cf-dropzone-fill {
+  fill: color-mix(in srgb, var(--cf-sheet) 88%, transparent);
+  transition: fill 0.25s ease;
+}
+.cf-dropzone--active .cf-dropzone-fill {
+  fill: var(--cf-sheet);
+}
+.cf-dropzone--done .cf-dropzone-fill {
+  fill: color-mix(in srgb, #7fae8a 10%, var(--cf-sheet));
+}
+
+.cf-dropzone-border {
+  fill: none;
+  stroke: var(--cf-line-strong);
+  stroke-width: 1.6;
+  stroke-dasharray: 6 6;
+  stroke-linecap: round;
+  transition: stroke 0.2s ease, stroke-width 0.2s ease;
+}
+.cf-dropzone--active .cf-dropzone-border {
+  stroke: var(--cf-accent);
+  stroke-width: 2.1;
+  stroke-dasharray: none;
+}
+/* 悬停（尚未拖入）时只给一点主动作色与实线：锁定的强调留给「松手即可导入」 */
+.cf-dropzone:hover .cf-dropzone-border {
+  stroke: color-mix(in srgb, var(--cf-accent) 55%, var(--cf-line-strong));
+  stroke-dasharray: none;
+}
+.cf-dropzone--done .cf-dropzone-border {
+  stroke: #6fae7e;
+  stroke-width: 2;
+  stroke-dasharray: none;
+}
+.cf-dropzone--rejected .cf-dropzone-border {
+  stroke: var(--cf-danger, #c0392b);
+  stroke-dasharray: 4 4;
+}
+
+/* 角落准星：悬停时向外张开，示意「可以放下」 */
+.cf-dropzone-corner {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: var(--cf-line-strong);
+  border-style: solid;
+  border-width: 0;
+  pointer-events: none;
+  transition: border-color 0.25s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cf-dropzone-corner--tl { top: 22px; left: 22px; border-top-width: 1.5px; border-left-width: 1.5px; border-top-left-radius: 3px; }
+.cf-dropzone-corner--tr { top: 22px; right: 22px; border-top-width: 1.5px; border-right-width: 1.5px; border-top-right-radius: 3px; }
+.cf-dropzone-corner--bl { bottom: 22px; left: 22px; border-bottom-width: 1.5px; border-left-width: 1.5px; border-bottom-left-radius: 3px; }
+.cf-dropzone-corner--br { bottom: 22px; right: 22px; border-bottom-width: 1.5px; border-right-width: 1.5px; border-bottom-right-radius: 3px; }
+.cf-dropzone--active .cf-dropzone-corner { border-color: var(--cf-accent); }
+.cf-dropzone--active .cf-dropzone-corner--tl { transform: translate(4px, 4px); }
+.cf-dropzone--active .cf-dropzone-corner--tr { transform: translate(-4px, 4px); }
+.cf-dropzone--active .cf-dropzone-corner--bl { transform: translate(4px, -4px); }
+.cf-dropzone--active .cf-dropzone-corner--br { transform: translate(-4px, -4px); }
+
+/* 吸收涟漪：只在挂 .cf-dropzone-ring 的元素上运行（React 挂载后按状态触发） */
+.cf-dropzone-ring {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--cf-accent) 65%, transparent);
+  opacity: 0;
+  transform: scale(0.4);
+  pointer-events: none;
+  animation: cf-dropzone-ripple 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes cf-dropzone-ripple {
+  0% { transform: scale(0.4); opacity: 0.85; }
+  100% { transform: scale(5.4); opacity: 0; }
+}
+
+.cf-dropzone-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  min-height: 150px;
+  padding: 24px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: center;
+  cursor: pointer;
+  border-radius: inherit;
+}
+.cf-dropzone-content:focus-visible {
+  outline: 2px solid var(--cf-accent);
+  outline-offset: -6px;
+}
+
+.cf-dropzone-icon {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  color: var(--cf-accent);
+  background: color-mix(in srgb, var(--cf-accent) 8%, var(--cf-sheet));
+  border: 1px solid color-mix(in srgb, var(--cf-accent) 22%, transparent);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease, border-color 0.25s ease;
+}
+.cf-dropzone--active .cf-dropzone-icon {
+  transform: scale(1.08);
+  background: color-mix(in srgb, var(--cf-accent) 14%, var(--cf-sheet));
+  border-color: color-mix(in srgb, var(--cf-accent) 55%, transparent);
+}
+.cf-dropzone-icon--done {
+  color: #4f8a61;
+  background: color-mix(in srgb, #7fae8a 14%, var(--cf-sheet));
+  border-color: color-mix(in srgb, #7fae8a 45%, transparent);
+}
+
+.cf-dropzone-title {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--cf-ink);
+  line-height: 1.35;
+}
+.cf-dropzone-hint {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  color: var(--cf-faint);
+}
+.cf-dropzone--active .cf-dropzone-hint {
+  color: var(--cf-accent);
+}
+
+/* 减少动态：空间位移全部停掉，颜色/描边状态照常，信息不丢 */
+@media (prefers-reduced-motion: reduce) {
+  .cf-dropzone-corner { transition: border-color 0.25s ease; }
+  .cf-dropzone--active .cf-dropzone-corner--tl,
+  .cf-dropzone--active .cf-dropzone-corner--tr,
+  .cf-dropzone--active .cf-dropzone-corner--bl,
+  .cf-dropzone--active .cf-dropzone-corner--br { transform: none; }
+  .cf-dropzone--active .cf-dropzone-icon { transform: none; }
+  .cf-dropzone-ring { animation-duration: 1ms; }
 }

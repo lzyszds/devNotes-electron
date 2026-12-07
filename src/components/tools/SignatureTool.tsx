@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { handleTextareaKeyDown } from '../../utils/textareaIndent'
 import { useToolDirty } from '../../utils/toolDirtyBus'
 import { Check, File as FileIcon, KeyRound, ShieldCheck, ShieldX, TriangleAlert, X } from 'lucide-react'
@@ -17,6 +17,7 @@ import {
   ToolNotice,
   ToolShell,
   CopyButton,
+  LiquidDropzone,
   PreviewButton,
 } from '../ui'
 import {
@@ -125,9 +126,6 @@ function FileDrop({
   onPick: (file: File) => void
   onClear: () => void
 }) {
-  const inputRef = useRef<HTMLInputElement>(null)
-  const [dragging, setDragging] = useState(false)
-
   if (file) {
     return (
       <div className="flex items-center gap-3 rounded-lg border border-[#E6E6E3]/70  bg-[#FBFBFA]/70  px-3 py-2.5">
@@ -151,43 +149,15 @@ function FileDrop({
   }
 
   return (
-    <div
-      onDragOver={(e) => {
-        e.preventDefault()
-        setDragging(true)
-      }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={(e) => {
-        e.preventDefault()
-        setDragging(false)
-        const dropped = e.dataTransfer.files?.[0]
-        if (dropped) onPick(dropped)
-      }}
-      onClick={() => inputRef.current?.click()}
-      className={`flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-4 py-6 cursor-pointer transition-colors ${
-        dragging
-          ? 'border-brand-400 bg-brand-50/60  '
-          : 'border-notion-300  hover:border-[#D4D4D0] '
-      }`}
-    >
-      <input
-        ref={inputRef}
-        type="file"
-        className="hidden"
-        onChange={(e) => {
-          const picked = e.target.files?.[0]
-          if (picked) onPick(picked)
-          // 清掉 value，否则连续选同一个文件不会再触发 change
-          e.target.value = ''
+    <div className="rounded-xl">
+      <LiquidDropzone
+        title="拖入文件，或点击选择"
+        hint="按原始字节签名，不做任何编码转换"
+        onFiles={(files) => {
+          if (files[0]) onPick(files[0])
         }}
+        doneLabel="文件已就绪"
       />
-      <FileIcon size={20} className="text-notion-faint " />
-      <p className="text-[12px] font-medium text-notion-muted ">
-        拖入文件，或点击选择
-      </p>
-      <p className="text-[11px] text-notion-faint ">
-        按原始字节签名，不做任何编码转换
-      </p>
     </div>
   )
 }

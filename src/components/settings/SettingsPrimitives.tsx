@@ -102,14 +102,14 @@ export function SettingGroup({
         "overflow-hidden shadow-tile",
         isMacaron
           ? "mac-setting-group rounded-[16px] border border-white/95 ring-1 ring-[rgba(26,25,22,0.06)] bg-white"
-          : "rounded-2xl border border-white/90 ring-1 ring-line bg-white/78 backdrop-blur-sm",
+          : "rounded-2xl border border-white/90 ring-1 ring-line bg-[rgba(255,255,255,0.92)]",
         className
       )}
     >
       <div
         className={cn(
           "flex items-center justify-between gap-3 h-9 px-4 border-b border-line-soft",
-          isMacaron ? "bg-[#FAF8F2]" : "bg-white/55"
+          isMacaron ? "bg-[#FAF8F2]" : "bg-[rgba(248,250,254,0.85)]"
         )}
       >
         <h3 className="text-[12px] font-semibold text-ink-2 tracking-[0.01em] flex items-center gap-2 min-w-0">
@@ -197,7 +197,9 @@ export function SettingRow({
       {children !== undefined && (
         <div
           className={cn(
-            stack ? "w-full" : "shrink-0 flex items-center justify-end gap-2",
+            stack
+              ? "w-full flex flex-col gap-2.5"
+              : "shrink-0 flex items-center justify-end gap-2",
             controlClassName
           )}
         >
@@ -242,7 +244,7 @@ export function SettingButton({
     <button
       type={type}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 h-8 px-3 border text-[12.5px] font-medium whitespace-nowrap transition-all active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none cursor-pointer",
+        "inline-flex items-center justify-center gap-1.5 h-8 px-3 border text-[12.5px] font-medium whitespace-nowrap transition-[background-color,border-color,color,box-shadow,transform] active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none cursor-pointer",
         isMacaron ? "rounded-[10px]" : "rounded-full",
         styles,
         className
@@ -262,7 +264,7 @@ export function SettingInput({
   return (
     <input
       className={cn(
-        "h-8 w-full px-2.5 border border-line text-ink placeholder:text-faint outline-none transition-all",
+        "h-8 w-full px-2.5 border border-line text-ink placeholder:text-faint outline-none transition-[background-color,border-color,box-shadow]",
         isMacaron
           ? "rounded-[9px] bg-white focus:border-ink-2 focus:ring-2 focus:ring-[rgba(28,28,28,0.12)]"
           : "rounded-[10px] bg-white/88 focus:bg-white focus:border-cobalt focus:ring-2 focus:ring-cobalt/15",
@@ -286,7 +288,7 @@ export function SecretInput({
       <SettingInput
         mono
         type={visible ? "text" : "password"}
-        className="pr-8"
+        className="pr-9"
         {...props}
       />
       <Tooltip content={visible ? "隐藏" : "显示"}>
@@ -294,7 +296,7 @@ export function SecretInput({
           type="button"
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? "隐藏内容" : "显示内容"}
-          className="absolute right-1.5 w-6 h-6 rounded-full text-ink-muted hover:text-ink hover:bg-wash grid place-items-center transition-colors cursor-pointer"
+          className="absolute right-1.5 w-6 h-6 rounded-[7px] text-ink-muted hover:text-ink hover:bg-wash grid place-items-center transition-colors cursor-pointer"
         >
           {visible ? (
             <EyeOff className="w-3.5 h-3.5" />
@@ -338,7 +340,7 @@ export function SegmentedControl<T extends string | number>({
             type="button"
             onClick={() => onChange(opt.value)}
             className={cn(
-              "h-[26px] px-3 text-[12.5px] transition-all whitespace-nowrap cursor-pointer",
+              "h-[26px] px-3 text-[12.5px] transition-[background-color,color,box-shadow] whitespace-nowrap cursor-pointer",
               isMacaron ? "rounded-[8px]" : "rounded-full",
               active
                 ? isMacaron

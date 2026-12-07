@@ -106,6 +106,7 @@ export default function SettingsModal({
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const skipNextTopResetRef = useRef(false);
 
   useEffect(() => {
     if (open) {
@@ -118,16 +119,21 @@ export default function SettingsModal({
     } else {
       setSearchQuery("");
       setHighlightedSettingId(null);
+      skipNextTopResetRef.current = false;
     }
   }, [open, section]);
 
-  // 每次切分区把滚动区拉回顶部
+  // 每次切分区或重新打开时把滚动区拉回顶部（搜索跳转除外，且高亮淡出时不重置）
   useEffect(() => {
-    if (!open || searchQuery.trim()) return;
-    if (scrollerRef.current && !highlightedSettingId) {
+    if (!open) return;
+    if (skipNextTopResetRef.current) {
+      skipNextTopResetRef.current = false;
+      return;
+    }
+    if (scrollerRef.current) {
       scrollerRef.current.scrollTop = 0;
     }
-  }, [open, section, searchQuery, highlightedSettingId]);
+  }, [open, section]);
 
   // 打开弹窗时刷新一次轻量元信息（版本号、更新态、辅助功能状态）
   useEffect(() => {
@@ -166,7 +172,7 @@ export default function SettingsModal({
     } catch {
       setPermState(null);
     }
-  }, [open, section]);
+  }, [open]);
 
   // 弹窗内按 `/` 快速聚焦搜索框（正在输入或录制快捷键时不抢键）
   useEffect(() => {
@@ -268,6 +274,7 @@ export default function SettingsModal({
     targetSection: SettingsSection,
     settingId: string
   ) => {
+    skipNextTopResetRef.current = targetSection !== section;
     setSearchQuery("");
     setVisitedSections((prev) => {
       if (prev.has(targetSection)) return prev;
@@ -313,13 +320,14 @@ export default function SettingsModal({
       }
       headerClassName={
         isMacaron
-          ? "bg-[rgba(251,251,248,0.88)] border-line-soft"
-          : "bg-white/60 backdrop-blur-md border-line-soft"
+          ? "bg-[rgba(251,251,248,0.92)] border-line-soft"
+          : "bg-[rgba(248,250,254,0.92)] border-line-soft"
       }
+      bodyClassName="overflow-hidden"
       footerClassName={
         isMacaron
-          ? "bg-[rgba(251,251,248,0.88)] border-line-soft"
-          : "bg-white/60 backdrop-blur-md border-line-soft"
+          ? "bg-[rgba(251,251,248,0.92)] border-line-soft"
+          : "bg-[rgba(248,250,254,0.92)] border-line-soft"
       }
       titleIcon={titleIcon}
       title={isSearching ? `搜索 "${searchQuery.trim()}"` : activeMeta.label}
@@ -329,7 +337,7 @@ export default function SettingsModal({
           : activeMeta.subtitle
       }
       headerExtra={<div ref={setHeaderSlotEl} className={isSearching ? "hidden" : "flex items-center gap-2"} />}
-      footerStatus={<div ref={setFooterStatusEl} className="truncate" />}
+      footerStatus={showFooter ? <div ref={setFooterStatusEl} className="truncate" /> : undefined}
       footerActions={showFooter ? <div ref={setFooterActionsEl} className="flex items-center gap-2" /> : undefined}
     >
       <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
@@ -355,7 +363,7 @@ export default function SettingsModal({
                     placeholder="搜索设置项…"
                     aria-label="搜索设置项"
                     className={cn(
-                      "w-full h-8 pl-[30px] pr-7 border text-[12.5px] text-ink placeholder:text-faint outline-none transition-all",
+                      "w-full h-8 pl-[30px] pr-7 border text-[12.5px] text-ink placeholder:text-faint outline-none transition-[background-color,border-color,box-shadow] [&::-webkit-search-cancel-button]:hidden",
                       isMacaron
                         ? "rounded-[10px] border-transparent bg-[rgba(26,25,22,0.045)] focus:bg-white focus:border-line-strong"
                         : "rounded-full border-line bg-white/80 focus:bg-white focus:border-cobalt focus:ring-2 focus:ring-cobalt/15"
@@ -408,7 +416,7 @@ export default function SettingsModal({
                             type="button"
                             onClick={() => handleSelectNav(item.id)}
                             className={cn(
-                              "relative px-2.5 text-[13px] flex items-center whitespace-nowrap text-left transition-all cursor-pointer",
+                              "relative px-2.5 text-[13px] flex items-center whitespace-nowrap text-left transition-[background-color,color,box-shadow] cursor-pointer",
                               isMacaron
                                 ? cn(
                                     "h-9 gap-2.5 rounded-[11px]",

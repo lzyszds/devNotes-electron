@@ -37,7 +37,7 @@ const DASHBOARD_WORKERS_URL = "https://dash.cloudflare.com/?to=/:account/workers
 function SyncTokenRecoverTip() {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="rounded-lg bg-[rgba(17,21,28,0.03)] px-3 py-2.5 text-[12px] leading-[1.65] text-ink-muted">
+    <div className="rounded-[10px] border border-line-soft bg-wash/75 px-3.5 py-2.5 text-[12px] leading-[1.65] text-ink-muted">
       <div className="font-medium text-ink">忘了口令？去 Cloudflare 里找：</div>
       <ol className="mt-1 list-decimal pl-4 space-y-0.5">
         <li>
@@ -46,7 +46,7 @@ function SyncTokenRecoverTip() {
             href={DASHBOARD_WORKERS_URL}
             target="_blank"
             rel="noreferrer"
-            className="text-cobalt hover:underline"
+            className="font-medium text-cobalt underline decoration-cobalt/40 underline-offset-2 hover:decoration-cobalt"
           >
             Cloudflare 控制台 → Workers &amp; Pages
           </a>
@@ -54,13 +54,16 @@ function SyncTokenRecoverTip() {
         </li>
         <li>
           Settings → Variables and Secrets → 找到{" "}
-          <code className="font-mono text-ink">SYNC_TOKEN</code>，点铅笔图标：值是明文，可以查看和复制
+          <code className="px-1 py-0.5 rounded bg-white/85 border border-line-soft font-mono text-[11px] text-ink">
+            SYNC_TOKEN
+          </code>
+          ，点铅笔图标：值是明文，可以查看和复制
         </li>
         <li>改过 SYNC_TOKEN 后，这里也要填新值，两边必须一致</li>
-        <li className="list-none pl-0 text-ink/70">
-          首次填好后保存一次即可：之后「在本机记住口令」会把口令存进系统钥匙串，下次不用再找
-        </li>
       </ol>
+      <p className="mt-1.5 text-[11.5px] text-ink-muted">
+        首次填好后保存一次即可：之后「在本机记住口令」会把口令存进系统钥匙串，下次不用再找
+      </p>
       <button
         type="button"
         onClick={async () => {
@@ -72,8 +75,9 @@ function SyncTokenRecoverTip() {
             /* 剪贴板不可用：上面的链接本身可以点 */
           }
         }}
-        className="mt-1.5 text-cobalt hover:underline"
+        className="inline-flex items-center gap-1 mt-1.5 text-[11.5px] font-medium text-cobalt underline decoration-cobalt/40 underline-offset-2 hover:decoration-cobalt cursor-pointer"
       >
+        {copied ? <Check size={11} className="text-jade" /> : <Copy size={11} />}
         {copied ? "链接已复制" : "复制控制台链接"}
       </button>
     </div>
@@ -595,7 +599,7 @@ export default function BackupPanel() {
                   )}
                 </SettingButton>
               </div>
-              <pre className="p-3.5 bg-white/[0.04] text-line rounded-[8px] font-mono text-[11px] leading-5 max-h-56 overflow-y-auto overscroll-contain select-text">
+              <pre className="p-3.5 rounded-[10px] border border-line-soft bg-wash/85 text-ink-2 font-mono text-[11px] leading-5 max-h-56 overflow-y-auto overscroll-contain select-text">
                 {CLOUDFLARE_WORKER_SCRIPT}
               </pre>
             </div>

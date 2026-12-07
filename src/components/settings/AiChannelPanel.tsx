@@ -725,6 +725,7 @@ export default function AiChannelPanel() {
           description="请勿在共享设备上使用，建议到服务商后台新建一个权限受限、额度独立的专用 Key。"
         />
         <SettingRow
+          stack={Boolean(testResult)}
           label="测试连接结果"
           description={
             testResult

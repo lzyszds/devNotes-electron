@@ -6,7 +6,6 @@ import {
   Download,
   FileImage,
   FileWarning,
-  Image as ImageIcon,
   Link2,
   Link2Off,
   Loader2,
@@ -17,6 +16,7 @@ import {
 } from 'lucide-react'
 import {
   CountUp,
+  LiquidDropzone,
   ToolNotice,
   ToolShell,
 } from '../ui'
@@ -231,7 +231,6 @@ export default function ImageConvertTool() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [mode, setMode] = useState<'single' | 'batch'>('single')
-  const [dragging, setDragging] = useState(false)
   const [comparePct, setComparePct] = useState(50)
   const draggingCompareRef = useRef(false)
   const compareBoxRef = useRef<HTMLDivElement>(null)
@@ -671,25 +670,8 @@ export default function ImageConvertTool() {
 
   return (
     <ToolShell icon={FileImage} title="图片转换" scroll={false} showHeader={false}>
-      <div
-        className="flex flex-col flex-1 min-h-0 bg-white dark:bg-[#171716] overflow-hidden"
-        onDragOver={(event) => {
-          if (mode !== "single") return
-          event.preventDefault()
-          setDragging(true)
-        }}
-        onDragLeave={(event) => {
-          if (event.currentTarget.contains(event.relatedTarget as Node)) return
-          setDragging(false)
-        }}
-        onDrop={(event) => {
-          if (mode !== "single") return
-          event.preventDefault()
-          setDragging(false)
-          const file = event.dataTransfer.files?.[0]
-          if (file) void applyFile(file)
-        }}
-      >
+      {/* 单张模式的拖放交给液体吸附区处理（见下方中心展台）；批量模式沿用内嵌面板自己的拖放 */}
+      <div className="flex flex-col flex-1 min-h-0 bg-white dark:bg-[#171716] overflow-hidden">
         <input
           ref={inputRef}
           type="file"
@@ -787,15 +769,6 @@ export default function ImageConvertTool() {
                 backgroundSize: "20px 20px",
               }}
             >
-              {dragging && (
-                <div className="pointer-events-none absolute inset-4 z-30 rounded-2xl border-2 border-dashed border-[#181817]/40 dark:border-white/40 bg-white/80 dark:bg-[#171716]/80 backdrop-blur-xs flex flex-col items-center justify-center gap-2">
-                  <Upload size={26} className="text-[#181817] dark:text-[#EFEFEC]" />
-                  <p className="text-[14px] font-semibold text-[#181817] dark:text-[#EFEFEC]">
-                    松手导入图片
-                  </p>
-                </div>
-              )}
-
               {source ? (
                 <div
                   ref={compareBoxRef}
@@ -863,23 +836,16 @@ export default function ImageConvertTool() {
                   </div>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => inputRef.current?.click()}
-                  className="w-full max-w-[460px] py-14 px-8 rounded-2xl border border-dashed border-[#D6D6CE] dark:border-[#353532] bg-white/80 dark:bg-[#171716]/70 hover:border-[#181817]/45 dark:hover:border-white/40 hover:bg-white dark:hover:bg-[#171716] flex flex-col items-center justify-center gap-3 text-center transition-all cursor-pointer"
-                >
-                  <span className="h-12 w-12 rounded-2xl bg-[#F2F2EE] dark:bg-[#252523] flex items-center justify-center text-[#64635F] dark:text-[#A1A09A]">
-                    <ImageIcon size={22} />
-                  </span>
-                  <div>
-                    <p className="text-[14px] font-semibold text-[#181817] dark:text-[#EFEFEC]">
-                      拖入图片、点击选择或 ⌘V 直接粘贴
-                    </p>
-                    <p className="mt-1 text-[12px] text-[#93928D]">
-                      支持 PNG / JPEG / WebP / SVG · 纯本地 Canvas 实时转换
-                    </p>
-                  </div>
-                </button>
+                <LiquidDropzone
+                  className="max-w-[520px]"
+                  title="拖入图片，或点击选择"
+                  hint="PNG / JPEG / WEBP / SVG · ⌘V 可直接粘贴"
+                  accept="image/*"
+                  onFiles={async (files) => {
+                    if (files[0]) await applyFile(files[0])
+                  }}
+                  doneLabel="图片已载入"
+                />
               )}
             </div>
 

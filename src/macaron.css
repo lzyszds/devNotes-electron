@@ -112,14 +112,16 @@ html[data-app-theme="macaron"] body {
 }
 
 /*
- * 极淡的 SVG fractalNoise 噪点覆盖全屏：
+ * 极淡的 SVG fractalNoise 噪点覆盖工作区：
  * 屏幕像素过于光滑时，奶油纸面与粉彩贴纸会偏像塑料；4% 正片叠底噪点把它压回纸感。
+ * z-index 取 40（高于工作台 z-30 顶/侧栏，低于 z-50 弹窗/浮层），避免弹窗内部滚动时
+ * 整屏 mix-blend-mode: multiply 逐帧重混导致闪缩。
  */
 html[data-app-theme="macaron"] body::after {
   content: "";
   position: fixed;
   inset: 0;
-  z-index: 999;
+  z-index: 40;
   pointer-events: none;
   opacity: .04;
   mix-blend-mode: multiply;

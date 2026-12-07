@@ -15,6 +15,7 @@ import {
   META,
   SECTION_LABEL,
   Segmented,
+  LiquidDropzone,
   ToolCard,
   ToolCardFooter,
   ToolCardHeader,
@@ -251,7 +252,6 @@ export default function ImageBatchPanel() {
   const inputRef = useRef<HTMLInputElement>(null)
   const [items, setItems] = useState<BatchItem[]>([])
   const [running, setRunning] = useState(false)
-  const [dragging, setDragging] = useState(false)
   const [format, setFormat] = useState<FormatValue>('webp')
   const [quality, setQuality] = useState(90)
   const [targetKb, setTargetKb] = useState('')
@@ -424,24 +424,7 @@ export default function ImageBatchPanel() {
   return (
     <div className="tool-cascade grid grid-cols-1 gap-4 pr-4 items-start lg:grid-cols-[minmax(0,1fr)_340px] lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
       {/* ---------------- 待转换列表 ---------------- */}
-      <div
-        className="min-w-0"
-        onDragOver={(event) => {
-          event.preventDefault()
-          setDragging(true)
-        }}
-        onDragLeave={(event) => {
-          if (event.currentTarget.contains(event.relatedTarget as Node)) return
-          setDragging(false)
-        }}
-        onDrop={(event) => {
-          event.preventDefault()
-          setDragging(false)
-          if (running) return
-          const files = Array.from(event.dataTransfer.files ?? [])
-          if (files.length > 0) void addFiles(files)
-        }}
-      >
+      <div className="min-w-0">
         <ToolCard fill={false}>
           <ToolCardHeader
             title="待转换图片"
@@ -469,26 +452,17 @@ export default function ImageBatchPanel() {
           />
 
           {items.length === 0 ? (
-            <button
-              type="button"
-              onClick={() => inputRef.current?.click()}
-              data-drag={dragging || undefined}
-              className={`drop-zone m-4 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-12 cursor-pointer ${
-                dragging
-                  ? 'border-notion-char bg-notion-150'
-                  : 'border-notion-300 hover:border-[#D4D4D0] hover:bg-notion-50'
-              }`}
-            >
-              <span className="drop-zone-icon flex h-12 w-12 items-center justify-center rounded-full bg-notion-150 text-notion-ink">
-                <Upload size={20} />
-              </span>
-              <span className="text-[13px] font-semibold text-notion-ink">
-                把多张图片拖进来，或点击选择
-              </span>
-              <span className="text-[11px] text-notion-muted">
-                可以一次选多个文件，按住 ⌘ / Ctrl 多选
-              </span>
-            </button>
+            <div className="m-4">
+              <LiquidDropzone
+                title="把多张图片拖进来，或点击选择"
+                hint="可一次选多个 · 按住 ⌘ / CTRL 多选"
+                accept="image/*"
+                multiple
+                disabled={running}
+                onFiles={(files) => void addFiles(files)}
+                doneLabel="图片已加入队列"
+              />
+            </div>
           ) : (
             /*
              * 虚拟列表：批量任务动辄几十上百张，全部渲染会长期挂着一整排 <img>。

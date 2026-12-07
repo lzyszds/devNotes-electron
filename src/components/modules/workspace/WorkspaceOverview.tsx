@@ -16,6 +16,7 @@ import { markAppSplashReady } from '../../../utils/splash'
 import { useCalendarStore } from '../../../store/calendarStore'
 import { formatDateKey, getLunarDayDetail } from '../../../utils/lunarCalendar'
 import type { NoteItem } from '../../../utils/notesStore'
+import { BreathingEmptyState } from '../../ui'
 
 /*
  * 工作区概览：应用的第一屏。
@@ -336,11 +337,17 @@ export default function WorkspaceOverview({ onOpenTool, isActive = true }: Works
                 })}
               </ul>
             ) : (
-              <div className="ws-empty ws-empty--card">
-                <p>还没有笔记，第一行字随便写</p>
-                <button type="button" className="ws-empty-cta" onClick={createNote}>
-                  <Plus className="h-3 w-3" /> 新建第一篇
-                </button>
+              <div className="py-2">
+                <BreathingEmptyState
+                  compact
+                  title="还没有笔记，第一行字随便写"
+                  hint="新建一篇，代码、片段和想法都能随手记下"
+                  action={
+                    <button type="button" className="ws-empty-cta" onClick={createNote}>
+                      <Plus className="h-3 w-3" /> 新建第一篇
+                    </button>
+                  }
+                />
               </div>
             )}
 

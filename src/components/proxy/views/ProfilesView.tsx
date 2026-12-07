@@ -6,7 +6,7 @@
  */
 import { useState } from 'react'
 import { Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { Button, Input, Select, ToolCard, ToolCardHeader, ToolEmpty, iconButtonClass } from '@/components/ui'
+import { BreathingEmptyState, Button, Input, Select, ToolCard, ToolCardHeader, iconButtonClass } from '@/components/ui'
 import { confirmAction } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { getProxyWorkbench } from '@/platform/proxyWorkbench'
@@ -161,7 +161,19 @@ export default function ProfilesView() {
           </Button>
         </div>
         {config.subscriptions.length === 0 ? (
-          <ToolEmpty icon={RefreshCw} title="还没有订阅" hint="导入机场订阅后，节点、流量和到期时间会显示在这里" className="py-6" />
+          <BreathingEmptyState
+            compact
+            icon={RefreshCw}
+            title="还没有订阅"
+            hint="导入机场订阅后，节点、流量和到期时间会显示在这里"
+            className="py-2"
+            action={
+              <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11.5px]" onClick={() => setImportOpen(true)}>
+                <Plus size={13} />
+                导入订阅
+              </Button>
+            }
+          />
         ) : (
           <div className="space-y-2.5">
             {config.subscriptions.map((sub) => (

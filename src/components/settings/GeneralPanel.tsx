@@ -53,7 +53,7 @@ const CODE_THEME_OPTIONS = (["light", "dark"] as const).flatMap((tone) =>
  */
 function themeChipClass(tone: "dark" | "light"): string {
   return tone === "dark"
-    ? "bg-cobalt text-white border-cobalt"
+    ? "bg-ink text-white border-ink"
     : "bg-white text-ink border-line";
 }
 
@@ -135,7 +135,7 @@ function ThemeCard({
             />
           ))
         ) : (
-          <span className="absolute inset-x-2.5 bottom-2.5 top-3 rounded-lg bg-white/75 backdrop-blur-md border border-white/90 shadow-[0_6px_14px_-10px_rgba(23,31,53,.28)] flex items-center justify-center gap-2 px-2">
+          <span className="absolute inset-x-2.5 bottom-2.5 top-3 rounded-lg bg-[rgba(255,255,255,0.88)] border border-white/90 shadow-[0_6px_14px_-10px_rgba(23,31,53,.28)] flex items-center justify-center gap-2 px-2">
             {card.swatches.map((color, i) => (
               <span
                 key={i}
@@ -389,7 +389,7 @@ export default function GeneralPanel({
             {/* 深浅属性一眼可见：深色档用炭黑胶囊，浅色档用暖白胶囊 */}
             <span
               aria-hidden
-              className={`hidden sm:inline-flex items-center h-8 px-2.5 rounded-[7px] border text-[11.5px] font-medium ${themeChipClass(
+              className={`hidden sm:inline-flex items-center h-8 px-2.5 rounded-[9px] border text-[11.5px] font-medium ${themeChipClass(
                 activePreset.tone
               )}`}
             >

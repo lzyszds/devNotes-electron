@@ -124,7 +124,12 @@ export const AppDialog = forwardRef<HTMLDivElement, AppDialogProps>(function App
           data-dialog={dialogName}
           aria-describedby={undefined}
           className={cn(
-            "fixed left-[50%] top-[50%] z-50 translate-x-[-50%] translate-y-[-50%] p-0 gap-0 border border-glass-line bg-[rgba(252,252,251,0.97)] rounded-[22px] overflow-hidden flex flex-col settings-dialog-enter",
+            /*
+             * 用 fixed inset-0 m-auto 居中而非 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2：
+             * translate(-50%) 在奇数视口高度下会落到 .5px 半像素坐标上，叠加内部滚动与圆角裁切时
+             * 容易让 1px 分隔线与卡片边框在滚动中发生闪动；m-auto 由布局引擎直接对齐整像素。
+             */
+            "fixed inset-0 m-auto z-50 p-0 gap-0 border border-glass-line bg-[rgba(252,252,251,0.97)] rounded-[22px] overflow-hidden flex flex-col isolate settings-dialog-enter",
             className
           )}
           style={{
@@ -180,7 +185,7 @@ export const AppDialog = forwardRef<HTMLDivElement, AppDialogProps>(function App
                 {closeTipOpen && (
                   <span
                     role="tooltip"
-                    className="pointer-events-none select-none absolute right-0 top-[calc(100%+6px)] z-20 inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-line bg-sheet/95 px-2 py-1 text-[11px] font-medium text-ink-2 shadow-tile backdrop-blur-md animate-in fade-in-0 zoom-in-95 duration-150"
+                    className="pointer-events-none select-none absolute right-0 top-[calc(100%+6px)] z-20 inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-line bg-sheet px-2 py-1 text-[11px] font-medium text-ink-2 shadow-tile animate-in fade-in-0 zoom-in-95 duration-150"
                   >
                     <span className="leading-none">关闭</span>
                     <kbd className="inline-flex items-center justify-center h-4 px-1 rounded-[4px] border border-line-soft bg-wash font-mono text-[10px] font-medium leading-none text-ink-muted">
