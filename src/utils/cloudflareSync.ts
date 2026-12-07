@@ -173,6 +173,12 @@ export const SYNCED_SETTING_KEYS = [
   'json-i18n-protected-terms',
   // 代码片段库（纯文本、体量小；拉取时按 id 合并而非覆盖，见 applySettings）
   'snippets-hub',
+  // 使用统计与操作流水：跨设备保留使用轨迹（计数 + 明细流水，环形上限 2000 条）
+  'fehelper-usage-daily',
+  'fehelper-usage-last',
+  'fehelper-usage-time',
+  'fehelper-usage-actions',
+  'fehelper-usage-journal',
 ] as const
 
 /**
@@ -454,6 +460,19 @@ function mergeClipboardHistory(localList: any[], remoteList: any[]): any[] {
     .slice(0, 1000)
 }
 
+/** 操作流水合并：按 (t, tool, kind) 去重，保留最近 2000 条（与 usageJournal 上限一致） */
+function mergeJournals(localList: any[], remoteList: any[]): any[] {
+  const keyOf = (e: any) => `${e?.t ?? 0}|${e?.tool ?? ''}|${e?.kind ?? ''}|${e?.label ?? ''}`
+  const map = new Map<string, any>()
+  for (const item of [...localList, ...remoteList]) {
+    if (!item || typeof item.t !== 'number' || !item.tool) continue
+    map.set(keyOf(item), item)
+  }
+  return Array.from(map.values())
+    .sort((a, b) => a.t - b.t)
+    .slice(-2000)
+}
+
 /**
  * 把云端设置写回本地。
  *
@@ -508,6 +527,17 @@ export async function applySettings(snapshot: SettingsSnapshot): Promise<number>
         )
         await api?.storeSet?.(key, merged)
         await reloadSnippets()
+      } else if (key === 'fehelper-usage-journal' && Array.isArray(snapshot[key])) {
+        /*
+         * 操作流水按时间合并而不是覆盖：两台设备各自记各自的轨迹，
+         * 覆盖会把对方那段历史冲掉。按 (t, tool, kind) 去重后按时间排序。
+         */
+        const localCurrent = (await api?.storeGet?.(key)) || []
+        const merged = mergeJournals(
+          Array.isArray(localCurrent) ? (localCurrent as any[]) : [],
+          snapshot[key] as any[]
+        )
+        await api?.storeSet?.(key, merged)
       } else {
         // fehelper-theme / fehelper-sidebar-width 等：仅 electron-store
         await api?.storeSet?.(key, snapshot[key])
