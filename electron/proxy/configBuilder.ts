@@ -439,16 +439,21 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
   /* --- 规则集 --- */
   const ruleSets = profile.ruleSets.filter((item) => item.enabled && item.url)
   const ruleSetTags = enabledRuleSetTags(profile.ruleSets)
+  /*
+   * 首次启动核心还没监听代理，规则集只能直连拉；缓存到 cache.db 后离线也能用。
+   * 不写这个字段时，1.14 会把规则集下载交给「默认出站」——首个出站是节点时，
+   * 请求经节点 TLS 隧道出去，这类 URL 多半直接回 405/method not allowed，核心起来就 FATAL。
+   * 指定直连的写法各版本不一致（用 1.13.0 / 1.13.12 / 1.14.2 / 1.14.8 的 check 实测）：
+   * - 1.14.2+ 认 rule_set.http_client，但它不在 1.13 的 schema 里，写了 1.13 直接拒载；
+   * - download_detour 是 1.11~1.14 通用的旧字段（会 WARN），1.16 才移除。
+   * 所以用 download_detour；等 CORE_VERSION 上 1.16 再整体换成 http_client。
+   */
   const ruleSetJson: Json[] = ruleSets.map((item) => ({
     type: 'remote',
     tag: item.tag,
     format: item.format || 'binary',
     url: item.url,
-    /*
-     * 首次启动核心还没监听代理，规则集只能直连拉；缓存到 cache.db 后离线也能用。
-     * 1.14 起 download_detour 弃用（1.16 移除），改由 http_client.detour 指定出口。
-     */
-    http_client: { detour: SB_DIRECT },
+    download_detour: SB_DIRECT,
   }))
   // 同一个 tag 只允许一份 rule_set；profile 里重复的就丢弃后面的
   const uniqueRuleSets = ruleSetJson.filter((item, index) => ruleSetJson.findIndex((other) => other.tag === item.tag) === index)

@@ -50,3 +50,7 @@ npm-debug.log*
 
 # Windows 截图助手的 CMake 构建产物
 native/win-capture/build/
+
+# 代理内核 sing-box 不再随包分发（发行版首次使用下载并缓存到 userData），
+# 仓库里的副本只作开发态离线兜底，不提交
+resources/proxy-core/

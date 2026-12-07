@@ -2,10 +2,11 @@
 /*
  * 把 sing-box 核心预下载到 resources/proxy-core/<platform>-<arch>/。
  *
- * 为什么需要这个脚本：代理功能不再在用户首次启动时从 GitHub 下载核心
- * （国内网络经常下不动），而是把二进制随安装包一起内置分发。打包前执行
- * 本脚本把对应平台的 sing-box 放进 resources，electron-builder 再通过
- * extraResources 塞进 App 的 Resources/proxy-core。
+ * 发行版不再内置内核：app 首次使用代理时会自行下载（electron/proxy/core.ts），
+ * 之后常驻 userData 缓存，升级内核版本才重新下载。这里只剩两个用途：
+ *   1. 开发态离线兜底 —— 仓库里的这份副本会被 app 在未打包时优先使用；
+ *   2. 手动预取 / 排查下载链路。
+ * 产物目录已在 .gitignore 中，不要提交。
  *
  * 用法：
  *   node scripts/fetch-singbox.mjs                 # 当前运行平台
@@ -24,8 +25,11 @@ import { fileURLToPath } from 'node:url'
 /*
  * 内核版本。1.11 起迁移到新版 DNS / route 规则字段（旧 geoip/geosite 字段移除、
  * FakeIP 与 TUN 配置结构变化），代理工作台按 1.11+ 的配置结构编写，不要降回 1.10。
+ *
+ * 固定 1.14.2 而不是 1.14.8：1.14.8 官方二进制把 rule_set 的 http_client / download_detour
+ * 都当未知字段，规则集下载会退回默认出站 → 整份配置启动失败（实测该版本的 bug）。
  */
-const VERSION = '1.14.8'
+const VERSION = '1.14.2'
 const RELEASE_HOST = `https://github.com/SagerNet/sing-box/releases/download/v${VERSION}`
 // 空字符串代表直连 GitHub；后面几个是国内常用反代，直连失败时依次尝试
 const MIRRORS = ['', 'https://ghfast.top/', 'https://gh-proxy.com/', 'https://ghproxy.net/']

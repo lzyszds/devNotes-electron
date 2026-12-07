@@ -478,24 +478,115 @@ async function startMitmWithProfileIfEnabled(store: Store): Promise<void> {
   core.registerSystemProxyOverride(() => ({ port: mitmPort(store) }))
 }
 
+/*
+ * 订阅链路上的两个真实约束：
+ *
+ * 1. 机场只认「认识我们」的 UA。实测这个机场的 CDN 对自报家门的 UA（任何不在其白名单里的
+ *    标识）直接回 403 "The User-Agent has been blocked."，浏览器 UA 也一样被拦；
+ *    而 clash / Shadowrocket 一类的客户端 UA 才放行。我们内置的内核是 sing-box（版本见 core.ts），
+ *    它开着 Clash API 兼容模式、直接消费 Clash YAML；但机场的 UA 白名单只认主流客户端，
+ *    又不可能为每个机场逐个申请白名单，所以这里按主流 Clash 客户端声明 UA ——
+ *    鉴权仍完全依赖用户提供的 token 与 URL，UA 不涉及任何权限绕过。
+ * 2. 机场多在 URL 里带 target= 指定返回格式（如 target=shadowrocket 会回 .conf 文本）。
+ *    我们优先要 Clash YAML / sing-box / v2ray 订阅，而把原样返回的地址直接喂进去，
+ *    往往拿到的是看不懂的 .conf。所以先按地址改写 target，目标内容也认不出来时再回退原地址。
+ */
+const SUBSCRIPTION_USER_AGENTS = [
+  'clash-verge/v2.0.0',
+  'clash-verge/v2.4.3',
+  'ClashforWindows/0.20.39',
+]
+
+interface SubscriptionFetchTarget {
+  /** 优先用 Clash YAML：parser 对它的识别最完整，也最接近内置内核的原生格式 */
+  format: 'clash' | 'singbox' | 'v2ray'
+  rewrite: boolean
+}
+
+const SUBSCRIPTION_TARGETS: SubscriptionFetchTarget[] = [
+  { format: 'clash', rewrite: true },
+  { format: 'singbox', rewrite: true },
+  { format: 'v2ray', rewrite: true },
+  { format: 'clash', rewrite: false },
+]
+
+/** 改写 URL 里的 target/filename（没有 target 参数时原样返回，交给回退链） */
+function rewriteSubscriptionTarget(raw: string, target: string): string | null {
+  try {
+    const url = new URL(raw)
+    if (!url.searchParams.has('target')) return null
+    url.searchParams.set('target', target)
+    if (url.searchParams.has('filename')) {
+      const ext = target === 'singbox' ? 'json' : target === 'v2ray' ? 'txt' : 'yaml'
+      url.searchParams.set('filename', `subscription.${ext}`)
+    }
+    return url.toString()
+  } catch {
+    return null
+  }
+}
+
+/** 内容看起来是不是该格式的订阅（Clash YAML / sing-box JSON / base64 节点列表 / 纯链接） */
+function looksLikeSubscription(text: string, format: SubscriptionFetchTarget['format']): boolean {
+  const raw = text.replace(/^﻿/, '').trim()
+  if (!raw) return false
+  if (format === 'clash') return /^\s*(proxies|proxy-groups)\s*:/m.test(raw)
+  if (format === 'singbox') return /^\s*[{[]/.test(raw) && /"outbounds"\s*:/.test(raw)
+  return /^[a-z0-9+.-]+:\/\//im.test(raw) || /^[A-Za-z0-9+/=]{64,}$/m.test(raw)
+}
+
+async function fetchSubscriptionOnce(url: string, userAgent: string): Promise<Response> {
+  return fetch(url, {
+    headers: { 'User-Agent': userAgent },
+    signal: AbortSignal.timeout(20000),
+  })
+}
+
+/** 拉取订阅：地址改写 × 客户端 UA 依次尝试，返回第一个「能解析出节点」的结果 */
+async function fetchSubscription(store: Store, sub: SubscriptionSource): Promise<{ response: Response; text: string }> {
+  const userFormat = sub.format !== 'auto' ? sub.format : null
+  const targets = userFormat
+    ? [{ format: userFormat as SubscriptionFetchTarget['format'], rewrite: false }]
+    : SUBSCRIPTION_TARGETS
+  const candidates: string[] = []
+  for (const target of targets) {
+    const rewritten = target.rewrite ? rewriteSubscriptionTarget(sub.url, target.format) : null
+    candidates.push(rewritten ?? sub.url)
+    if (rewritten) candidates.push(sub.url)
+  }
+  const urls = [...new Set(candidates)]
+
+  let lastError = ''
+  for (const userAgent of SUBSCRIPTION_USER_AGENTS) {
+    for (const url of urls) {
+      let response: Response
+      try {
+        response = await fetchSubscriptionOnce(url, userAgent)
+      } catch (error) {
+        lastError = `拉取失败：${describe(error)}`
+        continue
+      }
+      if (!response.ok) {
+        lastError = response.status === 403
+          ? '订阅获取失败：HTTP 403（机场按 User-Agent 拒绝了这个请求）'
+          : `订阅获取失败：HTTP ${response.status}`
+        continue
+      }
+      const text = await response.text()
+      // 用户手动指定过格式就尊重他的选择，只校验非空；auto 模式下必须能认出格式
+      if (userFormat || looksLikeSubscription(text, 'clash') || looksLikeSubscription(text, 'singbox') || looksLikeSubscription(text, 'v2ray')) {
+        return { response, text }
+      }
+      lastError = '订阅获取失败：返回内容不是可识别的订阅格式（可能是页面或 .conf 文本）'
+    }
+  }
+  storeApi.upsertSubscription(store, { ...sub, lastError })
+  throw new Error(lastError || '订阅获取失败：未知错误')
+}
+
 /** 拉取订阅、解析节点与流量头，落库并更新订阅元数据 */
 async function syncSubscriptionNode(store: Store, sub: SubscriptionSource): Promise<void> {
-  let response: Response
-  try {
-    response = await fetch(sub.url, {
-      headers: { 'User-Agent': 'devNotes-proxy-client' },
-      signal: AbortSignal.timeout(20000),
-    })
-  } catch (error) {
-    storeApi.upsertSubscription(store, { ...sub, lastError: `拉取失败：${describe(error)}` })
-    throw new Error(`订阅获取失败：${describe(error)}`)
-  }
-  if (!response.ok) {
-    const message = `订阅获取失败：HTTP ${response.status}`
-    storeApi.upsertSubscription(store, { ...sub, lastError: message })
-    throw new Error(message)
-  }
-  const text = await response.text()
+  const { response, text } = await fetchSubscription(store, sub)
   const nodes = parseSubscription(text, sub.format === 'auto' ? 'auto' : sub.format)
   if (!nodes.length) {
     const message = '订阅内容里没有识别到节点'
