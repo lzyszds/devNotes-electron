@@ -19,6 +19,10 @@
 带版本号的文件名自带 tag，不走 `releases/latest`，所以差量更新的分块请求不会额外消耗 GitHub API 配额；
 只有两份清单文件需要一次 API 查询，并且被 Cloudflare 边缘缓存。
 
+差量更新除了新版本的 blockmap，还会请求**用户当前版本**的 blockmap（如 `/devNotes-3.0.0.zip.blockmap`）。
+文件名解析要兼容 `.zip.blockmap` 这类双扩展名，并按文件名自己的 tag 取资产；只按「最新版」找会让旧
+blockmap 404，客户端随之退回整包下载。
+
 ## 首次部署 / 更新部署
 
 本目录是独立的 npm 包（不影响主工程依赖）：

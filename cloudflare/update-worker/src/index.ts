@@ -23,6 +23,9 @@
  *   /devNotes-2.3.4.dmg.blockmap → 差量更新的分块索引
  * 全部走「tag 固定的直连下载地址」，不依赖 GitHub 的 Release 列表接口，
  * 这样匿名 60 次/小时 的 API 配额与差量更新都不受影响。
+ *
+ * 差量更新会去请求「上一次安装」版本的 blockmap，所以文件名里的 tag 与当前最新
+ * tag 不同时，去文件名自己的 Release 里取资产（详见 handleAsset 里的说明）。
  */
 
 const GITHUB_API = 'https://api.github.com'
@@ -79,9 +82,13 @@ async function githubFetch(env: Env, url: string, accept: string) {
   })
 }
 
-/** 从安装包文件名解析出发布 tag：devNotes-2.3.4.dmg → v2.3.4 */
+/*
+ * 从安装包文件名解析出发布 tag：devNotes-2.3.4.dmg → v2.3.4，devNotes-3.0.0.zip.blockmap → v3.0.0。
+ * 注意 blockmap 名里有两段扩展名（.zip.blockmap），之前的正则只允许单段，
+ * 导致所有 .blockmap 请求都解析不出 tag、被当成「最新版资产」去找 → 404 → 差量退回整包。
+ */
 function tagFromFileName(fileName: string): string | null {
-  const match = /-(\d+\.\d+\.\d+(?:-[\w.]+)?)\.(?:dmg|zip|exe|blockmap|7z)$/i.exec(fileName)
+  const match = /-(\d+\.\d+\.\d+(?:-[\w.]+)?)\.(?:dmg|zip|exe|7z)(?:\.blockmap)?$/i.exec(fileName)
   return match ? TAG_PREFIX + match[1] : null
 }
 
@@ -115,12 +122,13 @@ async function resolveLatestTag(env: Env): Promise<string | null> {
  * 这正是之前清单/安装包全 404 的根因。
  */
 type CachedAsset = { id: number; name: string }
-let assetsCache: { tag: string; assets: CachedAsset[]; at: number } | null = null
+/* 差量更新会同时查新旧两个 tag（如 v3.0.1 与 v3.0.0），只缓存一个会把另一个挤掉、每次都回源 */
+const MAX_CACHED_TAGS = 4
+let assetsCache: { tag: string; assets: CachedAsset[]; at: number }[] = []
 
 async function resolveAssets(env: Env, tag: string): Promise<CachedAsset[]> {
-  if (assetsCache && assetsCache.tag === tag && Date.now() - assetsCache.at < LATEST_TAG_TTL_MS) {
-    return assetsCache.assets
-  }
+  const hit = assetsCache.find((entry) => entry.tag === tag && Date.now() - entry.at < LATEST_TAG_TTL_MS)
+  if (hit) return hit.assets
   const res = await githubFetch(env, `${GITHUB_API}/repos/${env.GITHUB_REPO}/releases/tags/${tag}`, 'application/vnd.github+json')
   if (!res.ok) {
     throw new Error(await describeGithubError(res))
@@ -129,7 +137,7 @@ async function resolveAssets(env: Env, tag: string): Promise<CachedAsset[]> {
   const assets = (data.assets ?? []).filter(
     (a) => typeof a?.id === 'number' && typeof a?.name === 'string',
   )
-  assetsCache = { tag, assets, at: Date.now() }
+  assetsCache = [{ tag, assets, at: Date.now() }, ...assetsCache.filter((entry) => entry.tag !== tag)].slice(0, MAX_CACHED_TAGS)
   return assets
 }
 
@@ -137,10 +145,31 @@ async function handleAsset(request: Request, env: Env, fileName: string, tag: st
   const targetTag = tag ?? (await resolveLatestTag(env))
   if (!targetTag) return notFound('未找到可用的发布版本')
 
+  /*
+   * 差量更新的旧 blockmap 按「客户端当前版本」拼地址（devNotes-3.0.0.zip.blockmap），
+   * 文件名自带的版本和当前最新版本往往不一致。以前这里只去 targetTag 里找，
+   * 找不到就把 404 原样回给 electron-updater —— 它拿不到旧分块索引，只能退回整包下载，
+   * 客户端进度条上就表现为「差量更新」却拉了 200MB。
+   * 所以：文件名版本 ≠ 目标 tag 时，去文件名对应的 Release 里找，并校验该 tag 里
+   * 同版本的安装包确实还在（blockmap 与安装包必须成对，否则算出来的计划对不上）。
+   */
+  let assetTag = targetTag
+  if (tag && tag !== targetTag) {
+    const assetsAtOwnTag = await resolveAssets(env, tag)
+    const ownName = fileName.replace(/\.blockmap$/i, '')
+    const paired = assetsAtOwnTag.some((a) => a.name === ownName)
+    if (!paired) {
+      return notFound(
+        `差量更新不可用：${targetTag} 的资产里没有 ${fileName}，${tag} 里也找不到与它配对的 ${ownName}（完整下载会被客户端自动执行）`,
+      )
+    }
+    assetTag = tag
+  }
+
   // 在 Release 资产里按文件名找到对应资产 id（清单与安装包都走这里）
-  const assets = await resolveAssets(env, targetTag)
+  const assets = await resolveAssets(env, assetTag)
   const asset = assets.find((a) => a.name === fileName)
-  if (!asset) return notFound(`资源不存在：${fileName}@${targetTag}`)
+  if (!asset) return notFound(`资源不存在：${fileName}@${assetTag}`)
 
   /*
    * 资产下载地址必须用 assets/{id}。差量更新会带 Range 头来拉分块，
