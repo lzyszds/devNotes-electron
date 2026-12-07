@@ -1,0 +1,470 @@
+/*
+ * 代理子系统的持久化中心。
+ *
+ * 所有 Profile / 订阅 / 节点 / 规则都通过这里读写，其他模块（parser / configBuilder /
+ * index …）只拿本模块导出的函数，不直接碰 electron-store 的 key。
+ *
+ * 旧版（electron/proxyClient.ts）的数据迁移放在 ensureMigrated()：旧模型只有一串
+ * 分享链接（proxy-client-nodes）+ 当前选中节点 + 端口 + 分流模式，升级后统一搬进
+ * 「本地节点」分组 + 默认 Profile，保证用户升级后节点还在、系统代理不用重配。
+ */
+import { createHash } from 'crypto'
+import type Store from 'electron-store'
+import type {
+  DnsConfig,
+  MitmConfig,
+  PolicyGroup,
+  ProxyConfigSummary,
+  ProxyProfile,
+  ProxyNode,
+  ProxyProtocol,
+  ProxyRule,
+  ProxyRouteMode,
+  RuleSetConfig,
+  SubscriptionSource,
+  TunConfig,
+} from './types'
+
+const KEYS = {
+  profiles: 'proxy-profiles',
+  subscriptions: 'proxy-subscriptions',
+  nodes: 'proxy-nodes',
+  activeProfile: 'proxy-active-profile',
+  routeMode: 'proxy-route-mode',
+  localPort: 'proxy-local-port',
+  migrated: 'proxy-v2-migrated',
+  // 旧版 key：迁移完保留不动，方便回退排查
+  legacyNodes: 'proxy-client-nodes',
+  legacyActive: 'proxy-client-active-node',
+  legacyPort: 'proxy-client-local-port',
+  legacyMode: 'proxy-client-route-mode',
+} as const
+
+/**
+ * 默认混合端口。以前用 7890，但这台机器上 Surge/Clash 这类客户端默认也抢 7890，
+ * 内核会因为端口被占直接起不来（而且用户往往开着我们这个又开着别的客户端）。
+ * 取 7891 这种紧邻端口既好记，又能避开最常见的冲突；用户在设置里仍可改。
+ */
+export const DEFAULT_LOCAL_PORT = 7891
+export const CLASH_API_PORT = 19090
+export const CLASH_API_SECRET = 'devnotes-local'
+export const LOCAL_SOURCE_ID = 'local'
+
+/* ---------------- 默认模板 ---------------- */
+
+export const DEFAULT_DNS: DnsConfig = {
+  domestic: 'https://223.5.5.5/dns-query',
+  foreign: 'https://1.1.1.1/dns-query',
+  fakeIpRange: '198.18.0.0/15',
+  fakeIpv6Range: 'fc00::/18',
+  useRuleSet: true,
+}
+
+export const DEFAULT_MITM: MitmConfig = {
+  enabled: false,
+  hostnames: ['*.example.com'],
+  urlRewrites: [],
+  headerRewrites: [],
+  mapLocals: [],
+  maxBodyBytes: 2 * 1024 * 1024,
+}
+
+export const DEFAULT_TUN: TunConfig = {
+  enabled: false,
+  autoRoute: true,
+  strictRoute: false,
+  stack: 'mixed',
+}
+
+export const BUILTIN_RULESET_CN = 'geosite-cn'
+export const BUILTIN_RULESET_GEOIP_CN = 'geoip-cn'
+
+export const DEFAULT_RULESETS: RuleSetConfig[] = [
+  {
+    id: BUILTIN_RULESET_CN,
+    tag: BUILTIN_RULESET_CN,
+    url: 'https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-cn.srs',
+    format: 'binary',
+    enabled: true,
+  },
+  {
+    id: BUILTIN_RULESET_GEOIP_CN,
+    tag: BUILTIN_RULESET_GEOIP_CN,
+    url: 'https://cdn.jsdelivr.net/gh/SagerNet/sing-geoip@rule-set/geoip-cn.srs',
+    format: 'binary',
+    enabled: true,
+  },
+]
+
+/** 组 tag 与内置出站名。规则 target 直接写这些字符串 */
+export const GROUP = {
+  main: '🚀 节点选择',
+  auto: '⚡ 自动测速',
+  ai: '🤖 AI 服务',
+  stream: '🎬 流媒体',
+  apple: '🍎 Apple & 开发',
+  adblock: '🛑 广告拦截',
+  final: '🐟 漏网之鱼',
+} as const
+
+export const OUTBOUND_DIRECT = 'DIRECT'
+export const OUTBOUND_REJECT = 'REJECT'
+
+export const DEFAULT_POLICY_GROUPS: PolicyGroup[] = [
+  {
+    id: 'grp-main',
+    tag: GROUP.main,
+    icon: '🚀',
+    type: 'selector',
+    members: [GROUP.auto, GROUP.main /* 占位，编译时会展开为全部节点 */, OUTBOUND_DIRECT],
+  },
+  {
+    id: 'grp-auto',
+    tag: GROUP.auto,
+    icon: '⚡',
+    type: 'urltest',
+    members: [],
+    url: 'https://www.gstatic.com/generate_204',
+    interval: '5m',
+    tolerance: 50,
+  },
+  { id: 'grp-ai', tag: GROUP.ai, icon: '🤖', type: 'selector', members: [GROUP.main] },
+  { id: 'grp-stream', tag: GROUP.stream, icon: '🎬', type: 'selector', members: [GROUP.main] },
+  { id: 'grp-apple', tag: GROUP.apple, icon: '🍎', type: 'selector', members: [OUTBOUND_DIRECT] },
+  { id: 'grp-adblock', tag: GROUP.adblock, icon: '🛑', type: 'selector', members: [OUTBOUND_REJECT, OUTBOUND_DIRECT] },
+  { id: 'grp-final', tag: GROUP.final, icon: '🐟', type: 'selector', members: [GROUP.main, OUTBOUND_DIRECT] },
+]
+
+export const DEFAULT_CUSTOM_RULES: ProxyRule[] = []
+
+/* ---------------- 基础读写 ---------------- */
+
+function uid(prefix: string): string {
+  return `${prefix}-${createHash('sha1').update(`${Date.now()}-${Math.random()}`).digest('hex').slice(0, 12)}`
+}
+
+export function listProfiles(store: Store): ProxyProfileRecord[] {
+  return (store.get(KEYS.profiles, []) as ProxyProfileRecord[]) ?? []
+}
+
+/** 与 types.ProxyProfile 同构；store 内部用别名，读起来短一些 */
+export type ProxyProfileRecord = ProxyProfile
+
+export function listSubscriptions(store: Store): SubscriptionSource[] {
+  return (store.get(KEYS.subscriptions, []) as SubscriptionSource[]) ?? []
+}
+
+export function listNodes(store: Store): ProxyNode[] {
+  return (store.get(KEYS.nodes, []) as ProxyNode[]) ?? []
+}
+
+export function listLocalNodes(store: Store): ProxyNode[] {
+  return listNodes(store).filter((node) => node.sourceId === LOCAL_SOURCE_ID)
+}
+
+export function replaceNodes(store: Store, nodes: ProxyNode[]): void {
+  store.set(KEYS.nodes, nodes)
+}
+
+export function upsertNodes(store: Store, incoming: ProxyNode[]): ProxyNode[] {
+  const existing = listNodes(store)
+  const byId = new Map(existing.map((node) => [node.id, node]))
+  for (const node of incoming) byId.set(node.id, node)
+  const next = [...byId.values()]
+  replaceNodes(store, next)
+  return next
+}
+
+export function addLocalNodes(store: Store, nodes: ProxyNode[]): ProxyNode[] {
+  const local = listLocalNodes(store)
+  const existingIds = new Set(local.map((node) => node.id))
+  return upsertNodes(
+    store,
+    nodes.filter((node) => !existingIds.has(node.id)).map((node) => ({ ...node, sourceId: LOCAL_SOURCE_ID })),
+  )
+}
+
+export function removeNodeById(store: Store, id: string): void {
+  const node = listNodes(store).find((item) => item.id === id)
+  replaceNodes(store, listNodes(store).filter((item) => item.id !== id))
+  if (node && node.sourceId === LOCAL_SOURCE_ID) {
+    for (const profile of listProfiles(store)) {
+      if (profile.localNodeIds.includes(id)) profile.localNodeIds = profile.localNodeIds.filter((item) => item !== id)
+    }
+  }
+  // 订阅节点被删时同步订阅的节点计数
+  if (node && node.sourceId !== LOCAL_SOURCE_ID) {
+    const subs = listSubscriptions(store)
+    const target = subs.find((sub) => sub.id === node.sourceId)
+    if (target) {
+      target.nodeCount = listNodes(store).filter((item) => item.sourceId === target.id).length
+      store.set(KEYS.subscriptions, subs)
+    }
+  }
+}
+
+export function findNodeByTag(store: Store, tag: string): ProxyNode | undefined {
+  return listNodes(store).find((node) => nodeTag(node) === tag || node.id === tag)
+}
+
+/** 节点在 sing-box 里的出站 tag：用 id 而非名字，名字可能重复或有特殊字符 */
+export function nodeTag(node: ProxyNode): string {
+  return `node-${node.id}`
+}
+
+/**
+ * 机场订阅里常混着「剩余流量 / 套餐到期 / 官网」这类说明行，它们不是节点。
+ * 旧版迁移时没有过滤，会以 vless 之类的空链接混进节点表、在策略组里显示成假节点。
+ */
+const PSEUDO_NAME_RE = /剩余流量|剩餘|距离下次|套餐到期|到期|过期|過期|官网|官網|客服|重置|流量|通知|公告|telegram|官网/i
+
+export function isPseudoNodeName(name: string): boolean {
+  return PSEUDO_NAME_RE.test(name || '')
+}
+
+/**
+ * 清掉节点表里已经是伪节点的条目（迁移遗留 / 手工导入漏过滤）。
+ * 返回被删的数量，调用方据此决定要不要重载内核。
+ * 订阅重新同步时会用 parser 过滤，所以这里只管「已经躺在表里」的脏数据。
+ */
+export function purgePseudoNodes(store: Store): number {
+  const nodes = listNodes(store)
+  const real = nodes.filter((node) => !isPseudoNodeName(node.name))
+  const removed = nodes.length - real.length
+  if (removed > 0) replaceNodes(store, real)
+  return removed
+}
+
+/* ---------------- Profile ---------------- */
+
+export function activeProfile(store: Store): ProxyProfileRecord | null {
+  const profiles = listProfiles(store)
+  const id = (store.get(KEYS.activeProfile) as string | undefined) ?? profiles[0]?.id
+  return profiles.find((profile) => profile.id === id) ?? profiles[0] ?? null
+}
+
+export function setActiveProfile(store: Store, id: string): void {
+  if (!listProfiles(store).some((profile) => profile.id === id)) throw new Error('找不到该配置')
+  store.set(KEYS.activeProfile, id)
+}
+
+export function createProfile(store: Store, name: string): ProxyProfileRecord {
+  const profiles = listProfiles(store)
+  const profile: ProxyProfileRecord = {
+    id: uid('prof'),
+    name: name.trim() || `配置 ${profiles.length + 1}`,
+    updatedAt: Date.now(),
+    subscriptionIds: listSubscriptions(store).map((sub) => sub.id),
+    localNodeIds: listLocalNodes(store).map((node) => node.id),
+    policyGroups: structuredClone(DEFAULT_POLICY_GROUPS),
+    customRules: [],
+    ruleSets: structuredClone(DEFAULT_RULESETS),
+    dns: { ...DEFAULT_DNS },
+    mitm: { ...DEFAULT_MITM },
+    tun: { ...DEFAULT_TUN },
+  }
+  store.set(KEYS.profiles, [...profiles, profile])
+  if (!store.get(KEYS.activeProfile)) store.set(KEYS.activeProfile, profile.id)
+  return profile
+}
+
+export function updateProfile(store: Store, id: string, patch: Partial<ProxyProfileRecord>): void {
+  const profiles = listProfiles(store)
+  const index = profiles.findIndex((profile) => profile.id === id)
+  if (index < 0) throw new Error('找不到该配置')
+  // id / name 之外按 patch 合并；updatedAt 由 store 统一打点
+  profiles[index] = { ...profiles[index], ...patch, id, updatedAt: Date.now() }
+  store.set(KEYS.profiles, profiles)
+}
+
+export function deleteProfile(store: Store, id: string): void {
+  const profiles = listProfiles(store).filter((profile) => profile.id !== id)
+  if (!profiles.length) throw new Error('至少保留一个配置')
+  store.set(KEYS.profiles, profiles)
+  if (store.get(KEYS.activeProfile) === id) store.set(KEYS.activeProfile, profiles[0].id)
+}
+
+/* ---------------- 订阅 ---------------- */
+
+export function upsertSubscription(store: Store, sub: SubscriptionSource): SubscriptionSource {
+  const subs = listSubscriptions(store)
+  const index = subs.findIndex((item) => item.id === sub.id)
+  if (index >= 0) subs[index] = sub
+  else subs.push(sub)
+  store.set(KEYS.subscriptions, subs)
+  // 所有 Profile 都跟订阅池对齐，避免新订阅的节点在旧 Profile 里不可见
+  const profiles = listProfiles(store).map((profile) => ({
+    ...profile,
+    subscriptionIds: Array.from(new Set([...profile.subscriptionIds, sub.id])),
+  }))
+  if (profiles.length) store.set(KEYS.profiles, profiles)
+  return sub
+}
+
+export function removeSubscription(store: Store, id: string): void {
+  store.set(KEYS.subscriptions, listSubscriptions(store).filter((sub) => sub.id !== id))
+  replaceNodes(store, listNodes(store).filter((node) => node.sourceId !== id))
+  store.set(
+    KEYS.profiles,
+    listProfiles(store).map((profile) => ({
+      ...profile,
+      subscriptionIds: profile.subscriptionIds.filter((item) => item !== id),
+    })),
+  )
+}
+
+/** 替换某订阅下的全部节点（同步订阅时用），返回本次写入的节点 */
+export function replaceSubscriptionNodes(store: Store, subId: string, nodes: ProxyNode[]): ProxyNode[] {
+  const kept = listNodes(store).filter((node) => node.sourceId !== subId)
+  const incoming = nodes.map((node) => ({ ...node, sourceId: subId }))
+  replaceNodes(store, [...kept, ...incoming])
+  const subs = listSubscriptions(store).map((sub) => (sub.id === subId ? { ...sub, nodeCount: incoming.length } : sub))
+  store.set(KEYS.subscriptions, subs)
+  return incoming
+}
+
+/* ---------------- 运行时偏好 ---------------- */
+
+export function getRouteMode(store: Store): ProxyRouteMode {
+  const saved = store.get(KEYS.routeMode) ?? store.get(KEYS.legacyMode)
+  return saved === 'global' || saved === 'direct' ? saved : 'rule'
+}
+
+export function persistRouteMode(store: Store, mode: ProxyRouteMode): void {
+  store.set(KEYS.routeMode, mode)
+}
+
+export function getLocalPort(store: Store): number {
+  const saved = Number(store.get(KEYS.localPort, store.get(KEYS.legacyPort, DEFAULT_LOCAL_PORT)))
+  return Number.isInteger(saved) && saved >= 1024 && saved <= 65535 ? saved : DEFAULT_LOCAL_PORT
+}
+
+export function persistLocalPort(store: Store, port: number): number {
+  const next = Math.trunc(Number(port))
+  if (!Number.isInteger(next) || next < 1024 || next > 65535) throw new Error('端口需要是 1024~65535 之间的整数')
+  store.set(KEYS.localPort, next)
+  return next
+}
+
+/* ---------------- 旧版迁移 ---------------- */
+
+interface LegacyNode {
+  id: string
+  name: string
+  uri: string
+  type: string
+}
+
+const LEGACY_PROTOCOLS: Record<string, ProxyProtocol | undefined> = {
+  ss: 'ss',
+  vmess: 'vmess',
+  vless: 'vless',
+  trojan: 'trojan',
+  hysteria2: 'hysteria2',
+  hy2: 'hysteria2',
+  tuic: 'tuic',
+  socks5: 'socks5',
+  socks: 'socks5',
+  http: 'http',
+  https: 'https',
+}
+
+/**
+ * 从旧版升级：只建好空 Profile 与策略组模板，不搬旧节点。
+ *
+ * 旧版（proxyClient）里那些节点是用户早期手贴的链接，多半已经过期或来自临时机场；
+ * 与其搬一堆脏数据（还混着「剩余流量 / 到期 / 官网」这类说明行），不如让用户重新订阅，
+ * 一键拿到干净、带流量头信息的节点。旧 key 原样保留，回退老版本时数据还在。
+ *
+ * 策略组模板（🚀 节点选择 / ⚡ 自动测速 / 🤖 AI 服务…）保留：它们是结构不是数据，
+ * 订阅同步时 syncGroupMembers 会把节点自动填进对应组。
+ */
+export function ensureMigrated(store: Store): { migrated: boolean; legacy: LegacyNode[] } {
+  if (store.get(KEYS.migrated)) return { migrated: false, legacy: [] }
+  const legacy = (store.get(KEYS.legacyNodes, []) as LegacyNode[]) ?? []
+
+  const profiles = listProfiles(store)
+  if (!profiles.length) {
+    const profile: ProxyProfileRecord = {
+      id: 'default',
+      name: '默认配置',
+      updatedAt: Date.now(),
+      subscriptionIds: [],
+      localNodeIds: [],
+      policyGroups: structuredClone(DEFAULT_POLICY_GROUPS),
+      customRules: [],
+      ruleSets: structuredClone(DEFAULT_RULESETS),
+      dns: { ...DEFAULT_DNS },
+      mitm: { ...DEFAULT_MITM },
+      tun: { ...DEFAULT_TUN },
+    }
+    store.set(KEYS.profiles, [profile])
+    store.set(KEYS.activeProfile, profile.id)
+  }
+
+  // 旧节点不再搬进来，所以「上次选中节点」也一并作废；出站模式与端口沿用旧值
+  if (!store.get(KEYS.routeMode) && store.get(KEYS.legacyMode)) store.set(KEYS.routeMode, store.get(KEYS.legacyMode))
+  if (!store.get(KEYS.localPort) && store.get(KEYS.legacyPort)) store.set(KEYS.localPort, store.get(KEYS.legacyPort))
+
+  store.set(KEYS.migrated, true)
+  return { migrated: true, legacy }
+}
+
+/**
+ * 清理「旧版迁移残留」的节点：早期版本的 ensureMigrated 把 proxy-client-nodes 全搬进了新表。
+ * 用户已决定丢掉这批旧数据、重新订阅，所以这里按旧 key 里的 id 把它们删掉。
+ * 只删 id 对得上的条目，不碰之后通过订阅 / 手工导入新增的节点。
+ * 返回删除数量（>0 时调用方需要重载内核，让组里不再挂着已删的出站）。
+ */
+const LEGACY_PURGED_KEY = 'proxy-legacy-nodes-purged'
+
+export function purgeLegacyMigratedNodes(store: Store): number {
+  // 只跑一次：之后用户重新订阅很可能拿到相同 id（id 是链接哈希），再删会误伤新节点
+  if (store.get(LEGACY_PURGED_KEY)) return 0
+  store.set(LEGACY_PURGED_KEY, true)
+  const legacy = (store.get(KEYS.legacyNodes, []) as LegacyNode[]) ?? []
+  if (!legacy.length) return 0
+  const legacyIds = new Set(legacy.map((item) => item.id).filter(Boolean))
+  const nodes = listNodes(store)
+  const kept = nodes.filter((node) => !legacyIds.has(node.id))
+  const removed = nodes.length - kept.length
+  if (removed > 0) {
+    replaceNodes(store, kept)
+    const active = getActiveNodeTag(store)
+    if (active && legacyIds.has(active)) store.delete('proxy-active-node')
+    // Profile 的 localNodeIds 同步去掉
+    store.set(
+      KEYS.profiles,
+      listProfiles(store).map((profile) => ({
+        ...profile,
+        localNodeIds: profile.localNodeIds.filter((id) => !legacyIds.has(id)),
+      })),
+    )
+  }
+  return removed
+}
+
+export function getActiveNodeTag(store: Store): string | undefined {
+  return store.get('proxy-active-node') as string | undefined
+}
+
+export function setActiveNodeTag(store: Store, tag: string): void {
+  store.set('proxy-active-node', tag)
+}
+
+/* ---------------- 汇总 ---------------- */
+
+export function summary(store: Store): ProxyConfigSummary {
+  const profile = activeProfile(store)
+  return {
+    profiles: listProfiles(store),
+    subscriptions: listSubscriptions(store),
+    nodes: listNodes(store),
+    activeProfileId: profile?.id ?? '',
+  }
+}
+
+/** 保证节点的 outbound 已解析（迁移或手工写坏的条目） */
+export function nodeHasOutbound(node: ProxyNode): boolean {
+  return Boolean(node.outbound && Object.keys(node.outbound).length > 0)
+}

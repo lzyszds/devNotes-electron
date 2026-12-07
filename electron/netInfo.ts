@@ -1,6 +1,6 @@
 import https from 'https'
 import os from 'os'
-import { fetchViaNet } from './proxy'
+import { fetchViaNet } from './netFetch'
 
 /*
  * 本机网络信息：网卡地址（读系统接口，不联网）与公网出口 IP（需要请求外部服务）。

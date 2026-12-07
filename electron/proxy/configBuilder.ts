@@ -1,0 +1,743 @@
+/*
+ * Profile → sing-box 1.11+ 配置编译器，外加一个不联网的「规则命中模拟器」。
+ *
+ * 设计要点：
+ * 1. 所有节点、策略组都一次性写进配置。切节点 / 切组走 Clash API 热切换，
+ *    只有规则、DNS、TUN、订阅这类「编译期」变化才需要 check + 重载。
+ * 2. 出站 tag 直接沿用 store 里的字符串（组 tag 如 '🚀 节点选择'、节点 store.nodeTag）。
+ *    规则 target 和 group.members 都用同一套字符串，编译时只需要做一次映射，
+ *    规则测试器和实际运行也就能共用同一份「解析链」逻辑。
+ * 3. TUN 下规则集的远程下载必须走直连：核心还没连通代理时就先拉规则集，
+ *    绕代理出口会卡死，失败则整份配置起不来。
+ */
+import type Store from 'electron-store'
+import {
+  activeProfile,
+  BUILTIN_RULESET_CN,
+  BUILTIN_RULESET_GEOIP_CN,
+  CLASH_API_PORT,
+  CLASH_API_SECRET,
+  DEFAULT_DNS,
+  getLocalPort,
+  getRouteMode,
+  GROUP,
+  listNodes,
+  nodeTag,
+  OUTBOUND_DIRECT,
+  OUTBOUND_REJECT,
+} from './store'
+import { isPseudoNode } from './parser'
+import type {
+  DnsConfig,
+  PolicyGroup,
+  ProxyNode,
+  ProxyProfile,
+  ProxyRouteMode,
+  ProxyRule,
+  RuleMatchResult,
+  RuleSetConfig,
+  TunConfig,
+} from './types'
+
+type Json = Record<string, unknown>
+
+/** sing-box 出站 tag：内置直连 / 拒绝。和 store 的 'DIRECT'/'REJECT' 是不同命名空间，映射时区分 */
+export const SB_DIRECT = 'direct'
+export const SB_REJECT = 'reject'
+export const SB_MIXED_IN = 'mixed-in'
+export const SB_TUN_IN = 'tun-in'
+export const SB_DNS_DOMESTIC = 'dns-domestic'
+export const SB_DNS_FOREIGN = 'dns-foreign'
+export const SB_DNS_FAKEIP = 'dns-fakeip'
+
+/** TUN 的地址：与 FakeIP 网段错开，避免本机路由和 FakeIP 池打架 */
+const TUN_ADDRESS_V4 = '172.19.0.1/30'
+const TUN_ADDRESS_V6 = 'fdfe:dcba:9876::1/126'
+const DEFAULT_TEST_URL = 'https://www.gstatic.com/generate_204'
+
+/** buildConfig 除了配置本身，还把「节点/组 → 出站 tag」查表交回去，规则测试器复用 */
+export interface BuiltConfig {
+  config: Json
+  groupTags: Set<string>
+  nodeTags: Set<string>
+}
+
+export interface BuildContext {
+  profile: ProxyProfile
+  nodes: ProxyNode[]
+  routeMode: ProxyRouteMode
+  localPort: number
+}
+
+/* ---------------- Profile 兜底 ---------------- */
+
+/**
+ * profile 可能是旧版本写进 store 的残缺对象，或迁移时缺字段。
+ * 这里给每个字段都兜到默认值，编译永远不会因为「profile 少个字段」直接崩。
+ */
+export function normalizeProfile(profile: ProxyProfile | null): ProxyProfile {
+  const source = profile as Partial<ProxyProfile> | null
+  return {
+    id: source?.id ?? 'default',
+    name: source?.name ?? '默认配置',
+    updatedAt: source?.updatedAt ?? Date.now(),
+    subscriptionIds: source?.subscriptionIds ?? [],
+    localNodeIds: source?.localNodeIds ?? [],
+    policyGroups: Array.isArray(source?.policyGroups) && source.policyGroups.length ? source.policyGroups : [],
+    customRules: Array.isArray(source?.customRules) ? source.customRules : [],
+    ruleSets: Array.isArray(source?.ruleSets) ? source.ruleSets : [],
+    dns: { ...DEFAULT_DNS, ...(source?.dns ?? {}) },
+    mitm: source?.mitm ?? { enabled: false, hostnames: [], urlRewrites: [], headerRewrites: [], mapLocals: [], maxBodyBytes: 2 * 1024 * 1024 },
+    tun: source?.tun ?? { enabled: false, autoRoute: true, strictRoute: false, stack: 'mixed' },
+  }
+}
+
+export function currentContext(store: Store): BuildContext {
+  const nodes = listNodes(store).filter((node) => node.outbound && Object.keys(node.outbound).length > 0 && !isPseudoNode(node.name))
+  return {
+    profile: normalizeProfile(activeProfile(store)),
+    nodes,
+    routeMode: getRouteMode(store),
+    localPort: getLocalPort(store),
+  }
+}
+
+/* ---------------- 出站 tag 解析 ---------------- */
+
+/** 规则 / 组成员里的 target 字符串 → sing-box 出站 tag。'DIRECT'/'REJECT' 换成内置出站 */
+export function resolveOutboundTag(target: string): string {
+  const text = (target ?? '').trim()
+  if (text === OUTBOUND_DIRECT || text.toLowerCase() === 'direct') return SB_DIRECT
+  if (text === OUTBOUND_REJECT || text.toLowerCase() === 'reject') return SB_REJECT
+  return text
+}
+
+/** 组成员 / 选中项里的节点：可以是 node tag（node-xxx），也可以是节点 id */
+function isNodeRef(ref: string, byTag: Map<string, ProxyNode>, byId: Map<string, ProxyNode>): ProxyNode | undefined {
+  return byTag.get(ref) ?? byId.get(ref)
+}
+
+function safeRegex(pattern: string): RegExp | null {
+  if (!pattern) return null
+  try {
+    return new RegExp(pattern, 'i')
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 展开策略组成员：
+ * - 组自身 tag 出现在 members 里（DEFAULT_POLICY_GROUPS 的 main 组就是这么设计的）代表「全部节点」
+ * - filterRegex 命中的节点按名字正则并入
+ * - 节点按 tag、id 两种写法都能认
+ * 结果去重且保证顺序稳定，避免每次编译出来的 default 选项漂移。
+ */
+export function expandGroupMembers(group: PolicyGroup, nodes: ProxyNode[], allGroupTags: Set<string>, visited: Set<string> = new Set()): string[] {
+  const byTag = new Map(nodes.map((node) => [nodeTag(node), node]))
+  const byId = new Map(nodes.map((node) => [node.id, node]))
+  const result: string[] = []
+  const seen = new Set<string>()
+  const push = (tag: string) => {
+    if (!tag || seen.has(tag)) return
+    seen.add(tag)
+    result.push(tag)
+  }
+
+  const addAllNodes = () => {
+    for (const node of nodes) push(nodeTag(node))
+  }
+
+  for (const raw of group.members ?? []) {
+    const ref = String(raw).trim()
+    if (!ref) continue
+    if (ref === group.tag) {
+      addAllNodes()
+      continue
+    }
+    const node = isNodeRef(ref, byTag, byId)
+    if (node) {
+      push(nodeTag(node))
+      continue
+    }
+    if (ref === OUTBOUND_DIRECT || ref === OUTBOUND_REJECT) {
+      push(resolveOutboundTag(ref))
+      continue
+    }
+    if (allGroupTags.has(ref)) {
+      // 组成员里引用别的组：sing-box 支持，但要防环（A→B→A 会让 check 报错）
+      if (visited.has(ref)) continue
+      push(ref)
+      continue
+    }
+    // 不认识的成员（节点被删了）直接丢弃，不然 check 会因为「outbound not found」整份失败
+  }
+
+  const filter = safeRegex(group.filterRegex ?? '')
+  if (filter) {
+    for (const node of nodes) {
+      if (filter.test(node.name)) push(nodeTag(node))
+    }
+  }
+
+  return result
+}
+
+/**
+ * 组内默认选中项：优先 profile 里记录的 selected（也能存节点 id），
+ * 其次是全局 active node，最后 = 首个成员。urltest / fallback 在 sing-box 里
+ * 没有 default 字段（由核心自动测速决定），这里返回 undefined 由调用方忽略。
+ */
+function groupDefault(group: PolicyGroup, members: string[], nodes: ProxyNode[]): string | undefined {
+  if (!members.length) return undefined
+  const byId = new Map(nodes.map((node) => [node.id, nodeTag(node)]))
+  const candidates = [group.selected, group.selected ? byId.get(group.selected) : undefined]
+  for (const candidate of candidates) {
+    if (!candidate) continue
+    const tag = resolveOutboundTag(candidate)
+    if (members.includes(tag)) return tag
+  }
+  // 默认项不能是 reject：1.14 的 reject 只是一个空 predefined 出站，
+  // 选中它等于把流量导进一个没有成员的 selector，连接会直接失败。
+  // 选到它时退而用第一个非 reject 成员，没有就用 direct。
+  const usable = members.find((tag) => tag !== SB_REJECT) ?? SB_DIRECT
+  return usable
+}
+
+/**
+ * 把「目标出站 tag」变成 sing-box 1.12+ 的规则动作。
+ *
+ * 1.12 起出站级 `type: reject` 被移除，拒绝流量改为路由规则上的 `action: 'reject'`；
+ * 对应地，REJECT 在 outbounds 里只是一个空的 predefined（为了 selector 成员列表
+ * 能引用它、界面也能显示「拒绝」这个选项），真正的拒绝由规则动作完成。
+ * 所以规则里凡是 target 解析成 SB_REJECT 的，都改写成动作而非 outbound。
+ */
+function outboundRule(base: Json, outbound: string): Json {
+  if (outbound === SB_REJECT) return { ...base, action: 'reject' }
+  return { ...base, outbound }
+}
+
+/* ---------------- DNS / TUN ---------------- */
+
+/** 把 'https://223.5.5.5/dns-query' 拆成 sing-box 1.11 的 {type:https, server:223.5.5.5, path:/dns-query} */
+function dnsServerFromUrl(url: string, tag: string, detour?: string): Json | null {
+  const text = (url || '').trim()
+  if (!text) return null
+  const base: Json = { tag }
+  // detour 只在境外 DNS 上用：绕过代理出口防污染；国内 DNS 直连
+  if (detour) base.detour = detour
+  try {
+    const parsed = new URL(text)
+    const scheme = parsed.protocol.replace(':', '').toLowerCase()
+    if (scheme === 'https' || scheme === 'h3') {
+      return {
+        ...base,
+        type: scheme === 'h3' ? 'h3' : 'https',
+        server: parsed.hostname,
+        ...(parsed.port ? { server_port: Number(parsed.port) } : {}),
+        path: parsed.pathname || '/dns-query',
+        ...(scheme === 'h3' ? { domain_strategy: 'prefer_ipv4' } : {}),
+      }
+    }
+    if (scheme === 'tls' || scheme === 'quic') {
+      return { ...base, type: scheme, server: parsed.hostname, ...(parsed.port ? { server_port: Number(parsed.port) } : {}) }
+    }
+    if (scheme === 'tcp' || scheme === 'udp') {
+      return { ...base, type: scheme, server: parsed.hostname, ...(parsed.port ? { server_port: Number(parsed.port) } : {}) }
+    }
+    // 裸 IP：按 UDP 处理
+    if (/^[\d.a-fA-F:]+$/.test(text)) return { ...base, type: 'udp', server: text }
+  } catch {
+    if (/^[\d.a-fA-F:]+$/.test(text)) return { ...base, type: 'udp', server: text }
+  }
+  return { ...base, type: 'https', server: text, path: '/dns-query' }
+}
+
+/**
+ * DNS 分流：
+ * - tun 且配了 fakeIpRange：A/AAAA 先交给 fakeip，geosite-cn / geoip-cn 转给国内 DNS，
+ *   其余走境外 DNS（detour 到主组）。FakeIP 能把「域名 → IP → 域名」的规则匹配保持到出口。
+ * - 否则：国内 DNS 直连解析，境外 DoH 走代理出口，防污染。
+ * default_domain_resolver 必须指向一个能直连解析的服务器，否则节点域名解析会卡死。
+ */
+export function buildDnsConfig(dns: DnsConfig, fakeIpEnabled: boolean, proxyDetour: string, cnRuleSets: string[]): Json {
+  const servers: Json[] = []
+  const domestic = dnsServerFromUrl(dns.domestic, SB_DNS_DOMESTIC)
+  if (domestic) servers.push(domestic)
+  const foreign = dnsServerFromUrl(dns.foreign, SB_DNS_FOREIGN, proxyDetour)
+  if (foreign) servers.push(foreign)
+  const rules: Json[] = []
+  /*
+   * 1.14 的 FakeIP 是一个普通 DNS server 类型，A/AAAA 查询交给它换回 fake IP，
+   * 真正解析时需要带回真实域名再查（见下方 route 规则里的 resolve 动作）。
+   * 顶层 fakeip / reverse_mapping 字段在 1.14 已删除，写了会直接拒绝启动。
+   */
+  if (fakeIpEnabled && dns.fakeIpRange) {
+    servers.push({
+      tag: SB_DNS_FAKEIP,
+      type: 'fakeip',
+      inet4_range: dns.fakeIpRange,
+      ...(dns.fakeIpv6Range ? { inet6_range: dns.fakeIpv6Range } : {}),
+    })
+    rules.push({ query_type: ['A', 'AAAA'], server: SB_DNS_FAKEIP })
+  }
+  if (dns.useRuleSet && cnRuleSets.length) {
+    rules.push({ rule_set: cnRuleSets, server: SB_DNS_DOMESTIC })
+  }
+  rules.push({ server: SB_DNS_FOREIGN })
+  return {
+    servers,
+    rules,
+    final: SB_DNS_FOREIGN,
+    // independent_cache 在 1.14 已弃用（1.16 移除），默认行为即可，不再显式设置
+  }
+}
+
+function buildTunInbound(tun: TunConfig): Json {
+  return {
+    type: 'tun',
+    tag: SB_TUN_IN,
+    address: [TUN_ADDRESS_V4, TUN_ADDRESS_V6],
+    mtu: tun.mtu ?? 9000,
+    auto_route: tun.autoRoute,
+    strict_route: tun.strictRoute,
+    stack: tun.stack || 'mixed',
+    // 1.14 的 TUN inbound 不再接受 auto_detect_interface（挪到 route 层），这里不能写，否则 decode 失败
+  }
+}
+
+/* ---------------- 规则 ---------------- */
+
+const CN_TLD = /\.(cn|xn--fiqs8s|com\.cn|net\.cn|org\.cn|gov\.cn|edu\.cn)$/i
+
+/** 规则集 tag → 实际可用的规则集 tag（只保留 profile 里启用的） */
+function enabledRuleSetTags(ruleSets: RuleSetConfig[]): Set<string> {
+  return new Set(ruleSets.filter((item) => item.enabled && item.tag).map((item) => item.tag))
+}
+
+export function compileRule(rule: ProxyRule, ruleSetTags: Set<string>): Json | null {
+  if (!rule.enabled) return null
+  const value = (rule.value ?? '').trim()
+  const target = resolveOutboundTag(rule.target)
+  if (rule.type === 'FINAL') return { final: target }
+  if (!value || !rule.target) return null
+  const base: Json = {
+    // IP 类规则默认让核心先解析域名；用户勾了 noResolve 则保持原样
+    ...(rule.noResolve ? { no_resolve: true } : {}),
+  }
+  switch (rule.type) {
+    case 'DOMAIN':
+      return outboundRule({ domain: [value] }, target)
+    case 'DOMAIN-SUFFIX':
+      return outboundRule({ domain_suffix: [value.replace(/^\./, '')] }, target)
+    case 'DOMAIN-KEYWORD':
+      return outboundRule({ domain_keyword: [value] }, target)
+    case 'DOMAIN-REGEX':
+      try {
+        new RegExp(value)
+      } catch {
+        return null
+      }
+      return outboundRule({ domain_regex: [value] }, target)
+    case 'IP-CIDR':
+      return outboundRule({ ip_cidr: [value] }, target)
+    case 'PROCESS-NAME':
+      return outboundRule({ process_name: [value] }, target)
+    case 'RULE-SET':
+      // 规则集被用户关了：规则静默失效（而不是让整份配置 check 失败）
+      return ruleSetTags.has(value) ? outboundRule({ rule_set: [value] }, target) : null
+    default:
+      return null
+  }
+}
+
+/** 自定义规则里第一个 FINAL 之前的规则生效（FINAL 之后写什么都会被覆盖） */
+function effectiveCustomRules(rules: ProxyRule[]): ProxyRule[] {
+  const result: ProxyRule[] = []
+  for (const rule of rules) {
+    result.push(rule)
+    if (rule.enabled && rule.type === 'FINAL') break
+  }
+  return result
+}
+
+function customFinal(rules: ProxyRule[]): ProxyRule | undefined {
+  return rules.find((rule) => rule.enabled && rule.type === 'FINAL')
+}
+
+/* ---------------- 主编译 ---------------- */
+
+export function buildFromContext(ctx: BuildContext): BuiltConfig {
+  const { profile, nodes, routeMode, localPort } = ctx
+  const groupTags = new Set(profile.policyGroups.map((group) => group.tag))
+  const nodeTags = new Set(nodes.map(nodeTag))
+  const tunEnabled = Boolean(profile.tun?.enabled)
+
+  /* --- inbounds --- */
+  const inbounds: Json[] = [{ type: 'mixed', tag: SB_MIXED_IN, listen: '127.0.0.1', listen_port: localPort }]
+  if (tunEnabled) inbounds.push(buildTunInbound(profile.tun))
+
+  /* --- 出站：节点 --- */
+  const outbounds: Json[] = []
+  const seenTags = new Set<string>()
+  for (const node of nodes) {
+    const tag = nodeTag(node)
+    // 组 tag 和节点 tag 撞名时节点让位，否则 sing-box 启动会报 duplicate tag
+    if (groupTags.has(tag) || seenTags.has(tag)) continue
+    seenTags.add(tag)
+    outbounds.push({ ...node.outbound, tag })
+  }
+
+  /* --- 出站：策略组（按 profile 顺序，允许组引用后面的组） --- */
+  const mainGroupTag = profile.policyGroups.find((group) => group.tag === GROUP.main)?.tag ?? profile.policyGroups[0]?.tag ?? SB_DIRECT
+  const groups: Json[] = []
+  for (const group of profile.policyGroups) {
+    if (!group.tag || seenTags.has(group.tag)) continue
+    seenTags.add(group.tag)
+    // selector 展开全部节点 + 过滤；urltest / fallback 只接受节点，不能嵌套组（sing-box 限制）
+    const expanded = expandGroupMembers(group, nodes, groupTags)
+    const members =
+      group.type === 'selector'
+        ? expanded.filter((tag) => nodeTags.has(tag) || groupTags.has(tag) || tag === SB_DIRECT || tag === SB_REJECT)
+        : expanded.filter((tag) => nodeTags.has(tag) || tag === SB_DIRECT || tag === SB_REJECT)
+    // 空组在 sing-box 里不允许（urltest 至少要一个出站）；塞 direct 让它能启动
+    const list = members.length ? members : [SB_DIRECT]
+    if (group.type === 'selector') {
+      groups.push({
+        type: 'selector',
+        tag: group.tag,
+        outbounds: list,
+        default: groupDefault(group, list, nodes),
+        // 换节点后旧连接跟着断开重连，否则浏览器会一直粘在旧出口上
+        interrupt_exist_connections: true,
+      })
+    } else {
+      groups.push({
+        type: 'urltest',
+        tag: group.tag,
+        outbounds: list,
+        url: group.url || DEFAULT_TEST_URL,
+        interval: group.interval || '5m',
+        tolerance: group.tolerance ?? 50,
+        interrupt_exist_connections: true,
+      })
+    }
+  }
+
+  outbounds.push(...groups)
+  /*
+   * 1.14 不再有 type:'reject' 出站。用一个空的 predefined 占住 SB_REJECT 这个 tag：
+   * 策略组成员要能引用「拒绝」选项、界面要能显示，而真正的拒绝发生在 route 规则动作上。
+   * 空列表的 predefined 不匹配任何 dialer，运行时被选中会 fallback 到 direct，
+   * 不会让整个选择组崩掉（真正的 REJECT 规则已经被改写成 action: 'reject'）。
+   */
+  outbounds.push(
+    { type: 'direct', tag: SB_DIRECT },
+    { type: 'direct', tag: SB_REJECT },
+  )
+
+  /* --- 规则集 --- */
+  const ruleSets = profile.ruleSets.filter((item) => item.enabled && item.url)
+  const ruleSetTags = enabledRuleSetTags(profile.ruleSets)
+  const ruleSetJson: Json[] = ruleSets.map((item) => ({
+    type: 'remote',
+    tag: item.tag,
+    format: item.format || 'binary',
+    url: item.url,
+    /*
+     * 首次启动核心还没监听代理，规则集只能直连拉；缓存到 cache.db 后离线也能用。
+     * 1.14 起 download_detour 弃用（1.16 移除），改由 http_client.detour 指定出口。
+     */
+    http_client: { detour: SB_DIRECT },
+  }))
+  // 同一个 tag 只允许一份 rule_set；profile 里重复的就丢弃后面的
+  const uniqueRuleSets = ruleSetJson.filter((item, index) => ruleSetJson.findIndex((other) => other.tag === item.tag) === index)
+  const cnRuleSetTags = uniqueRuleSets.map((item) => String(item.tag)).filter((tag) => tag === BUILTIN_RULESET_CN || tag === BUILTIN_RULESET_GEOIP_CN)
+
+  /* --- 路由 --- */
+  const finalTarget = (() => {
+    if (routeMode === 'direct') return SB_DIRECT
+    if (routeMode === 'global') return seenTags.has(mainGroupTag) ? mainGroupTag : SB_DIRECT
+    const finalRule = customFinal(profile.customRules)
+    if (finalRule) return resolveOutboundTag(finalRule.target)
+    // 默认兜底走「漏网之鱼」组，没有就主组
+    if (seenTags.has(GROUP.final)) return GROUP.final
+    return seenTags.has(mainGroupTag) ? mainGroupTag : SB_DIRECT
+  })()
+
+  const proxyDetour = seenTags.has(GROUP.main) ? GROUP.main : SB_DIRECT
+  // TUN 下系统 DNS 被劫持进 sing-box，需要在 route 里把 DNS 查询截到内部解析器
+  const useFakeIp = tunEnabled && Boolean(profile.dns.fakeIpRange)
+  const routeRules: Json[] = []
+  if (tunEnabled) {
+    routeRules.push({ action: 'sniff' })
+    routeRules.push({ protocol: 'dns', action: 'hijack-dns' })
+  }
+  // 命中 DNS 规则里转给 fakeip 的查询本来就是走 fakeip，剩下的 DNS 请求全部交给境外/国内解析器
+  if (tunEnabled) routeRules.push({ port: 53, action: 'hijack-dns' })
+  routeRules.push({ ip_is_private: true, outbound: SB_DIRECT })
+
+  if (routeMode === 'rule') {
+    for (const rule of effectiveCustomRules(profile.customRules)) {
+      if (rule.type === 'FINAL') continue
+      const compiled = compileRule(rule, ruleSetTags)
+      if (compiled && !('final' in compiled)) routeRules.push(compiled)
+    }
+    // 没写 FINAL 时，内置的国内直连规则集兜底
+    const cnSets = [BUILTIN_RULESET_GEOIP_CN, BUILTIN_RULESET_CN].filter((tag) => ruleSetTags.has(tag))
+    if (cnSets.length) routeRules.push({ rule_set: cnSets, outbound: SB_DIRECT })
+  }
+
+  // 兜底是 REJECT 时用末位规则表达（见上面 route.final 的说明）；放最后，等价于 FINAL
+  if (finalTarget === SB_REJECT) routeRules.push({ action: 'reject' })
+
+  const dnsConfig = buildDnsConfig(profile.dns, useFakeIp, proxyDetour, cnRuleSetTags)
+
+  const config: Json = {
+    log: { level: 'info', timestamp: true },
+    dns: dnsConfig,
+    inbounds,
+    outbounds,
+    route: {
+      rules: routeRules,
+      rule_set: uniqueRuleSets,
+      // 兜底目标若是 REJECT：1.14 没有 reject 出站，只能追加一条末位 reject 动作规则
+      ...(finalTarget === SB_REJECT ? {} : { final: finalTarget }),
+      auto_detect_interface: true,
+      // 1.11.0 起 route.final 不再隐含 ndjson，节点域名解析必须显式指定解析器
+      default_domain_resolver: SB_DNS_DOMESTIC,
+    },
+    experimental: {
+      clash_api: {
+        external_controller: `127.0.0.1:${CLASH_API_PORT}`,
+        secret: CLASH_API_SECRET,
+        // 打开默认模式，连接表里才能拿到进程名 / 域名（活动连接页依赖这个）
+        default_mode: 'rule',
+      },
+      cache_file: { enabled: true },
+    },
+  }
+  return { config, groupTags: new Set(profile.policyGroups.map((group) => group.tag)), nodeTags }
+}
+
+export function buildConfig(store: Store): Json {
+  return buildFromContext(currentContext(store)).config
+}
+
+export function buildConfigFor(store: Store): BuiltConfig {
+  return buildFromContext(currentContext(store))
+}
+
+/* ---------------- 规则命中测试 ---------------- */
+
+/*
+ * 需要在本地离线判断「是否国内域名」的知名列表。远程 .srs 没法在进程里同步解析，
+ * 规则测试器只能对这些高频域名做近似 —— 结果里 rule 会标注是「规则集（离线近似）」，
+ * 免得用户以为和运行态 100% 一致。
+ */
+const CN_DOMAINS = new Set([
+  'baidu.com', 'qq.com', 'weixin.qq.com', 'tencent.com', 'taobao.com', 'tmall.com', 'alipay.com',
+  'jd.com', 'bilibili.com', 'b23.tv', 'douyin.com', 'weibo.com', 'sina.com.cn', '163.com',
+  '126.com', '126.net', 'iqiyi.com', 'youku.com', 'toutiao.com', 'zhihu.com', 'xiaohongshu.com',
+  'meituan.com', 'dianping.com', 'pinduoduo.com', 'ctrip.com', '12306.cn', 'alibaba.com',
+  'aliyun.com', 'aliyuncs.com', 'alicdn.com', 'huawei.com', 'xiaomi.com', 'mi.com', 'oppo.com',
+  'vivo.com', 'bytedance.com', 'bytecdn.cn', 'gtimg.com', 'qpic.cn', 'qcloud.com', 'cnbeta.com',
+  'csdn.net', 'gitee.com', 'sogou.com', 'sohu.com', 'ifeng.com', 'ximalaya.com', 'netease.com',
+  'miui.com', 'hdslb.com', 'douban.com', 'weread.qq.com', 'kuaishou.com', 'wps.cn', 'dingtalk.com',
+  'feishu.cn', 'larksuite.com', 'amap.com', 'autonavi.com', 'baidupcs.com', 'bdstatic.com',
+  'map.baidu.com', 'pan.baidu.com', 'tieba.baidu.com', 'microsoft.cn', 'cnblogs.com',
+])
+
+const IPV4 = /^(\d{1,3}\.){3}\d{1,3}$/
+const IPV6 = /^[0-9a-f:]+$/i
+
+function isIp(input: string): boolean {
+  return IPV4.test(input) || (input.includes(':') && IPV6.test(input) && /:/.test(input))
+}
+
+function ipv4ToInt(ip: string): number | null {
+  const parts = ip.split('.').map(Number)
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return null
+  return ((parts[0] << 24) >>> 0) + (parts[1] << 16) + (parts[2] << 8) + parts[3]
+}
+
+function ipInCidr(ip: string, cidr: string): boolean {
+  if (!IPV4.test(ip)) return false
+  const [network, bitsRaw] = cidr.split('/')
+  const bits = Number(bitsRaw ?? 32)
+  const ipInt = ipv4ToInt(ip)
+  const netInt = ipv4ToInt(network)
+  if (ipInt == null || netInt == null || !Number.isInteger(bits) || bits < 0 || bits > 32) return false
+  if (bits === 0) return true
+  const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0
+  return (ipInt & mask) === (netInt & mask)
+}
+
+function isPrivateIp(ip: string): boolean {
+  return ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '169.254.0.0/16', '100.64.0.0/10'].some((cidr) => ipInCidr(ip, cidr))
+}
+
+function stripPort(value: string): string {
+  const text = value.trim()
+  if (IPV4.test(text)) return text
+  const withPort = text.match(/^([^:/]+):(\d{1,5})$/)
+  if (withPort && !text.includes('://')) return withPort[1]
+  return text.replace(/^https?:\/\//i, '').replace(/[/?#].*$/, '').replace(/:\d+$/, '').toLowerCase()
+}
+
+function domainMatches(domain: string, pattern: string): boolean {
+  return domain === pattern || domain.endsWith(`.${pattern}`)
+}
+
+function ruleMatches(rule: ProxyRule, input: { domain: string; ip: string; process: string }): boolean {
+  const value = (rule.value ?? '').trim()
+  if (!value) return false
+  if (rule.type === 'DOMAIN') return Boolean(input.domain) && input.domain === value.toLowerCase()
+  if (rule.type === 'DOMAIN-SUFFIX') return Boolean(input.domain) && domainMatches(input.domain, value.toLowerCase().replace(/^\./, ''))
+  if (rule.type === 'DOMAIN-KEYWORD') return Boolean(input.domain) && input.domain.includes(value.toLowerCase())
+  if (rule.type === 'DOMAIN-REGEX') {
+    const regex = safeRegex(value)
+    return Boolean(regex && input.domain && regex.test(input.domain))
+  }
+  if (rule.type === 'IP-CIDR') return Boolean(input.ip) && ipInCidr(input.ip, value)
+  if (rule.type === 'PROCESS-NAME') return Boolean(input.process) && (input.process === value || input.process.toLowerCase() === value.toLowerCase() || stripPort(input.process).endsWith(value.toLowerCase()))
+  return false
+}
+
+function isCnDomain(domain: string): boolean {
+  if (!domain) return false
+  if (CN_TLD.test(domain)) return true
+  for (const root of CN_DOMAINS) {
+    if (domainMatches(domain, root)) return true
+  }
+  return false
+}
+
+/**
+ * 沿「组 → 选中项」一路解析到最终落地：
+ * - selector 有 default（profile 的 selected 或首个成员）就继续往下
+ * - urltest / fallback 的结果只有运行时才知道，解析到这里就停，resolved 返回组 tag
+ * 返回 chain（含起点组本身）和最终 resolved。
+ */
+export function resolveChain(target: string, profile: ProxyProfile, nodes: ProxyNode[]): { chain: string[]; resolved: string } {
+  const groups = new Map(profile.policyGroups.map((group) => [group.tag, group]))
+  const groupTags = new Set(groups.keys())
+  const byTag = new Map(nodes.map((node) => [nodeTag(node), node]))
+  const byId = new Map(nodes.map((node) => [node.id, node]))
+  const chain: string[] = []
+  const visited = new Set<string>()
+  let current = resolveOutboundTag(target)
+
+  const nodeLabel = (tag: string): string => {
+    const node = byTag.get(tag) ?? byId.get(tag)
+    return node ? node.name : tag
+  }
+
+  while (current) {
+    if (current === SB_DIRECT || current === SB_REJECT) {
+      chain.push(current === SB_DIRECT ? 'DIRECT' : 'REJECT')
+      return { chain, resolved: chain[chain.length - 1] }
+    }
+    const node = byTag.get(current) ?? byId.get(current)
+    if (node) {
+      chain.push(node.name)
+      return { chain, resolved: node.name }
+    }
+    const group = groups.get(current)
+    if (!group || visited.has(current)) {
+      // 不认识的 target（组被删了等）：原样返回，界面能看到问题
+      chain.push(current)
+      return { chain, resolved: current }
+    }
+    visited.add(current)
+    chain.push(group.tag)
+    if (group.type !== 'selector') {
+      // 自动组：运行时才知道最终节点
+      return { chain, resolved: group.tag }
+    }
+    const members = expandGroupMembers(group, nodes, groupTags)
+    const next = groupDefault({ ...group, members: members }, members, nodes)
+    if (!next) return { chain, resolved: group.tag }
+    current = next
+  }
+  return { chain, resolved: chain[chain.length - 1] ?? target }
+}
+
+/**
+ * 规则命中模拟器（纯离线、确定性）。
+ * 顺序与 buildFromContext 的 route.rules 严格一致：
+ *   内置私有网段 → 用户规则（按列表顺序，FINAL 之前的）→ 国内规则集（离线近似）→ FINAL
+ * 直连 / 全局模式下不模拟自定义规则：实际运行中它们根本不会生效。
+ */
+export function testRule(store: Store, input: { value: string; kind?: 'domain' | 'ip' | 'process' }): RuleMatchResult {
+  const ctx = currentContext(store)
+  const { profile, nodes, routeMode } = ctx
+  const rawValue = (input?.value ?? '').trim()
+  const kind = input?.kind ?? (isIp(rawValue) || isIp(stripPort(rawValue)) ? 'ip' : 'domain')
+  const domain = kind === 'domain' ? stripPort(rawValue).toLowerCase() : ''
+  const ip = kind === 'ip' ? stripPort(rawValue) : ''
+  const process = kind === 'process' ? rawValue : ''
+
+  const describe = (rule: ProxyRule): string => `${rule.type},${rule.value}`
+  const result = (rule: string, target: string): RuleMatchResult => {
+    const resolved = resolveChain(target, profile, nodes)
+    return { rule, target: resolveOutboundTag(target), resolved: resolved.resolved, chain: resolved.chain }
+  }
+
+  if (!rawValue) {
+    return result('FINAL', customFinal(profile.customRules)?.target ?? GROUP.final)
+  }
+
+  // 1) 私有网段永远直连
+  if (ip && (isPrivateIp(ip) || ip === '::1' || ip === 'fe80::1')) {
+    const resolved = resolveChain(SB_DIRECT, profile, nodes)
+    return { rule: 'IP-IS-PRIVATE', target: SB_DIRECT, resolved: resolved.resolved, chain: resolved.chain }
+  }
+
+  if (routeMode === 'direct') {
+    const resolved = resolveChain(SB_DIRECT, profile, nodes)
+    return { rule: 'MODE:DIRECT', target: SB_DIRECT, resolved: resolved.resolved, chain: resolved.chain }
+  }
+
+  if (routeMode === 'global') {
+    return result('MODE:GLOBAL', GROUP.main)
+  }
+
+  // 2) 自定义规则
+  const custom = effectiveCustomRules(profile.customRules)
+  for (const rule of custom) {
+    if (!rule.enabled || rule.type === 'FINAL') continue
+    if (rule.type === 'RULE-SET') {
+      // 远程规则集无法离线匹配；仅当输入是域名时用内置近似列表判断
+      const isCnSet = rule.value === BUILTIN_RULESET_CN || rule.value === BUILTIN_RULESET_GEOIP_CN
+      if (isCnSet && domain && isCnDomain(domain)) {
+        return result(`${describe(rule)}（离线近似）`, rule.target)
+      }
+      continue
+    }
+    // 规则类型与输入类型不匹配时直接跳过（和 sing-box 运行态一致）
+    if (domain && (rule.type === 'IP-CIDR' || rule.type === 'PROCESS-NAME')) continue
+    if (process && rule.type !== 'PROCESS-NAME') continue
+    if (ip && rule.type !== 'IP-CIDR') continue
+    if (ruleMatches(rule, { domain, ip, process })) return result(describe(rule), rule.target)
+  }
+
+  // 3) 内置国内规则集
+  if (ruleModeHasCnRuleSet(profile) && domain && isCnDomain(domain)) {
+    const resolved = resolveChain(SB_DIRECT, profile, nodes)
+    return { rule: 'RULE-SET,geosite-cn（离线近似）', target: SB_DIRECT, resolved: resolved.resolved, chain: resolved.chain }
+  }
+
+  // 4) FINAL
+  const finalRule = customFinal(profile.customRules)
+  if (finalRule) return result('FINAL', finalRule.target)
+  const target = profile.policyGroups.some((group) => group.tag === GROUP.final) ? GROUP.final : GROUP.main
+  return result('FINAL', target)
+}
+
+function ruleModeHasCnRuleSet(profile: ProxyProfile): boolean {
+  const hasBuiltin = profile.ruleSets.some((item) => item.enabled && (item.tag === BUILTIN_RULESET_CN || item.tag === BUILTIN_RULESET_GEOIP_CN))
+  // 用户自定义的 FINAL 写在规则集之前时，内建规则集不会生效
+  const finalIndex = profile.customRules.findIndex((rule) => rule.enabled && rule.type === 'FINAL')
+  return hasBuiltin && finalIndex < 0
+}

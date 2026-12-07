@@ -21,7 +21,11 @@ import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-const VERSION = '1.10.7'
+/*
+ * 内核版本。1.11 起迁移到新版 DNS / route 规则字段（旧 geoip/geosite 字段移除、
+ * FakeIP 与 TUN 配置结构变化），代理工作台按 1.11+ 的配置结构编写，不要降回 1.10。
+ */
+const VERSION = '1.14.8'
 const RELEASE_HOST = `https://github.com/SagerNet/sing-box/releases/download/v${VERSION}`
 // 空字符串代表直连 GitHub；后面几个是国内常用反代，直连失败时依次尝试
 const MIRRORS = ['', 'https://ghfast.top/', 'https://gh-proxy.com/', 'https://ghproxy.net/']

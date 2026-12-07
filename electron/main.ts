@@ -11,9 +11,23 @@ import {
   setProxyConfig,
   testGoogleTranslate,
   type ProxyConfig,
-} from './proxy'
+} from './netFetch'
 import { getSystemProxy, setSystemProxy, type SystemProxyConfig } from './systemProxy'
-import { addNodes, getProxyState, importSubscription, removeNode, selectNode, startProxy, stopProxy, testLatency, updateLocalPort, updateRouteMode, shutdownProxy, type ProxyRouteMode } from './proxyClient'
+/*
+ * 代理工作台（Proxies）。旧的 proxyClient.ts 被整体替换为 electron/proxy/ 子系统：
+ * 内核、订阅、规则、TUN、MITM 都归它管，这里只引入入口：IPC 安装、退出清理、托盘动作。
+ */
+import {
+  installProxyIpc,
+  initializeProxySystem,
+  shutdownProxySystem,
+  getTraySnapshot,
+  getTraySpeed,
+  setTraySpeedWanted,
+  proxyActions,
+  copyTerminalCommand,
+} from './proxy'
+import { buildProxyTrayItems } from './proxy/tray'
 import { migrateUserDataIfNeeded } from './migrateUserData'
 import {
   isBulkKey,
@@ -266,6 +280,8 @@ const streamHandles = new Map<string, { abort: () => void }>()
 migrateUserDataIfNeeded()
 registerClipProtocolScheme()
 migrateBulkKeysFromConfigSync()
+// 代理子系统：清掉与当前内核版本不符的旧二进制缓存（真正的安装 / 启动在 startProxy 时做）
+initializeProxySystem()
 
 const store = new Store()
 
@@ -1232,7 +1248,12 @@ function closeClipboardWindow(): void {
  * 再 focus() 拿到焦点，否则窗口只在后面闪一下。窗口还没建出来时
  * 要等 did-finish-load 再发跳转指令，否则消息发出去没人接。
  */
-async function focusWindowAndOpenTool(toolId: string): Promise<void> {
+async function focusWindowAndOpenTool(
+  toolId: string,
+  options?: { suiteSubTool?: string },
+): Promise<void> {
+  // 带参数时发对象，渲染层 preload 两种都认（见 preload 的 onToolOpenRequest）
+  const payload = options?.suiteSubTool ? { toolId, suiteSubTool: options.suiteSubTool } : toolId
   if (!mainWindow) {
     // createMainWindow 是通过副作用给 mainWindow 赋值的，TS 的控制流分析
     // 不认这一点，会把这里的 mainWindow 一直当成 null（进而提示 never），
@@ -1240,14 +1261,14 @@ async function focusWindowAndOpenTool(toolId: string): Promise<void> {
     createMainWindow()
     const created = mainWindow as BrowserWindow | null
     created?.webContents.once('did-finish-load', () => {
-      created.webContents.send('tool:open-request', toolId)
+      created.webContents.send('tool:open-request', payload)
     })
     return
   }
   if (mainWindow.isMinimized()) mainWindow.restore()
   mainWindow.show()
   mainWindow.focus()
-  mainWindow.webContents.send('tool:open-request', toolId)
+  mainWindow.webContents.send('tool:open-request', payload)
 }
 
 // 从命令行参数中提取可打开的 Markdown 文件路径
@@ -1523,7 +1544,7 @@ const TRAY_STATUS_KEY = 'tray-status'
  * 托盘状态栏显示模式。只保留五种：账户/内存信息都由「两行仪表」覆盖，
  * 单独的「仅内存」「行情」和旧 pnl_mem 都已下线，读旧配置时归到最近的模式。
  */
-export type TrayTitleMode = 'dual' | 'mem_cpu' | 'equity' | 'pnl' | 'none'
+export type TrayTitleMode = 'dual' | 'mem_cpu' | 'net' | 'equity' | 'pnl' | 'none'
 
 export interface TrayStatusConfig {
   /** 是否在托盘显示状态 */
@@ -1558,7 +1579,7 @@ let lastMemStat: MemoryQuickStat | null = null
 const normalizeTrayTitleMode = (mode: unknown): TrayTitleMode => {
   if (mode === 'pnl_mem' || mode === 'ticker') return 'dual'
   if (mode === 'memory') return 'mem_cpu'
-  return (['dual', 'pnl', 'equity', 'mem_cpu', 'none'] as const).includes(mode as any)
+  return (['dual', 'pnl', 'equity', 'mem_cpu', 'net', 'none'] as const).includes(mode as any)
     ? (mode as TrayTitleMode)
     : 'dual'
 }
@@ -1583,6 +1604,15 @@ function saveAndApplyTrayConfig(patch: Partial<TrayStatusConfig>) {
   applyTrayStatusPolling()
 }
 
+/**
+ * 托盘「常用工具直达」：唤起主窗口并切到指定工具页。
+ * suiteSubTool 用于电脑配置这类大模块里的子工具（渲染层收到后先落 uiPrefs 再切页）。
+ * 走 focusWindowAndOpenTool 的窗口生命周期，首次启动时等 did-finish-load 再发指令。
+ */
+function openToolFromTray(toolId: string, suiteSubTool?: string): void {
+  void focusWindowAndOpenTool(toolId, suiteSubTool ? { suiteSubTool } : undefined)
+}
+
 function navigateToMarketBoard(symbol?: string) {
   if (!mainWindow || mainWindow.isDestroyed()) {
     createMainWindow()
@@ -1601,21 +1631,77 @@ function navigateToMarketBoard(symbol?: string) {
 function buildTrayMenuTemplate(cfg: TrayStatusConfig, memStat?: MemoryQuickStat | null): Electron.MenuItemConstructorOptions[] {
   const items: Electron.MenuItemConstructorOptions[] = []
 
-  // 1. 系统内存：彻底换行显示，解决单行过宽被拉长的问题
+  /*
+   * 0. 代理快捷控制：状态行 + 开关 + 出站模式 + TUN/MITM + 策略组节点切换。
+   * 用同步快照构建（菜单渲染不能 await），动作全部转给 electron/proxy 的编排函数。
+   * 失败不弹窗：结果会经状态推送回到界面与托盘标题。
+   */
+  try {
+    const snapshot = getTraySnapshot(store)
+    items.push(
+      ...buildProxyTrayItems({
+        deps: {
+          getRuntimeState: () => snapshot.state,
+          getConfigSummary: () => snapshot.summary,
+          start: () => proxyActions.start(store).then(() => renderTrayTitleAndMenu(readTrayStatusConfig(), lastMemStat)),
+          stop: () => proxyActions.stop(store).then(() => renderTrayTitleAndMenu(readTrayStatusConfig(), lastMemStat)),
+          setRouteMode: (mode) => proxyActions.setRouteMode(store, mode).then(() => renderTrayTitleAndMenu(readTrayStatusConfig(), lastMemStat)),
+          setTunEnabled: (enabled) => proxyActions.setTunEnabled(store, enabled).then(() => renderTrayTitleAndMenu(readTrayStatusConfig(), lastMemStat)),
+          setMitmEnabled: (enabled) => proxyActions.setMitmEnabled(store, enabled).then(() => renderTrayTitleAndMenu(readTrayStatusConfig(), lastMemStat)),
+          selectNode: (groupTag, nodeTag) => proxyActions.selectNode(store, groupTag, nodeTag).then(() => renderTrayTitleAndMenu(readTrayStatusConfig(), lastMemStat)),
+          copyTerminalCommand: (port) => {
+            copyTerminalCommand(port)
+          },
+          openWorkbench: () => openToolFromTray('network-proxy'),
+        },
+      }),
+      { type: 'separator' },
+    )
+  } catch (error) {
+    // 构建失败也不能让整块代理项凭空消失：至少留一行状态 + 打开工作台，
+    // 否则用户只会看到菜单里根本没有代理，不知道发生了什么
+    console.error('[tray] proxy menu build failed', error)
+    items.push(
+      { label: '代理：状态不可用', enabled: false },
+      { label: '打开代理工作台…', click: () => openToolFromTray('network-proxy') },
+      { type: 'separator' },
+    )
+  }
+
+  /*
+   * 1. 常用工具直达：托盘里点一下直接切到工具页，不用先开主窗口再找。
+   * 这些都是高频入口（用户点名要的）；电脑配置检测带上子工具参数，
+   * 渲染层收到后直接把 sys-suite 定位到「电脑配置检测」再挂载。
+   */
+  items.push(
+    { label: '笔记', click: () => openToolFromTray('markdown-notes') },
+    { label: '智聊', click: () => openToolFromTray('ai-chat') },
+    { label: '代码片段', click: () => openToolFromTray('snippets') },
+    { label: '日历', click: () => openToolFromTray('calendar') },
+    { label: '局域网互传', click: () => openToolFromTray('lan-transfer') },
+    // 'sys-suite' 是电脑配置大模块的 id（见 src/types/index.ts 的 computerSuiteId），子工具 sys-inspector
+    { label: '电脑配置检测', click: () => openToolFromTray('sys-suite', 'sys-inspector') },
+    { type: 'separator' },
+  )
+
+  /*
+   * 2. 系统概览：压成一行，读得到 CPU / 内存 / 交换就够了。
+   * 以前拆成三行（CPU+内存 / 已用 / Swap）把常用工具全挤到下面，扫一眼都费劲。
+   */
   if (memStat) {
     const usedGB = (memStat.usedBytes / 1024 ** 3).toFixed(1)
     const totalGB = (memStat.totalBytes / 1024 ** 3).toFixed(1)
+    const swap =
+      memStat.swapUsedBytes != null && memStat.swapUsedBytes > 0
+        ? ` · Swap ${(memStat.swapUsedBytes / 1024 ** 3).toFixed(1)}G`
+        : ''
     items.push(
-      { label: `CPU: ${Math.round(memStat.cpuPercent)}%　内存: ${Math.round(memStat.percent)}%`, enabled: false },
-      { label: `已用 ${usedGB} GB / 总 ${totalGB} GB`, enabled: false },
-    )
-    if (memStat.swapUsedBytes != null && memStat.swapUsedBytes > 0) {
-      items.push({
-        label: `Swap 交换: ${(memStat.swapUsedBytes / 1024 ** 3).toFixed(1)} GB`,
+      {
+        label: `CPU ${Math.round(memStat.cpuPercent)}% · 内存 ${Math.round(memStat.percent)}%（${usedGB}/${totalGB}G）${swap}`,
         enabled: false,
-      })
-    }
-    items.push({ type: 'separator' })
+      },
+      { type: 'separator' },
+    )
   }
 
   // 2. 账户资产净值与持仓浮动盈亏（若开启）。只有 ready 的快照才敢写数字，其余写 --。
@@ -1674,11 +1760,17 @@ function buildTrayMenuTemplate(cfg: TrayStatusConfig, memStat?: MemoryQuickStat 
     items.push({ type: 'separator' })
   }
 
-  // 4. 常用功能快捷入口
+  /*
+   * 4. 窗口与其它：常用工具已经直达，这里只留窗口级动作。
+   * 行情看板偶尔看一眼，不必占一行常驻，收进「更多」里。
+   */
   items.push(
-    { label: '打开行情看板', click: () => navigateToMarketBoard() },
     { label: '显示 devNotes', click: () => mainWindow?.show() },
     { label: '打开草稿纸', click: () => openScratchWindow() },
+    {
+      label: '更多',
+      submenu: [{ label: '打开行情看板', click: () => navigateToMarketBoard() }],
+    },
   )
 
   // 5. 托盘显示可配置快捷子菜单
@@ -1698,6 +1790,12 @@ function buildTrayMenuTemplate(cfg: TrayStatusConfig, memStat?: MemoryQuickStat 
           type: 'radio',
           checked: cfg.titleMode === 'mem_cpu',
           click: () => saveAndApplyTrayConfig({ titleMode: 'mem_cpu' }),
+        },
+        {
+          label: '状态栏: 实时网速 (↑ 上传 / ↓ 下载)',
+          type: 'radio',
+          checked: cfg.titleMode === 'net',
+          click: () => saveAndApplyTrayConfig({ titleMode: 'net' }),
         },
         {
           label: '状态栏: 仅账户总净值 (如 $674)',
@@ -1726,22 +1824,13 @@ function buildTrayMenuTemplate(cfg: TrayStatusConfig, memStat?: MemoryQuickStat 
         },
         { type: 'separator' },
         {
-          label: '刷新间隔: 每 5 秒',
-          type: 'radio',
-          checked: cfg.intervalSec === 5,
-          click: () => saveAndApplyTrayConfig({ intervalSec: 5 }),
-        },
-        {
-          label: '刷新间隔: 每 10 秒',
-          type: 'radio',
-          checked: cfg.intervalSec === 10,
-          click: () => saveAndApplyTrayConfig({ intervalSec: 10 }),
-        },
-        {
-          label: '刷新间隔: 每 30 秒',
-          type: 'radio',
-          checked: cfg.intervalSec === 30,
-          click: () => saveAndApplyTrayConfig({ intervalSec: 30 }),
+          // 间隔收成二级：三个 radio 平铺会把菜单撑太长，平时也不常改
+          label: `刷新间隔（当前 ${cfg.intervalSec} 秒）`,
+          submenu: [
+            { label: '每 5 秒', type: 'radio', checked: cfg.intervalSec === 5, click: () => saveAndApplyTrayConfig({ intervalSec: 5 }) },
+            { label: '每 10 秒', type: 'radio', checked: cfg.intervalSec === 10, click: () => saveAndApplyTrayConfig({ intervalSec: 10 }) },
+            { label: '每 30 秒', type: 'radio', checked: cfg.intervalSec === 30, click: () => saveAndApplyTrayConfig({ intervalSec: 30 }) },
+          ],
         },
       ],
     },
@@ -1836,6 +1925,33 @@ function buildMemCpuCells(stat?: MemoryQuickStat | null): TrayCell[] | null {
   ]
 }
 
+/** 速率格式：最多两位有效数 + 单位，保证菜单栏位宽稳定（0 也显示，表示代理没流量） */
+function formatTraySpeed(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0'
+  const units = ['B', 'K', 'M', 'G']
+  let value = bytes
+  let i = 0
+  while (value >= 1024 && i < units.length - 1) {
+    value /= 1024
+    i += 1
+  }
+  return `${i === 0 ? Math.round(value) : value >= 100 ? Math.round(value) : value.toFixed(1)}${units[i]}`
+}
+
+/**
+ * 实时网速两行：上「↑ 上传」、下「↓ 下载」。
+ * 代理没运行时没有速率可读，返回 null 让托盘回到普通图标（而不是显示 0 误导用户）。
+ */
+function buildNetCells(): TrayCell[] | null {
+  const state = getTraySnapshot(store).state
+  if (!state.running) return null
+  const speed = getTraySpeed()
+  return [
+    { label: '↑', value: `${formatTraySpeed(speed.up)}/s` },
+    { label: '↓', value: `${formatTraySpeed(speed.down)}/s` },
+  ]
+}
+
 /** 位图模式一次绘制失败：连续失败到阈值就销毁离屏画布并冷却，冷却后重新尝试 */
 function noteTrayBitmapFailure() {
   trayBitmapFailStreak += 1
@@ -1859,6 +1975,9 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
     const dualColumns = cfg.enabled && cfg.titleMode === 'dual' ? buildDualColumns(stat) : null
     const memCpuCells =
       cfg.enabled && !dualColumns && cfg.titleMode === 'mem_cpu' ? buildMemCpuCells(stat) : null
+    const netCells = cfg.enabled && !dualColumns && !memCpuCells && cfg.titleMode === 'net' ? buildNetCells() : null
+    // 网速模式要主进程常驻一条 /traffic 订阅；其它模式一律关掉，避免后台空转
+    setTraySpeedWanted(cfg.enabled && cfg.titleMode === 'net')
     /*
      * 模式一变就把托盘还原成基础图标 + 空标题，下面再按新模式重新画。
      * 不能只靠「标题变了才 setTitle('')」：切到仅图标/仅净值时标题没变，
@@ -1882,8 +2001,8 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
        * 切离位图模式时把离屏画布窗口销毁：它常驻着一个 Chromium 渲染进程
        * （40~80MB），只在模式变化这一时刻释放一次，不会每轮刷新销毁重建。
        */
-      const wasBitmap = prevMode === 'dual' || prevMode === 'mem_cpu'
-      const isBitmap = cfg.titleMode === 'dual' || cfg.titleMode === 'mem_cpu'
+      const wasBitmap = prevMode === 'dual' || prevMode === 'mem_cpu' || prevMode === 'net'
+      const isBitmap = cfg.titleMode === 'dual' || cfg.titleMode === 'mem_cpu' || cfg.titleMode === 'net'
       if (wasBitmap && !isBitmap && cfg.enabled) disposeTrayPainter()
     }
     /*
@@ -1894,11 +2013,14 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
     if (cfg.enabled && (cfg.titleMode === 'dual' || cfg.titleMode === 'mem_cpu') && !dualColumns && !memCpuCells) {
       noteTrayBitmapFailure()
     }
+    // net 模式下没有 cells 只代表代理未运行（应显示普通图标），不当作绘制失败
     const bitmapKey = dualColumns
       ? `dual:${JSON.stringify(dualColumns)}`
       : memCpuCells
         ? `memcpu:${JSON.stringify(memCpuCells)}`
-        : null
+        : netCells
+          ? `net:${JSON.stringify(netCells)}`
+          : null
     // 冷却期内不为位图拉起离屏画布：没有读数时叫醒它只会白占内存
     if (bitmapKey && trayPainterCooldownUntil > Date.now()) {
       lastTrayBitmapKey = ''
@@ -1909,7 +2031,7 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
       lastTrayBitmapKey = pendingKey
       const render = dualColumns
         ? renderTrayDual(dualColumns, traySourceIcon ?? trayBaseIcon)
-        : renderTrayStack(memCpuCells!, traySourceIcon ?? trayBaseIcon)
+        : renderTrayStack((memCpuCells ?? netCells)!, traySourceIcon ?? trayBaseIcon)
       void render.then((img) => {
         // 模式已切走（可能连画布都销毁了）：这张图作废，且不要把旧模式的 key 留在原位
         if (pendingMode !== lastTrayRenderedMode) return
@@ -1953,8 +2075,13 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
       }
     }
 
-    /* 位图模式下标题必须为空（tray.setTitle 只挂不带图标的部分，会并排出现） */
-    if (cfg.enabled && (cfg.titleMode === 'dual' || cfg.titleMode === 'mem_cpu')) {
+    /*
+     * 位图模式下标题必须为空（tray.setTitle 只挂不带图标的部分，会并排出现）。
+     * net 模式代理未运行时画不出位图（netCells 为 null），此时也归到非位图分支把标题清干净。
+     */
+    const isBitmapMode =
+      cfg.titleMode === 'dual' || cfg.titleMode === 'mem_cpu' || (cfg.titleMode === 'net' && Boolean(netCells))
+    if (cfg.enabled && isBitmapMode) {
       if (lastTrayTitle !== '') {
         lastTrayTitle = ''
         tray.setTitle('')
@@ -1990,7 +2117,10 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
   }
 
   // 3. 构建并更新右键菜单。签名要把状态和错误文本算进去，否则 -- / 0 会被当成同一个菜单而不重绘
-  const menuSig = `${Math.round(stat?.percent ?? 0)}_${Math.round(stat?.cpuPercent ?? 0)}_${trayAccountState}_${trayAccountError}_${cachedTrayAccount?.updatedAt ?? 0}_${cachedTrayAccount?.unrealisedPnl ?? '-'}_${cachedTrayAccount?.total ?? '-'}_${cachedTrayAccount?.openPositions?.length ?? '-'}_${cachedTrayQuotes.length}_${cfg.titleMode}_${cfg.showMarketInMenu}`
+  // 代理状态也进签名：开关代理 / 切模式 / 切节点后菜单必须重绘
+  const proxySnap = getTraySnapshot(store)
+  const proxySig = `${proxySnap.state.running}_${proxySnap.state.routeMode}_${proxySnap.state.tunActive}_${proxySnap.state.mitmActive}_${proxySnap.state.activeNodeId ?? ''}_${proxySnap.summary.nodes.length}_${proxySnap.summary.profiles.length}`
+  const menuSig = `${Math.round(stat?.percent ?? 0)}_${Math.round(stat?.cpuPercent ?? 0)}_${trayAccountState}_${trayAccountError}_${cachedTrayAccount?.updatedAt ?? 0}_${cachedTrayAccount?.unrealisedPnl ?? '-'}_${cachedTrayAccount?.total ?? '-'}_${cachedTrayAccount?.openPositions?.length ?? '-'}_${cachedTrayQuotes.length}_${cfg.titleMode}_${cfg.showMarketInMenu}_${proxySig}`
   if (menuSig !== lastTrayMenuSignature) {
     lastTrayMenuSignature = menuSig
     tray.setContextMenu(Menu.buildFromTemplate(buildTrayMenuTemplate(cfg, stat)))
@@ -2030,9 +2160,15 @@ function applyTrayStatusPolling() {
     return
   }
   void updateTrayStatus(cfg)
+  /*
+   * 网速模式的重绘节奏不能跟着 5/10/30 秒的刷新间隔走：那样菜单栏上的数字会卡住不动。
+   * 主进程的 /traffic 推送约每 1 秒一次，这里固定 1 秒重绘一次即可跟上；
+   * 其它模式仍按用户选择的 intervalSec 轮询（内存/账户不需要那么勤）。
+   */
+  const periodMs = cfg.titleMode === 'net' ? 1000 : cfg.intervalSec * 1000
   trayStatusTimer = setInterval(() => {
     void updateTrayStatus(cfg)
-  }, cfg.intervalSec * 1000)
+  }, periodMs)
 }
 
 /**
@@ -2126,6 +2262,15 @@ function refreshTrayAccount(force = false) {
 
 async function updateTrayStatus(cfg: TrayStatusConfig) {
   if (!tray) return
+  /*
+   * 网速模式每秒重绘一次，只关心上下行：内存快照（getMemoryQuickStat 要读系统进程表）
+   * 和行情拉取都跟它无关，每秒跑一遍纯属浪费。直接用上一次的内存快照重绘即可，
+   * 内存/账户照旧按 intervalSec 轮询时更新。
+   */
+  if (cfg.titleMode === 'net') {
+    renderTrayTitleAndMenu(cfg, lastMemStat)
+    return
+  }
   const generation = trayStatusGeneration
   try {
     const stat = await getMemoryQuickStat()
@@ -3078,16 +3223,15 @@ function setupIpc() {
 
   ipcMain.handle('get-system-proxy', () => getSystemProxy(store))
   ipcMain.handle('set-system-proxy', (_, config: Partial<SystemProxyConfig>) => setSystemProxy(store, config))
-  ipcMain.handle('proxy-client-state', () => getProxyState(store))
-  ipcMain.handle('proxy-client-add-nodes', async (_, links: string) => { await addNodes(store, String(links ?? '')); return getProxyState(store) })
-  ipcMain.handle('proxy-client-import-subscription', async (_, url: string) => { await importSubscription(store, String(url ?? '')); return getProxyState(store) })
-  ipcMain.handle('proxy-client-remove-node', async (_, id: string) => { await removeNode(store, id); return getProxyState(store) })
-  ipcMain.handle('proxy-client-select-node', async (_, id: string) => { await selectNode(store, id); return getProxyState(store) })
-  ipcMain.handle('proxy-client-start', () => startProxy(store))
-  ipcMain.handle('proxy-client-stop', () => stopProxy(store))
-  ipcMain.handle('proxy-client-test-latency', (_, id: string) => testLatency(store, id))
-  ipcMain.handle('proxy-client-set-port', (_, port: number) => updateLocalPort(store, Number(port)))
-  ipcMain.handle('proxy-client-set-mode', (_, mode: ProxyRouteMode) => updateRouteMode(store, mode))
+  /*
+   * 代理工作台的全部 IPC 在 electron/proxy/index.ts 里统一注册（proxy:* 通道），
+   * 这里只负责安装；旧版 proxy-client-* 通道随 proxyClient.ts 一起删除。
+   * 安装时传入「渲染层是否可见」与「状态变化通知托盘」，托盘菜单与界面共享同一份状态。
+   */
+  installProxyIpc(store, {
+    isRendererVisible: () => Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()),
+    onStateChanged: () => renderTrayTitleAndMenu(readTrayStatusConfig(), lastMemStat),
+  })
 
   ipcMain.handle('test-proxy', async () => {
     return testGoogleTranslate(store)
@@ -3429,7 +3573,6 @@ app.on('will-quit', () => {
   // OCR 引擎子进程是常驻的（模型占一百多 MB），退出时必须主动收掉，
   // 否则会留下一个没有父进程的孤儿 Node 进程
   shutdownLightOcr()
-  shutdownProxy()
 })
 
 /*
@@ -3455,8 +3598,9 @@ app.on('before-quit', (event) => {
   if (!proxyShutdownPending) {
     event.preventDefault()
     proxyShutdownPending = true
-    stopProxy(store)
-      .catch((error) => console.error('[proxy] shutdown cleanup failed', error))
+    // 强行退出路径：必须停掉 MITM 并还原系统代理，再杀内核，绝不能把用户断网
+    shutdownProxySystem(store)
+      .catch((error: unknown) => console.error('[proxy] shutdown cleanup failed', error))
       .finally(() => app.quit())
     return
   }

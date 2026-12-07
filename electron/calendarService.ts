@@ -4,7 +4,7 @@ import http from 'http'
 import https from 'https'
 import { TextDecoder } from 'util'
 import { listLocalInterfaces } from './netInfo'
-import { fetchViaNet } from './proxy'
+import { fetchViaNet } from './netFetch'
 
 /*
  * 日历模块后端服务：

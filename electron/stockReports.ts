@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import type Store from 'electron-store'
-import { fetchViaNet } from './proxy'
+import { fetchViaNet } from './netFetch'
 
 /*
  * AI 股票研判报告：从「我们自己 fork 的 daily_stock_analysis 仓库」拉最新报告。

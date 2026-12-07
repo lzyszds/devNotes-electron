@@ -10,7 +10,7 @@ import dns from 'dns'
 import fs from 'fs'
 import https from 'https'
 import os from 'os'
-import { fetchViaNet } from './proxy'
+import { fetchViaNet } from './netFetch'
 
 export type IpGeoSource = 'geojs' | 'ipwhois'
 

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto'
-import { fetchViaNet } from './proxy'
+import { fetchViaNet } from './netFetch'
 
 export type MarketKind = 'contract' | 'spot'
 /** 详情页 / 侧栏走势图共用的周期；默认 1h 兼容旧调用 */

@@ -24,14 +24,22 @@ interface TrayStatusConfig {
 }
 
 /*
- * 首屏必须同步拿到的键：智聊的会话列表与「上次打开的会话」。
+ * 首屏必须同步拿到的键：智聊的会话列表、上次打开的会话，以及界面偏好（主题在那里面）。
  *
- * 这两个值原本只能由渲染层挂载后异步 storeGet 拿回，在那之前首屏只能用默认的空会话
+ * 前两个值原本只能由渲染层挂载后异步 storeGet 拿回，在那之前首屏只能用默认的空会话
  * 顶上 —— 表现就是刷新后先闪一下「新对话」开场，再跳到真正的会话。
  * 这里在 preload 阶段（渲染层脚本跑起来之前）同步读一次，塞进 preloadedStore，
  * 渲染层用 getCachedChatSessions / getCachedActiveSessionId 就能同步命中。
+ *
+ * ui-prefs-persist-v1 同理：main.tsx 在 React 挂载前就要给 <html> 挂 data-theme，
+ * 否则开了马卡龙皮肤的用户每次启动都会先看到一帧原版暖灰。它只是偏好的小 JSON，
+ * 不含笔记或图片，同步读一次代价很小。
  */
-const PRELOADED_STORE_KEYS = ['devnotes-ai-chat-sessions', 'devnotes-ai-chat-active-id'] as const
+const PRELOADED_STORE_KEYS = [
+  'devnotes-ai-chat-sessions',
+  'devnotes-ai-chat-active-id',
+  'ui-prefs-persist-v1',
+] as const
 
 /*
  * 只有主窗口才同步预读。
@@ -343,6 +351,46 @@ contextBridge.exposeInMainWorld('electronAPI', {
     timeout?: number
   }) => ipcRenderer.invoke('translate-fetch', options),
 
+  /* ---- 代理工作台（Proxies 子系统）：低频走 invoke，高频走 onProxyEvent ---- */
+  proxyGetState: () => ipcRenderer.invoke('proxy:get-state'),
+  proxyGetConfig: () => ipcRenderer.invoke('proxy:get-config'),
+  proxyStart: () => ipcRenderer.invoke('proxy:start'),
+  proxyStop: () => ipcRenderer.invoke('proxy:stop'),
+  proxyRestart: () => ipcRenderer.invoke('proxy:restart'),
+  proxySetRouteMode: (mode: string) => ipcRenderer.invoke('proxy:set-route-mode', mode),
+  proxyAddNodes: (links: string) => ipcRenderer.invoke('proxy:add-nodes', links),
+  proxyRemoveNode: (id: string) => ipcRenderer.invoke('proxy:remove-node', id),
+  proxyAddSubscription: (input: unknown) => ipcRenderer.invoke('proxy:add-subscription', input),
+  proxyUpdateSubscription: (id: string, patch: unknown) => ipcRenderer.invoke('proxy:update-subscription', id, patch),
+  proxySyncSubscription: (id: string) => ipcRenderer.invoke('proxy:sync-subscription', id),
+  proxyRemoveSubscription: (id: string) => ipcRenderer.invoke('proxy:remove-subscription', id),
+  proxySetActiveProfile: (id: string) => ipcRenderer.invoke('proxy:set-active-profile', id),
+  proxyCreateProfile: (name: string) => ipcRenderer.invoke('proxy:create-profile', name),
+  proxyUpdateProfile: (id: string, patch: unknown) => ipcRenderer.invoke('proxy:update-profile', id, patch),
+  proxyDeleteProfile: (id: string) => ipcRenderer.invoke('proxy:delete-profile', id),
+  proxySelectNode: (groupTag: string, nodeTag: string) => ipcRenderer.invoke('proxy:select-node', groupTag, nodeTag),
+  proxyTestLatency: (target: string) => ipcRenderer.invoke('proxy:test-latency', target),
+  proxyTestLatencyAll: () => ipcRenderer.invoke('proxy:test-latency-all'),
+  proxyTestRule: (input: unknown) => ipcRenderer.invoke('proxy:test-rule', input),
+  proxySetLocalPort: (port: number) => ipcRenderer.invoke('proxy:set-local-port', port),
+  proxySetTunEnabled: (enabled: boolean) => ipcRenderer.invoke('proxy:set-tun-enabled', enabled),
+  proxySetMitmEnabled: (enabled: boolean) => ipcRenderer.invoke('proxy:set-mitm-enabled', enabled),
+  proxyGetMitmStatus: () => ipcRenderer.invoke('proxy:get-mitm-status'),
+  proxyGenerateMitmCa: () => ipcRenderer.invoke('proxy:generate-mitm-ca'),
+  proxyTrustMitmCa: () => ipcRenderer.invoke('proxy:trust-mitm-ca'),
+  proxyRemoveMitmCa: () => ipcRenderer.invoke('proxy:remove-mitm-ca'),
+  proxyExportMitmCa: () => ipcRenderer.invoke('proxy:export-mitm-ca'),
+  proxyGetMitmSessions: () => ipcRenderer.invoke('proxy:get-mitm-sessions'),
+  proxyGetMitmSession: (id: string) => ipcRenderer.invoke('proxy:get-mitm-session', id),
+  proxyClearMitmSessions: () => ipcRenderer.invoke('proxy:clear-mitm-sessions'),
+  proxySetVisible: (visible: boolean) => ipcRenderer.invoke('proxy:set-visible', visible),
+  /** 订阅主进程实时推送（traffic / connections / log / mitm / state），返回取消函数 */
+  onProxyEvent: (callback: (event: unknown) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, payload: unknown) => callback(payload)
+    void ipcRenderer.invoke('proxy:subscribe')
+    ipcRenderer.on('proxy:push', listener)
+    return () => ipcRenderer.removeListener('proxy:push', listener)
+  },
   proxyClientState: () => ipcRenderer.invoke('proxy-client-state'),
   proxyClientAddNodes: (links: string) => ipcRenderer.invoke('proxy-client-add-nodes', links),
   proxyClientImportSubscription: (url: string) => ipcRenderer.invoke('proxy-client-import-subscription', url),
@@ -500,8 +548,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
    * 主进程要求切到某个工具页（全局快捷键唤起窗口时用）。
    * 跟 onOpenFileRequest 一样返回取消订阅函数。
    */
-  onToolOpenRequest: (callback: (toolId: string) => void) => {
-    const listener = (_: unknown, toolId: string) => callback(toolId)
+  onToolOpenRequest: (
+    callback: (toolId: string, options?: { suiteSubTool?: string }) => void,
+  ) => {
+    // 兼容旧的纯字符串指令：带子工具参数时主进程发 { toolId, suiteSubTool }
+    const listener = (_: unknown, payload: string | { toolId: string; suiteSubTool?: string }) => {
+      if (typeof payload === 'string') callback(payload)
+      else if (payload && typeof payload.toolId === 'string') {
+        callback(payload.toolId, payload.suiteSubTool ? { suiteSubTool: payload.suiteSubTool } : undefined)
+      }
+    }
     ipcRenderer.on('tool:open-request', listener)
     return () => {
       ipcRenderer.removeListener('tool:open-request', listener)
@@ -703,6 +759,41 @@ declare global {
       notifyRendererReady: () => Promise<void>
       onNotesFlushRequest: (callback: () => void) => () => void
       onKeepAliveReleaseRequest: (callback: () => void) => () => void
+
+      /** 代理工作台（Proxies 子系统）：见 src/platform/proxyWorkbench.ts 的 ProxyWorkbenchApi */
+      proxyGetState: () => Promise<unknown>
+      proxyGetConfig: () => Promise<unknown>
+      proxyStart: () => Promise<unknown>
+      proxyStop: () => Promise<unknown>
+      proxyRestart: () => Promise<unknown>
+      proxySetRouteMode: (mode: string) => Promise<unknown>
+      proxyAddNodes: (links: string) => Promise<unknown>
+      proxyRemoveNode: (id: string) => Promise<unknown>
+      proxyAddSubscription: (input: unknown) => Promise<unknown>
+      proxyUpdateSubscription: (id: string, patch: unknown) => Promise<unknown>
+      proxySyncSubscription: (id: string) => Promise<unknown>
+      proxyRemoveSubscription: (id: string) => Promise<unknown>
+      proxySetActiveProfile: (id: string) => Promise<unknown>
+      proxyCreateProfile: (name: string) => Promise<unknown>
+      proxyUpdateProfile: (id: string, patch: unknown) => Promise<unknown>
+      proxyDeleteProfile: (id: string) => Promise<unknown>
+      proxySelectNode: (groupTag: string, nodeTag: string) => Promise<unknown>
+      proxyTestLatency: (target: string) => Promise<unknown>
+      proxyTestLatencyAll: () => Promise<unknown>
+      proxyTestRule: (input: unknown) => Promise<unknown>
+      proxySetLocalPort: (port: number) => Promise<unknown>
+      proxySetTunEnabled: (enabled: boolean) => Promise<unknown>
+      proxySetMitmEnabled: (enabled: boolean) => Promise<unknown>
+      proxyGetMitmStatus: () => Promise<unknown>
+      proxyGenerateMitmCa: () => Promise<unknown>
+      proxyTrustMitmCa: () => Promise<unknown>
+      proxyRemoveMitmCa: () => Promise<unknown>
+      proxyExportMitmCa: () => Promise<unknown>
+      proxyGetMitmSessions: () => Promise<unknown>
+      proxyGetMitmSession: (id: string) => Promise<unknown>
+      proxyClearMitmSessions: () => Promise<unknown>
+      proxySetVisible: (visible: boolean) => Promise<unknown>
+      onProxyEvent: (callback: (event: unknown) => void) => () => void
 
       /** 草稿纸置顶小窗 */
       scratchOpen: () => Promise<void>

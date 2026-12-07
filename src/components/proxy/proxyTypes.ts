@@ -1,0 +1,327 @@
+/*
+ * 代理工作台的渲染层类型契约。
+ *
+ * 这里是 electron/proxy/types.ts 的镜像：主进程与渲染层分属两份 tsconfig
+ * （src 与 electron 互不引用），所以类型只能在两边各放一份、结构保持一致。
+ * 改动任一边时另一边必须同步 —— IPC 传的是裸 JSON，类型对不上编译期发现不了，
+ * 只能靠这份镜像人工对齐。
+ */
+
+export type ProxyProtocol =
+  | 'ss' | 'vmess' | 'vless' | 'trojan'
+  | 'hysteria2' | 'tuic' | 'wireguard'
+  | 'socks5' | 'http' | 'https'
+
+/** 一个解析后的代理节点。outbound 是标准化后的 sing-box outbound 对象（tag 由编译期统一分配） */
+export interface ProxyNode {
+  id: string
+  name: string
+  protocol: ProxyProtocol
+  server: string
+  port: number
+  /** 归属订阅 ID 或 'local'（手动导入） */
+  sourceId: string
+  /** 自动识别的地区码：HK / JP / SG / US / TW ... 认不出来为 '' */
+  regionCode: string
+  outbound: Record<string, unknown>
+  /** 原始分享链接（用于复制 / 导出）；来自 YAML 时按统一格式回写 */
+  rawUri?: string
+}
+
+export interface SubscriptionTraffic {
+  uploadBytes: number
+  downloadBytes: number
+  totalBytes: number
+  /** 到期时间（毫秒时间戳） */
+  expireAt?: number
+}
+
+export type SubscriptionFormat = 'auto' | 'clash' | 'surge' | 'base64' | 'singbox'
+
+export interface SubscriptionSource {
+  id: string
+  name: string
+  url: string
+  format: SubscriptionFormat
+  /** 0 表示仅手动刷新；支持 6 / 12 / 24 小时自动刷新 */
+  autoUpdateHours: number
+  lastSyncedAt?: number
+  nodeCount: number
+  traffic?: SubscriptionTraffic
+  etag?: string
+  lastError?: string
+}
+
+export type PolicyGroupType = 'selector' | 'urltest' | 'fallback'
+
+export interface PolicyGroup {
+  id: string
+  /** sing-box 出站 tag，规则里直接引用 */
+  tag: string
+  icon?: string
+  type: PolicyGroupType
+  /** 具体节点 ID、其他策略组 tag、内置 'DIRECT' / 'REJECT' */
+  members: string[]
+  /** 按节点名正则动态匹配（如 '(香港|HK|日本|JP)'），匹配结果并入 members */
+  filterRegex?: string
+  selected?: string
+  /** urltest / fallback 探测地址 */
+  url?: string
+  /** 探测间隔，默认 '5m' */
+  interval?: string
+  /** urltest 切换容差（ms），默认 50 */
+  tolerance?: number
+}
+
+export type RuleType =
+  | 'DOMAIN' | 'DOMAIN-SUFFIX' | 'DOMAIN-KEYWORD' | 'DOMAIN-REGEX'
+  | 'IP-CIDR' | 'PROCESS-NAME' | 'RULE-SET' | 'FINAL'
+
+export interface ProxyRule {
+  id: string
+  enabled: boolean
+  type: RuleType
+  /** 规则值：域名 / 进程名 / 规则集 tag */
+  value: string
+  /** 策略组 tag 或 'DIRECT' / 'REJECT' */
+  target: string
+  noResolve?: boolean
+  comment?: string
+}
+
+export interface RuleSetConfig {
+  id: string
+  tag: string
+  /** 规则集来源：远程 sing-box .srs / clash 规则文本 / 内联 */
+  url?: string
+  /** 缓存到本地的相对文件名（store 管理） */
+  format?: 'binary' | 'source'
+  enabled: boolean
+  /** 上次刷新时间 */
+  updatedAt?: number
+  labeled?: boolean
+}
+
+export interface DnsConfig {
+  /** 国内 DNS（直连解析） */
+  domestic: string
+  /** 境外 DNS（走代理出口） */
+  foreign: string
+  /** TUN 模式下的 FakeIP 网段；空串表示关闭 */
+  fakeIpRange: string
+  fakeIpv6Range?: string
+  /** 是否按 geosite-cn 分流。关闭时统一走 domestic */
+  useRuleSet: boolean
+}
+
+export type MitmUrlAction = 'redirect-302' | 'redirect-307' | 'reject' | 'reject-200' | 'reject-dict'
+
+export interface MitmUrlRewrite {
+  id: string
+  enabled: boolean
+  /** 匹配 URL 的正则 */
+  pattern: string
+  action: MitmUrlAction
+  /** redirect 时的目标地址，支持 $1 捕获组 */
+  target?: string
+}
+
+export interface MitmHeaderRewrite {
+  id: string
+  enabled: boolean
+  urlPattern: string
+  direction: 'request' | 'response'
+  /** 增 / 删 / 改 */
+  op: 'set' | 'add' | 'remove'
+  name: string
+  value?: string
+}
+
+export interface MitmMapLocal {
+  id: string
+  enabled: boolean
+  urlPattern: string
+  /** 本地文件路径或内联 JSON Mock */
+  localPath?: string
+  mockBody?: string
+  mockStatus?: number
+  mockContentType?: string
+}
+
+export interface MitmConfig {
+  enabled: boolean
+  /** Host 白名单，支持通配符 *.example.com；'-xxx.com' 前缀为排除 */
+  hostnames: string[]
+  urlRewrites: MitmUrlRewrite[]
+  headerRewrites: MitmHeaderRewrite[]
+  mapLocals: MitmMapLocal[]
+  /** 单条 Body 上限（字节），超出截断 */
+  maxBodyBytes: number
+}
+
+export interface TunConfig {
+  enabled: boolean
+  /** 自动选择 route.auto_route 等 */
+  autoRoute: boolean
+  /** strict_route：拦截不符合规则的流量（Windows 上需要管理员） */
+  strictRoute: boolean
+  stack: 'system' | 'gvisor' | 'mixed'
+  /** 栈选择见 sing-box inbound；混合栈性能最好但兼容性因平台而异 */
+  mtu?: number
+}
+
+export interface ProxyProfile {
+  id: string
+  name: string
+  updatedAt: number
+  subscriptionIds: string[]
+  localNodeIds: string[]
+  policyGroups: PolicyGroup[]
+  customRules: ProxyRule[]
+  ruleSets: RuleSetConfig[]
+  dns: DnsConfig
+  mitm: MitmConfig
+  tun: TunConfig
+}
+
+/** 出站模式：clash 面板的 Rule / Global / Direct 三态 */
+export type ProxyRouteMode = 'rule' | 'global' | 'direct'
+
+/** 内核与进程控制的运行时状态（不持久化） */
+export interface ProxyRuntimeState {
+  running: boolean
+  /** 二进制就绪（内置或已下载） */
+  coreReady: boolean
+  coreVersion: string
+  /** 启动中 / 停止中，界面据此禁用重复操作 */
+  busy: boolean
+  /** 启动中/更新订阅时的进度提示 */
+  busyText?: string
+  routeMode: ProxyRouteMode
+  systemProxy: boolean
+  tunActive: boolean
+  mitmActive: boolean
+  localPort: number
+  /** 当前活动节点 id（节点选择组的选中项） */
+  activeNodeId?: string
+  /** 最近一次错误（单行摘要） */
+  error?: string
+  /** 最近内核日志尾部 */
+  log?: string
+}
+
+export interface ProxyConfigSummary {
+  profiles: ProxyProfile[]
+  subscriptions: SubscriptionSource[]
+  nodes: ProxyNode[]
+  activeProfileId: string
+}
+
+/** Clash API /connections 连接条目（已裁剪为界面所需字段） */
+export interface ProxyConnection {
+  id: string
+  start: number
+  /** host:port */
+  destination: string
+  host: string
+  port: number
+  network: 'tcp' | 'udp'
+  process?: string
+  rule: string
+  rulePayload: string
+  /** 出口链，如 ['🚀 节点选择', '🇯🇵 日本 01'] */
+  chains: string[]
+  upload: number
+  download: number
+  /** 已关闭连接的结束时间 */
+  closedAt?: number
+}
+
+/** 实时速率采样点（主进程节流推送） */
+export interface TrafficSample {
+  /** 毫秒时间戳 */
+  t: number
+  up: number
+  down: number
+}
+
+export interface CoreLogEntry {
+  level: 'debug' | 'info' | 'warn' | 'error'
+  message: string
+  t: number
+}
+
+/** 规则命中测试结果 */
+export interface RuleMatchResult {
+  /** 命中的规则描述（无命中时为 'FINAL'） */
+  rule: string
+  /** 命中后的目标策略组 tag */
+  target: string
+  /** 策略组最终落地节点 tag（选中项 / urltest 当前结果） */
+  resolved: string
+  /** 完整链路，如 ['🤖 AI 服务', '⚡ 自动测速', '日本 01'] */
+  chain: string[]
+}
+
+/** 主进程推给渲染层的实时事件 */
+export type ProxyPushEvent =
+  | { type: 'state'; state: ProxyRuntimeState }
+  | { type: 'traffic'; sample: TrafficSample }
+  | { type: 'connections'; connections: ProxyConnection[] }
+  | { type: 'log'; entry: CoreLogEntry }
+  | { type: 'mitm'; session: MitmSessionSummary }
+
+export interface MitmSessionSummary {
+  id: string
+  t: number
+  method: string
+  url: string
+  status: number
+  /** 毫秒 */
+  duration: number
+  requestBytes: number
+  responseBytes: number
+  contentType?: string
+  rewritten?: boolean
+}
+
+/** 抓包详情：列表只拿摘要，点开才按 id 取完整请求/响应 */
+export interface MitmSessionDetail {
+  id: string
+  request: {
+    method: string
+    url: string
+    headers: Record<string, string | string[]>
+    bodyBase64?: string
+    bodyTruncated?: boolean
+  }
+  response: {
+    status: number
+    headers: Record<string, string | string[]>
+    bodyBase64?: string
+    bodyTruncated?: boolean
+  }
+}
+
+export type MitmStatus = {
+  enabled: boolean
+  caPath?: string
+  caTrusted: boolean
+  certFingerprint?: string
+}
+
+export type LatencyResult = { ok: boolean; ms: number; error?: string }
+
+export type SubscriptionInput = {
+  url: string
+  name?: string
+  autoUpdateHours?: number
+  format?: SubscriptionFormat
+}
+
+export type SubscriptionPatch = Partial<Pick<SubscriptionSource, 'name' | 'autoUpdateHours' | 'format' | 'url'>>
+
+export type RuleTestInput = { value: string; kind?: 'domain' | 'ip' | 'process' }
+
+/** 测速目标：单个节点 tag / id，或一次测一组 */
+export type LatencyTarget = string | { groupTag?: string; nodeTag?: string }

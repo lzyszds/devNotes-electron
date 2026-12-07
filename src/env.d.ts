@@ -203,6 +203,40 @@ interface Window {
     proxyClientTestLatency?: (id: string) => Promise<{ ok: boolean; ms: number; error?: string }>
     proxyClientSetPort?: (port: number) => Promise<{ running: boolean; coreReady: boolean; activeNodeId?: string; localPort: number; systemProxy: boolean; routeMode?: 'rule' | 'global' | 'direct'; error?: string; log?: string; nodes: Array<{ id: string; name: string; uri: string; type: string }> }>
     proxyClientSetMode?: (mode: 'rule' | 'global' | 'direct') => Promise<{ running: boolean; coreReady: boolean; activeNodeId?: string; localPort: number; systemProxy: boolean; routeMode?: 'rule' | 'global' | 'direct'; error?: string; log?: string; nodes: Array<{ id: string; name: string; uri: string; type: string }> }>
+    /** 代理工作台：具体签名集中在 src/platform/proxyWorkbench.ts 的 ProxyWorkbenchApi */
+    proxyGetState?: (...args: any[]) => Promise<any>
+    proxyGetConfig?: (...args: any[]) => Promise<any>
+    proxyStart?: (...args: any[]) => Promise<any>
+    proxyStop?: (...args: any[]) => Promise<any>
+    proxyRestart?: (...args: any[]) => Promise<any>
+    proxySetRouteMode?: (...args: any[]) => Promise<any>
+    proxyAddNodes?: (...args: any[]) => Promise<any>
+    proxyRemoveNode?: (...args: any[]) => Promise<any>
+    proxyAddSubscription?: (...args: any[]) => Promise<any>
+    proxyUpdateSubscription?: (...args: any[]) => Promise<any>
+    proxySyncSubscription?: (...args: any[]) => Promise<any>
+    proxyRemoveSubscription?: (...args: any[]) => Promise<any>
+    proxySetActiveProfile?: (...args: any[]) => Promise<any>
+    proxyCreateProfile?: (...args: any[]) => Promise<any>
+    proxyUpdateProfile?: (...args: any[]) => Promise<any>
+    proxyDeleteProfile?: (...args: any[]) => Promise<any>
+    proxySelectNode?: (...args: any[]) => Promise<any>
+    proxyTestLatency?: (...args: any[]) => Promise<any>
+    proxyTestLatencyAll?: (...args: any[]) => Promise<any>
+    proxyTestRule?: (...args: any[]) => Promise<any>
+    proxySetLocalPort?: (...args: any[]) => Promise<any>
+    proxySetTunEnabled?: (...args: any[]) => Promise<any>
+    proxySetMitmEnabled?: (...args: any[]) => Promise<any>
+    proxyGetMitmStatus?: (...args: any[]) => Promise<any>
+    proxyGenerateMitmCa?: (...args: any[]) => Promise<any>
+    proxyTrustMitmCa?: (...args: any[]) => Promise<any>
+    proxyRemoveMitmCa?: (...args: any[]) => Promise<any>
+    proxyExportMitmCa?: (...args: any[]) => Promise<any>
+    proxyGetMitmSessions?: (...args: any[]) => Promise<any>
+    proxyGetMitmSession?: (...args: any[]) => Promise<any>
+    proxyClearMitmSessions?: (...args: any[]) => Promise<any>
+    proxySetVisible?: (visible: boolean) => Promise<any>
+    onProxyEvent?: (callback: (event: any) => void) => () => void
     getSystemProxy?: () => Promise<{
       enabled: boolean
       host: string
@@ -273,7 +307,7 @@ interface Window {
     setShortcutRecording?: (recording: boolean) => Promise<void>
 
     /** 主进程要求切到某个工具页（全局快捷键唤起时） */
-    onToolOpenRequest?: (callback: (toolId: string) => void) => () => void
+    onToolOpenRequest?: (callback: (toolId: string, options?: { suiteSubTool?: string }) => void) => () => void
 
     /* 截图框选 */
     startCapture?: () => Promise<void>
