@@ -38,7 +38,7 @@ export default function TrafficChart({ samples }: { samples: TrafficSample[] }) 
 
   if (samples.length < 2) {
     return (
-      <div className="flex h-[160px] items-center justify-center text-[13px] text-notion-muted">
+      <div className="flex h-[160px] items-center justify-center text-[13px] text-ink-muted">
         等待速率采样…
       </div>
     )

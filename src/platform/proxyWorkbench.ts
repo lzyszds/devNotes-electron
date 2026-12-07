@@ -11,6 +11,7 @@
  * 不该塞进 invoke 通道。
  */
 import { NotSupportedError } from './types'
+import { createMockProxyWorkbench, onMockProxyEvent } from './proxyWorkbenchMock'
 import type {
   LatencyResult,
   LatencyTarget,
@@ -113,16 +114,24 @@ function bridge(): Bridge | undefined {
 function call<T>(method: BridgeMethod, ...args: unknown[]): Promise<T> {
   const fn = bridge()?.[METHOD_LABELS[method]]
   if (typeof fn !== 'function') {
-    // 浏览器预览 / 移动端没有主进程，代理工作台整体不可用，给出能看懂的原因
-    throw new NotSupportedError(`代理工作台（${METHOD_LABELS[method]}）`)
+    // 返回 rejected Promise 而非同步 throw，确保调用方用 .catch() 就能安全兜底，不会把整棵 React 树打崩
+    return Promise.reject(new NotSupportedError(`代理工作台（${METHOD_LABELS[method]}）`))
   }
   return (fn as (...a: unknown[]) => Promise<T>)(...args)
+}
+
+function useBrowserMock(): boolean {
+  return import.meta.env.DEV && typeof bridge()?.proxyGetState !== 'function'
 }
 
 let cached: ProxyWorkbenchApi | null = null
 
 export function getProxyWorkbench(): ProxyWorkbenchApi {
   if (cached) return cached
+  if (useBrowserMock()) {
+    cached = createMockProxyWorkbench()
+    return cached
+  }
   const api = {} as ProxyWorkbenchApi
   for (const method of Object.keys(METHOD_LABELS) as BridgeMethod[]) {
     ;(api[method] as (...args: never[]) => unknown) = ((...args: unknown[]) =>
@@ -139,6 +148,7 @@ export function getProxyWorkbench(): ProxyWorkbenchApi {
  */
 export function onProxyEvent(cb: (event: ProxyPushEvent) => void): () => void {
   const subscribe = bridge()?.onProxyEvent
-  if (typeof subscribe !== 'function') return () => {}
-  return subscribe(cb)
+  if (typeof subscribe === 'function') return subscribe(cb)
+  if (useBrowserMock()) return onMockProxyEvent(cb)
+  return () => {}
 }

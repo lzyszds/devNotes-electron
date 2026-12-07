@@ -8,6 +8,7 @@
  * 旧数据先以降低不透明度的方式留在原位，新数据到了再换 —— 图表不该因为重取而跳一下。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { buildMockTrafficStats } from '@/platform/proxyWorkbenchMock'
 import type { TrafficRange, TrafficStatsSnapshot } from '../proxyTypes'
 
 /** 轮询间隔：比主进程的采样间隔（5s）粗一档，避免界面和采样抢同一份数据 */
@@ -35,6 +36,10 @@ export function useTrafficStats(range: TrafficRange) {
   const load = useCallback(async (current: TrafficRange) => {
     const get = window.electronAPI?.trafficStats?.get
     if (typeof get !== 'function') {
+      if (import.meta.env.DEV) {
+        if (alive.current) setState({ data: buildMockTrafficStats(current), loading: false, error: null })
+        return
+      }
       if (alive.current) setState({ data: null, loading: false, error: '当前环境不支持流量统计' })
       return
     }

@@ -256,11 +256,22 @@ function dnsServerFromUrl(url: string, tag: string, detour?: string): Json | nul
 }
 
 /**
- * DNS 分流：
- * - tun 且配了 fakeIpRange：A/AAAA 先交给 fakeip，geosite-cn / geoip-cn 转给国内 DNS，
- *   其余走境外 DNS（detour 到主组）。FakeIP 能把「域名 → IP → 域名」的规则匹配保持到出口。
+ * DNS 分流（sing-box 1.14 的 evaluate + match_response 两段式）：
+ * - tun 且配了 fakeIpRange：A/AAAA 先交给 fakeip；域名命中 geosite-cn 直接走国内 DNS；
+ *   其余先取回上游响应，再用 geoip-cn 按解析出的 IP 决定走国内还是境外。
+ *   FakeIP 能把「域名 → IP → 域名」的规则匹配保持到出口。
  * - 否则：国内 DNS 直连解析，境外 DoH 走代理出口，防污染。
  * default_domain_resolver 必须指向一个能直连解析的服务器，否则节点域名解析会卡死。
+ *
+ * 为什么不直接写 `{ rule_set: ['geoip-cn'], server: ... }`：
+ * 1.14 起，DNS 规则一旦引用「只含 ip_cidr 的规则集」（geoip-cn 就是），又没有
+ * match_response，启动阶段直接拒绝：
+ *   FATAL start service: initialize rule-set[1]: initial rule-set: geoip-cn:
+ *   validate dns rule[1]: Legacy Address Filter Fields in DNS rules is deprecated …
+ * 这份校验与 TUN / FakeIP 无关，普通模式同样 FATAL。旧代码只在 TUN + FakeIP 时
+ * 剔掉 geoip-cn，普通模式下一直以为只是 WARN，结果普通模式一启动就起不来。
+ * 现在按官方迁移文档改：先 evaluate 拿到响应，再带 match_response 匹配 IP 规则集；
+ * geoip-cn 前面的路由阶段会被 geosite-cn 截走，所以「取一次响应」不会白花一次查询。
  */
 export function buildDnsConfig(dns: DnsConfig, fakeIpEnabled: boolean, proxyDetour: string, cnRuleSets: string[]): Json {
   const servers: Json[] = []
@@ -269,7 +280,6 @@ export function buildDnsConfig(dns: DnsConfig, fakeIpEnabled: boolean, proxyDeto
   const foreign = dnsServerFromUrl(dns.foreign, SB_DNS_FOREIGN, proxyDetour)
   if (foreign) servers.push(foreign)
   const rules: Json[] = []
-  let dnsRuleSets = cnRuleSets
   /*
    * 1.14 的 FakeIP 是一个普通 DNS server 类型，A/AAAA 查询交给它换回 fake IP，
    * 真正解析时需要带回真实域名再查（见下方 route 规则里的 resolve 动作）。
@@ -283,23 +293,26 @@ export function buildDnsConfig(dns: DnsConfig, fakeIpEnabled: boolean, proxyDeto
       ...(dns.fakeIpv6Range ? { inet6_range: dns.fakeIpv6Range } : {}),
     })
     rules.push({ query_type: ['A', 'AAAA'], server: SB_DNS_FAKEIP })
-    /*
-     * 上面这条 query_type 一出现，1.14 就关掉了 legacy DNS 模式；该模式下 DNS 规则
-     * 引用「纯 IP 规则集」（geoip-cn 只含 ip_cidr）又没写 match_response，核心在
-     * 规则集加载完时直接拒绝启动：
-     *   FATAL start service: initialize rule-set[1]: initial rule-set: geoip-cn:
-     *   validate dns rule[1]: Legacy Address Filter Fields in DNS rules is deprecated …
-     * 1.14.2 实测：不带 TUN（没有这条 query_type）只是 WARN，TUN + FakeIP 必 FATAL。
-     * A/AAAA 已经在上面被 FakeIP 截走，geoip-cn 放在这条规则里本来就匹配不到，
-     * 所以这里直接剔掉纯 IP 规则集，域名型的 geosite-cn 照常分流国内 DNS。
-     * 非 FakeIP 模式仍保留 geoip-cn（按解析结果的 IP 决定是否走国内 DNS），代价是
-     * 每次启动一条弃用 WARN；1.16 移除后要和 download_detour 一起换成
-     * evaluate + match_response（见 buildFromContext 里规则集下载的注释）。
-     */
-    dnsRuleSets = cnRuleSets.filter((tag) => tag !== BUILTIN_RULESET_GEOIP_CN)
   }
-  if (dns.useRuleSet && dnsRuleSets.length) {
-    rules.push({ rule_set: dnsRuleSets, server: SB_DNS_DOMESTIC })
+  if (dns.useRuleSet && cnRuleSets.length) {
+    // 域名型规则集（geosite-cn）看查询域名就能定，不需要先取响应
+    const domainSets = cnRuleSets.filter((tag) => tag !== BUILTIN_RULESET_GEOIP_CN)
+    const pureIpSets = cnRuleSets.filter((tag) => tag === BUILTIN_RULESET_GEOIP_CN)
+    if (domainSets.length) rules.push({ rule_set: domainSets, server: SB_DNS_DOMESTIC })
+    if (pureIpSets.length) {
+      /*
+       * 纯 IP 规则集必须 match_response，且 match_response 只在「已经取到响应」后有值。
+       * 单遍求值的规则表里没有隐式顺序，所以先显式 evaluate 取一次上游响应，再按解析出的
+       * IP 改投国内 DNS。
+       *
+       * evaluate 显式指定 dns-foreign（境外 DoH，走代理出口）：这里处理的都是没被
+       * geosite-cn 截走的域名，按「境外解析防污染」的默认策略取响应；命中 geoip-cn
+       * （国内 IP）的再改投 dns-domestic。落不到 geoip-cn 的响应沿用 evaluate 的结果，
+       * 不会重复查询。显式写 server 而不依赖「默认解析器」，行为更可预期。
+       */
+      rules.push({ action: 'evaluate', server: SB_DNS_FOREIGN })
+      rules.push({ match_response: true, rule_set: pureIpSets, action: 'route', server: SB_DNS_DOMESTIC })
+    }
   }
   rules.push({ server: SB_DNS_FOREIGN })
   return {

@@ -14,6 +14,9 @@ import { getProxyWorkbench } from '@/platform/proxyWorkbench'
 import { activeProfileOf, useProxyStore } from '../useProxyStore'
 import { TagLabel, stripEmoji } from '../components/TagLabel'
 import RuleEditorDialog from '../components/RuleEditorDialog'
+import SectionHeading from '../components/SectionHeading'
+import ToggleListRow from '../components/ToggleListRow'
+import ToolbarSearch from '../components/ToolbarSearch'
 import type { ProxyRule, RuleMatchResult, RuleSetConfig } from '../proxyTypes'
 
 const BUILTIN_TARGETS = ['DIRECT', 'REJECT']
@@ -98,25 +101,21 @@ export default function RulesView() {
           event.preventDefault()
           void runProbe()
         }}
-        className="flex shrink-0 items-center gap-2.5 border-b border-notion-200 px-5 py-3"
+        className="flex shrink-0 items-center gap-2.5 px-5 pt-0.5 pb-3"
       >
-        <FlaskConical size={16} className="shrink-0 text-notion-muted" />
-        <input
-          ref={probeRef}
-          data-proxy-search
+        <ToolbarSearch
+          inputRef={probeRef}
+          prefixIcon={FlaskConical}
           value={probe}
-          onChange={(event) => {
-            if (event.target.value !== probe) setProbe(event.target.value)
-          }}
+          onChange={setProbe}
           placeholder="输入域名 / IP / 进程名，测试命中哪条规则"
-          aria-label="规则命中测试"
-          className="h-9 min-w-0 flex-1 rounded-lg border border-notion-200 bg-white px-3 text-[13px] text-notion-ink placeholder:text-notion-faint focus:outline-none focus:ring-2 focus:ring-notion-300"
+          ariaLabel="规则命中测试"
         />
         <Button
           type="submit"
           variant="outline"
           size="sm"
-          className="h-9 shrink-0 border-notion-200 px-3.5 text-[13px] text-notion-ink hover:bg-notion-150"
+          className="h-9 shrink-0 px-3.5"
           disabled={probing || !probe.trim()}
         >
           {probing ? '测试中…' : '测试'}
@@ -124,79 +123,89 @@ export default function RulesView() {
       </form>
 
       {result && (
-        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-notion-200 bg-notion-50 px-5 py-3 text-[13px]">
-          <span className="text-notion-muted">命中</span>
-          <span className="font-mono font-semibold text-notion-ink">{result.rule}</span>
-          <span className="text-notion-faint">→</span>
-          <TagLabel tag={result.target} size={15} className="min-w-0" textClassName="font-medium text-notion-ink" />
-          <span className="text-notion-muted">落地</span>
-          <span className="font-medium text-notion-ink">{stripEmoji(result.resolved)}</span>
-          {result.chain.length > 0 && (
-            <span className="w-full truncate font-mono text-[12px] text-notion-muted" title={result.chain.join(' → ')}>
+        <div className="mx-5 mb-3 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line bg-wash/60 px-3.5 py-2.5 text-[13px]">
+          <span className="text-ink-muted">命中</span>
+          <span className="font-mono font-semibold text-ink">{result.rule}</span>
+          <span className="text-faint">→</span>
+          <TagLabel tag={result.target} size={15} className="min-w-0" textClassName="font-medium text-ink" />
+          <span className="text-ink-muted">落地</span>
+          <span className="font-medium text-ink">{stripEmoji(result.resolved)}</span>
+          {result.chain.length > 2 && (
+            <span className="w-full truncate font-mono text-[12px] text-ink-muted" title={result.chain.join(' → ')}>
               {result.chain.map(stripEmoji).join(' → ')}
             </span>
           )}
         </div>
       )}
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5 [scrollbar-gutter:stable]">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pt-1 pb-6 [scrollbar-gutter:stable]">
         <section>
-          <div className="mb-2.5 flex items-center justify-between">
-            <h3 className="text-[14px] font-semibold text-notion-ink">自定义规则</h3>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-9 border-notion-200 px-3 text-[13px] text-notion-ink hover:bg-notion-150"
-              disabled={!profile}
-              onClick={() => {
-                setEditing(undefined)
-                setEditorOpen(true)
-              }}
-            >
-              <Plus size={14} />
-              新增规则
-            </Button>
-          </div>
+          <SectionHeading
+            title="自定义规则"
+            className="mb-2.5"
+            actions={
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9"
+                disabled={!profile}
+                onClick={() => {
+                  setEditing(undefined)
+                  setEditorOpen(true)
+                }}
+              >
+                <Plus size={14} />
+                新增规则
+              </Button>
+            }
+          />
           {rules.length === 0 ? (
             <ToolEmpty icon={FlaskConical} title="还没有自定义规则" hint="自定义规则优先于规则集匹配" className="py-6" />
           ) : (
             <ul className="space-y-2">
               {rules.map((rule, index) => (
-                <li key={rule.id} className="flex min-h-11 items-center gap-2.5 rounded-lg border border-notion-200 bg-white px-3 py-2">
-                  <Switch
-                    checked={rule.enabled}
-                    onChange={(enabled) =>
-                      void save(
-                        { customRules: rules.map((item) => (item.id === rule.id ? { ...item, enabled } : item)) },
-                        enabled ? '规则已启用' : '规则已停用',
-                      )
+                <li key={rule.id}>
+                  <ToggleListRow
+                    title={
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <span className="shrink-0 rounded-md bg-wash px-1.5 py-0.5 font-mono text-[11px] text-ink-muted">{rule.type}</span>
+                        <span className={cn('min-w-0 truncate font-mono text-[13px]', rule.enabled ? 'text-ink' : 'text-faint line-through')}>
+                          {rule.value || '（兜底）'}
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1 text-faint">→</span>
+                        <TagLabel tag={rule.target} size={14} className="min-w-0 shrink-0" textClassName="text-[13px] text-ink" />
+                        {rule.comment && <span className="min-w-0 truncate text-[12px] text-ink-muted">{rule.comment}</span>}
+                      </span>
                     }
-                  />
-                  <button
-                    type="button"
+                    leading={
+                      <Switch
+                        checked={rule.enabled}
+                        onChange={(enabled) =>
+                          void save(
+                            { customRules: rules.map((item) => (item.id === rule.id ? { ...item, enabled } : item)) },
+                            enabled ? '规则已启用' : '规则已停用',
+                          )
+                        }
+                      />
+                    }
                     onClick={() => {
                       setEditing(rule)
                       setEditorOpen(true)
                     }}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"
-                  >
-                    <span className="shrink-0 rounded-md bg-notion-100 px-1.5 py-0.5 font-mono text-[11px] text-notion-muted">{rule.type}</span>
-                    <span className={cn('min-w-0 truncate font-mono text-[13px]', rule.enabled ? 'text-notion-ink' : 'text-notion-faint line-through')}>
-                      {rule.value || '（兜底）'}
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1 text-notion-faint">→</span>
-                    <TagLabel tag={rule.target} size={14} className="min-w-0 shrink-0" textClassName="text-[13px] text-notion-ink" />
-                    {rule.comment && <span className="min-w-0 truncate text-[12px] text-notion-muted">{rule.comment}</span>}
-                  </button>
-                  <button type="button" aria-label="上移" disabled={index === 0} onClick={() => move(index, -1)} className={iconButtonClass('neutral')}>
-                    <ArrowUp size={14} />
-                  </button>
-                  <button type="button" aria-label="下移" disabled={index === rules.length - 1} onClick={() => move(index, 1)} className={iconButtonClass('neutral')}>
-                    <ArrowDown size={14} />
-                  </button>
-                  <button type="button" aria-label="删除规则" onClick={() => void remove(rule)} className={iconButtonClass('danger')}>
-                    <Trash2 size={14} />
-                  </button>
+                    trailing={
+                      <>
+                        <button type="button" aria-label="上移" disabled={index === 0} onClick={() => move(index, -1)} className={iconButtonClass('neutral')}>
+                          <ArrowUp size={14} />
+                        </button>
+                        <button type="button" aria-label="下移" disabled={index === rules.length - 1} onClick={() => move(index, 1)} className={iconButtonClass('neutral')}>
+                          <ArrowDown size={14} />
+                        </button>
+                        <button type="button" aria-label="删除规则" onClick={() => void remove(rule)} className={iconButtonClass('danger')}>
+                          <Trash2 size={14} />
+                        </button>
+                      </>
+                    }
+                  />
                 </li>
               ))}
             </ul>
@@ -204,27 +213,29 @@ export default function RulesView() {
         </section>
 
         <section>
-          <h3 className="mb-2.5 text-[14px] font-semibold text-notion-ink">规则集</h3>
+          <SectionHeading title="规则集" className="mb-2.5" />
           {ruleSets.length === 0 ? (
-            <p className="text-[13px] text-notion-muted">当前配置没有规则集</p>
+            <p className="text-[13px] text-ink-muted">当前配置没有规则集</p>
           ) : (
             <ul className="space-y-2">
               {ruleSets.map((set) => (
-                <li key={set.id} className="flex min-h-11 items-center gap-2.5 rounded-lg border border-notion-200 bg-white px-3 py-2">
-                  <Switch
-                    checked={set.enabled}
-                    onChange={(enabled) =>
-                      void save(
-                        { ruleSets: ruleSets.map((item) => (item.id === set.id ? { ...item, enabled } : item)) },
-                        enabled ? `已启用 ${set.tag}` : `已停用 ${set.tag}`,
-                      )
+                <li key={set.id}>
+                  <ToggleListRow
+                    leading={
+                      <Switch
+                        checked={set.enabled}
+                        onChange={(enabled) =>
+                          void save(
+                            { ruleSets: ruleSets.map((item) => (item.id === set.id ? { ...item, enabled } : item)) },
+                            enabled ? `已启用 ${set.tag}` : `已停用 ${set.tag}`,
+                          )
+                        }
+                      />
                     }
+                    title={<span className="block truncate font-mono text-[13px] text-ink">{set.tag}</span>}
+                    subtitle={set.url ? <span className="block truncate font-mono text-[11.5px] text-faint">{set.url}</span> : undefined}
+                    trailing={<span className="shrink-0 text-[12px] text-ink-muted">{set.format === 'binary' ? '二进制' : '源码'}</span>}
                   />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-mono text-[13px] text-notion-ink">{set.tag}</span>
-                    {set.url && <span className="block truncate text-[11.5px] text-notion-faint">{set.url}</span>}
-                  </span>
-                  <span className="shrink-0 text-[12px] text-notion-muted">{set.format === 'binary' ? '二进制' : '源码'}</span>
                 </li>
               ))}
             </ul>

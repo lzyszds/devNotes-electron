@@ -1,36 +1,40 @@
 /*
- * 代理工作台主容器：40px 细条 + 左侧 208px 导航 + 右侧视图画布。
+ * 代理工作台主容器。
  *
- * 导航直接复用 WorkspaceTreePanel 的骨架（宽度、底色、发丝线）而不是再包一层
- * ResizablePanel：这里的左栏是固定的「视图切换」，不是可拖拽的文档树，
- * 拖宽一条只有七个入口的导航没有意义，反而多一个要持久化的状态。
+ * 架构参考 design/proxy-center-redesign：顶部横向视图 Tab + 一张常驻 Master 控制条
+ * （大号电源开关 / 当前节点 / 延迟 / 实时速率 / 分流模式 / 全部测速），下方是当前视图。
+ * 不再用左侧 64px 图标栏 —— 8 个视图做成顶部可横滚的胶囊 Tab，内容区拿满整个宽度。
+ *
+ * 为什么电源/模式/测速集中到 MasterBar：这三个是「全局控制」，无论停在哪个子视图都要能
+ * 一键操作；分散到各页会让用户先切页再操作。导入这类低频动作仍放顶栏。
  */
 import { useEffect, useRef, useState } from 'react'
 import {
   Activity,
   BarChart3,
   ChartColumn,
+  ChevronDown,
+  Download,
   FileText,
   Loader2,
   Power,
   Radar,
-  RefreshCw,
-  Search,
   Server,
   Settings2,
-  Terminal,
   Waypoints,
   Zap,
   type LucideIcon,
 } from 'lucide-react'
-import { Segmented, ToolBadge, ToolShell } from '@/components/ui'
+import { Button, Popover, PopoverContent, PopoverTrigger, ToolBadge, ToolShell } from '@/components/ui'
 import Tooltip from '@/components/ui/Tooltip'
 import { useToast } from '@/components/ui/Toast'
-import { copyText } from '@/utils/clipboard'
 import { cn } from '@/lib/utils'
-import { WorkspaceSidebar, WorkspaceTreePanel, WorkspaceListPanel } from '@/components/layout/WorkspaceSidebar'
 import { getProxyWorkbench } from '@/platform/proxyWorkbench'
-import { useProxyStore } from './useProxyStore'
+import { activeProfileOf, useProxyStore } from './useProxyStore'
+import { formatRate } from './components/proxyFormat'
+import SpringSegmented from './components/SpringSegmented'
+import { RegionBadge, regionFromFlag, stripEmoji } from './components/TagLabel'
+import './proxy-v2.css'
 import OverviewView from './views/OverviewView'
 import PoliciesView from './views/PoliciesView'
 import ActivityView from './views/ActivityView'
@@ -42,17 +46,17 @@ import TrafficView from './views/TrafficView'
 import ImportDialog from './components/ImportDialog'
 import type { ProxyRouteMode, SubscriptionFormat } from './proxyTypes'
 
-type ViewId = 'overview' | 'policies' | 'activity' | 'rules' | 'mitm' | 'profiles' | 'settings' | 'traffic'
+type ViewId = 'overview' | 'policies' | 'activity' | 'rules' | 'mitm' | 'profiles' | 'traffic' | 'settings'
 
 const NAV: Array<{ id: ViewId; label: string; icon: LucideIcon }> = [
   { id: 'overview', label: '概览', icon: BarChart3 },
   { id: 'policies', label: '策略组', icon: Waypoints },
   { id: 'activity', label: '活动连接', icon: Activity },
   { id: 'rules', label: '规则', icon: FileText },
-  { id: 'mitm', label: '抓包与改写', icon: Radar },
-  { id: 'profiles', label: '订阅与配置', icon: Server },
+  { id: 'mitm', label: '抓包改写', icon: Radar },
+  { id: 'profiles', label: '订阅配置', icon: Server },
   { id: 'traffic', label: '流量统计', icon: ChartColumn },
-  { id: 'settings', label: '设置与日志', icon: Settings2 },
+  { id: 'settings', label: '设置日志', icon: Settings2 },
 ]
 
 const ROUTE_OPTIONS: Array<{ value: ProxyRouteMode; label: string }> = [
@@ -61,35 +65,34 @@ const ROUTE_OPTIONS: Array<{ value: ProxyRouteMode; label: string }> = [
   { value: 'direct', label: '直连' },
 ]
 
-/** 这些视图顶部有搜索框，⌘K 落到这里；其余视图退到导航树顶部的全局搜索 */
+/** 这些视图顶部有搜索框，⌘K 落到这里；其余视图退到「策略组」 */
 const SEARCHABLE_VIEWS: ViewId[] = ['policies', 'activity', 'rules']
 
 export default function ProxyWorkbench() {
   const startSubscription = useProxyStore((s) => s.startSubscription)
   const runtime = useProxyStore((s) => s.runtime)
+  const config = useProxyStore((s) => s.config)
+  const traffic = useProxyStore((s) => s.traffic)
+  const latency = useProxyStore((s) => s.latency)
+  const testingAll = useProxyStore((s) => s.testingAll)
   const refresh = useProxyStore((s) => s.refresh)
   const refreshConfig = useProxyStore((s) => s.refreshConfig)
+  const testAllLatency = useProxyStore((s) => s.testAllLatency)
   const { showToast, showErrorToast } = useToast()
 
-  const [view, setView] = useState<ViewId>('overview')
+  const [view, setView] = useState<ViewId>('policies')
   const [switching, setSwitching] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [importBusy, setImportBusy] = useState(false)
-  const [navQuery, setNavQuery] = useState('')
   const rootRef = useRef<HTMLDivElement>(null)
-  const searchRef = useRef<HTMLInputElement>(null)
+  const tabsRef = useRef<HTMLDivElement>(null)
 
   // 页面常驻保活（切走只是隐藏），订阅只在挂载时挂一次，卸载时断开
   useEffect(() => startSubscription(), [startSubscription])
 
   /*
-   * 可见性通知 + 回到概览。
-   *
-   * 本页被保活在 DOM 里（切走只是 display:none），不会卸载，所以不能用挂载/卸载判断。
-   * 用 IntersectionObserver 观察根节点的可见性：
-   * - 切走（不可见）→ 告诉主进程别再推高频 connections/traffic；
-   * - 切回（重新可见）→ 不仅打开推送，还把子视图重置回「概览」。
-   *   否则从笔记等页切回来会停在上次的策略组/规则页，感觉像「找不到概览入口」。
+   * 可见性通知：本页保活在 DOM 里（切走 display:none），用 IntersectionObserver
+   * 告诉主进程当前是否在前台（后台降频推送），不再强制重置用户停留在哪个子视图。
    */
   useEffect(() => {
     const el = rootRef.current
@@ -99,29 +102,23 @@ export default function ProxyWorkbench() {
       (entries) => {
         const visible = entries.some((entry) => entry.isIntersecting)
         void bridge?.(visible)
-        if (visible) setView('overview')
       },
-      // 需要几乎整块可见才算「进了代理页」，避免切换瞬间的临界闪烁触发重置
       { threshold: 0.2 },
     )
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
 
-  // 快捷键必须确认本页可见：在写笔记时按 ⌘K 不该把焦点抢到代理搜索框
+  // ⌘K：聚焦当前视图搜索框；没有就切到策略组再聚焦
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const root = rootRef.current
       if (!root || root.offsetParent === null) return
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        // 有搜索框的视图先切内容区搜索；没有就聚焦导航树搜索
         if (!SEARCHABLE_VIEWS.includes(view)) setView('policies')
         window.setTimeout(() => {
-          const target = root.querySelector<HTMLInputElement>('[data-proxy-search] input')
-          const input = target ?? searchRef.current
-          input?.focus()
-          input?.select()
+          root.querySelector<HTMLInputElement>('[data-proxy-search] input')?.focus()
         }, 0)
       }
     }
@@ -129,8 +126,21 @@ export default function ProxyWorkbench() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [view])
 
+  // 切 Tab 时把激活项滚进可视区（8 个 Tab 在窄窗口会横向溢出）
+  useEffect(() => {
+    const el = tabsRef.current?.querySelector<HTMLElement>(`[data-seg="${view}"]`)
+    el?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' })
+  }, [view])
+
   const routeMode = runtime.routeMode
   const proxyOn = runtime.running
+  const profile = activeProfileOf(config)
+  const mainGroup = profile?.policyGroups.find((group) => group.id === 'grp-main' || group.tag === '🚀 节点选择')
+  const selectedTag = mainGroup?.selected
+  const selectedNode = config.nodes.find((node) => `node-${node.id}` === selectedTag)
+  const selectedLatency = selectedTag ? latency[selectedTag] : undefined
+  const selectedRegion = selectedNode ? selectedNode.regionCode || regionFromFlag(selectedNode.name) : ''
+  const latest = proxyOn ? traffic[traffic.length - 1] : undefined
 
   const togglePower = async () => {
     if (switching || runtime.busy) return
@@ -163,29 +173,16 @@ export default function ProxyWorkbench() {
     }
   }
 
-  const copyTerminal = async () => {
-    const port = runtime.localPort
-    const text = `export https_proxy=http://127.0.0.1:${port} http_proxy=http://127.0.0.1:${port} all_proxy=socks5://127.0.0.1:${port}`
-    const ok = await copyText(text)
-    showToast(ok ? `已复制终端代理命令（HTTP / SOCKS5 :${port}）` : '复制失败', ok ? 'default' : 'error')
-  }
-
   const statusTone = switching || runtime.busy ? 'amber' : proxyOn ? 'emerald' : 'brand'
   const statusLabel = runtime.busy
     ? runtime.busyText || '处理中…'
     : switching
       ? '切换中…'
       : proxyOn
-        ? `运行中 · :${runtime.localPort}`
+        ? '运行中'
         : routeMode === 'direct'
           ? '直连模式'
           : '已停止'
-
-  // 概览不受搜索过滤影响：它是本页的「首页 / 返回入口」，任何时候都得能点回去
-  const navItems = NAV.filter(
-    (item) => item.id === 'overview' || !navQuery.trim() || item.label.includes(navQuery.trim()),
-  )
-  const active = NAV.find((item) => item.id === view) ?? NAV[0]
 
   return (
     <div ref={rootRef} className="h-full min-h-0">
@@ -194,122 +191,162 @@ export default function ProxyWorkbench() {
         iconTone={proxyOn ? 'brand' : 'muted'}
         title="网络代理"
         scroll={false}
-        /* 顶栏铺一层与右侧内容面板同色的底，消除「顶栏偏灰、内容偏白」的色差；
-           同时去掉给窗口按钮预留的 200px，让操作按钮贴右 */
-        headerClassName="bg-white/55"
+        headerClassName="bg-glass-fill"
         noActionsReserve
         badge={
           <div className="flex min-w-0 items-center gap-1.5">
             <ToolBadge tone={statusTone} pulse={proxyOn && !switching}>
               {statusLabel}
             </ToolBadge>
-            {runtime.tunActive && <ToolBadge tone="amber" className="hidden sm:inline-flex">TUN</ToolBadge>}
-            {runtime.mitmActive && <ToolBadge tone="brand" className="hidden sm:inline-flex">MITM</ToolBadge>}
+            {proxyOn && runtime.tunActive && <ToolBadge tone="amber" className="hidden sm:inline-flex">TUN</ToolBadge>}
+            {proxyOn && runtime.mitmActive && <ToolBadge tone="brand" className="hidden sm:inline-flex">MITM</ToolBadge>}
           </div>
         }
         actions={
-          <>
-            <Segmented value={routeMode} options={ROUTE_OPTIONS} onChange={(mode) => void changeMode(mode)} />
-            <Tooltip content={proxyOn ? '停止代理' : '启动代理'}>
-              <button
-                type="button"
-                onClick={() => void togglePower()}
-                disabled={switching || runtime.busy}
-                aria-pressed={proxyOn}
-                aria-label={proxyOn ? '停止代理' : '启动代理'}
-                className={cn(
-                  'flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border transition-colors disabled:cursor-not-allowed disabled:opacity-60',
-                  proxyOn
-                    ? 'border-jade/30 bg-jade-wash text-jade hover:brightness-[0.97]'
-                    : 'border-notion-200 bg-white text-notion-muted hover:text-notion-ink',
-                )}
-              >
-                {switching || runtime.busy ? <Loader2 size={15} className="animate-spin" /> : <Power size={15} />}
-              </button>
-            </Tooltip>
-            <Tooltip content="复制终端代理命令">
-              <button type="button" onClick={() => void copyTerminal()} aria-label="复制终端代理命令" className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-notion-muted hover:bg-notion-150 hover:text-notion-ink">
-                <Terminal size={15} />
-              </button>
-            </Tooltip>
-            <Tooltip content="导入订阅或节点">
-              <button type="button" onClick={() => setImportOpen(true)} aria-label="导入" className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-notion-muted hover:bg-notion-150 hover:text-notion-ink">
-                <RefreshCw size={15} />
-              </button>
-            </Tooltip>
-          </>
+          <Button variant="outline" size="sm" className="h-8 px-3 text-[13px]" onClick={() => setImportOpen(true)}>
+            <Download size={14} />
+            导入
+          </Button>
         }
       >
-        {/*
-         * 与代码片段 / 笔记页保持同一套骨架：WorkspaceSidebar 自身不带边框圆角，
-         * 侧栏与内容区直接平铺在 ToolShell 里（不再自绘一张「卡片套画布」的外壳），
-         * 右侧用 WorkspaceListPanel 的 h-11 列表头，视觉上才和别的模块一致。
-         */}
-        <WorkspaceSidebar>
-          <WorkspaceTreePanel
-            open
-            title="代理工作台"
-            action={
-              <span className="font-mono text-[11px] text-notion-faint tabular-nums">{proxyOn ? 'ON' : 'OFF'}</span>
-            }
-          >
-            <div className="relative mb-2 flex items-center">
-              <Search size={14} className="pointer-events-none absolute left-2.5 text-notion-faint" />
-              <input
-                ref={searchRef}
-                value={navQuery}
-                onChange={(event) => setNavQuery(event.target.value)}
-                placeholder="搜索视图 · ⌘K"
-                aria-label="搜索视图"
-                className="h-8 w-full rounded-lg border border-notion-200 bg-white pr-2 pl-8 text-[13px] text-notion-ink outline-none placeholder:text-notion-faint focus:ring-2 focus:ring-notion-300"
+        <div className="proxy-v2 flex h-full min-h-0 flex-col">
+          {/* 视图 Tab 行 + 订阅快速切换 */}
+          <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-2.5 pb-2">
+            <div ref={tabsRef} className="flex min-w-0 flex-1 items-center overflow-x-auto scrollbar-hide">
+              <SpringSegmented
+                value={view}
+                options={NAV.map((item) => ({ value: item.id, label: item.label, icon: item.icon }))}
+                onChange={setView}
               />
             </div>
-            <nav aria-label="代理工作台视图" className="space-y-0.5">
-              {navItems.map((item) => {
-                const selected = item.id === view
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setView(item.id)
-                      // 点导航即视为「离开搜索」：清掉搜索词，免得切视图后别的项还被过滤藏着
-                      setNavQuery('')
-                    }}
-                    aria-current={selected ? 'page' : undefined}
-                    className={cn(
-                      'flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] transition-colors',
-                      selected
-                        ? 'bg-notion-150 font-semibold text-notion-ink'
-                        : 'font-medium text-notion-muted hover:bg-notion-100 hover:text-notion-ink',
-                    )}
-                  >
-                    <item.icon size={15} className={selected ? 'text-notion-ink' : 'text-notion-faint'} />
-                    {item.label}
-                  </button>
-                )
-              })}
-            </nav>
-            {runtime.error && (
-              <p className="mt-2 rounded-md bg-danger-wash px-2 py-1.5 text-[11.5px] leading-relaxed break-all text-danger">
-                {runtime.error}
-              </p>
-            )}
-          </WorkspaceTreePanel>
 
-          <WorkspaceListPanel
-            // 每个视图根容器自带内边距与滚动，这里清掉列表默认内边距，避免双重留白把内容挤窄
-            bodyClassName="p-0 space-y-0 overflow-hidden"
-            header={
-              <div className="flex min-w-0 items-center gap-2">
-                <active.icon size={15} className="shrink-0 text-notion-muted" />
-                <span className="truncate text-[14px] font-semibold text-notion-ink">{active.label}</span>
+            {/* 订阅 / 配置档 快速切换 */}
+            <Popover>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  className="px-card flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-xl px-3 text-[12.5px] font-semibold text-ink transition hover:border-line-strong active:scale-95"
+                >
+                  <span className="h-2 w-2 rounded-full bg-cobalt" />
+                  <span className="max-w-[140px] truncate">{profile?.name ?? '未配置'}</span>
+                  <span className="font-mono text-[11px] text-faint">{config.nodes.length} 节点</span>
+                  <ChevronDown size={13} className="text-faint" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-64 p-1.5">
+                <p className="px-2 py-1.5 text-[10.5px] font-bold tracking-wider text-faint">切换配置档</p>
+                <div className="flex flex-col gap-0.5">
+                  {config.profiles.map((item) => {
+                    const on = item.id === config.activeProfileId
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() =>
+                          void (async () => {
+                            await getProxyWorkbench().setActiveProfile(item.id)
+                            await refreshConfig()
+                            showToast(`已切换配置：${item.name}`)
+                          })()
+                        }
+                        className="flex items-center justify-between rounded-lg px-2.5 py-2 text-left text-[13px] hover:bg-wash"
+                      >
+                        <span className="truncate font-medium text-ink">{item.name}</span>
+                        {on && <span className="text-[13px] font-bold text-jade">✓</span>}
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="my-1.5 border-t border-line-soft" />
+                <button
+                  type="button"
+                  onClick={() => setImportOpen(true)}
+                  className="h-8 w-full cursor-pointer rounded-lg bg-wash text-[12px] font-semibold text-ink hover:bg-wash-strong"
+                >
+                  导入订阅 / 节点
+                </button>
+              </PopoverContent>
+            </Popover>
+          </div>
+
+          {/* Master 控制条：电源 + 当前节点 + 速率 + 模式 + 全部测速 */}
+          <div className="shrink-0 px-5 pb-3">
+            <div className="px-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-2.5">
+              <div className="flex min-w-0 items-center gap-3.5">
+                <Tooltip content={proxyOn ? '停止代理' : '启动代理'}>
+                  <button
+                    type="button"
+                    onClick={() => void togglePower()}
+                    disabled={switching || runtime.busy}
+                    aria-pressed={proxyOn}
+                    aria-label={proxyOn ? '停止代理' : '启动代理'}
+                    className={cn('px-power px-well disabled:cursor-not-allowed disabled:opacity-60', proxyOn && 'is-on')}
+                  >
+                    <span className="px-power-knob">
+                      {switching || runtime.busy ? (
+                        <Loader2 size={12} className="animate-spin text-ink-muted" />
+                      ) : (
+                        <Power size={12} className={proxyOn ? 'text-jade' : 'text-faint'} />
+                      )}
+                    </span>
+                  </button>
+                </Tooltip>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (view !== 'policies') setView('policies')
+                  }}
+                  className={cn(
+                    'min-w-0 rounded-lg px-1.5 py-0.5 -mx-1.5 text-left transition-colors',
+                    view !== 'policies' ? 'cursor-pointer hover:bg-wash/70' : 'cursor-default',
+                  )}
+                  title={view !== 'policies' ? '点击前往策略组切换节点' : undefined}
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    {selectedRegion && <RegionBadge code={selectedRegion} />}
+                    <span className="truncate text-[13.5px] font-bold text-ink">
+                      {selectedNode ? stripEmoji(selectedNode.name) : proxyOn ? '未选择节点' : '代理未运行'}
+                    </span>
+                    {selectedLatency && selectedLatency.state === 'ok' && (
+                      <span
+                        className={cn(
+                          'px-lat',
+                          (selectedLatency.ms ?? 0) <= 120 ? 'fast' : (selectedLatency.ms ?? 0) <= 240 ? 'mid' : 'slow',
+                        )}
+                      >
+                        {selectedLatency.ms} ms
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-3 truncate font-mono text-[11px] text-faint">
+                    <span className="truncate">{mainGroup ? stripEmoji(mainGroup.tag) : '—'}</span>
+                    <span className="shrink-0 tabular-nums">
+                      ↓ {formatRate(latest?.down ?? 0)} · ↑ {formatRate(latest?.up ?? 0)}
+                    </span>
+                  </div>
+                </button>
               </div>
-            }
-          >
-            <div className="proxy-view flex h-full min-h-0 flex-col" data-proxy-search>
+
+              <div className="flex items-center gap-2.5">
+                <SpringSegmented value={routeMode} options={ROUTE_OPTIONS} onChange={(mode) => void changeMode(mode)} />
+                <Button
+                  size="sm"
+                  className="h-8 px-3.5 text-[12.5px]"
+                  onClick={() => void testAllLatency()}
+                  disabled={testingAll || config.nodes.length === 0}
+                >
+                  {testingAll ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
+                  全部测速
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {/* 视图本体：外层不套二次滚动与多余内边距，让每个子视图左右边缘与 MasterBar 严格对齐 */}
+          <div className="min-h-0 flex-1 overflow-hidden" data-proxy-search>
+            <div className="flex h-full min-h-0 flex-col">
               {view === 'overview' && <OverviewView />}
-              {view === 'policies' && <PoliciesView />}
+              {view === 'policies' && <PoliciesView latency={latency} />}
               {view === 'activity' && <ActivityView />}
               {view === 'rules' && <RulesView />}
               {view === 'mitm' && <MitmView />}
@@ -317,8 +354,8 @@ export default function ProxyWorkbench() {
               {view === 'traffic' && <TrafficView />}
               {view === 'settings' && <SettingsView />}
             </div>
-          </WorkspaceListPanel>
-        </WorkspaceSidebar>
+          </div>
+        </div>
       </ToolShell>
 
       <ImportDialog

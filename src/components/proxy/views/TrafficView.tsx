@@ -20,6 +20,7 @@ import { ArrowDown, ArrowUp, BarChart3, Gauge, Table2 } from 'lucide-react'
 import { Button, Segmented, StatTile, ToolCard, ToolCardHeader, ToolEmpty, ToolNotice } from '@/components/ui'
 import { useProxyStore } from '../useProxyStore'
 import { useTrafficStats } from '../hooks/useTrafficStats'
+import { formatBytes, formatRate } from '../components/proxyFormat'
 import type { TrafficPoint, TrafficRange } from '../proxyTypes'
 
 const RANGE_OPTIONS = [
@@ -59,24 +60,11 @@ const VIZ_STYLE = `
 const WIDTH = 640
 const PLOT_TOP = 10
 const PLOT_BOTTOM = 22
-/** 左侧留给 y 轴刻度文字，右侧留 8px 让折线末端的圆点不被裁掉 */
-const PAD_LEFT = 52
+/** 左侧留给 y 轴刻度文字（含 /s 单位），右侧留 8px 让折线末端的圆点不被裁掉 */
+const PAD_LEFT = 62
 const PAD_RIGHT = 8
 
 /* ---------------- 数值格式化 ---------------- */
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${Math.round(bytes)} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-  return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`
-}
-
-function formatRate(bytesPerSec: number): string {
-  if (bytesPerSec < 1024) return `${Math.round(bytesPerSec)} B/s`
-  if (bytesPerSec < 1024 * 1024) return `${(bytesPerSec / 1024).toFixed(1)} KB/s`
-  return `${(bytesPerSec / 1024 / 1024).toFixed(2)} MB/s`
-}
 
 /** 刻度文字：数量级跨度大时保留 1 位小数就够，太多位数在 52px 里挤不下 */
 function formatTick(value: number): string {
@@ -167,7 +155,7 @@ interface ChartProps {
 }
 
 /** y 轴：三条实线发丝网格（0 / 半 / 满），刻度文字用文字色而不是序列色 */
-function YAxis({ max, height }: { max: number; height: number }) {
+function YAxis({ max, height, suffix = '' }: { max: number; height: number; suffix?: string }) {
   const plotHeight = height - PLOT_TOP - PLOT_BOTTOM
   const ticks = [0, max / 2, max]
   return (
@@ -191,7 +179,7 @@ function YAxis({ max, height }: { max: number; height: number }) {
               textAnchor="end"
               className="fill-ink-muted text-[10px] tabular-nums dark:fill-notion-300"
             >
-              {formatTick(value)}
+              {value === 0 ? '0' : `${formatTick(value)}${suffix}`}
             </text>
           </g>
         )
@@ -412,7 +400,7 @@ function RateChart(props: ChartProps) {
   return (
     <div className="relative">
       <svg viewBox={`0 0 ${WIDTH} ${height}`} className="h-auto w-full" role="group" aria-label="上下行峰值速率折线图">
-        <YAxis max={max} height={height} />
+        <YAxis max={max} height={height} suffix="/s" />
         <path
           d={lineOf((point) => point.peakDown)}
           fill="none"
@@ -463,7 +451,7 @@ export default function TrafficView() {
   const hasData = points.some((point) => point.up > 0 || point.down > 0)
 
   return (
-    <div className="proxy-traffic-viz flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-4 [scrollbar-gutter:stable]">
+    <div className="proxy-traffic-viz flex h-full min-h-0 flex-col gap-3.5 overflow-y-auto px-5 pt-0.5 pb-6 [scrollbar-gutter:stable]">
       <style>{VIZ_STYLE}</style>
 
       {/* 过滤器只有一行、放在所有图表之上：切维度时下面的数字和图一起换，不会各说各话 */}

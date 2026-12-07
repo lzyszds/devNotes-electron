@@ -12,7 +12,7 @@
 import { app } from 'electron'
 import { spawn, type ChildProcess } from 'child_process'
 import { createHash } from 'crypto'
-import { chmodSync, copyFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'fs'
+import { chmodSync, copyFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'fs'
 import https from 'https'
 import net from 'net'
 import path, { join } from 'path'
@@ -88,6 +88,56 @@ export function coreBinary(): string {
 
 export function configPath(): string {
   return path.join(coreDir(), 'active-config.json')
+}
+
+/**
+ * 内核缓存文件（规则集 + 规则集下载结果）的位置。configBuilder 生成配置时用的是同一个路径，
+ * 两边必须一致，否则这里检查的和内核实际写的不是一份文件。
+ */
+export function cacheFilePath(): string {
+  return path.join(coreDir(), 'cache.db')
+}
+
+/*
+ * 启动前修好 cache.db 的属主与可写性。
+ *
+ * 这是「开代理很慢」的主要来源，不是网络：一旦 TUN 提权过，sing-box 二进制带上 setuid
+ * 位（root:wheel -rwsr-xr-x），之后任何一次启动都以 root 运行，写出的 cache.db 属主就是
+ * root。普通用户进程下次再启动时写不进这份缓存，等价于缓存失效 —— 退化成每次现下规则集
+ * 的冷启动（实测 4~6s，热启动只要 0.02s）。
+ *
+ * 这里只做「能修就修」：
+ * - 属主不是当前用户就把缓存挪开（rename 到 .stale 后缀），让内核重新建一份自己的；
+ *   rename 不需要目标文件的写权限，只需要目录可写，比 chown 更安全、也不需要提权。
+ * - 当前用户的缓存若不可写，同样挪开。
+ * 真正的收尾由 tun.ts 在关闭 TUN 时做（收回 setuid，必要时删掉二进制让下次重下），
+ * 这里只兜住「上次没收干净 / 内核曾以 root 写过缓存」的情况。
+ */
+function repairCacheFileOwnership(): void {
+  const target = cacheFilePath()
+  if (!existsSync(target)) return
+  const uid = process.getuid?.()
+  if (uid === undefined) return // Windows 没有属主概念，跳过
+  try {
+    const st = statSync(target)
+    if (st.uid !== uid || (st.mode & 0o200) === 0) {
+      const stale = `${target}.stale-${Date.now()}`
+      renameSync(target, stale)
+      pushLog('warn', `内核缓存属主异常（uid ${st.uid}），已挪开重建：${path.basename(stale)}`)
+      // 顺带把历史遗留的 stale 文件清掉，避免无限堆积
+      for (const name of readdirSync(coreDir())) {
+        if (name.startsWith('cache.db.stale-') && name !== path.basename(stale)) {
+          try {
+            rmSync(path.join(coreDir(), name), { force: true })
+          } catch {
+            /* root 属主的旧文件删不掉就留着，下次再说 */
+          }
+        }
+      }
+    }
+  } catch {
+    /* 读不到 / 挪不动都不阻塞启动，缓存失效最坏也只是慢一点 */
+  }
 }
 
 /*
@@ -692,6 +742,8 @@ async function killChild(child: ChildProcess, graceMs: number): Promise<void> {
 async function spawnCore(store: Store, binary: string, written?: { configPath: string; serialized: string }): Promise<ChildProcess> {
   const { configPath: target, serialized } = written ?? writeConfig(store)
   const port = getLocalPort(store)
+  // 拉起前先修掉上次可能遗留的 root 属主 / 不可写缓存，否则这次启动会退化成冷启动甚至撞锁
+  repairCacheFileOwnership()
   const child = spawn(binary, ['run', '-c', target], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
   coreProcess = child
   attachLogStream(child)

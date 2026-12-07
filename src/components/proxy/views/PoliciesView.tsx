@@ -1,107 +1,110 @@
 /*
- * 策略组：每个组一张可折叠卡片，selector 组里点节点即热切换。
+ * 策略组：
+ * - 顶部一排「策略组摘要卡」（px-pg）：每组显示当前选中节点与延迟，点卡片切换「正在操作的组」；
+ * - 下方是当前组的「节点网格」（px-node）：搜索 / 地区 pill / 按延迟排序，点节点即热切换。
  *
- * 测速结果只活在本页 state 里 —— 延迟是瞬时值，没必要进全局 store，
- * 切走再回来重新测更可信。批量测速限并发，几百个节点全量并发会互相拖慢。
+ * 视觉与交互一比一参考 design/proxy-center-redesign：tactile 卡片、弹簧位移、延迟三色 pill；
+ * 节点网格的增删用 framer-motion 的 layout + AnimatePresence 做 FLIP —— 过滤时节点会飞入飞出、
+ * 其余节点平滑让位，和参考里手写克隆的 FLIP 效果一致但更稳。
+ *
+ * 配色全部走语义 token（--cf-*），glass / macaron 两套主题各自成立。
  */
-import { useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, Loader2, Search, Zap } from 'lucide-react'
-import { Button, ToolEmpty } from '@/components/ui'
+import { useMemo, useState } from 'react'
+import { ArrowDownUp, Loader2, Zap } from 'lucide-react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { iconButtonClass } from '@/components/ui'
 import { useToast } from '@/components/ui/Toast'
 import { cn } from '@/lib/utils'
 import { getProxyWorkbench } from '@/platform/proxyWorkbench'
-import { activeProfileOf, useProxyStore } from '../useProxyStore'
+import { activeProfileOf, useProxyStore, type NodeLatency } from '../useProxyStore'
 import ScrollRow from '../components/ScrollRow'
-import { REGION_LABEL, RegionBadge, TagLabel, groupIconOf, isBuiltinTag, regionFromFlag, stripEmoji } from '../components/TagLabel'
-import type { LatencyResult, PolicyGroup, PolicyGroupType, ProxyNode } from '../proxyTypes'
+import ToolbarSearch from '../components/ToolbarSearch'
+import { REGION_LABEL, RegionBadge, groupIconOf, isBuiltinTag, regionFromFlag, stripEmoji } from '../components/TagLabel'
+import type { PolicyGroup, PolicyGroupType } from '../proxyTypes'
 
-type Latency = { state: 'testing' | 'ok' | 'fail'; ms?: number }
-
-/** 组类型给中文名：内核里的 selector / urltest 是给配置看的，界面上说人话 */
 const GROUP_TYPE_LABEL: Record<PolicyGroupType, string> = {
   selector: '手动选择',
   urltest: '自动测速',
   fallback: '故障转移',
 }
 
-function latencyTone(latency?: Latency): string {
-  if (!latency || latency.state !== 'ok') return 'text-notion-muted'
+/** 延迟三档，走语义色：glass 冷蓝 / macaron 低饱和各成体系 */
+function latencyClass(latency?: NodeLatency): 'fast' | 'mid' | 'slow' | 'idle' {
+  if (!latency || latency.state === 'testing') return 'idle'
+  if (latency.state === 'fail') return 'slow'
   const ms = latency.ms ?? 0
-  if (ms <= 120) return 'text-jade'
-  if (ms <= 240) return 'text-ochre'
-  return 'text-danger'
+  if (ms <= 120) return 'fast'
+  if (ms <= 240) return 'mid'
+  return 'slow'
 }
 
-export default function PoliciesView() {
+function latencyText(latency?: NodeLatency): string {
+  if (!latency) return '—'
+  if (latency.state === 'testing') return '测速…'
+  if (latency.state === 'fail') return '超时'
+  return `${latency.ms} ms`
+}
+
+function nodeRegionCode(name: string, regionCode: string): string {
+  return regionCode || regionFromFlag(name)
+}
+
+export default function PoliciesView({ latency }: { latency: Record<string, NodeLatency> }) {
   const config = useProxyStore((s) => s.config)
   const runtime = useProxyStore((s) => s.runtime)
   const refreshConfig = useProxyStore((s) => s.refreshConfig)
+  const testLatency = useProxyStore((s) => s.testLatency)
   const { showToast, showErrorToast } = useToast()
+  const reduceMotion = useReducedMotion()
+
   const [query, setQuery] = useState('')
   const [region, setRegion] = useState('all')
-  const [latency, setLatency] = useState<Record<string, Latency>>({})
-  const [testingAll, setTestingAll] = useState(false)
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
-  const searchRef = useRef<HTMLInputElement>(null)
+  const [sortByLatency, setSortByLatency] = useState(false)
+  const [activeGroupTag, setActiveGroupTag] = useState<string>('🚀 节点选择')
 
   const profile = activeProfileOf(config)
   const groups = profile?.policyGroups ?? []
-  const nodeById = useMemo(() => new Map(config.nodes.map((node) => [node.id, node])), [config.nodes])
+  const activeGroup = groups.find((group) => group.tag === activeGroupTag) ?? groups[0]
 
+  const nodeById = useMemo(() => new Map(config.nodes.map((node) => [`node-${node.id}`, node])), [config.nodes])
+
+  // 地区计数严格按当前策略组成员计算，切组时不会出现「香港 3 但点进去 0 个节点」的错位
   const regions = useMemo(() => {
+    if (!activeGroup) return []
     const counts = new Map<string, number>()
-    for (const node of config.nodes) {
-      // 解析层认不出地区时用节点名里的国旗兜底，否则这些节点在筛选条里永远点不到
-      const code = node.regionCode || regionFromFlag(node.name)
+    for (const tag of activeGroup.members) {
+      if (isBuiltinTag(tag)) continue
+      const node = nodeById.get(tag)
+      if (!node) continue
+      const code = nodeRegionCode(node.name, node.regionCode)
       if (!code) continue
       counts.set(code, (counts.get(code) ?? 0) + 1)
     }
     return [...counts.entries()].sort((a, b) => b[1] - a[1])
-  }, [config.nodes])
+  }, [activeGroup, nodeById])
 
-  const applyResult = (tag: string, result: LatencyResult | undefined) => {
-    setLatency((current) => ({
-      ...current,
-      [tag]: result?.ok ? { state: 'ok', ms: result.ms } : { state: 'fail' },
-    }))
-  }
+  const effectiveRegion = region === 'all' || regions.some(([code]) => code === region) ? region : 'all'
 
-  const testOne = async (tag: string) => {
-    setLatency((current) => ({ ...current, [tag]: { state: 'testing' } }))
-    try {
-      applyResult(tag, await getProxyWorkbench().testLatency(tag))
-    } catch {
-      applyResult(tag, undefined)
+  const groupNodes = useMemo(() => {
+    if (!activeGroup) return []
+    const q = query.trim().toLowerCase()
+    const list = activeGroup.members
+      .filter((tag) => !isBuiltinTag(tag) && nodeById.has(tag))
+      .map((tag) => ({ tag, node: nodeById.get(tag)! }))
+      .filter(({ node }) => {
+        const code = nodeRegionCode(node.name, node.regionCode)
+        if (effectiveRegion !== 'all' && code !== effectiveRegion) return false
+        if (q && !node.name.toLowerCase().includes(q) && !node.server.toLowerCase().includes(q)) return false
+        return true
+      })
+    if (sortByLatency) {
+      list.sort((a, b) => (latency[a.tag]?.ms ?? Number.MAX_SAFE_INTEGER) - (latency[b.tag]?.ms ?? Number.MAX_SAFE_INTEGER))
     }
-  }
-
-  const testAll = async () => {
-    if (testingAll || config.nodes.length === 0) return
-    setTestingAll(true)
-    const tags = config.nodes.map((node) => node.id)
-    setLatency((current) => {
-      const next = { ...current }
-      for (const tag of tags) next[tag] = { state: 'testing' }
-      return next
-    })
-    try {
-      // 主进程有批量接口就一次拿回全部；没有时退回前端限并发
-      const batch = await getProxyWorkbench().testLatencyAll()
-      for (const [tag, result] of Object.entries(batch)) applyResult(tag, result)
-    } catch {
-      const queue = [...tags]
-      const worker = async () => {
-        for (let tag = queue.shift(); tag; tag = queue.shift()) await testOne(tag)
-      }
-      await Promise.all(Array.from({ length: Math.min(8, queue.length) }, worker))
-    }
-    setTestingAll(false)
-    showToast('全部节点测速完成')
-  }
+    return list
+  }, [activeGroup, nodeById, query, effectiveRegion, sortByLatency, latency])
 
   const select = async (group: PolicyGroup, tag: string) => {
     if (group.selected === tag) return
-    // 未运行时切不了：Clash API 连不上，直接提示而不是抛技术性报错
     if (!runtime.running) {
       showToast('请先开启代理，再切换节点')
       return
@@ -114,228 +117,165 @@ export default function PoliciesView() {
     }
   }
 
-  if (!profile) {
-    return <ToolEmpty icon={Zap} title="还没有配置" hint="到「订阅与配置」导入订阅后，这里会生成策略组" />
+  if (!profile || groups.length === 0) {
+    return (
+      <div className="flex h-full min-h-0 flex-col items-center justify-center gap-2 text-center text-ink-muted">
+        <Zap size={28} className="text-faint" />
+        <p className="text-[13px]">还没有配置</p>
+        <p className="text-[12px] text-faint">到「订阅配置」导入订阅后，这里会生成策略组</p>
+      </div>
+    )
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2.5 border-b border-notion-200 px-5 py-3">
-        <div className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-notion-200 bg-white px-3">
-          <Search size={15} className="shrink-0 text-notion-faint" />
-          <input
-            ref={searchRef}
-            data-proxy-search
-            value={query}
-            onChange={(event) => {
-              // 受控值只在确实变化时回写：程序化聚焦 / 全选不应冲掉正在输入的内容
-              if (event.target.value !== query) setQuery(event.target.value)
-            }}
-            placeholder="搜索节点名或服务器…"
-            aria-label="搜索节点"
-            className="w-full bg-transparent text-[13px] text-notion-ink placeholder:text-notion-faint focus:outline-none"
-          />
-        </div>
-        <span className="hidden shrink-0 text-[12px] text-notion-muted tabular-nums sm:inline">{config.nodes.length} 个节点</span>
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-9 shrink-0 border-notion-200 px-3 text-[13px] text-notion-ink hover:bg-notion-150"
-          onClick={() => void testAll()}
-          disabled={testingAll || config.nodes.length === 0}
-        >
-          {testingAll ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
-          全部测速
-        </Button>
-      </div>
-
-      {regions.length > 0 && (
-        <div className="shrink-0 border-b border-notion-200 px-5 py-1.5">
-          <ScrollRow ariaLabel="按地区筛选">
+    <div className="flex h-full min-h-0 flex-col gap-3.5 overflow-y-auto px-5 pt-0.5 pb-6 [scrollbar-gutter:stable]">
+      {/* 策略组摘要卡横排 */}
+      <ScrollRow ariaLabel="策略组">
+        {groups.map((group) => {
+          const Icon = groupIconOf(group.tag, group.icon)
+          const selected = group.selected ? nodeById.get(group.selected) : undefined
+          const lat = group.selected ? latency[group.selected] : undefined
+          const on = group.tag === activeGroup?.tag
+          return (
             <button
+              key={group.id}
               type="button"
               data-scroll-item
-              onClick={() => setRegion('all')}
-              aria-pressed={region === 'all'}
-              className={cn(
-                'inline-flex h-8 shrink-0 snap-start items-center gap-1.5 rounded-full px-3.5 text-[13px] transition-colors',
-                region === 'all'
-                  ? 'bg-notion-char font-semibold text-white'
-                  : 'text-notion-muted hover:bg-notion-150 hover:text-notion-ink',
-              )}
+              onClick={() => {
+                setActiveGroupTag(group.tag)
+                setRegion('all')
+              }}
+              aria-pressed={on}
+              className={cn('px-pg flex snap-start flex-col', on && 'is-on')}
             >
-              全部
-            </button>
-            {regions.map(([code, count]) => (
-              <button
-                key={code}
-                type="button"
-                data-scroll-item
-                onClick={() => setRegion(code)}
-                aria-pressed={region === code}
-                className={cn(
-                  'inline-flex h-8 shrink-0 snap-start items-center gap-1.5 rounded-full px-3.5 text-[13px] transition-colors',
-                  region === code
-                    ? 'bg-notion-char font-semibold text-white'
-                    : 'text-notion-muted hover:bg-notion-150 hover:text-notion-ink',
-                )}
-              >
-                {REGION_LABEL[code] ?? code}
-                <span className={cn('text-[11px] tabular-nums', region === code ? 'text-white/70' : 'text-notion-faint')}>{count}</span>
-              </button>
-            ))}
-          </ScrollRow>
-        </div>
-      )}
-
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-5 [scrollbar-gutter:stable]">
-        {groups.map((group) => (
-          <GroupCard
-            key={group.id}
-            group={group}
-            nodeById={nodeById}
-            query={query.trim().toLowerCase()}
-            region={region}
-            latency={latency}
-            collapsed={collapsed[group.id] ?? false}
-            onToggle={() => setCollapsed((current) => ({ ...current, [group.id]: !current[group.id] }))}
-            onSelect={(tag) => void select(group, tag)}
-            onTest={(tag) => void testOne(tag)}
-          />
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function GroupCard({
-  group,
-  nodeById,
-  query,
-  region,
-  latency,
-  collapsed,
-  onToggle,
-  onSelect,
-  onTest,
-}: {
-  group: PolicyGroup
-  nodeById: Map<string, ProxyNode>
-  query: string
-  region: string
-  latency: Record<string, Latency>
-  collapsed: boolean
-  onToggle: () => void
-  onSelect: (tag: string) => void
-  onTest: (tag: string) => void
-}) {
-  const Icon = groupIconOf(group.tag, group.icon)
-  const members = group.members.filter((tag) => {
-    const node = nodeById.get(tag)
-    if (node) {
-      const code = node.regionCode || regionFromFlag(node.name)
-      if (region !== 'all' && code !== region) return false
-      if (query && !node.name.toLowerCase().includes(query) && !node.server.toLowerCase().includes(query)) return false
-    } else if (query && !tag.toLowerCase().includes(query)) {
-      return false
-    }
-    return true
-  })
-
-  return (
-    <section className="rounded-xl border border-notion-200 bg-white">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={!collapsed}
-        className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 px-4 py-2.5 text-left"
-      >
-        <ChevronDown size={15} className={cn('shrink-0 text-notion-muted transition-transform', collapsed && '-rotate-90')} />
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-notion-100 text-notion-ink">
-          <Icon size={15} aria-hidden />
-        </span>
-        {/* min-w-0 必须给到截断的那一层：flex 项默认不缩到内容宽度以下，不给就会顶出卡片 */}
-        <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-notion-ink" title={group.tag}>
-          {stripEmoji(group.tag)}
-        </span>
-        <span className="shrink-0 rounded-md bg-notion-100 px-1.5 py-0.5 text-[11px] text-notion-muted" title={group.type}>
-          {GROUP_TYPE_LABEL[group.type] ?? group.type}
-        </span>
-        <span className="shrink-0 text-[12px] text-notion-muted">{group.members.length} 项</span>
-      </button>
-
-      {!collapsed && (
-        <div className="grid grid-cols-1 gap-2 border-t border-notion-200 p-3 sm:grid-cols-2 2xl:grid-cols-3">
-          {members.length === 0 && (
-            <p className="col-span-full px-1 py-2 text-[13px] text-notion-muted">没有匹配的成员</p>
-          )}
-          {members.map((tag) => {
-            const node = nodeById.get(tag)
-            const selected = group.selected === tag
-            const item = latency[tag]
-            const regionCode = node ? node.regionCode || regionFromFlag(node.name) : ''
-            return (
-              <div
-                key={tag}
-                className={cn(
-                  'flex min-h-[52px] items-center gap-2 rounded-lg border px-3 py-2 transition-colors',
-                  selected ? 'border-notion-char bg-notion-100' : 'border-notion-200 bg-white hover:border-notion-300',
-                )}
-              >
-                <button
-                  type="button"
-                  onClick={() => onSelect(tag)}
-                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"
-                >
-                  {node ? (
-                    <>
-                      <RegionBadge code={regionCode} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13.5px] font-medium text-notion-ink" title={node.name}>
-                          {stripEmoji(node.name)}
-                        </span>
-                        <span className="block truncate font-mono text-[11.5px] text-notion-faint">
-                          {node.protocol.toUpperCase()} · {node.server}:{node.port}
-                        </span>
-                      </span>
-                    </>
-                  ) : (
-                    <TagLabel
-                      tag={tag}
-                      size={15}
-                      className="min-w-0 flex-1"
-                      textClassName={cn('text-[13.5px] font-medium', isBuiltinTag(tag) ? 'text-notion-muted' : 'text-notion-ink')}
-                    />
-                  )}
-                  {selected && <Check size={14} className="shrink-0 text-notion-ink" aria-label="当前选中" />}
-                </button>
-                <span className={cn('shrink-0 font-mono text-[12px] tabular-nums', latencyTone(item))}>
-                  {item?.state === 'testing' ? (
-                    <Loader2 size={13} className="animate-spin" />
-                  ) : item?.state === 'ok' ? (
-                    `${item.ms} ms`
-                  ) : item?.state === 'fail' ? (
-                    '超时'
-                  ) : (
-                    '—'
-                  )}
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-bold text-ink">
+                  <Icon size={13} className="shrink-0 text-ink-muted" aria-hidden />
+                  <span className="truncate">{stripEmoji(group.tag)}</span>
                 </span>
-                {node && (
-                  // 测速按钮常驻：原来只在 hover 时显形，触屏上根本点不到
-                  <button
-                    type="button"
-                    aria-label={`测试 ${stripEmoji(node.name)} 延迟`}
-                    onClick={() => onTest(tag)}
-                    className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-notion-muted transition-colors hover:bg-notion-150 hover:text-notion-ink"
-                  >
-                    <Zap size={14} />
-                  </button>
-                )}
+                <span className="shrink-0 rounded bg-wash px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">
+                  {GROUP_TYPE_LABEL[group.type] ?? group.type}
+                </span>
               </div>
-            )
-          })}
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <span className="min-w-0 truncate text-[11px] text-ink-muted">{selected ? stripEmoji(selected.name) : '未选择'}</span>
+                <span className={cn('px-lat shrink-0', latencyClass(lat))}>{latencyText(lat)}</span>
+              </div>
+            </button>
+          )
+        })}
+      </ScrollRow>
+
+      {/* 搜索 + 计数 + 排序 */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <ToolbarSearch value={query} onChange={setQuery} placeholder="搜索节点名、地区或服务器…" ariaLabel="搜索节点" className="max-w-md" />
+        <div className="flex items-center gap-2 text-[11px] text-ink-muted">
+          <span className="font-mono font-semibold text-ink">{groupNodes.length} 个节点</span>
+          <span>·</span>
+          <button
+            type="button"
+            onClick={() => setSortByLatency((value) => !value)}
+            aria-pressed={sortByLatency}
+            className={cn(
+              'flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors',
+              sortByLatency ? 'border-cobalt/30 bg-cobalt-wash text-cobalt' : 'border-line bg-glass text-ink-muted hover:border-line-strong hover:text-ink',
+            )}
+          >
+            <ArrowDownUp size={12} />
+            按延迟排序
+          </button>
         </div>
+      </div>
+
+      {/* 地区筛选 */}
+      {regions.length > 0 && (
+        <ScrollRow ariaLabel="按地区筛选">
+          <button type="button" data-scroll-item onClick={() => setRegion('all')} aria-pressed={effectiveRegion === 'all'} className={cn('px-reg snap-start', effectiveRegion === 'all' && 'is-on')}>
+            全部
+          </button>
+          {regions.map(([code, count]) => (
+            <button
+              key={code}
+              type="button"
+              data-scroll-item
+              onClick={() => setRegion(code)}
+              aria-pressed={effectiveRegion === code}
+              className={cn('px-reg snap-start', effectiveRegion === code && 'is-on')}
+            >
+              {REGION_LABEL[code] ?? code}
+              <span className="font-mono text-[10px] opacity-60">{count}</span>
+            </button>
+          ))}
+        </ScrollRow>
       )}
-    </section>
+
+      {/* 节点网格（FLIP：过滤/排序时飞入飞出、邻居让位） */}
+      {groupNodes.length === 0 ? (
+        <p className="py-8 text-center text-[13px] text-ink-muted">没有匹配的节点</p>
+      ) : (
+        <motion.div layout className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+          <AnimatePresence initial={false} mode="popLayout">
+            {groupNodes.map(({ tag, node }) => {
+              const selected = activeGroup?.selected === tag
+              const lat = latency[tag]
+              const code = nodeRegionCode(node.name, node.regionCode)
+              const testing = lat?.state === 'testing'
+              return (
+                <motion.div
+                  key={tag}
+                  layout={!reduceMotion}
+                  initial={reduceMotion ? false : { opacity: 0, scale: 0.9, y: 10, filter: 'blur(4px)' }}
+                  animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
+                  exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.88, y: 8, filter: 'blur(5px)' }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 34, mass: 0.9 }}
+                  onClick={() => void select(activeGroup!, tag)}
+                  className={cn('px-node group', selected && 'is-sel')}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <RegionBadge code={code} />
+                      <span className="truncate text-[12.5px] font-bold text-ink" title={node.name}>
+                        {stripEmoji(node.name)}
+                      </span>
+                    </div>
+                    <span className={cn('px-lat', latencyClass(lat), testing && 'pop opacity-70')}>{latencyText(lat)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="rounded bg-wash px-1.5 py-0.5 font-mono font-semibold text-ink-muted">{node.protocol.toUpperCase()}</span>
+                      <span className="truncate font-mono text-faint">{node.server}:{node.port}</span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {selected ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-cobalt-wash px-2 py-0.5 text-[10.5px] font-semibold text-cobalt">
+                          <span className="h-1.5 w-1.5 rounded-full bg-cobalt" />
+                          生效中
+                        </span>
+                      ) : (
+                        <span className="text-[10.5px] font-medium text-faint opacity-0 transition-opacity group-hover:opacity-100">
+                          切换
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        aria-label={`测试 ${stripEmoji(node.name)} 延迟`}
+                        title="测试节点延迟"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          void testLatency(tag)
+                        }}
+                        className={iconButtonClass('neutral', testing ? 'pointer-events-none' : '')}
+                      >
+                        {testing ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              )
+            })}
+          </AnimatePresence>
+        </motion.div>
+      )}
+    </div>
   )
 }

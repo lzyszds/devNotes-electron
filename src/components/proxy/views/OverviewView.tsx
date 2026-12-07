@@ -6,34 +6,13 @@
  */
 import { useState } from 'react'
 import { Activity, ArrowDown, ArrowUp, Globe, Radar, Shield, Timer, Wifi } from 'lucide-react'
-import { Button, Switch, ToolCard } from '@/components/ui'
+import { Button, StatTile, Switch, ToolCard, ToolCardHeader } from '@/components/ui'
 import { useToast } from '@/components/ui/Toast'
 import { cn } from '@/lib/utils'
 import { getProxyWorkbench } from '@/platform/proxyWorkbench'
 import { useProxyStore } from '../useProxyStore'
 import TrafficChart from '../components/TrafficChart'
-
-function formatRate(bytesPerSec: number): string {
-  if (bytesPerSec < 1024) return `${bytesPerSec.toFixed(0)} B/s`
-  if (bytesPerSec < 1024 * 1024) return `${(bytesPerSec / 1024).toFixed(1)} KB/s`
-  return `${(bytesPerSec / 1024 / 1024).toFixed(2)} MB/s`
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-  return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`
-}
-
-function formatDuration(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000))
-  const hours = Math.floor(total / 3600)
-  const minutes = Math.floor(total / 60) % 60
-  const seconds = total % 60
-  if (hours > 0) return `${hours}时${minutes}分`
-  if (minutes > 0) return `${minutes}分${seconds}秒`
-  return `${seconds}秒`
-}
+import { formatBytes, formatDuration, formatRate } from '../components/proxyFormat'
 
 interface IpProbe {
   direct: string | null
@@ -68,6 +47,17 @@ export default function OverviewView() {
   const probeIp = async () => {
     const query = window.electronAPI?.netInfoPublicIp
     if (!query) {
+      if (import.meta.env.DEV) {
+        setProbe((current) => ({ ...current, probing: true }))
+        window.setTimeout(() => {
+          setProbe({
+            direct: '114.88.24.19 (中国 · 电信)',
+            proxy: runtime.running ? '103.152.220.41 (日本 · 东京)' : '114.88.24.19 (直连)',
+            probing: false,
+          })
+        }, 320)
+        return
+      }
       showToast('当前环境不支持出口 IP 检测', 'error')
       return
     }
@@ -121,49 +111,50 @@ export default function OverviewView() {
   ]
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-5 [scrollbar-gutter:stable]">
+    <div className="flex h-full min-h-0 flex-col gap-3.5 overflow-y-auto px-5 pt-0.5 pb-6 [scrollbar-gutter:stable]">
       <ToolCard fill={false}>
-        <div className="flex min-h-11 items-center justify-between gap-3 border-b border-notion-200 px-4 py-2.5">
-          <span className="flex items-center gap-2 text-[14px] font-semibold text-notion-ink">
-            <Activity size={16} className="text-notion-muted" />
-            实时速率
-          </span>
-          <span className="flex items-center gap-4 font-mono text-[12.5px] tabular-nums">
-            <span className="inline-flex items-center gap-1 text-notion-ink">
-              <ArrowUp size={13} />
-              {formatRate(latest?.up ?? 0)}
+        <ToolCardHeader
+          title="实时速率"
+          icon={Activity}
+          actions={
+            <span className="flex items-center gap-4 font-mono text-[12.5px] tabular-nums">
+              <span className="inline-flex items-center gap-1 text-ink">
+                <ArrowUp size={13} />
+                {formatRate(latest?.up ?? 0)}
+              </span>
+              <span className="inline-flex items-center gap-1 text-jade">
+                <ArrowDown size={13} />
+                {formatRate(latest?.down ?? 0)}
+              </span>
             </span>
-            <span className="inline-flex items-center gap-1 text-jade">
-              <ArrowDown size={13} />
-              {formatRate(latest?.down ?? 0)}
-            </span>
-          </span>
-        </div>
+          }
+        />
         <div className="px-3 pt-3 pb-2">
           <TrafficChart samples={traffic} />
         </div>
       </ToolCard>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="上行速率" value={formatRate(latest?.up ?? 0)} />
-        <Stat label="下行速率" value={formatRate(latest?.down ?? 0)} />
-        <Stat label="活跃连接" value={`${activeCount} / ${connections.length}`} />
-        <Stat
+        <StatTile label="上行速率" value={formatRate(latest?.up ?? 0)} />
+        <StatTile label="下行速率" value={formatRate(latest?.down ?? 0)} />
+        <StatTile label="活跃连接" value={`${activeCount} / ${connections.length}`} />
+        <StatTile
           label="运行时长"
           value={
             <span className="inline-flex items-center gap-1.5">
-              <Timer size={16} className="text-notion-muted" />
+              <Timer size={16} className="text-ink-muted" />
               {runtime.running && startedAt ? formatDuration(Date.now() - startedAt) : '—'}
             </span>
           }
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-3 text-[13px] text-notion-muted sm:grid-cols-2">
-        <p className="rounded-xl border border-notion-200 bg-white px-4 py-3 tabular-nums">
+      <div className="grid grid-cols-1 gap-3 text-[13px] text-ink-muted sm:grid-cols-2">
+        <p className="rounded-xl border border-line bg-glass px-4 py-3 tabular-nums">
           会话累计 ↑ {formatBytes(totals.up)} · ↓ {formatBytes(totals.down)}
         </p>
-        <p className="rounded-xl border border-notion-200 bg-white px-4 py-3 font-mono tabular-nums">
+        <p className="rounded-xl border border-line bg-glass px-4 py-3 font-mono tabular-nums">
+          <span className="mr-2 font-sans text-faint">本地端口</span>
           127.0.0.1:{runtime.localPort}
           {runtime.coreVersion ? ` · sing-box ${runtime.coreVersion}` : ''}
         </p>
@@ -171,14 +162,14 @@ export default function OverviewView() {
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         {toggles.map((item) => (
-          <div key={item.key} className="flex items-center justify-between gap-3 rounded-xl border border-notion-200 bg-white px-4 py-3.5">
+          <div key={item.key} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-glass px-4 py-3.5">
             <div className="flex min-w-0 items-center gap-3">
-              <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', item.on ? 'bg-notion-150 text-notion-ink' : 'bg-notion-100 text-notion-muted')}>
+              <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', item.on ? 'bg-cobalt-wash text-cobalt' : 'bg-wash text-faint')}>
                 <item.icon size={16} />
               </span>
               <span className="min-w-0">
-                <span className="block text-[14px] font-semibold text-notion-ink">{item.title}</span>
-                <span className="block truncate text-[12px] text-notion-muted">{item.hint}</span>
+                <span className="block text-[14px] font-semibold text-ink">{item.title}</span>
+                <span className="block truncate text-[12px] text-ink-muted">{item.hint}</span>
               </span>
             </div>
             <Switch checked={item.on} onChange={item.onChange} disabled={item.disabled} />
@@ -187,21 +178,21 @@ export default function OverviewView() {
       </div>
 
       <ToolCard fill={false}>
-        <div className="flex min-h-11 items-center justify-between gap-3 border-b border-notion-200 px-4 py-2.5">
-          <span className="flex items-center gap-2 text-[14px] font-semibold text-notion-ink">
-            <Globe size={16} className="text-notion-muted" />
-            出口连通性
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-9 border-notion-200 px-3 text-[13px] text-notion-ink hover:bg-notion-150"
-            onClick={() => void probeIp()}
-            disabled={probe.probing}
-          >
-            {probe.probing ? '检测中…' : '检测出口 IP'}
-          </Button>
-        </div>
+        <ToolCardHeader
+          title="出口连通性"
+          icon={Globe}
+          actions={
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8"
+              onClick={() => void probeIp()}
+              disabled={probe.probing}
+            >
+              {probe.probing ? '检测中…' : '检测出口 IP'}
+            </Button>
+          }
+        />
         <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2">
           <IpCell label="直连出口" ip={probe.direct} />
           <IpCell label="代理出口" ip={probe.proxy} highlight={Boolean(probe.proxy && probe.proxy !== probe.direct)} />
@@ -211,21 +202,11 @@ export default function OverviewView() {
   )
 }
 
-/** 指标格：数值用大字号等宽对齐，标签回到正文尺寸（原来 11px 的标签太小，扫一眼读不出是哪项） */
-function Stat({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="rounded-xl border border-notion-200 bg-white px-4 py-3">
-      <p className="mb-1 text-[13px] font-medium text-notion-muted">{label}</p>
-      <p className="text-[22px] leading-tight font-bold text-notion-ink tabular-nums">{value}</p>
-    </div>
-  )
-}
-
 function IpCell({ label, ip, highlight = false }: { label: string; ip: string | null; highlight?: boolean }) {
   return (
-    <div className="rounded-lg border border-notion-200 bg-notion-50 px-3.5 py-2.5">
-      <p className="text-[12.5px] text-notion-muted">{label}</p>
-      <p className={cn('mt-1 font-mono text-[15px] font-semibold tabular-nums', highlight ? 'text-jade' : 'text-notion-ink')}>
+    <div className="rounded-lg border border-line bg-wash/60 px-3.5 py-2.5">
+      <p className="text-[12.5px] text-ink-muted">{label}</p>
+      <p className={cn('mt-1 font-mono text-[15px] font-semibold tabular-nums', highlight ? 'text-jade' : 'text-ink')}>
         {ip ?? '未检测'}
       </p>
     </div>

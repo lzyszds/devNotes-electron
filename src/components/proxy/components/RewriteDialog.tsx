@@ -163,7 +163,7 @@ function patternOf(initial?: Draft): string {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <span className="block text-[13px] font-medium text-notion-ink">{label}</span>
+      <span className="block text-[13px] font-medium text-ink">{label}</span>
       {children}
     </div>
   )

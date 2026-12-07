@@ -108,7 +108,7 @@ export default function ScrollRow({
           type="button"
           onClick={() => scrollBy(-1)}
           aria-label={`${ariaLabel}：向左滚动`}
-          className="absolute left-0 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-notion-200 bg-white/95 text-notion-muted shadow-sm transition-colors hover:text-notion-ink"
+          className="absolute left-0 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-sheet/95 text-ink-muted shadow-sm transition-colors hover:text-ink"
         >
           <ChevronLeft size={14} />
         </button>
@@ -132,7 +132,7 @@ export default function ScrollRow({
           type="button"
           onClick={() => scrollBy(1)}
           aria-label={`${ariaLabel}：向右滚动`}
-          className="absolute right-0 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-notion-200 bg-white/95 text-notion-muted shadow-sm transition-colors hover:text-notion-ink"
+          className="absolute right-0 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-sheet/95 text-ink-muted shadow-sm transition-colors hover:text-ink"
         >
           <ChevronRight size={14} />
         </button>

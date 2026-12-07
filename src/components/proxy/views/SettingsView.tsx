@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { Copy, Trash2 } from 'lucide-react'
-import { Button, Input, Select, Switch, ToolCard, iconButtonClass } from '@/components/ui'
+import { Button, Input, Select, Switch, ToolCard, ToolCardHeader, iconButtonClass } from '@/components/ui'
 import { useToast } from '@/components/ui/Toast'
 import { copyText } from '@/utils/clipboard'
 import { cn } from '@/lib/utils'
@@ -23,8 +23,8 @@ const LEVELS: Array<{ value: CoreLogEntry['level'] | 'all'; label: string }> = [
 ]
 
 const LEVEL_TONE: Record<CoreLogEntry['level'], string> = {
-  debug: 'text-notion-faint',
-  info: 'text-notion-muted',
+  debug: 'text-faint',
+  info: 'text-ink-muted',
   warn: 'text-ochre',
   error: 'text-danger',
 }
@@ -34,19 +34,6 @@ const TUN_STACKS: Array<{ value: 'system' | 'gvisor' | 'mixed'; label: string }>
   { value: 'system', label: 'system' },
   { value: 'gvisor', label: 'gvisor' },
 ]
-
-/** 卡片标题条：统一在这里画，标题与说明都回到正文尺寸 */
-function CardHead({ title, meta, actions }: { title: string; meta?: string; actions?: React.ReactNode }) {
-  return (
-    <div className="flex min-h-11 items-center justify-between gap-3 border-b border-notion-200 px-4 py-2.5">
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
-        <h3 className="text-[14px] font-semibold text-notion-ink">{title}</h3>
-        {meta && <span className="text-[12px] text-notion-muted">{meta}</span>}
-      </div>
-      {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
-    </div>
-  )
-}
 
 export default function SettingsView() {
   const runtime = useProxyStore((s) => s.runtime)
@@ -120,9 +107,9 @@ export default function SettingsView() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-5 [scrollbar-gutter:stable]">
+    <div className="flex h-full min-h-0 flex-col gap-3.5 overflow-y-auto px-5 pt-0.5 pb-6 [scrollbar-gutter:stable]">
       <ToolCard fill={false}>
-        <CardHead title="本地端口" meta="SOCKS5 与 HTTP 共用，运行中修改会重启核心" />
+        <ToolCardHeader title="本地端口" meta="SOCKS5 与 HTTP 共用，运行中修改会重启核心" />
         <form
           onSubmit={(event) => {
             event.preventDefault()
@@ -145,8 +132,8 @@ export default function SettingsView() {
               className={cn(
                 'h-9 cursor-pointer rounded-lg border px-3 font-mono text-[13px] transition-colors',
                 port === String(preset)
-                  ? 'border-notion-char bg-notion-char text-white'
-                  : 'border-notion-200 bg-white text-notion-muted hover:bg-notion-150 hover:text-notion-ink',
+                  ? 'border-cobalt/30 bg-cobalt-wash text-cobalt'
+                  : 'border-line bg-glass text-ink-muted hover:bg-wash hover:text-ink',
               )}
             >
               {preset}
@@ -156,7 +143,7 @@ export default function SettingsView() {
             type="submit"
             variant="outline"
             size="sm"
-            className="ml-auto h-9 border-notion-char bg-notion-char px-4 text-[13px] text-white hover:bg-notion-ink"
+            className="ml-auto h-9 border-cobalt/30 bg-cobalt text-white px-4 text-[13px] hover:brightness-[0.97]"
             disabled={Number(port) === runtime.localPort}
           >
             保存
@@ -166,7 +153,7 @@ export default function SettingsView() {
 
       {profile && (
         <ToolCard fill={false}>
-          <CardHead title="DNS 分流" meta="国内直连解析，境外走代理出口" />
+          <ToolCardHeader title="DNS 分流" meta="国内直连解析，境外走代理出口" />
           <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2">
             <DnsField label="国内 DNS" value={profile.dns.domestic} onCommit={(domestic) => void saveDns({ domestic })} />
             <DnsField label="境外 DNS" value={profile.dns.foreign} onCommit={(foreign) => void saveDns({ foreign })} />
@@ -185,7 +172,7 @@ export default function SettingsView() {
 
       {profile && (
         <ToolCard fill={false}>
-          <CardHead title="TUN 增强模式" meta={runtime.tunActive ? '虚拟网卡已接管' : '未启用'} />
+          <ToolCardHeader title="TUN 增强模式" meta={runtime.tunActive ? '虚拟网卡已接管' : '未启用'} />
           <div className="space-y-4 p-4">
             <Switch
               checked={runtime.tunActive}
@@ -196,7 +183,7 @@ export default function SettingsView() {
             />
             <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <span className="block text-[13px] font-medium text-notion-ink">网络栈</span>
+                <span className="block text-[13px] font-medium text-ink">网络栈</span>
                 <Select value={profile.tun.stack} options={TUN_STACKS} onChange={(stack) => void saveTun({ stack })} size="sm" />
               </div>
               <Switch
@@ -211,11 +198,11 @@ export default function SettingsView() {
       )}
 
       <ToolCard fill={false}>
-        <CardHead title="绕过列表" meta="系统代理默认绕过局域网、.local 与本机回环，由主进程维护" />
+        <ToolCardHeader title="绕过列表" meta="系统代理默认绕过局域网、.local 与本机回环，由主进程维护" />
       </ToolCard>
 
       <ToolCard fill={false}>
-        <CardHead
+        <ToolCardHeader
           title="内核日志"
           meta={`${visibleLogs.length} 条`}
           actions={
@@ -232,17 +219,17 @@ export default function SettingsView() {
             </>
           }
         />
-        <div ref={logRef} className="max-h-[360px] min-h-[180px] overflow-y-auto bg-notion-50 px-4 py-3 font-mono text-[12.5px] leading-relaxed">
-          {visibleLogs.length === 0 && <p className="text-notion-muted">暂无日志</p>}
+        <div ref={logRef} className="max-h-[360px] min-h-[180px] overflow-y-auto bg-wash/60 px-4 py-3 font-mono text-[12.5px] leading-relaxed">
+          {visibleLogs.length === 0 && <p className="text-ink-muted">暂无日志</p>}
           {visibleLogs.map((entry, index) => (
             <p key={`${entry.t}-${index}`} className="break-all whitespace-pre-wrap">
-              <span className="text-notion-faint">{new Date(entry.t).toLocaleTimeString()}</span>{' '}
+              <span className="text-faint">{new Date(entry.t).toLocaleTimeString()}</span>{' '}
               <span className={cn('font-semibold', LEVEL_TONE[entry.level])}>{entry.level}</span>{' '}
-              <span className="text-notion-ink">{entry.message}</span>
+              <span className="text-ink">{entry.message}</span>
             </p>
           ))}
         </div>
-        <div className="flex items-center justify-end border-t border-notion-200 px-4 py-2">
+        <div className="flex items-center justify-end border-t border-line-soft px-4 py-2">
           <Switch checked={autoScroll} onChange={setAutoScroll} label="自动滚动" />
         </div>
       </ToolCard>
@@ -256,7 +243,7 @@ function DnsField({ label, value, onCommit }: { label: string; value: string; on
   useEffect(() => setDraft(value), [value])
   return (
     <div className="space-y-1.5">
-      <label className="block text-[13px] font-medium text-notion-ink">{label}</label>
+      <label className="block text-[13px] font-medium text-ink">{label}</label>
       <Input
         value={draft}
         onChange={(event) => setDraft(event.target.value)}

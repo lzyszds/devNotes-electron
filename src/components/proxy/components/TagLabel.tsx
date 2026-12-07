@@ -21,7 +21,7 @@ type IconComponent = ComponentType<{ size?: number | string; className?: string 
 /** 地区码 → 中文名。节点名里的国旗摘掉后，用它把归属补回可读的文字 */
 export const REGION_LABEL: Record<string, string> = {
   HK: '香港', TW: '台湾', JP: '日本', SG: '新加坡', KR: '韩国', US: '美国',
-  UK: '英国', DE: '德国', MY: '马来西亚', CA: '加拿大', AU: '澳洲', FR: '法国',
+  UK: '英国', GB: '英国', DE: '德国', MY: '马来西亚', CA: '加拿大', AU: '澳洲', FR: '法国',
   NL: '荷兰', RU: '俄罗斯', IN: '印度', TR: '土耳其', TH: '泰国', VN: '越南',
   PH: '菲律宾', ID: '印尼', AR: '阿根廷', BR: '巴西', CH: '瑞士', SE: '瑞典',
   FI: '芬兰', PL: '波兰', IE: '爱尔兰', IT: '意大利', ES: '西班牙', AE: '阿联酋',
@@ -105,7 +105,7 @@ export function TagLabel({
   const Icon = builtinIconOf(tag) ?? groupIconOf(tag, icon)
   return (
     <span className={cn('inline-flex min-w-0 items-center gap-1.5', className)} title={tag}>
-      <Icon size={size} className="shrink-0 text-notion-muted" aria-hidden />
+      <Icon size={size} className="shrink-0 text-ink-muted" aria-hidden />
       <span className={cn('truncate', textClassName)}>{stripEmoji(tag)}</span>
     </span>
   )
@@ -118,7 +118,7 @@ export function RegionBadge({ code, className }: { code: string; className?: str
   return (
     <span
       className={cn(
-        'inline-flex h-5 shrink-0 items-center rounded-md border border-notion-200 bg-notion-100 px-1.5 text-[11px] font-medium text-notion-muted',
+        'inline-flex h-5 shrink-0 items-center rounded-md border border-line bg-wash px-1.5 text-[11px] font-medium text-ink-muted',
         className,
       )}
       title={label ? `${label}（${code}）` : code}

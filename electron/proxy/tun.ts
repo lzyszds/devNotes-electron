@@ -208,6 +208,47 @@ export async function ensureTunPrivilege(binaryPath: string): Promise<void> {
   }
 }
 
+/**
+ * 关闭 TUN 时收回 setuid 与 root 属主的缓存/配置文件。
+ *
+ * 不做这一步的后果（实测）：二进制一旦带上 setuid，即使用户之后再不用 TUN，每次启动
+ * 内核也以 root 运行；root 写出的 cache.db 属主是 root，普通用户进程下次写不进去，
+ * 缓存相当于失效，开代理会退化成现下规则集的冷启动（4~6s，正常热启动只要 0.02s）。
+ *
+ * macOS 15+（实测 27.2）对 setuid 文件有额外保护：连 root 都无法 `chmod u-s` 或
+ * `chown`（Operation not permitted），所以「原地去掉 setuid」走不通。这里改为
+ * 「删掉这份 setuid 二进制」——mv/rm 只改目录项、不需要文件权限，实测可行。删掉后
+ * 下次开代理时 ensureCore 会重新下载一份普通权限的内核（不带 setuid，仍以当前用户运行），
+ * 缓存也就回到「当前用户可写」的正常状态。
+ *
+ * 收回需要 root，复用开 TUN 时已经建立过的一次性授权逻辑（runAdminShell，弹一次授权框）。
+ * 失败不抛：关闭 TUN 这个动作本身不能因为收权限失败而失败，缓存自愈仍兜底。
+ */
+function revokePrivilege(binaryPath: string): void {
+  if (process.platform !== 'darwin') return
+  if (!isTunPrivileged(binaryPath)) return // 本来就没提权，无需收
+  const uid = process.getuid?.()
+  if (uid === undefined || uid === 0) return
+
+  const dir = path.dirname(binaryPath)
+  /*
+   * 优先原地清 setuid（旧系统可行，代价小、不用重新下载内核）；清不掉（新系统 SIP 保护）
+   * 就删掉二进制，让下次启动重新下载普通副本。
+   */
+  const command = [
+    `if chmod u-s ${shellQuote(binaryPath)} 2>/dev/null; then`,
+    `  chown ${uid} ${shellQuote(binaryPath)} 2>/dev/null || true;`,
+    `else`,
+    `  rm -f ${shellQuote(binaryPath)}`,
+    `fi`,
+  ].join(' ')
+  try {
+    runAdminShell(command)
+  } catch {
+    // 用户取消授权 / 系统拒绝：保留 setuid，缓存自愈会在下次启动兜底
+  }
+}
+
 /* ---------------- 清理 ---------------- */
 
 /**
@@ -281,6 +322,13 @@ export function createTunManager(store: Store): TunManager {
     // 关闭永远放行：即便内核当前没起，也要把开关落盘，界面和配置保持一致
     if (!enabled) {
       updateProfile(store, profile.id, { tun: { ...profile.tun, enabled: false } })
+      /*
+       * 顺序很关键：先收回 setuid，再 reloadCore。
+       * 若先重载，新内核仍是 setuid → 还是以 root 启动、cache.db 又被写成 root 属主，
+       * 这次修缓存就等于白做。收回 setuid 需要一次 root 授权，失败也没关系——下面
+       * reloadCore 仍能起来（只是这次还是 root），下次启动由 repairCacheFileOwnership 兜底。
+       */
+      revokePrivilege(binaryPath)
       try {
         await hooks?.reloadCore()
       } catch (err) {

@@ -83,16 +83,16 @@ export default function ImportDialog({
     >
       <div className="mt-3.5 mb-2">
         <Tabs value={tab} onValueChange={(value) => setTab(value as 'sub' | 'manual')}>
-          <TabsList className="mb-3 grid h-9 w-full grid-cols-2 items-stretch rounded-lg border border-notion-200 bg-notion-100 p-0.5">
+          <TabsList className="mb-3 grid h-9 w-full grid-cols-2 items-stretch rounded-lg border border-line bg-wash p-0.5">
             <TabsTrigger
               value="sub"
-              className="rounded-md text-[13px] font-medium text-notion-muted transition data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-notion-ink data-[state=active]:shadow-2xs"
+              className="rounded-md text-[13px] font-medium text-ink-muted transition data-[state=active]:bg-sheet data-[state=active]:font-semibold data-[state=active]:text-ink data-[state=active]:shadow-2xs"
             >
               订阅链接
             </TabsTrigger>
             <TabsTrigger
               value="manual"
-              className="rounded-md text-[13px] font-medium text-notion-muted transition data-[state=active]:bg-white data-[state=active]:font-semibold data-[state=active]:text-notion-ink data-[state=active]:shadow-2xs"
+              className="rounded-md text-[13px] font-medium text-ink-muted transition data-[state=active]:bg-sheet data-[state=active]:font-semibold data-[state=active]:text-ink data-[state=active]:shadow-2xs"
             >
               手动粘贴
             </TabsTrigger>
@@ -100,7 +100,7 @@ export default function ImportDialog({
 
           <TabsContent value="sub" className="mt-0 space-y-2.5">
             <div className="space-y-1.5">
-              <label htmlFor="proxy-import-url" className="block text-[13px] font-medium text-notion-ink">
+              <label htmlFor="proxy-import-url" className="block text-[13px] font-medium text-ink">
                 订阅地址
               </label>
               <Input
@@ -114,7 +114,7 @@ export default function ImportDialog({
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1.5">
-                <label htmlFor="proxy-import-name" className="block text-[13px] font-medium text-notion-ink">
+                <label htmlFor="proxy-import-name" className="block text-[13px] font-medium text-ink">
                   名称（可选）
                 </label>
                 <Input
@@ -126,14 +126,14 @@ export default function ImportDialog({
                 />
               </div>
               <div className="space-y-1.5">
-                <span className="block text-[13px] font-medium text-notion-ink">格式</span>
+                <span className="block text-[13px] font-medium text-ink">格式</span>
                 <Select value={format} options={FORMAT_OPTIONS} onChange={setFormat} size="sm" />
               </div>
             </div>
           </TabsContent>
 
           <TabsContent value="manual" className="mt-0 space-y-2">
-            <label htmlFor="proxy-import-links" className="block text-[13px] font-medium text-notion-ink">
+            <label htmlFor="proxy-import-links" className="block text-[13px] font-medium text-ink">
               节点内容
             </label>
             <Textarea
@@ -145,7 +145,7 @@ export default function ImportDialog({
               placeholder={'每行一个分享链接，或整段 Clash YAML / Surge 配置 / Base64 文本'}
               className="min-h-32 resize-none font-mono text-[13px] leading-relaxed"
             />
-            <p className="text-[12.5px] leading-relaxed text-notion-muted">
+            <p className="text-[12.5px] leading-relaxed text-ink-muted">
               支持 ss://、vmess://、vless://、trojan://、hysteria2://、tuic://、socks5://、http(s)://，
               以及 Clash / Surge / sing-box 整段配置。
             </p>

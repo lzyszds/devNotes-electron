@@ -10,6 +10,7 @@ import { create } from 'zustand'
 import { getProxyWorkbench, onProxyEvent } from '@/platform/proxyWorkbench'
 import type {
   CoreLogEntry,
+  LatencyResult,
   MitmSessionSummary,
   ProxyConfigSummary,
   ProxyConnection,
@@ -21,6 +22,9 @@ import type {
 const TRAFFIC_LIMIT = 60
 const LOG_LIMIT = 300
 const MITM_LIMIT = 500
+
+/** 单节点测速的瞬时状态。放在 store 里是因为 MasterBar 的「全部测速」和策略组页共用 */
+export type NodeLatency = { state: 'testing' | 'ok' | 'fail'; ms?: number }
 
 const EMPTY_STATE: ProxyRuntimeState = {
   running: false,
@@ -49,6 +53,9 @@ interface ProxyStore {
   logs: CoreLogEntry[]
   mitmSessions: MitmSessionSummary[]
   loaded: boolean
+  /** 按出站 tag（node-<id>）索引的测速结果，MasterBar 与策略组页共享 */
+  latency: Record<string, NodeLatency>
+  testingAll: boolean
   refresh(): Promise<void>
   /** 只刷新配置（改规则 / 订阅后调用，不动运行时状态） */
   refreshConfig(): Promise<void>
@@ -56,6 +63,10 @@ interface ProxyStore {
   startSubscription(): () => void
   clearLogs(): void
   clearMitmSessions(): void
+  /** 测单个节点（tag 为 node-<id>） */
+  testLatency(tag: string): Promise<void>
+  /** 对全部节点批量测速 */
+  testAllLatency(): Promise<void>
 }
 
 /** 这一帧攒下来的推送，下一次 rAF 一次性落进 store */
@@ -122,6 +133,8 @@ export const useProxyStore = create<ProxyStore>((set, get) => ({
   logs: [],
   mitmSessions: [],
   loaded: false,
+  latency: {},
+  testingAll: false,
 
   async refresh() {
     const api = getProxyWorkbench()
@@ -154,6 +167,49 @@ export const useProxyStore = create<ProxyStore>((set, get) => ({
   clearMitmSessions() {
     set({ mitmSessions: [] })
     void getProxyWorkbench().clearMitmSessions().catch(() => undefined)
+  },
+
+  async testLatency(tag) {
+    const applyResult = (result: LatencyResult | undefined) =>
+      set((state) => ({
+        latency: { ...state.latency, [tag]: result?.ok ? { state: 'ok', ms: result.ms } : { state: 'fail' } },
+      }))
+    set((state) => ({ latency: { ...state.latency, [tag]: { state: 'testing' } } }))
+    try {
+      applyResult(await getProxyWorkbench().testLatency(tag))
+    } catch {
+      applyResult(undefined)
+    }
+  },
+
+  async testAllLatency() {
+    if (get().testingAll) return
+    const nodes = get().config.nodes
+    if (nodes.length === 0) return
+    set({ testingAll: true })
+    // 用与策略组成员一致的 node-<id> tag：测速结果按 tag 回填，用 node.id 会对不上高亮
+    const tags = nodes.map((node) => `node-${node.id}`)
+    set((state) => {
+      const next = { ...state.latency }
+      for (const tag of tags) next[tag] = { state: 'testing' }
+      return { latency: next }
+    })
+    const applyResult = (tag: string, result: LatencyResult | undefined) =>
+      set((state) => ({
+        latency: { ...state.latency, [tag]: result?.ok ? { state: 'ok', ms: result.ms } : { state: 'fail' } },
+      }))
+    try {
+      // 主进程有批量接口就一次拿回全部；没有时退回前端限并发
+      const batch = await getProxyWorkbench().testLatencyAll()
+      for (const [tag, result] of Object.entries(batch)) applyResult(tag, result)
+    } catch {
+      const queue = [...tags]
+      const worker = async () => {
+        for (let tag = queue.shift(); tag; tag = queue.shift()) await get().testLatency(tag)
+      }
+      await Promise.all(Array.from({ length: Math.min(8, queue.length) }, worker))
+    }
+    set({ testingAll: false })
   },
 }))
 

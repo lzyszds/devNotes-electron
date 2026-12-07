@@ -88,12 +88,12 @@ export default function RuleEditorDialog({
     >
       <div className="mt-3.5 mb-2 space-y-3">
         <div className="space-y-1.5">
-          <span className="block text-[13px] font-medium text-notion-ink">规则类型</span>
+          <span className="block text-[13px] font-medium text-ink">规则类型</span>
           <Select value={type} options={RULE_TYPES} onChange={setType} size="sm" />
         </div>
         {needsValue && (
           <div className="space-y-1.5">
-            <label htmlFor="proxy-rule-value" className="block text-[13px] font-medium text-notion-ink">
+            <label htmlFor="proxy-rule-value" className="block text-[13px] font-medium text-ink">
               匹配值
             </label>
             <Input
@@ -107,7 +107,7 @@ export default function RuleEditorDialog({
           </div>
         )}
         <div className="space-y-1.5">
-          <span className="block text-[13px] font-medium text-notion-ink">出口</span>
+          <span className="block text-[13px] font-medium text-ink">出口</span>
           {/* value 必须是原始 tag（规则按它匹配内核出站），只把展示文案里的 emoji 摘掉 */}
           <Select
             value={target}
@@ -128,7 +128,7 @@ export default function RuleEditorDialog({
           />
         )}
         <div className="space-y-1.5">
-          <label htmlFor="proxy-rule-comment" className="block text-[13px] font-medium text-notion-ink">
+          <label htmlFor="proxy-rule-comment" className="block text-[13px] font-medium text-ink">
             备注（可选）
           </label>
           <Textarea

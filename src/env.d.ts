@@ -18,6 +18,7 @@ declare module '*.woff2' {
 // dev 下 BASE_URL 是 "/",生产构建是 "./"(项目用相对 base,便于 file:// 加载)
 interface ImportMetaEnv {
   readonly BASE_URL: string
+  readonly DEV: boolean
 }
 
 interface ImportMeta {
