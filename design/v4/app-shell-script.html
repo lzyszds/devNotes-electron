@@ -1,0 +1,159 @@
+<script>
+(() => {
+  const windowEl = document.getElementById('window');
+  const screens = Array.from(document.querySelectorAll('[data-screen]'));
+  const railItems = Array.from(document.querySelectorAll('.rail-item[data-nav]'));
+  const viewButtons = Array.from(document.querySelectorAll('[data-view]'));
+  const crumb = document.querySelector('[data-crumb]');
+  const titlebar = document.querySelector('.titlebar');
+  const statusbar = document.querySelector('.statusbar');
+
+  /*
+   * 五个视图对应现有路由：概览 / 笔记 / 智聊 / 工具 / 代理。
+   * 轨道里另外四个模块（翻译、代码、电脑、行情、日历）只切面包屑和选中态，
+   * 内容沿用概览 —— 这一稿是壳层材质评审，不做每个模块的完整版式。
+   */
+  const titles = {
+    overview: '概览',
+    notes: '笔记',
+    chat: '智聊',
+    tools: '工具',
+    proxy: '代理',
+    translate: '翻译',
+    snippets: '代码',
+    computer: '电脑',
+    market: '行情',
+    calendar: '日历',
+    mobile: '手机形态',
+  };
+  /* 直接对应一个内容视图的模块 */
+  const ownScreen = { overview: 'overview', notes: 'notes', chat: 'chat', tools: 'tools', proxy: 'proxy' };
+  /* 没有独立版式的模块：借用概览画布，但轨道高亮落在模块自己身上 */
+  const alias = new Set(['translate', 'snippets', 'computer', 'market', 'calendar']);
+
+  const mobile = matchMedia('(max-width: 700px)');
+  const isMobile = () => mobile.matches;
+  const known = new Set(Object.keys(titles));
+  let current = 'overview';
+
+  function render(name) {
+    current = known.has(name) ? name : 'overview';
+    let screen = ownScreen[current] || (alias.has(current) ? 'overview' : current);
+    if (current === 'mobile') screen = 'mobile';
+    screens.forEach((s) => { s.hidden = s.dataset.screen !== screen; });
+    railItems.forEach((b) => {
+      if (b.dataset.nav === current) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
+    viewButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === current)));
+    if (crumb) crumb.textContent = titles[current] || '概览';
+    // 手机窗口里只看内容，窗口 chrome 隐藏，避免把桌面壳硬塞进 375px
+    const phone = isMobile() || current === 'mobile';
+    if (titlebar) titlebar.hidden = phone;
+    if (statusbar) statusbar.hidden = isMobile();
+    if (windowEl) windowEl.classList.toggle('is-phone', phone);
+  }
+
+  function routeFromHash() {
+    const name = (location.hash || '#overview').slice(1);
+    render(name);
+  }
+
+  window.addEventListener('hashchange', routeFromHash);
+  routeFromHash();
+
+  railItems.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const name = btn.dataset.nav;
+      if (location.hash === `#${name}`) render(name);
+      else location.hash = `#${name}`;
+    });
+  });
+
+  viewButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const name = btn.dataset.view;
+      if (location.hash === `#${name}`) render(name);
+      else location.hash = `#${name}`;
+    });
+  });
+
+  mobile.addEventListener('change', () => render(current));
+
+  // 工具筛选：只切 hidden，不做位移动画
+  const filters = Array.from(document.querySelectorAll('[data-filter]'));
+  const toolCards = Array.from(document.querySelectorAll('[data-tool]'));
+  filters.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      filters.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      const cat = btn.dataset.filter;
+      toolCards.forEach((card) => {
+        card.hidden = !(cat === 'all' || (cat === 'fav' ? card.dataset.fav === 'true' : card.dataset.cat === cat));
+      });
+    });
+  });
+
+  // 开关：只改 aria-checked，样式跟着走
+  document.querySelectorAll('[data-toggle]').forEach((el) => {
+    const flip = () => el.setAttribute('aria-checked', String(el.getAttribute('aria-checked') !== 'true'));
+    el.addEventListener('click', flip);
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); }
+    });
+  });
+
+  const toast = document.getElementById('toast');
+  let toastTimer = 0;
+  function showToast(message) {
+    if (!toast) return;
+    toast.textContent = message;
+    toast.classList.add('is-on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('is-on'), 2200);
+  }
+
+  document.querySelectorAll('[data-toast]').forEach((el) => {
+    el.addEventListener('click', () => showToast(el.dataset.toast));
+  });
+
+  const composer = document.getElementById('composer-input');
+  document.querySelectorAll('[data-suggest]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!composer) return;
+      composer.value = btn.dataset.suggest;
+      composer.focus();
+      composer.setSelectionRange(composer.value.length, composer.value.length);
+    });
+  });
+
+  /*
+   * 竖屏单栏：笔记 / 智聊从列表进详情时整栏切换，不把两栏硬压进 400px。
+   * 状态放在视图元素上（data-pane），换模块时保留各自停在哪一栏。
+   */
+  const paneViews = Array.from(document.querySelectorAll('.view[data-screen]'));
+  function setPane(view, pane) {
+    view.dataset.panepane = pane;
+    // 从详情返回时，列表头回到该列表自己的标题（笔记用「工作」，智聊用「智聊」）
+    const titleEl = view.querySelector('.list > [data-pane-title]');
+    const listEl = view.querySelector('.list');
+    if (titleEl && listEl && listEl.dataset.paneTitle) titleEl.textContent = listEl.dataset.paneTitle;
+  }
+  paneViews.forEach((view) => {
+    // 列表项本来就是可聚焦的 role=button，键盘 Enter/空格也走同一入口
+    view.querySelectorAll('.list-item[role="button"]').forEach((item) => {
+      const open = () => setPane(view, 'doc');
+      item.addEventListener('click', open);
+      item.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+      });
+    });
+    view.querySelectorAll('[data-pane-go]').forEach((btn) => {
+      btn.addEventListener('click', () => setPane(view, btn.dataset.paneGo));
+    });
+  });
+
+  document.querySelectorAll('[data-send]').forEach((btn) => {
+    btn.addEventListener('click', () => showToast('原型预览：发送动作未接入'));
+  });
+})();
+</script>

@@ -17,6 +17,8 @@ import {
   type CodeBlockThemeId,
 } from "../../utils/codeBlockTheme";
 import { useNotes } from "../../context/NotesContext";
+import { useUiPrefsStore } from "../../store/uiPrefsStore";
+import type { AppThemeId } from "../../utils/appTheme";
 import {
   AUTO_SAVE_DELAY_OPTIONS,
   clampAutoSaveDelay,
@@ -53,6 +55,112 @@ function themeChipClass(tone: "dark" | "light"): string {
   return tone === "dark"
     ? "bg-cobalt text-white border-cobalt"
     : "bg-white text-ink border-line";
+}
+
+/*
+ * 主题卡片：不放复杂迷你界面缩略图，避免和真实布局脱节；
+ * 用主题专属的材质底板 + 色卡示意直接传达两套视觉手感，选中态由整卡描边表达。
+ */
+const THEME_CARDS: Array<{
+  id: AppThemeId;
+  name: string;
+  desc: string;
+  swatches: string[];
+  tactility: "glass" | "pocket";
+}> = [
+  {
+    id: "glass",
+    name: "毛玻璃",
+    desc: "原版彩色渐变与通透玻璃",
+    swatches: ["#F2F4F8", "#DCE8FF", "#D5F5EC", "#3B5BD9"],
+    tactility: "glass",
+  },
+  {
+    id: "macaron",
+    name: "马卡龙",
+    desc: "暖奶油纸面、粉彩贴纸与触感文件袋",
+    swatches: ["#F6F4EE", "#F3E5BC", "#D8E5F1", "#F2DCDF", "#1C1C1C"],
+    tactility: "pocket",
+  },
+];
+
+function ThemeCard({
+  card,
+  active,
+  onSelect,
+}: {
+  card: (typeof THEME_CARDS)[number];
+  active: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={active}
+      data-theme-card={card.id}
+      className={`group flex-1 basis-[220px] min-w-[160px] text-left rounded-2xl p-2 transition-[background-color,box-shadow] cursor-pointer ${active
+        ? "bg-white ring-1 ring-[var(--cf-ink)] shadow-tile"
+        : "bg-wash/70 ring-1 ring-transparent hover:bg-white/80"
+        }`}
+    >
+      {/* 缩略示意：毛玻璃为冷白渐变上的通透玻璃条与色点，马卡龙为奶白台面上的五张斜插色卡 */}
+      {/* 容器给 shrink-0：它是 flex 列里的 span，不给的话会被下面的文字行压成一条缝 */}
+      <span
+        aria-hidden
+        className="relative block h-16 shrink-0 rounded-xl overflow-hidden border border-black/[0.04]"
+        style={
+          card.tactility === "pocket"
+            ? {
+                background:
+                  "radial-gradient(120px 80px at 10% 0%, rgba(243,229,188,.65), transparent 65%), radial-gradient(120px 80px at 95% 10%, rgba(216,229,241,.6), transparent 65%), #E9E5DB",
+              }
+            : {
+                background:
+                  "radial-gradient(110px 80px at 12% 0%, rgba(99,132,255,.32), transparent 68%), radial-gradient(110px 80px at 90% 15%, rgba(120,224,205,.32), transparent 68%), linear-gradient(180deg, #F7F8FC 0%, #EFF2F9 100%)",
+              }
+        }
+      >
+        {card.tactility === "pocket" ? (
+          card.swatches.map((color, i) => (
+            <span
+              key={i}
+              className="absolute w-7 h-9 rounded-md border border-white/90 shadow-[0_3px_6px_-4px_rgba(48,44,36,.55)]"
+              style={{
+                background: color,
+                left: `${8 + i * 17}%`,
+                top: 17 + (i % 2) * 5,
+                transform: `rotate(${-6 + i * 3}deg)`,
+              }}
+            />
+          ))
+        ) : (
+          <span className="absolute inset-x-2.5 bottom-2.5 top-3 rounded-lg bg-white/75 backdrop-blur-md border border-white/90 shadow-[0_6px_14px_-10px_rgba(23,31,53,.28)] flex items-center justify-center gap-2 px-2">
+            {card.swatches.map((color, i) => (
+              <span
+                key={i}
+                className="w-4 h-4 rounded-full border border-black/[0.08] shadow-[0_1px_2px_rgba(17,21,28,.08)] shrink-0"
+                style={{ background: color }}
+              />
+            ))}
+          </span>
+        )}
+      </span>
+      <span className="mt-2 flex items-center justify-between gap-2 px-0.5">
+        <span className="text-xs font-semibold text-ink">{card.name}</span>
+        <span
+          aria-hidden
+          className={`w-3.5 h-3.5 rounded-full grid place-items-center text-[9px] text-white transition-opacity ${active ? "bg-ink opacity-100" : "opacity-0"
+            }`}
+        >
+          ✓
+        </span>
+      </span>
+      <span className="block px-0.5 pb-0.5 text-[11px] leading-snug text-ink-muted">
+        {card.desc}
+      </span>
+    </button>
+  );
 }
 
 export interface GeneralPanelProps {
@@ -94,6 +202,8 @@ export default function GeneralPanel({
   );
 
   const { notesSave, updateNotesSave } = useNotes();
+  const appTheme = useUiPrefsStore((s) => s.appTheme);
+  const setAppTheme = useUiPrefsStore((s) => s.setAppTheme);
 
   // 代码块主题
   const [codeTheme, setCodeTheme] = useState<CodeBlockThemeId>(() =>
@@ -206,6 +316,28 @@ export default function GeneralPanel({
 
   return (
     <div className="flex flex-col gap-4">
+      {/* ================= 外观 ================= */}
+      {/* 放最前面：换肤是全界面的即时变化，用户打开设置多半就是想先看这个 */}
+      <SettingGroup title="外观">
+        <SettingRow
+          settingId="app-theme"
+          label="主题"
+          description="两套皮肤共用同一布局：毛玻璃保留原版通透彩色渐变，马卡龙提供暖奶油纸面与粉彩触感"
+          stack
+        >
+          <div className="flex flex-wrap gap-2">
+            {THEME_CARDS.map((card) => (
+              <ThemeCard
+                key={card.id}
+                card={card}
+                active={appTheme === card.id}
+                onSelect={() => setAppTheme(card.id)}
+              />
+            ))}
+          </div>
+        </SettingRow>
+      </SettingGroup>
+
       {/* ================= 笔记保存 ================= */}
       <SettingGroup title="笔记保存">
         <SettingRow

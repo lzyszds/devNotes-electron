@@ -5,7 +5,6 @@ import {
   PanelLeft,
   FolderTree,
   Search,
-  BarChart3,
   Pencil,
   Settings,
   Cloud,
@@ -107,6 +106,7 @@ import {
   recordDailyUse,
   recordToolAction,
 } from "../../utils/usageLog";
+import { recordEvent } from "../../utils/usageJournal";
 
 import WindowControls from "./WindowControls";
 import ToolIcon from "../ui/ToolIcon";
@@ -186,6 +186,7 @@ function getToolShortLabel(toolId: string): string {
  * - tool-collection 不是普通工具，点击与右键都走 collection 专属逻辑，单独一个 kind。
  */
 type RouteMenuId =
+  | "overview"
   | "markdown-notes"
   | "calendar"
   | "ai-chat"
@@ -215,6 +216,13 @@ type RailItem =
   };
 
 const RAIL_ITEMS: RailItem[] = [
+  {
+    kind: "route",
+    id: "overview",
+    label: "概览",
+    tooltip: "工作区概览",
+    keepSidebar: false,
+  },
   {
     kind: "route",
     id: "markdown-notes",
@@ -286,7 +294,6 @@ const RAIL_ITEMS: RailItem[] = [
 interface DashboardLayoutProps {
   activeTabId: string;
   onOpenTool: (id: string) => void;
-  onOpenStats: () => void;
   /** 只计账不导航（草稿纸开独立小窗这类「用了但不切页」的调用） */
   onTallyTool?: (id: string) => void;
 }
@@ -318,7 +325,6 @@ function isFocusInsideNotesEditor(): boolean {
 export default function DashboardLayout({
   activeTabId,
   onOpenTool,
-  onOpenStats,
   onTallyTool,
 }: DashboardLayoutProps) {
   const isMobile = useIsMobile();
@@ -881,6 +887,17 @@ export default function DashboardLayout({
       if (!target?.closest?.("main[data-tool-canvas]")) return;
       recordToolAction(activeToolRef.current);
       recordDailyUse();
+      /*
+       * 详细流水：把这次点击也写进 usageJournal。label 取按钮可读文本（aria-label 优先），
+       * 用于事后回溯「在某个工具里点了哪些按钮」，比单纯 +1 计数有用得多。
+       */
+      const clickable = target.closest<HTMLElement>("button, [role='button'], a");
+      const label =
+        clickable?.getAttribute("aria-label") ||
+        clickable?.getAttribute("title") ||
+        clickable?.textContent?.trim().slice(0, 40) ||
+        undefined;
+      recordEvent(activeToolRef.current, "action", label);
     };
     document.addEventListener("pointerdown", onCanvasPress, true);
     return () =>
@@ -1540,10 +1557,11 @@ export default function DashboardLayout({
             })}
           </nav>
 
-          {/* 底部：云同步 / 统计 / 设置（flex-shrink-0：路由区再挤也永远显示） */}
+          {/* 底部：云同步 / 设置（flex-shrink-0：路由区再挤也永远显示） */}
           <div className="flex flex-col w-full pt-2 gap-0.5 border-t border-line-soft flex-shrink-0">
-            {/* 底部固定入口：云同步 / 统计 / 设置。三者都不参与路由高亮，差异只有运行时角标
-                （同步绿点常亮、设置的脉冲点跟更新状态走），逐个写比塞进表里加分支更直白 */}
+            {/* 底部固定入口：云同步 / 设置。都不参与路由高亮，差异只有运行时角标
+                （同步绿点常亮、设置的脉冲点跟更新状态走），逐个写比塞进表里加分支更直白。
+                原「统计」入口已移除：统计页下线，使用轨迹改为后台记录并可云同步。 */}
             <Tooltip placement="right" content="云端同步设置">
               <button
                 type="button"
@@ -1554,20 +1572,6 @@ export default function DashboardLayout({
                 <Cloud className="w-3.5 h-3.5" />
                 <span>同步</span>
                 <span className="absolute right-2 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-[#22C55E]" />
-              </button>
-            </Tooltip>
-
-            <Tooltip placement="right" content="使用统计">
-              <button
-                type="button"
-                onClick={onOpenStats}
-                onMouseEnter={() => void import("../../pages/Stats")}
-                onFocus={() => void import("../../pages/Stats")}
-                aria-label="使用统计"
-                className="w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs text-ink-muted hover:text-ink hover:bg-white/60 transition-colors cursor-pointer"
-              >
-                <BarChart3 className="w-3.5 h-3.5" />
-                <span>统计</span>
               </button>
             </Tooltip>
 

@@ -42,6 +42,14 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     keywords: "代码 语法高亮 主题 shiki github one dark tokyo",
   },
   {
+    id: "app-theme",
+    section: "general",
+    sectionLabel: "通用与保存",
+    label: "外观主题",
+    description: "在毛玻璃与马卡龙两套皮肤之间切换",
+    keywords: "主题 皮肤 外观 毛玻璃 玻璃 马卡龙 触感 奶油 配色 换肤",
+  },
+  {
     id: "reset-sidebar",
     section: "general",
     sectionLabel: "通用与保存",

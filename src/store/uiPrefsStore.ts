@@ -7,6 +7,11 @@ import {
   purgeLegacyLocalKeys,
 } from "./migrateLocalKey";
 import { DEFAULT_ENABLED_APP_TOOLS } from "../utils/aiAppTools/catalog";
+import {
+  DEFAULT_APP_THEME,
+  normalizeAppTheme,
+  type AppThemeId,
+} from "../utils/appTheme";
 
 const PERSIST_NAME = "ui-prefs-persist-v1";
 
@@ -60,6 +65,12 @@ type UiPrefsState = {
    * 空数组 = 本轮不带任何 tools；默认见 DEFAULT_ENABLED_APP_TOOLS。
    */
   enabledAiAppTools: string[];
+  /**
+   * 外观主题：glass（毛玻璃默认）/ macaron（马卡龙触感）。
+   * 毛玻璃走 src/glass.css 默认值；马卡龙覆盖层在 src/macaron.css 下按
+   * html[data-app-theme="macaron"] 严格隔离。
+   */
+  appTheme: AppThemeId;
   _hasHydrated: boolean;
   setHasHydrated: (v: boolean) => void;
   setFolderTreeOpen: (v: boolean) => void;
@@ -81,6 +92,7 @@ type UiPrefsState = {
   resetSidebarWidth: () => void;
   setEnabledAiAppTools: (names: string[]) => void;
   toggleAiAppTool: (name: string, on?: boolean) => void;
+  setAppTheme: (theme: AppThemeId) => void;
 };
 
 function adoptLegacy(partial: Partial<UiPrefsState>): Partial<UiPrefsState> {
@@ -160,6 +172,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       splitRatios: {},
       workspaceSidebarPct: 23,
       enabledAiAppTools: [...DEFAULT_ENABLED_APP_TOOLS],
+      appTheme: DEFAULT_APP_THEME,
       _hasHydrated: false,
       setHasHydrated: (v) => set({ _hasHydrated: v }),
       setFolderTreeOpen: (folderTreeOpen) => set({ folderTreeOpen }),
@@ -183,6 +196,8 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         set({ workspaceSidebarPct: Math.max(15, Math.min(42, pct)) }),
       resetSidebarWidth: () =>
         set({ workspaceSidebarPct: 23, folderTreeOpen: false }),
+      setAppTheme: (theme) =>
+        set({ appTheme: normalizeAppTheme(theme) }),
       setEnabledAiAppTools: (enabledAiAppTools) =>
         set({
           enabledAiAppTools: [...new Set(enabledAiAppTools.filter(Boolean))],
@@ -220,6 +235,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         splitRatios: s.splitRatios,
         workspaceSidebarPct: s.workspaceSidebarPct,
         enabledAiAppTools: s.enabledAiAppTools,
+        appTheme: s.appTheme,
       }),
       merge: (persisted, current) => {
         const raw =
@@ -242,6 +258,11 @@ export const useUiPrefsStore = create<UiPrefsState>()(
               ? Math.max(15, Math.min(42, raw.workspaceSidebarPct))
               : current.workspaceSidebarPct,
           enabledAiAppTools,
+          // 旧版本存档没有 appTheme，或存有旧实验值（notion-warm / frosted-macaron），统一归一化
+          appTheme:
+            raw.appTheme !== undefined
+              ? normalizeAppTheme(raw.appTheme)
+              : current.appTheme,
         };
       },
       onRehydrateStorage: () => (state) => {

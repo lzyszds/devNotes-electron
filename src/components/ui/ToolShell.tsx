@@ -145,6 +145,13 @@ export interface ToolShellProps {
   showHeader?: boolean;
   /** 追加类名 */
   contentClassName?: string;
+  /** 追加到顶部标题栏的类名（如代理页给它铺一层与内容一致的底色） */
+  headerClassName?: string;
+  /**
+   * 关闭操作区右侧为窗口控制按钮预留的 200px。默认保留（交通灯/控制按钮在右上角）；
+   * 满铺工作台这类希望操作按钮贴右的页面传 true。
+   */
+  noActionsReserve?: boolean;
   /** 浮层（历史记录等）。必须挂在根节点下 —— .history-overlay 靠 absolute 定位 */
   overlay?: ReactNode;
   children: ReactNode;
@@ -166,6 +173,8 @@ export default function ToolShell({
   scroll = true,
   showHeader = true,
   contentClassName = "",
+  headerClassName = "",
+  noActionsReserve = false,
   overlay,
   children,
 }: ToolShellProps) {
@@ -182,7 +191,7 @@ export default function ToolShell({
          * 顶部紧凑标题栏（h-11）：状态点 + 小图标块 + 标题 + 外层插槽 + 徽章，右侧是 actions。
          * 窄屏时标题截断、操作区横向滚动。
          */}
-        {showHeader && <header className="h-11 px-3 md:px-4 backdrop-blur-md flex items-center justify-between gap-3 flex-shrink-0 min-w-0">
+        {showHeader && <header className={`h-11 px-3 md:px-4 backdrop-blur-md flex items-center justify-between gap-3 flex-shrink-0 min-w-0 ${headerClassName}`}>
           {headerSlot}
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <span
@@ -200,7 +209,7 @@ export default function ToolShell({
           </div>
 
           {actions && (
-            <div className="tool-topbar-actions pr-50 flex items-center gap-1.5 flex-shrink-0 overflow-x-auto no-scrollbar">
+            <div className={`tool-topbar-actions flex items-center gap-1.5 flex-shrink-0 overflow-x-auto no-scrollbar ${noActionsReserve ? "" : "pr-50"}`}>
               {actions}
             </div>
           )}

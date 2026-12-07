@@ -1,5 +1,5 @@
 import { platform } from './platform'
-import { Suspense, lazy, startTransition, useState, useEffect, useRef } from 'react'
+import { startTransition, useState, useEffect, useRef } from 'react'
 import { useUiPrefsStore } from './store/uiPrefsStore'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import DashboardLayout from './components/layout/DashboardLayout'
@@ -16,10 +16,11 @@ import {
   jsonToolboxAliases,
 } from './types'
 import { requestJsonToolboxMode } from './utils/jsonToolboxBus'
+import { recordEvent } from './utils/usageJournal'
 import { setAppSplashProgress } from './utils/splash'
+import { applyAppTheme } from './utils/appTheme'
 
 /* 统计页只有从侧栏切过去才用得到，首屏不预载它的图表依赖 */
-const Stats = lazy(() => import('./pages/Stats'))
 
 // 桌面端将 IPC 查询缓存限制在应用会话内，持久化偏好仍由 Zustand 管理。
 const queryClient = new QueryClient({
@@ -45,28 +46,39 @@ function normalizeUsageStats(raw: Record<string, unknown> | null | undefined): R
 }
 
 function App() {
-  const [viewMode, setViewMode] = useState<'dashboard' | 'stats'>('dashboard')
   // 首屏落在「概览」而不是直接进笔记：打开应用先看到今天和最近在做什么，再决定去哪
   const [activeTabId, setActiveTabId] = useState<string>('overview')
 
-  // 固化全局唯一的 Notion 极简暖灰阶工作台，彻底移除 dark 与多主题切换。
-  // fehelper-theme 旧 key 由 uiPrefsStore.adoptLegacy 统一 purge，这里不再单独 removeItem。
+  /*
+   * 外观主题由 uiPrefsStore 持久化（两套：毛玻璃 glass / 马卡龙 macaron）。
+   * main.tsx 已在挂载前用同步缓存挂过一次，这里负责水合完成后的
+   * 真实来源与之后的即时切换。fehelper-theme 旧 key 由 adoptLegacy 统一 purge。
+   */
+  const appTheme = useUiPrefsStore((s) => s.appTheme)
   useEffect(() => {
-    const root = document.documentElement
-    root.classList.remove('dark')
-    root.setAttribute('data-theme', 'notion-warm')
+    applyAppTheme(appTheme)
+  }, [appTheme])
+
+  useEffect(() => {
     // 普通页面用节点动画入场即可，不需要遮罩；概览首屏启动页由 index.html 的
     // 引擎自检自己走完最短停留，别在这里强行撤掉它
-    if (viewMode === 'dashboard' && activeTabId === 'markdown-notes') {
+    if (activeTabId === 'markdown-notes') {
       setAppSplashProgress(0.36, '正在加载笔记引擎…', 0.68)
     }
-  }, [viewMode, activeTabId])
+  }, [activeTabId])
 
   const openToolRef = useRef<(toolId: string) => void>(() => {})
   useEffect(() => {
     const api = platform.native
     if (!api?.onToolOpenRequest) return
-    return api.onToolOpenRequest((toolId) => openToolRef.current(toolId))
+    return api.onToolOpenRequest((toolId, options) => {
+      // 电脑配置这类「大模块里的某个子工具」：先把子工具选择落进 uiPrefs（DashboardLayout 据此挂载），
+      // 再切到模块页 —— 托盘「电脑配置检测」直达就靠这条
+      if (options?.suiteSubTool) {
+        useUiPrefsStore.getState().setSuiteSubTool(options.suiteSubTool as never)
+      }
+      openToolRef.current(toolId)
+    })
   }, [])
 
   /*
@@ -116,6 +128,8 @@ function App() {
     }
 
     tallyTool(toolId)
+    // 操作流水：记一笔「打开了某模块」，与画布内的点击动作一起构成完整使用轨迹
+    recordEvent(toolId, 'open')
     /*
      * 路由切换必须走 transition。
      *
@@ -126,23 +140,11 @@ function App() {
      */
     startTransition(() => {
       setActiveTabId(toolId)
-      setViewMode('dashboard')
     })
   }
 
   openToolRef.current = openTool
 
-  // 统计页入口仍在侧栏；用量记账沿用 uiPrefsStore，这里只负责切视图
-  /*
-   * 统计页仍是 lazy，但不能套 transition。
-   *
-   * 过渡更新在等待 chunk 时会保留旧的 DashboardLayout 继续显示，用户点了「统计」
-   * 却停在原页面；chunk 到了画布还挂着一层过渡入场（淡入 + 轻微位移），观感不像
-   * 换页，像卡了一下。这里要的就是「点下去立刻换页」：瞬间切走，占位与统计页同为
-   * 暖灰底，chunk 加载期间是整页纯色而不是白屏。
-   */
-  const navigateToStats = () => setViewMode('stats')
-  const navigateToDashboard = () => setViewMode('dashboard')
   const usageStats = normalizeUsageStats(useUiPrefsStore((s) => s.usageStats))
   const setUsageStatsStore = useUiPrefsStore((s) => s.setUsageStats)
   const tallyTool = (toolId: string) => {
@@ -152,7 +154,6 @@ function App() {
   const navigateToNotes = () => {
     startTransition(() => {
       setActiveTabId('markdown-notes')
-      setViewMode('dashboard')
     })
   }
 
@@ -167,37 +168,11 @@ function App() {
         <ContextMenuProvider>
           <NotesProvider onFileOpenNavigate={navigateToNotes}>
           <TranslateProvider>
-            {viewMode === 'stats' && (
-              <div className="route-view-enter h-full w-full">
-                {/*
-                 * 统计页只在「还没被加载过」时才会走到这里（切到它之后 DashboardLayout
-                 * 已经卸载、画布空白）。占位不能再是纯白：用统计页自己的暖灰底，
-                 * 标题栏位置留一条同色细条，chunk 到达后接上去不跳色。
-                 */}
-                <Suspense
-                  fallback={
-                    <div className="h-full w-full bg-notion-150">
-                      <div className="h-11" />
-                    </div>
-                  }
-                >
-                  <Stats
-                    usageStats={usageStats}
-                    onBack={navigateToDashboard}
-                    onOpenTool={openTool}
-                  />
-                </Suspense>
-              </div>
-            )}
-
-            {viewMode === 'dashboard' && (
-              <DashboardLayout
-                activeTabId={activeTabId || 'overview'}
-                onOpenTool={openTool}
-                onOpenStats={navigateToStats}
-                onTallyTool={tallyTool}
-              />
-            )}
+            <DashboardLayout
+              activeTabId={activeTabId || 'overview'}
+              onOpenTool={openTool}
+              onTallyTool={tallyTool}
+            />
             </TranslateProvider>
           </NotesProvider>
         </ContextMenuProvider>

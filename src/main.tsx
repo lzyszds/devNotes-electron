@@ -5,9 +5,16 @@ import { loadAiChannel } from './utils/aiChannel'
 import { loadTranslateConfig } from './utils/translateConfig'
 import { ConfirmDialogHost } from './components/ui/ConfirmDialog'
 import { dlog } from './utils/debugLog'
+import {
+  applyAppTheme,
+  DEFAULT_APP_THEME,
+  peekStoredAppTheme,
+} from './utils/appTheme'
 import './index.css'
-// 冷白玻璃外层：靠 --cf-* 变量单独成文件，index.css 里的暖灰变量原样保留
+// 默认毛玻璃主题令牌与光斑（Theme 1）
 import './glass.css'
+// 马卡龙触感主题覆盖层（Theme 2，严格限定在 html[data-app-theme="macaron"] 下）
+import './macaron.css'
 
 /* 把 renderer 的未捕获错误和 unhandled rejection 转发到主进程日志，
  * 这样 WebView 白屏/卡死时，根原因能在主进程控制台里看到。 */
@@ -50,6 +57,13 @@ else {
   }
 }
 const isClipboardMode = params.has('clipboard')
+
+/*
+ * 主题必须在任何组件渲染前挂到 <html> 上：React 挂载那一帧就按 data-app-theme
+ * 取色，晚一拍就会先画出毛玻璃再跳到马卡龙。uiPrefsStore 的 persist 是异步
+ * 水合的，等不到它；peekStoredAppTheme() 会同步读 preload 缓存或 localStorage。
+ */
+applyAppTheme(peekStoredAppTheme() ?? DEFAULT_APP_THEME)
 
 /*
  * 四种窗口各自按需加载自己的入口。

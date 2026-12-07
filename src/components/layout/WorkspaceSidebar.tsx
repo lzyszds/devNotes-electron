@@ -23,6 +23,7 @@ export function WorkspaceSidebar({
 }) {
   return (
     <div
+      data-workspace-sidebar
       className={cn(
         "flex flex-row h-full w-full select-none overflow-hidden",
         className

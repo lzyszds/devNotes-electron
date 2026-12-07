@@ -1,0 +1,641 @@
+/*
+ * ==========================================================================
+ * Theme 2：马卡龙触感（Macaron Tactile，源自 design/v4/）
+ *
+ * 严格隔离约定：
+ * 本文件内的每一条 CSS 规则都必须以 `html[data-app-theme="macaron"]` 为根作用域，
+ * 绝不出现任何全局或无前缀规则。这样切回默认主题（毛玻璃 `glass`）时，
+ * 整个文件对 DOM 产生 0 条匹配，Theme 1 保持 100% 原版 HEAD 观感。
+ *
+ * 设计语言（「触感文件袋」）：
+ * - 暖奶油台面（#E9E5DB）+ 三团低饱和粉彩柔光 + 极淡纸面颗粒噪点；
+ * - 暖纸画布（#F6F4EE）+ 纯白纸卡（#FBFBF8），炭黑骨架（#1C1C1C）保持克制；
+ * - 五组马卡龙色卡（黄油 / 雾蓝 / 腮红 / 薄荷 / 薰衣草）只落在模切贴纸、
+ *   斜插背页和状态徽章上，不做全屏高饱和霓虹化。
+ * - 不添加底部状态栏（遵循 AGENTS.md 第五·2 条既定 UI 决策）。
+ * ==========================================================================
+ */
+
+/* ================= 1. 设计令牌覆盖（覆盖 glass.css 的 --cf-*） ================= */
+
+html[data-app-theme="macaron"] {
+  color-scheme: light;
+
+  /* 台面 / 纸面 / 画布 / 洗色 */
+  --cf-desk: #E9E5DB;
+  --cf-sheet: #FBFBF8;
+  --cf-canvas: #F6F4EE;
+  --cf-wash: #F4F1EA;
+  --cf-wash-strong: #ECE7DC;
+
+  /* 炭黑暖墨层级 */
+  --cf-ink: #1A1916;
+  --cf-ink-2: #4B4740;
+  --cf-muted: #6B665C;
+  --cf-faint: #767166;
+
+  /* 暖褐微透明描边：叠在奶白纸面上不发冷灰 */
+  --cf-line: rgba(26, 25, 22, .10);
+  --cf-line-soft: rgba(26, 25, 22, .06);
+  --cf-line-strong: rgba(26, 25, 22, .17);
+
+  /* 主动作色改为炭黑：彩色留给贴纸与插袋，主按钮保持克制 */
+  --cf-accent: #1C1C1C;
+  --cf-accent-deep: #000000;
+  --cf-accent-wash: #F3E5BC;
+
+  /* 低饱和语义色 */
+  --cf-jade: #3F6B4C;
+  --cf-jade-wash: #E4EFE3;
+  --cf-danger: #B0473F;
+  --cf-danger-wash: #F8E9E7;
+  --cf-ochre: #8A6A22;
+  --cf-ochre-wash: #FBF1DA;
+  --cf-plum: #6A55A0;
+  --cf-plum-wash: #EFEAF8;
+  --cf-cat-work: #5E6F8E;
+  --cf-cat-life: #5B7F66;
+  --cf-cat-important: #B0473F;
+  --cf-cat-reminder: #7A68A8;
+  --cf-cat-code: #8A6A22;
+
+  /* 暖白磨砂玻璃 */
+  --cf-glass: rgba(255, 255, 255, .62);
+  --cf-glass-strong: rgba(255, 255, 255, .78);
+  --cf-glass-line: rgba(255, 255, 255, .92);
+  --cf-glass-fill: rgba(255, 255, 255, .50);
+  --cf-blur: 22px;
+
+  /* 暖棕投影（纸张与木桌质感，而非冷灰屏幕影） */
+  --cf-shadow-float:
+    0 1px 0 rgba(255, 255, 255, .9) inset,
+    0 8px 18px -14px rgba(48, 44, 36, .42),
+    0 1px 3px rgba(48, 44, 36, .05);
+  --cf-shadow-lift:
+    0 1px 0 rgba(255, 255, 255, .95) inset,
+    0 18px 34px -22px rgba(48, 44, 36, .46),
+    0 2px 6px rgba(48, 44, 36, .06);
+  --cf-shadow-tile:
+    0 1px 0 rgba(255, 255, 255, .95) inset,
+    0 10px 24px -16px rgba(48, 44, 36, .34),
+    0 1px 2px rgba(48, 44, 36, .05);
+  --cf-glow:
+    0 0 0 1px rgba(28, 28, 28, .32),
+    0 10px 24px -12px rgba(48, 44, 36, .42);
+
+  /* 五组马卡龙粉彩色卡（浅/深配对） */
+  --mac-butter: #F3E5BC;
+  --mac-butter-deep: #E7D39D;
+  --mac-blue: #D8E5F1;
+  --mac-blue-deep: #C5D8EA;
+  --mac-blush: #F2DCDF;
+  --mac-blush-deep: #E8C8CF;
+  --mac-mint: #DDE8DE;
+  --mac-mint-deep: #CCDCCC;
+  --mac-lavender: #E5DEF2;
+  --mac-lavender-deep: #D5CAE8;
+
+  /* 贴纸投影、焦点环与缓动曲线 */
+  --mac-shadow-sticker:
+    0 1px 0 rgba(255, 255, 255, .7) inset,
+    0 5px 9px -6px rgba(48, 44, 36, .5),
+    0 1px 2px rgba(48, 44, 36, .1);
+  --mac-focus-ring: 0 0 0 3px rgba(28, 28, 28, .22);
+  --cf-ease: cubic-bezier(.22, 1, .36, 1);
+}
+
+/* ================= 2. 暖奶油台面、粉彩柔光与纸面颗粒 ================= */
+
+html[data-app-theme="macaron"] body {
+  background-color: var(--cf-desk);
+  color: var(--cf-ink);
+}
+
+/*
+ * 极淡的 SVG fractalNoise 噪点覆盖全屏：
+ * 屏幕像素过于光滑时，奶油纸面与粉彩贴纸会偏像塑料；4% 正片叠底噪点把它压回纸感。
+ */
+html[data-app-theme="macaron"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  pointer-events: none;
+  opacity: .04;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* 台面底色替换为奶油桌布 + 黄油/雾蓝/腮红三团柔光 */
+html[data-app-theme="macaron"] .cf-backdrop {
+  background:
+    radial-gradient(900px 620px at 4% -6%, rgba(243, 229, 188, .58), transparent 60%),
+    radial-gradient(820px 560px at 100% 0%, rgba(216, 229, 241, .56), transparent 60%),
+    radial-gradient(760px 620px at 60% 116%, rgba(242, 220, 223, .40), transparent 64%),
+    var(--cf-desk);
+}
+
+/* 覆盖毛玻璃原本高饱和蓝/青/粉光斑，改为同源柔粉彩，避免透过顶栏发紫发青 */
+html[data-app-theme="macaron"] .cf-backdrop::before {
+  background: radial-gradient(circle at 50% 50%, rgba(236, 210, 140, .38), rgba(236, 210, 140, 0) 68%);
+}
+
+html[data-app-theme="macaron"] .cf-backdrop::after {
+  background: radial-gradient(circle at 50% 50%, rgba(170, 205, 232, .38), rgba(170, 205, 232, 0) 68%);
+}
+
+html[data-app-theme="macaron"] .cf-backdrop .cf-orb {
+  background: radial-gradient(circle at 50% 50%, rgba(232, 184, 194, .30), rgba(232, 184, 194, 0) 70%);
+}
+
+/* ================= 3. 悬浮顶栏（暖玻璃胶囊） ================= */
+
+html[data-app-theme="macaron"] .drag-region > header {
+  background: var(--cf-glass);
+  border: 1px solid rgba(255, 255, 255, .86);
+  box-shadow: var(--cf-shadow-float);
+  -webkit-backdrop-filter: blur(var(--cf-blur)) saturate(1.5);
+  backdrop-filter: blur(var(--cf-blur)) saturate(1.5);
+}
+
+/* 顶栏激活态切换按钮（侧栏 / 二级目录开关）：炭黑圆钮 + 白图标，呼应 design/v4 */
+html[data-app-theme="macaron"] .drag-region > header button[aria-pressed="true"],
+html[data-app-theme="macaron"] .drag-region > header button.bg-cobalt-wash {
+  background: var(--cf-accent);
+  color: #FFFFFF;
+}
+
+html[data-app-theme="macaron"] .drag-region > header button:not(:disabled):not([aria-pressed="true"]):not(.bg-cobalt-wash):hover {
+  background: rgba(26, 25, 22, .06);
+  color: var(--cf-ink);
+}
+
+/* 顶栏全局搜索触发胶囊：柔和半透白底 + 暖线框，悬停提亮为纯白 */
+html[data-app-theme="macaron"] .drag-region > header button[title*="⌘K"] {
+  background: rgba(255, 255, 255, .52);
+  border: 1px solid var(--cf-line);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .82) inset;
+  color: var(--cf-muted);
+  transition: background .18s var(--cf-ease), border-color .18s var(--cf-ease), color .18s var(--cf-ease);
+}
+
+html[data-app-theme="macaron"] .drag-region > header button[title*="⌘K"]:hover {
+  background: #FFFFFF;
+  border-color: var(--cf-line-strong);
+  color: var(--cf-ink);
+}
+
+html[data-app-theme="macaron"] .drag-region > header button[title*="⌘K"] kbd {
+  background: var(--cf-wash);
+  border-color: var(--cf-line-soft);
+  color: var(--cf-muted);
+}
+
+/* ================= 4. 左侧导航列（白纸选中态 + 模切粉彩贴纸图标） ================= */
+
+html[data-app-theme="macaron"] aside nav > button {
+  height: 34px;
+  border-radius: 10px;
+  padding-left: 7px;
+  padding-right: 9px;
+  gap: 9px;
+  color: var(--cf-muted);
+  transition: background .18s var(--cf-ease), color .18s var(--cf-ease), box-shadow .18s var(--cf-ease);
+}
+
+html[data-app-theme="macaron"] aside nav > button:hover {
+  background: rgba(255, 255, 255, .66);
+  color: var(--cf-ink);
+}
+
+/*
+ * 兼容两种选中标记：HEAD 的 RailButton 用 .bg-white 表达选中，
+ * 若后续加上 aria-current="page" 也同样命中。
+ */
+html[data-app-theme="macaron"] aside nav > button[aria-current="page"],
+html[data-app-theme="macaron"] aside nav > button.bg-white {
+  background: #FFFFFF;
+  color: var(--cf-ink);
+  font-weight: 600;
+  box-shadow:
+    0 1px 0 #FFFFFF inset,
+    0 0 0 1px var(--cf-line-soft),
+    0 3px 8px -6px rgba(48, 44, 36, .36);
+}
+
+/* 左侧导航图标：转为 22×22 模切粉彩贴纸，白描边 + 暖褐硬投影，五色按序轮转 */
+html[data-app-theme="macaron"] aside nav .icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 2px solid #FFFFFF;
+  background: var(--mac-butter);
+  color: var(--cf-ink);
+  box-shadow: var(--mac-shadow-sticker);
+  transition: transform .18s var(--cf-ease), box-shadow .18s var(--cf-ease);
+}
+
+html[data-app-theme="macaron"] aside nav .icon > svg {
+  width: 11px;
+  height: 11px;
+}
+
+html[data-app-theme="macaron"] aside nav > button:nth-child(5n + 1) .icon { background: var(--mac-butter); }
+html[data-app-theme="macaron"] aside nav > button:nth-child(5n + 2) .icon { background: var(--mac-blue); }
+html[data-app-theme="macaron"] aside nav > button:nth-child(5n + 3) .icon { background: var(--mac-blush); }
+html[data-app-theme="macaron"] aside nav > button:nth-child(5n + 4) .icon { background: var(--mac-mint); }
+html[data-app-theme="macaron"] aside nav > button:nth-child(5n + 5) .icon { background: var(--mac-lavender); }
+
+html[data-app-theme="macaron"] aside nav > button:hover .icon {
+  transform: scale(1.05);
+}
+
+html[data-app-theme="macaron"] aside nav > button[aria-current="page"] .icon,
+html[data-app-theme="macaron"] aside nav > button.bg-white .icon {
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .7) inset, 0 2px 5px -3px rgba(48, 44, 36, .32);
+}
+
+/* ================= 5. 主画布（暖纸圆角容器，替换毛玻璃冷色径向渐变） ================= */
+
+/*
+ * DashboardLayout 外层 <main> 带有冷蓝/青径向渐变内联 Tailwind 类，
+ * 同时兼容可能带有 data-tool-canvas 属性的 <main>：统一覆盖为暖纸 #F6F4EE。
+ */
+html[data-app-theme="macaron"] main,
+html[data-app-theme="macaron"] main[data-tool-canvas] {
+  background: var(--cf-canvas);
+  border: 1px solid rgba(255, 255, 255, .78);
+  border-radius: 22px;
+  box-shadow: var(--cf-shadow-lift);
+}
+
+/* ================= 6. 三级侧栏、笔记列表与激活笔记卡 ================= */
+
+html[data-app-theme="macaron"] [data-workspace-sidebar],
+html[data-app-theme="macaron"] .workspace-list-panel {
+  background: rgba(244, 241, 234, .70);
+  border-color: var(--cf-line-soft);
+}
+
+html[data-app-theme="macaron"] [data-workspace-sidebar] input[type="search"],
+html[data-app-theme="macaron"] [data-workspace-sidebar] input[type="text"],
+html[data-app-theme="macaron"] .workspace-list-panel input[type="search"],
+html[data-app-theme="macaron"] .workspace-list-panel input[type="text"] {
+  background: rgba(26, 25, 22, .035);
+  border-color: transparent;
+  border-radius: 9px;
+  transition: background .18s var(--cf-ease), border-color .18s var(--cf-ease), box-shadow .18s var(--cf-ease);
+}
+
+html[data-app-theme="macaron"] [data-workspace-sidebar] input[type="search"]:focus,
+html[data-app-theme="macaron"] [data-workspace-sidebar] input[type="text"]:focus,
+html[data-app-theme="macaron"] .workspace-list-panel input[type="search"]:focus,
+html[data-app-theme="macaron"] .workspace-list-panel input[type="text"]:focus {
+  background: #FFFFFF;
+  border-color: var(--cf-line-strong);
+  box-shadow: var(--mac-focus-ring);
+}
+
+/* 激活笔记卡：纯白浮起纸卡 + 左侧 3px 马卡龙黄油色条 */
+html[data-app-theme="macaron"] .note-card--active,
+html[data-app-theme="macaron"] [data-note-active="true"] {
+  position: relative;
+  background: #FFFFFF;
+  border-radius: 10px;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, .95) inset,
+    0 0 0 1px var(--cf-line-soft),
+    0 3px 8px -6px rgba(48, 44, 36, .36);
+}
+
+html[data-app-theme="macaron"] .note-card--active::before,
+html[data-app-theme="macaron"] [data-note-active="true"]::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--mac-butter-deep);
+}
+
+/* ================= 7. ToolShell 顶栏与 Milkdown 编辑器纸面 ================= */
+
+html[data-app-theme="macaron"] [data-tool-canvas] header {
+  background: rgba(251, 251, 248, .72);
+  border-bottom: 1px solid var(--cf-line-soft);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+/* Milkdown 正文纸面、暖灰代码块与黄油提示块 */
+html[data-app-theme="macaron"] .milkdown-notes-editor .milkdown-scroll {
+  background: var(--cf-canvas);
+}
+
+html[data-app-theme="macaron"] .milkdown-notes-editor .milkdown-content {
+  background: #FFFFFF;
+  border: 1px solid var(--cf-line-soft);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(48, 44, 36, .04);
+  color: var(--cf-ink);
+}
+
+html[data-app-theme="macaron"] .milkdown-notes-editor .milkdown-content pre {
+  background: #F7F5F0;
+  border: 1px solid var(--cf-line-soft);
+  border-radius: 10px;
+}
+
+html[data-app-theme="macaron"] .milkdown-notes-editor .milkdown-content :not(pre) > code {
+  background: #F7F5F0;
+  border: 1px solid var(--cf-line-soft);
+  color: var(--cf-ink);
+}
+
+html[data-app-theme="macaron"] .milkdown-notes-editor .milkdown-content blockquote,
+html[data-app-theme="macaron"] .milkdown-notes-editor .milkdown-content blockquote.fe-alert {
+  background: rgba(243, 229, 188, .36);
+  border: 1px solid rgba(231, 211, 157, .62);
+  border-left: 3px solid var(--mac-butter-deep);
+  border-radius: 10px;
+  color: var(--cf-ink-2);
+}
+
+/* ================= 8. 工作区概览（.ws-* 触感文件袋卡片） ================= */
+
+html[data-app-theme="macaron"] .ws-home-tag {
+  background: var(--mac-butter);
+  border: 1px solid rgba(255, 255, 255, .9);
+  color: var(--cf-ink-2);
+  box-shadow: 0 1px 2px rgba(48, 44, 36, .06);
+}
+
+html[data-app-theme="macaron"] .ws-home-ghost {
+  background: rgba(255, 255, 255, .58);
+  border: 1px solid var(--cf-line);
+  color: var(--cf-ink-2);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .85) inset;
+  transition: background .18s var(--cf-ease), border-color .18s var(--cf-ease), transform .18s var(--cf-ease);
+}
+
+html[data-app-theme="macaron"] .ws-home-ghost:hover {
+  background: #FFFFFF;
+  border-color: var(--cf-line-strong);
+  transform: translateY(-1px);
+}
+
+html[data-app-theme="macaron"] .ws-home-primary {
+  background: var(--cf-accent);
+  color: #FFFFFF;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, .16) inset,
+    0 4px 10px -6px rgba(28, 28, 28, .50);
+  transition: background .18s var(--cf-ease), transform .18s var(--cf-ease), box-shadow .18s var(--cf-ease);
+}
+
+html[data-app-theme="macaron"] .ws-home-primary:hover {
+  background: var(--cf-accent-deep);
+  transform: translateY(-1px);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, .18) inset,
+    0 8px 16px -8px rgba(28, 28, 28, .55);
+}
+
+html[data-app-theme="macaron"] .ws-home-primary:active {
+  transform: translateY(0) scale(.99);
+}
+
+html[data-app-theme="macaron"] .ws-glance {
+  background: rgba(251, 251, 248, .78);
+  border: 1px solid rgba(255, 255, 255, .9);
+  border-radius: 14px;
+  box-shadow: var(--cf-shadow-tile);
+}
+
+/*
+ * 四张状态卡做成「触感文件袋」：
+ * 卡片自身是暖白磨砂袋面，::before 是微斜 -1.4deg 的粉彩背页色卡，
+ * 不改动 JSX 结构即可在马卡龙主题下获得叠层插袋质感。
+ */
+html[data-app-theme="macaron"] .ws-status-grid {
+  padding-top: 6px;
+}
+
+html[data-app-theme="macaron"] .ws-status-card {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  background: rgba(251, 251, 248, .88);
+  border: 1px solid var(--cf-glass-line);
+  border-radius: 16px;
+  box-shadow: var(--cf-shadow-tile);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  transition: transform .18s var(--cf-ease), box-shadow .18s var(--cf-ease), background .18s var(--cf-ease);
+}
+
+html[data-app-theme="macaron"] .ws-status-card::before {
+  content: "";
+  position: absolute;
+  inset: -6px 10px 8px;
+  z-index: -1;
+  border-radius: 12px;
+  border-top: 1px solid rgba(255, 255, 255, .86);
+  background: linear-gradient(180deg, var(--mac-butter), var(--mac-butter-deep));
+  box-shadow: 0 8px 14px -12px rgba(48, 44, 36, .45);
+  transform: rotate(-1.3deg);
+  transform-origin: 50% 100%;
+  pointer-events: none;
+  transition: transform .18s var(--cf-ease);
+}
+
+html[data-app-theme="macaron"] .ws-status-card:nth-child(4n + 1)::before {
+  background: linear-gradient(180deg, var(--mac-butter), var(--mac-butter-deep));
+}
+html[data-app-theme="macaron"] .ws-status-card:nth-child(4n + 2)::before {
+  background: linear-gradient(180deg, var(--mac-mint), var(--mac-mint-deep));
+  transform: rotate(1.1deg);
+}
+html[data-app-theme="macaron"] .ws-status-card:nth-child(4n + 3)::before {
+  background: linear-gradient(180deg, var(--mac-blue), var(--mac-blue-deep));
+  transform: rotate(-1.1deg);
+}
+html[data-app-theme="macaron"] .ws-status-card:nth-child(4n + 4)::before {
+  background: linear-gradient(180deg, var(--mac-blush), var(--mac-blush-deep));
+  transform: rotate(1.3deg);
+}
+
+html[data-app-theme="macaron"] .ws-status-card:hover {
+  background: #FFFFFF;
+  transform: translateY(-2px);
+  box-shadow: var(--cf-shadow-lift);
+}
+
+html[data-app-theme="macaron"] .ws-status-card:active {
+  transform: translateY(0) scale(.99);
+}
+
+/* 状态卡图标块：模切粉彩贴纸 */
+html[data-app-theme="macaron"] .ws-status-icon {
+  border: 2px solid #FFFFFF;
+  border-radius: 10px;
+  box-shadow: var(--mac-shadow-sticker);
+  color: var(--cf-ink);
+}
+
+html[data-app-theme="macaron"] .ws-status-icon.tone-indigo {
+  background: var(--mac-blue);
+  color: var(--cf-ink);
+}
+
+html[data-app-theme="macaron"] .ws-status-icon.tone-jade {
+  background: var(--mac-mint);
+  color: var(--cf-ink);
+}
+
+html[data-app-theme="macaron"] .ws-status-icon.tone-ochre {
+  background: var(--mac-butter);
+  color: var(--cf-ink);
+}
+
+html[data-app-theme="macaron"] .ws-panel {
+  background: var(--cf-sheet);
+  border: 1px solid rgba(255, 255, 255, .9);
+  border-radius: 18px;
+  box-shadow: var(--cf-shadow-tile);
+}
+
+html[data-app-theme="macaron"] .ws-note-row:hover,
+html[data-app-theme="macaron"] .ws-agenda-row:hover {
+  background: var(--cf-wash);
+  border-radius: 10px;
+}
+
+/* ================= 9. 主按钮、幽灵按钮、胶囊与浮层（Dialog / Popover / Menu） ================= */
+
+/*
+ * 覆盖主按钮与品牌徽章的靛蓝渐变：
+ * HEAD 的 WorkspaceSidebar、SettingsPrimitives、shadcn/button、SettingsModal 等处
+ * 用了 Tailwind 任意渐变类 `bg-[linear-gradient(150deg,#5B7BF0...)]`，其底层是
+ * background-image；这里统一清掉渐变并切为炭黑 #1C1C1C 与暖棕投影，不改动原 TSX。
+ */
+html[data-app-theme="macaron"] button.bg-cobalt,
+html[data-app-theme="macaron"] a.bg-cobalt,
+html[data-app-theme="macaron"] [class*="linear-gradient(150deg,#5B7BF0"] {
+  background-image: none;
+  background-color: var(--cf-accent);
+  color: #FFFFFF;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, .16) inset,
+    0 4px 10px -6px rgba(28, 28, 28, .50);
+  transition: background-color .18s var(--cf-ease), transform .18s var(--cf-ease), box-shadow .18s var(--cf-ease);
+}
+
+html[data-app-theme="macaron"] button.bg-cobalt:not(:disabled):hover,
+html[data-app-theme="macaron"] a.bg-cobalt:hover,
+html[data-app-theme="macaron"] button[class*="linear-gradient(150deg,#5B7BF0"]:not(:disabled):hover,
+html[data-app-theme="macaron"] a[class*="linear-gradient(150deg,#5B7BF0"]:hover {
+  background-color: var(--cf-accent-deep);
+  filter: none;
+  transform: translateY(-1px);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, .18) inset,
+    0 8px 16px -8px rgba(28, 28, 28, .55);
+}
+
+html[data-app-theme="macaron"] button.bg-cobalt:not(:disabled):active,
+html[data-app-theme="macaron"] a.bg-cobalt:active,
+html[data-app-theme="macaron"] button[class*="linear-gradient(150deg,#5B7BF0"]:not(:disabled):active,
+html[data-app-theme="macaron"] a[class*="linear-gradient(150deg,#5B7BF0"]:active {
+  transform: translateY(0) scale(.99);
+}
+
+/* 浮层容器：弹窗、右键菜单、下拉选项框 */
+html[data-app-theme="macaron"] :where([role="dialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper] > *) {
+  border-radius: 16px;
+  background: var(--cf-sheet);
+  border: 1px solid rgba(255, 255, 255, .86);
+  box-shadow: var(--cf-shadow-lift);
+}
+
+html[data-app-theme="macaron"] :where([role="option"], [data-highlighted]) {
+  border-radius: 9px;
+}
+
+/*
+ * 统一焦炭暖灰焦点环：
+ * - 浏览器对 input / textarea 哪怕鼠标点击也会触发 :focus-visible，因此排除
+ *   无边框 / 透明底 / 显式关闭焦点环的画布型输入控件（翻译原文框、AI 对话框、
+ *   草稿纸、行内标题等），避免整个编辑区被套上一圈大灰框；
+ * - 已自行声明 focus-visible:outline-none（如 shadcn Button / Input / Textarea，
+ *   它们的 focus-visible:ring-cobalt/* 已随 --cf-accent 自动切为炭黑）或显式禁用
+ *   outline / ring 的控件，保留组件自身的焦点表现，不被主题规则强行覆盖。
+ */
+html[data-app-theme="macaron"]
+  :where(a, button, [tabindex]:not([tabindex="-1"])):not(
+    .outline-none,
+    .focus\:outline-none,
+    .focus-visible\:outline-none,
+    .ring-0,
+    .focus\:ring-0,
+    .focus-visible\:ring-0
+  ):focus-visible,
+html[data-app-theme="macaron"]
+  :where(input, textarea):not(
+    .outline-none,
+    .focus\:outline-none,
+    .focus-visible\:outline-none,
+    .ring-0,
+    .focus\:ring-0,
+    .focus-visible\:ring-0,
+    .border-0,
+    .border-none,
+    .bg-transparent
+  ):focus-visible {
+  outline: none;
+  box-shadow: var(--mac-focus-ring);
+}
+
+/* 滚动条调成暖褐低饱和，融入奶油纸面 */
+html[data-app-theme="macaron"] ::-webkit-scrollbar-thumb {
+  background: rgba(26, 25, 22, .16);
+}
+
+html[data-app-theme="macaron"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(26, 25, 22, .26);
+}
+
+/* ================= 10. 减弱动态效果（无障碍） ================= */
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-app-theme="macaron"] aside nav > button,
+  html[data-app-theme="macaron"] aside nav .icon,
+  html[data-app-theme="macaron"] .ws-home-ghost,
+  html[data-app-theme="macaron"] .ws-home-primary,
+  html[data-app-theme="macaron"] .ws-status-card,
+  html[data-app-theme="macaron"] .ws-status-card::before,
+  html[data-app-theme="macaron"] button.bg-cobalt,
+  html[data-app-theme="macaron"] a.bg-cobalt,
+  html[data-app-theme="macaron"] [class*="linear-gradient(150deg,#5B7BF0"] {
+    transition: none;
+  }
+
+  html[data-app-theme="macaron"] aside nav > button:hover .icon,
+  html[data-app-theme="macaron"] .ws-home-ghost:hover,
+  html[data-app-theme="macaron"] .ws-home-primary:hover,
+  html[data-app-theme="macaron"] .ws-home-primary:active,
+  html[data-app-theme="macaron"] .ws-status-card:hover,
+  html[data-app-theme="macaron"] .ws-status-card:active,
+  html[data-app-theme="macaron"] button.bg-cobalt:hover,
+  html[data-app-theme="macaron"] button.bg-cobalt:active,
+  html[data-app-theme="macaron"] a.bg-cobalt:hover,
+  html[data-app-theme="macaron"] a.bg-cobalt:active,
+  html[data-app-theme="macaron"] button[class*="linear-gradient(150deg,#5B7BF0"]:hover,
+  html[data-app-theme="macaron"] button[class*="linear-gradient(150deg,#5B7BF0"]:active,
+  html[data-app-theme="macaron"] a[class*="linear-gradient(150deg,#5B7BF0"]:hover,
+  html[data-app-theme="macaron"] a[class*="linear-gradient(150deg,#5B7BF0"]:active {
+    transform: none;
+  }
+}

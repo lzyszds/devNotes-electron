@@ -123,6 +123,7 @@ const NoteCardItem = memo(function NoteCardItem({
   return (
     <div
       draggable={!inTrash}
+      data-note-active={isActive ? 'true' : undefined}
       onDragStart={(e) => onDragStart(e, note)}
       onDragEnd={onDragEnd}
       onClick={() => (inTrash ? undefined : onSelect(note.id))}
@@ -131,7 +132,7 @@ const NoteCardItem = memo(function NoteCardItem({
         inTrash ? 'cursor-default' : 'cursor-pointer'
       } ${isDragging ? 'opacity-30' : ''} ${
         isActive
-          ? 'bg-white shadow-[0_1px_2px_rgba(17,21,28,0.08),inset_0_0_0_1px_rgba(255,255,255,0.7)]'
+          ? 'bg-white shadow-[0_1px_2px_rgba(17,21,28,0.08),inset_0_0_0_1px_rgba(255,255,255,0.7)] note-card--active'
           : 'bg-transparent hover:bg-white/60 text-ink'
       }`}
     >

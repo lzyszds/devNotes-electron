@@ -1,0 +1,99 @@
+<!-- 手机形态：独占一屏，展示小窗里的同一套壳 -->
+  <section class="view phone-stage" data-screen="mobile" hidden style="align-items:center;justify-content:center;gap:40px;padding:24px;overflow:auto">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:14px;max-width:280px">
+      <div class="phone" aria-label="手机端概览">
+        <div class="phone__screen">
+          <div class="mini__status"><span>9:41</span><span aria-hidden="true"></span></div>
+          <div class="mini__crumbs"><span>工作区</span><span aria-hidden="true">/</span><b>概览</b><i class="mini__search" aria-hidden="true"></i></div>
+          <div class="mini__greet">下午好</div>
+          <div class="mini__pocket">
+            <i class="mini__insert" aria-hidden="true"></i>
+            <span class="mini__frost">
+              <span class="mini__tag">继续写</span>
+              <span class="mini__title">Vite 分包与首屏体积</span>
+              <span class="mini__meta">2 分钟前 · 1,284 字</span>
+            </span>
+          </div>
+          <div class="mini__pocket">
+            <i class="mini__insert" style="background:var(--blue)" aria-hidden="true"></i>
+            <span class="mini__frost">
+              <span class="mini__tag">继续聊</span>
+              <span class="mini__title">JSON 转 TypeScript 类型</span>
+              <span class="mini__meta">刚刚</span>
+            </span>
+          </div>
+          <div class="mini__dock" aria-hidden="true"><span class="on"></span><span></span><span></span><span></span><span></span></div>
+        </div>
+      </div>
+      <p style="color:var(--muted);font-size:11px;text-align:center;line-height:1.6;max-width:240px">手机端：顶栏收成一条面包屑，左导航换到底部胶囊，列表与编辑器上下切换。</p>
+    </div>
+
+    <div style="display:flex;flex-direction:column;align-items:center;gap:14px;max-width:280px">
+      <div class="phone" aria-label="手机端笔记列表">
+        <div class="phone__screen">
+          <div class="mini__status"><span>9:41</span><span aria-hidden="true"></span></div>
+          <div class="mini__crumbs"><span>工作区</span><span aria-hidden="true">/</span><b>工作</b><i class="mini__search" aria-hidden="true"></i></div>
+          <div class="mini__newrow"><span class="mini__newbtn" aria-hidden="true"></span><span>新建笔记</span></div>
+          <div class="mini__rows">
+            <span class="mini__row is-on"><i style="background:var(--butter)" aria-hidden="true"></i><b>Vite 分包与首屏体积</b><em>2 分钟前</em></span>
+            <span class="mini__row"><i style="background:var(--blue)" aria-hidden="true"></i><b>周报 · 11 月第 4 周</b><em>昨天</em></span>
+            <span class="mini__row"><i style="background:var(--blush)" aria-hidden="true"></i><b>翻译 API 的重试策略</b><em>12 月 4 日</em></span>
+            <span class="mini__row"><i style="background:var(--mint)" aria-hidden="true"></i><b>桌面端快捷键梳理</b><em>12 月 2 日</em></span>
+          </div>
+          <div class="mini__dock" aria-hidden="true"><span></span><span class="on"></span><span></span><span></span><span></span></div>
+        </div>
+      </div>
+      <p style="color:var(--muted);font-size:11px;text-align:center;line-height:1.6;max-width:240px">列表页：搜索与新建收进顶栏，列表整栏铺满；底部胶囊保持 44px。</p>
+    </div>
+  </section>
+
+<style>
+.phone-stage{background:rgba(244,241,234,.6)}
+.phone{
+  width:min(260px, 46vw);
+  aspect-ratio:260 / 548;
+  padding:6px;
+  border-radius:40px;
+  background:#23221F;
+  box-shadow:0 28px 50px -30px rgba(35,34,31,.6), inset 0 1px 0 rgba(255,255,255,.14);
+}
+.phone__screen{
+  width:100%;height:100%;
+  overflow:hidden;
+  border-radius:34px;
+  background:
+    radial-gradient(160px 140px at 16% 0%, rgba(243,229,188,.55), transparent 70%),
+    radial-gradient(160px 140px at 100% 8%, rgba(216,229,241,.55), transparent 70%),
+    var(--paper);
+  padding:10px 10px 8px;
+  display:flex;
+  flex-direction:column;
+}
+.mini__status{display:flex;justify-content:space-between;align-items:center;padding:2px 4px 8px;font:600 7px/1 var(--sans);color:var(--ink);letter-spacing:.02em}
+.mini__status span:last-child{width:16px;height:5px;border-radius:2px;background:rgba(26,25,22,.18)}
+.mini__crumbs{display:flex;align-items:center;gap:3px;padding:0 2px 10px;color:var(--muted);font-size:7.5px;white-space:nowrap}
+.mini__crumbs b{color:var(--ink);font-weight:600;flex:1;min-width:0}
+.mini__crumbs .mini__search{width:14px;height:14px;border-radius:5px;background:rgba(255,255,255,.8);border:1px solid var(--line-soft);flex:none}
+.mini__greet{font:600 15px/1.1 var(--display);letter-spacing:-.04em;color:var(--ink);padding:0 2px 10px}
+.mini__pocket{position:relative;padding-top:6px;margin-bottom:8px}
+.mini__insert{position:absolute;top:0;left:6px;right:6px;height:24px;border-radius:9px 9px 5px 5px;background:var(--butter);border-top:1px solid #fff;transform:rotate(-1.2deg)}
+.mini__frost{position:relative;z-index:1;display:flex;flex-direction:column;gap:2px;min-height:62px;padding:9px 10px;border-radius:12px;border:1px solid rgba(255,255,255,.9);background:linear-gradient(180deg,rgba(255,255,255,.62),rgba(255,255,255,.4));box-shadow:inset 0 1px 0 #fff,0 10px 18px -16px rgba(48,44,36,.5);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.mini__tag{align-self:flex-start;padding:2px 5px;border-radius:99px;background:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.8);font:500 6px/1 var(--sans);color:var(--ink-2)}
+.mini__title{font:600 9px/1.25 var(--display);letter-spacing:-.02em;color:var(--ink);margin-top:2px}
+.mini__meta{font:500 6px/1 var(--mono);color:var(--muted)}
+.mini__dock{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:3px;padding:3px;border-radius:99px;border:1px solid rgba(255,255,255,.9);background:rgba(255,255,255,.72);box-shadow:0 10px 20px -14px rgba(48,44,36,.5);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.mini__dock span{flex:1;height:22px;border-radius:99px;background:transparent}
+.mini__dock span.on{background:var(--charcoal)}
+.mini__newrow{display:flex;align-items:center;gap:5px;padding:0 2px 8px;color:var(--ink-2);font-size:7.5px;font-weight:500}
+.mini__newbtn{width:16px;height:16px;border-radius:5px;background:var(--charcoal);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+.mini__rows{display:flex;flex-direction:column;gap:2px;flex:1;min-height:0;overflow:hidden}
+.mini__row{display:flex;align-items:center;gap:5px;padding:6px 6px;border-radius:7px;min-width:0}
+.mini__row.is-on{background:#fff;box-shadow:0 0 0 1px var(--line-soft),0 2px 6px -5px rgba(48,44,36,.4)}
+.mini__row i{width:5px;height:5px;border-radius:2px;flex:none}
+.mini__row b{flex:1;min-width:0;font:550 7.5px/1.3 var(--sans);color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mini__row em{font:500 6px/1 var(--mono);font-style:normal;color:var(--faint);flex:none}
+@media (max-width:700px){
+  .phone-stage{flex-direction:column !important;gap:22px !important;padding:18px 14px 84px !important}
+  .phone{width:250px}
+}
+</style>
