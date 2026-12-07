@@ -28,6 +28,7 @@ import {
   copyTerminalCommand,
 } from './proxy'
 import { buildProxyTrayItems } from './proxy/tray'
+import { registerTrafficStatsIpc } from './proxy/trafficStats'
 import { migrateUserDataIfNeeded } from './migrateUserData'
 import {
   isBulkKey,
@@ -57,8 +58,11 @@ import {
   deleteInboxItem,
   listInbox,
   listOutbox,
+  listPeers,
+  readInboxImage,
   readInboxThumb,
   removeOutbox,
+  rotateLanToken,
   revealInboxItem,
   setAutoCopy,
   setInboxListener,
@@ -130,6 +134,7 @@ import {
   saveSyncSecrets,
   clearSyncSecrets,
 } from './syncSecrets'
+import { downloadResource, listResources } from './resources'
 import {
   MAX_ENTRIES,
   buildEntry,
@@ -2930,6 +2935,18 @@ function setupIpc() {
   )
   ipcMain.handle('sync-secrets-clear', () => clearSyncSecrets())
 
+  /* ---------------- 可下载资源（内核 / 插件）清单与手动下载 ---------------- */
+  ipcMain.handle('resources-list', () => listResources())
+  /*
+   * 进度经 event.sender 回推而不是走 mainWindow：设置弹窗可能被辅助窗口打开，
+   * 绑死主窗口会漏事件；sender 在窗口销毁后由 isDestroyed 兜住。
+   */
+  ipcMain.handle('resources-download', (event, id: string, force: boolean) =>
+    downloadResource(String(id || ''), Boolean(force), (progress) => {
+      if (!event.sender.isDestroyed()) event.sender.send('resources:progress', progress)
+    }),
+  )
+
   ipcMain.handle('system-kill-process', async (_, pid: number) => {
     return await killProcess(pid)
   })
@@ -3249,6 +3266,8 @@ function setupIpc() {
     isRendererVisible: () => Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()),
     onStateChanged: () => renderTrayTitleAndMenu(readTrayStatusConfig(), lastMemStat),
   })
+  /* 流量统计自成一摊：采样常驻主进程（工作台关着也要记），落盘走 bulkStore，不碰 proxy:* 通道 */
+  registerTrafficStatsIpc()
 
   ipcMain.handle('test-proxy', async () => {
     return testGoogleTranslate(store)
@@ -3440,7 +3459,7 @@ function setupIpc() {
     httpProbe(String(payload?.url ?? ''), clamp(payload.timeoutMs, 300, 15000, 5000)),
   )
 
-  /* 局域网中转台：手机扫一次码即可双向传（文件 / 图片 / 文字） */
+  /* 局域网中转台：同一 Wi-Fi 下的设备扫一次码即可双向传（文件 / 图片 / 文字） */
   setInboxListener(({ entry }) => {
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.isDestroyed()) win.webContents.send('lan:inbox-received', entry)
@@ -3454,6 +3473,9 @@ function setupIpc() {
   ipcMain.handle('lan-status', () => lanStatus())
   ipcMain.handle('lan-inbox-list', () => listInbox())
   ipcMain.handle('lan-inbox-thumb', (_, id: string) => readInboxThumb(id))
+  ipcMain.handle('lan-inbox-image', (_, id: string) => readInboxImage(id))
+  ipcMain.handle('lan-rotate-token', () => rotateLanToken())
+  ipcMain.handle('lan-peers', () => listPeers())
   ipcMain.handle('lan-inbox-copy', (_, id: string) => copyInboxItem(id))
   ipcMain.handle('lan-inbox-reveal', (_, id: string) => revealInboxItem(id))
   ipcMain.handle('lan-inbox-delete', (_, id: string) => deleteInboxItem(id))
