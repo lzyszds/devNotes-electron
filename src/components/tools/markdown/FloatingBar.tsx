@@ -158,9 +158,10 @@ export function useFloatingBar(
   useEffect(() => {
     if (!editor) return
 
-    // 钉死位置用的容器。中间件读它们，shouldShow 里负责刷新它们
+    // 钉死位置与可视区边界用的容器。中间件读它们，shouldShow 里负责刷新它们
     let pinnedLeft: number | null = null
     let pinnedCorner: { top: number; right: number } | null = null
+    let scrollBounds: DOMRect | null = null
 
     /*
      * 这个对象留着引用：TooltipProvider 构造时只是把它存下来，update() 每次都从
@@ -204,17 +205,25 @@ export function useFloatingBar(
         },
         {
           /*
-           * 最后一道兜底：把浮层夹进视口。
+           * 最后一道兜底：把浮层夹进编辑区滚动容器（.milkdown-scroll）与视口的交集。
            *
-           * 内置的 flip()/shift() 量的是**浮条本体**，浮条里展开的面板（AI 菜单、
-           * 字号/色板）不在它们的考虑范围内，面板朝上长时会被顶出窗口。这里按
-           * 整个宿主元素的实际高度再夹一次，代价是面板很高时浮条会略偏离选区，
-           * 但内容始终完整可见。
+           * 之前只按 window.innerHeight 夹取：当光标靠近编辑区顶边或滚出顶边时，
+           * 竖排块手柄/浮条会被直接推到顶部工具栏甚至窗口顶边外面。
+           * 以 scrollBounds 与视口交集为界后，浮条永远老实待在编辑区可视画布内。
            */
           name: 'fehelper-clamp-viewport',
           fn: ({ x, y, rects, elements }) => {
             if (!elements.floating) return {}
             const margin = 8
+            const minTop = scrollBounds ? Math.max(margin, scrollBounds.top + 6) : margin
+            const maxBottom = scrollBounds
+              ? Math.min(window.innerHeight - margin, scrollBounds.bottom - 6)
+              : window.innerHeight - margin
+            const minLeft = scrollBounds ? Math.max(margin, scrollBounds.left + 4) : margin
+            const maxRight = scrollBounds
+              ? Math.min(window.innerWidth - margin, scrollBounds.right - 6)
+              : window.innerWidth - margin
+
             // 用本条中间件收到的 x/y（本次算出的位置）+ 元素尺寸，
             // 不要读 getBoundingClientRect —— 那还是上一次写进 style 的旧位置
             const height = rects.floating.height
@@ -224,21 +233,22 @@ export function useFloatingBar(
 
             if (height > 0) {
               const bottom = y + height
-              const maxBottom = window.innerHeight - margin
               if (bottom > maxBottom) nextY -= bottom - maxBottom
-              if (nextY < margin) nextY = margin
+              if (nextY < minTop) nextY = minTop
             }
             if (width > 0) {
               const right = x + width
-              const maxRight = window.innerWidth - margin
               if (right > maxRight) nextX -= right - maxRight
-              if (nextX < margin) nextX = margin
+              if (nextX < minLeft) nextX = minLeft
             }
             return nextX === x && nextY === y ? {} : { x: nextX, y: nextY }
           },
         },
       ],
       shouldShow: (view) => {
+        const scrollEl = view.dom.closest('.milkdown-scroll')
+        scrollBounds = scrollEl ? scrollEl.getBoundingClientRect() : null
+
         // 位置在定位之前算好：middleware 是在 computePosition 里跑的，拿不到 view
         pinnedLeft = optionsRef.current.pinLeft?.(view) ?? null
         pinnedCorner = optionsRef.current.pinRect?.(view) ?? null
@@ -246,7 +256,20 @@ export function useFloatingBar(
         // 浮条内部（如字号/颜色小面板）拿着焦点时保持显示
         if (host.contains(document.activeElement)) return true
         const held = (optionsRef.current.hideWhilePointerDown ?? true) && pointerDownRef.current
-        return !held && optionsRef.current.shouldShow(view)
+        if (held || !optionsRef.current.shouldShow(view)) return false
+
+        // 光标/选区已经滚出编辑区可视范围时自动隐藏，避免浮条脱离正文飘在工具栏或底栏上
+        if (scrollBounds && !pinnedCorner) {
+          try {
+            const coords = view.coordsAtPos(view.state.selection.from)
+            if (coords.bottom < scrollBounds.top + 4 || coords.top > scrollBounds.bottom - 4) {
+              return false
+            }
+          } catch {
+            // coordsAtPos 在极端文档切换瞬间可能抛错，忽略并按原逻辑继续
+          }
+        }
+        return true
       },
     })
 
@@ -262,9 +285,18 @@ export function useFloatingBar(
      * 它不是浮条的祖先，floating-ui 的 autoUpdate 用 getOverflowAncestors 找不全，
      * 不补这个监听的话浮条会停在原地。scroll 不冒泡，但捕获阶段能收到。
      */
-    const onScroll = () => {
-      if (host.dataset.show !== 'true') return
-      editor.action((ctx) => provider.update(ctx.get(editorViewCtx)))
+    const onScroll = (event: Event) => {
+      // 只有当编辑区滚动容器（或当前已显示浮条）滚动时才重算：
+      // 这样光标滚出视口隐藏后，再滚回视口时也能顺滑恢复显示，同时不响应无关面板的滚动。
+      const target = event.target
+      const isEditorScroll =
+        target instanceof HTMLElement && target.classList.contains('milkdown-scroll')
+      if (host.dataset.show !== 'true' && !isEditorScroll) return
+      editor.action((ctx) => {
+        const view = ctx.get(editorViewCtx)
+        if (host.dataset.show !== 'true' && !view.hasFocus()) return
+        provider.update(view)
+      })
     }
     document.addEventListener('scroll', onScroll, true)
 

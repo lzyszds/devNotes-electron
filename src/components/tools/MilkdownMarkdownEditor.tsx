@@ -10,6 +10,7 @@ import {
   remarkPluginsCtx,
   remarkStringifyOptionsCtx,
   rootCtx,
+  serializerCtx,
 } from '@milkdown/kit/core'
 import { clipboard } from '@milkdown/kit/plugin/clipboard'
 import { cursor } from '@milkdown/kit/plugin/cursor'
@@ -19,8 +20,9 @@ import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
 import { trailing } from '@milkdown/kit/plugin/trailing'
 import { commonmark, imageSchema } from '@milkdown/kit/preset/commonmark'
 import { gfm } from '@milkdown/kit/preset/gfm'
-import { Plugin } from '@milkdown/kit/prose/state'
+import { Plugin, TextSelection } from '@milkdown/kit/prose/state'
 import type { TooltipProvider } from '@milkdown/kit/plugin/tooltip'
+import type { SlashProvider } from '@milkdown/kit/plugin/slash'
 import { $prose, insert, replaceAll } from '@milkdown/kit/utils'
 import { keymap } from '@milkdown/kit/prose/keymap'
 import { selectAll } from '@milkdown/kit/prose/commands'
@@ -45,7 +47,10 @@ import { getZoom, subscribeZoom } from '../../utils/editorZoom'
 import type { ReadingBookmark } from '../../utils/notesStore'
 import type { OutlineItem } from '../../utils/milkdownOutline'
 import {
+  consumeNewNoteFocus,
   publishReadingPosition,
+  registerFlushPendingEditor,
+  subscribeNewNoteFocus,
   subscribeOutline,
   subscribeOutlineJump,
   subscribeReadingJump,
@@ -63,13 +68,12 @@ import MarkdownToolbar from './markdown/MarkdownToolbar'
 import OutlineCapsule from './markdown/OutlineCapsule'
 import BookmarkGutter from './markdown/BookmarkGutter'
 import FindReplaceBar from './markdown/FindReplaceBar'
-import SlashMenu, { slash } from './markdown/SlashMenu'
+import SlashMenu from './markdown/SlashMenu'
 import BlockHandle from './markdown/BlockHandle'
 import ImageLightbox, { type LightboxImage } from '../ui/ImageLightbox'
 import TableTools from './markdown/TableTools'
 import SelectionToolbar from './markdown/SelectionToolbar'
 import { registerAiReviewApply } from '../../utils/aiReview'
-import InsertToolbar from './markdown/InsertToolbar'
 import {
   bumpEnhanceTheme,
   enhancePluginKey,
@@ -120,7 +124,8 @@ export type MilkdownMarkdownEditorProps = {
    * 自己敲字不推进 revision，这个 effect 就永远不为它跑。
    */
   contentRevision?: number
-  onChange?: (markdown: string) => void
+  onChange?: (markdown: string, noteId?: string) => void
+  onRename?: (id: string, title: string) => void
   className?: string
   /** 内容里含 Cherry 专有语法时回调一次,由宿主决定怎么提示 */
   onWarning?: (message: string) => void
@@ -239,6 +244,7 @@ export default function MilkdownMarkdownEditor({
   value,
   contentRevision = 0,
   onChange,
+  onRename,
   className = '',
   onWarning,
   title = '',
@@ -260,9 +266,12 @@ export default function MilkdownMarkdownEditor({
 }: MilkdownMarkdownEditorProps) {
   const { registerInsertHandler, handleExport } = useNotes()
 
+  const scrollRef = useRef<HTMLDivElement>(null)
   const mountRef = useRef<HTMLDivElement>(null)
+  const titleInputRef = useRef<HTMLInputElement>(null)
   const editorRef = useRef<Editor | null>(null)
   const onChangeRef = useRef(onChange)
+  const onRenameRef = useRef(onRename)
   const onWarningRef = useRef(onWarning)
   // 只在挂载时喂给 Milkdown;挂载 effect 不能依赖 value,否则每次打字都重建实例
   const latestValueRef = useRef(value)
@@ -272,6 +281,20 @@ export default function MilkdownMarkdownEditor({
   const suppressChangeRef = useRef(false)
   // create() 是异步的,就绪前 listener 拿不到实例、也不该收外部写入
   const readyRef = useRef(false)
+  // 跟踪当前编辑归属的 noteId 与尚未落进 onChange 的脏编辑，防切笔记/卸载丢最后 200ms 输入
+  const activeNoteIdRef = useRef(noteId)
+  activeNoteIdRef.current = noteId
+  const prevNoteIdRef = useRef(noteId)
+  const dirtyNoteIdRef = useRef<string | null>(null)
+  const measureReadingRef = useRef<(() => void) | null>(null)
+
+  // 文档顶部内联标题编辑态
+  const [draftTitle, setDraftTitle] = useState(title)
+  const isComposingTitleRef = useRef(false)
+  const renameTimerRef = useRef<number | null>(null)
+  useEffect(() => {
+    setDraftTitle(title)
+  }, [noteId, title])
 
   const [popup, setPopup] = useState<PopupKind | null>(null)
   const [popupText, setPopupText] = useState('')
@@ -319,13 +342,16 @@ export default function MilkdownMarkdownEditor({
    * 这两个 ref。组件那边只负责把建好的实例写进来。
    */
   const selectionBarRef = useRef<TooltipProvider | null>(null)
-  const insertBarRef = useRef<TooltipProvider | null>(null)
-  const blockHandleRef = useRef<TooltipProvider | null>(null)
+  const slashMenuRef = useRef<SlashProvider | null>(null)
   const tableToolsRef = useRef<TooltipProvider | null>(null)
 
   useEffect(() => {
     onChangeRef.current = onChange
   }, [onChange])
+
+  useEffect(() => {
+    onRenameRef.current = onRename
+  }, [onRename])
 
   useEffect(() => {
     onWarningRef.current = onWarning
@@ -339,6 +365,74 @@ export default function MilkdownMarkdownEditor({
   const focusEditor = useCallback(() => {
     editorRef.current?.action((ctx) => ctx.get(editorViewCtx).focus())
   }, [])
+
+  /** 标题框按 Enter / Down 后直接把光标放到正文开头 */
+  const focusEditorAtStart = useCallback(() => {
+    editorRef.current?.action((ctx) => {
+      const view = ctx.get(editorViewCtx)
+      const tr = view.state.tr.setSelection(TextSelection.atStart(view.state.doc))
+      view.dispatch(tr)
+      view.focus()
+    })
+  }, [])
+
+  const focusTitleForNewNote = useCallback(() => {
+    requestAnimationFrame(() => {
+      const input = titleInputRef.current
+      if (!input) return
+      input.focus()
+      input.select()
+    })
+  }, [])
+
+  const commitTitle = useCallback(
+    (rawTitle: string, targetId = activeNoteIdRef.current) => {
+      if (renameTimerRef.current) {
+        window.clearTimeout(renameTimerRef.current)
+        renameTimerRef.current = null
+      }
+      const trimmed = rawTitle.trim().slice(0, 80)
+      if (!trimmed) {
+        setDraftTitle(title)
+        return
+      }
+      if (targetId && trimmed !== title) {
+        onRenameRef.current?.(targetId, trimmed)
+      }
+    },
+    [title]
+  )
+
+  /** 把防抖队列里尚未抛给 NotesContext 的最新正文同步序列化并冲刷出去 */
+  const flushPendingChanges = useCallback(() => {
+    const dirtyId = dirtyNoteIdRef.current
+    const editor = editorRef.current
+    if (!dirtyId || !editor || !readyRef.current) return
+    dirtyNoteIdRef.current = null
+    try {
+      editor.action((ctx) => {
+        const view = ctx.get(editorViewCtx)
+        const markdown = ctx.get(serializerCtx)(view.state.doc)
+        if (markdown !== lastEmittedRef.current) {
+          latestValueRef.current = markdown
+          lastEmittedRef.current = markdown
+          onChangeRef.current?.(markdown, dirtyId)
+        }
+      })
+    } catch {
+      // 编辑器正在销毁时不阻塞卸载流程
+    }
+  }, [])
+
+  useEffect(() => registerFlushPendingEditor(flushPendingChanges), [flushPendingChanges])
+
+  useEffect(() => {
+    return subscribeNewNoteFocus((targetId) => {
+      if (targetId === activeNoteIdRef.current && consumeNewNoteFocus(targetId)) {
+        focusTitleForNewNote()
+      }
+    })
+  }, [focusTitleForNewNote])
 
   /** 导出直接落到 .md（Cherry 侧走它自己的多格式导出菜单，见 CherryMarkdownEditor） */
   const handleExportRef = useRef(handleExport)
@@ -544,10 +638,14 @@ export default function MilkdownMarkdownEditor({
 
         ctx.get(listenerCtx).markdownUpdated((_ctx, markdown) => {
           if (suppressChangeRef.current) return
+          const currentId = activeNoteIdRef.current
+          // 切笔记后旧防抖定时器如果晚一步才触发，直接丢弃以免串篇
+          if (dirtyNoteIdRef.current && dirtyNoteIdRef.current !== currentId) return
+          dirtyNoteIdRef.current = null
           if (markdown === latestValueRef.current) return
           latestValueRef.current = markdown
           lastEmittedRef.current = markdown
-          onChangeRef.current?.(markdown)
+          onChangeRef.current?.(markdown, currentId)
         })
       })
       .use(commonmark)
@@ -583,14 +681,27 @@ export default function MilkdownMarkdownEditor({
       .use(inlineHtmlView)
       .use(inlineTagMarks)
       .use(milkdownSearchPlugin)
-      .use(slash)
-      // 四处浮出 UI（选中文字 / 光标落在空行 / 块手柄 / 代码块语言标签）。插件只负责
-      // 「每次视图更新问一次」，provider 要等 React 把宿主元素渲染出来才建得了，
-      // 所以这里传的是取值函数。
-      // 块手柄不在其中用 @milkdown/plugin/block —— 它的定位绑死了鼠标悬停，见 BlockHandle.tsx
+      // 跟踪是否有尚未出防抖队列的用户改动，切笔记/落盘前靠它精准冲刷
+      .use(
+        $prose(
+          () =>
+            new Plugin({
+              state: {
+                init: () => null,
+                apply: (tr) => {
+                  if (tr.docChanged && !suppressChangeRef.current && tr.getMeta('addToHistory') !== false) {
+                    dirtyNoteIdRef.current = activeNoteIdRef.current
+                  }
+                  return null
+                },
+              },
+            })
+        )
+      )
+      // 三处浮出 UI（选区格式条 / 斜杠菜单 / 表格加行列）：全部由 floatingBar 驱动。
+      // 左侧块手柄改走鼠标悬停驱动（见 BlockHandle.tsx），打字期间保持画布安静。
       .use(floatingBar('selection', () => selectionBarRef.current))
-      .use(floatingBar('insert', () => insertBarRef.current))
-      .use(floatingBar('block-handle', () => blockHandleRef.current))
+      .use(floatingBar('slash', () => slashMenuRef.current))
       .use(floatingBar('table-tools', () => tableToolsRef.current))
       // 容器面板 / 目录 / Mermaid 图表 / 代码行号：全部走 ProseMirror 装饰器，
       // 不碰编辑区 DOM —— 直接改 contenteditable 会让标记外溢、文字并进链接，见该文件注释
@@ -617,13 +728,18 @@ export default function MilkdownMarkdownEditor({
         const next = latestValueRef.current
         suppressChangeRef.current = true
         try {
-          instance.action(replaceAll(next))
+          instance.action(replaceAll(next, true))
           lastEmittedRef.current = next
         } finally {
           requestAnimationFrame(() => {
             suppressChangeRef.current = false
           })
         }
+      }
+
+      setOutlineItems(collectOutline(instance))
+      if (consumeNewNoteFocus(activeNoteIdRef.current)) {
+        focusTitleForNewNote()
       }
 
       // 等 Milkdown 把第一帧正文节点渲染进 DOM 再收起启动遮罩
@@ -639,6 +755,8 @@ export default function MilkdownMarkdownEditor({
     })
 
     return () => {
+      // 卸载前先冲刷尚未出防抖队列的正文，避免切去别的工具时丢掉最后 200ms 的输入
+      flushPendingChanges()
       disposed = true
       readyRef.current = false
       editorRef.current = null
@@ -707,8 +825,15 @@ export default function MilkdownMarkdownEditor({
    * 位置一并上报给外壳：书签的抓取与还原都要用编辑器的滚动容器算坐标，
    * 而容器只存在于这里。大纲胶囊的数据也走这条，两个消费方共用同一份测量结果。
    */
+  /**
+   * 滚动同步：已读百分比 + 当前读到第几节。
+   *
+   * 只在编辑器就绪时绑定一次（不把 value / noteId 放进依赖里）：
+   * 早先依赖 [value, ready, noteId] 会导致每敲一个键就拆装一次 scroll 监听
+   * 并同步遍历全部标题做 getBoundingClientRect()，打字越长越发黏。
+   */
   useEffect(() => {
-    const scroll = mountRef.current
+    const scroll = scrollRef.current
     if (!scroll) return
 
     let frame = 0
@@ -718,15 +843,6 @@ export default function MilkdownMarkdownEditor({
       const now = performance.now()
       const headings = collectHeadingElements(scroll)
 
-      /*
-       * 「当前处在第几节」是唯一需要逐个 getBoundingClientRect 的测量：
-       * 一节一读一次，几十个标题就是几十次强制布局（reflow）。它只用于大纲高亮
-       * 与书签定位，100ms 粒度完全够用；滚动的实时手感交给同样廉价度量的
-       * readPercentOf（只读 scrollTop / scrollHeight），那条每帧都走。
-       *
-       * 只有标题元素数量变了（增删章节 / 换文档）才强制重测，否则新文档的
-       * 高亮会一直停在旧下标上。
-       */
       let active = activeHeadingRef.current
       const signature = headings.length
       if (signature !== activeHeadingSignatureRef.current || now - lastMeasureAt >= 100) {
@@ -741,13 +857,15 @@ export default function MilkdownMarkdownEditor({
       setScrollTop(scroll.scrollTop)
       setOutlineActive(active)
       publishReadingPosition({
-        noteId,
+        noteId: activeNoteIdRef.current,
         activeIndex: active,
         percent,
         heading: active >= 0 ? headings[active]?.textContent?.trim() ?? '' : '',
         container: scroll,
       })
     }
+
+    measureReadingRef.current = measure
 
     const onScroll = () => {
       if (frame) return
@@ -759,8 +877,11 @@ export default function MilkdownMarkdownEditor({
     return () => {
       scroll.removeEventListener('scroll', onScroll)
       if (frame) cancelAnimationFrame(frame)
+      if (measureReadingRef.current === measure) {
+        measureReadingRef.current = null
+      }
     }
-  }, [value, ready, noteId])
+  }, [ready])
 
   /** 跳到某一节：滚进视野并闪一下，方便确认落在哪 */
   const pickOutlineItem = useCallback(
@@ -775,7 +896,7 @@ export default function MilkdownMarkdownEditor({
   )
 
   const scrollToTop = useCallback(() => {
-    mountRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+    scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
 
   /*
@@ -797,7 +918,7 @@ export default function MilkdownMarkdownEditor({
   useEffect(
     () =>
       subscribeReadingJump((target) => {
-        const scroll = mountRef.current
+        const scroll = scrollRef.current
         if (!scroll) return
         // 滚动 + 到位后高亮落点所在的那一块，两个内核共用同一条实现
         jumpToBookmarkLanding(scroll, target)
@@ -817,8 +938,8 @@ export default function MilkdownMarkdownEditor({
 
   /*
    * 全屏预览是只读的：把 ProseMirror 的 editable 关掉。
-   * 只这一处就够 —— 块手柄、插入浮条、选区浮条各自都有一条 `if (!view.editable)` 守卫
-   * （见 BlockHandle / InsertToolbar / SelectionToolbar），会跟着一起安静下来。
+   * 只这一处就够 —— 块手柄、选区浮条各自都有一条只读守卫
+   * （见 BlockHandle / SelectionToolbar），会跟着一起安静下来。
    *
    * editable 是 EditorView 的构造期 prop，建好之后要改只能走 setProps。
    * 顺带在进入预览时收掉查找条，免得它悬在只读的正文上面。
@@ -831,6 +952,52 @@ export default function MilkdownMarkdownEditor({
       ctx.get(editorViewCtx).setProps({ editable: () => !preview })
     })
   }, [preview, ready])
+
+  // ================= 切笔记：原地切换文档并重置撤销栈 =================
+  useEffect(() => {
+    const prevId = prevNoteIdRef.current
+    if (prevId === noteId) return
+    prevNoteIdRef.current = noteId
+
+    // 切走前先把上一篇尚未落进 onChange 的标题和正文冲刷回去
+    if (renameTimerRef.current) {
+      window.clearTimeout(renameTimerRef.current)
+      renameTimerRef.current = null
+    }
+    flushPendingChanges()
+
+    const editor = editorRef.current
+    if (!editor || !readyRef.current) return
+
+    setSearchOpen(false)
+    setPopup(null)
+    setLightbox({ images: [], index: -1 })
+    activeHeadingRef.current = -1
+    activeHeadingSignatureRef.current = -1
+    dirtyNoteIdRef.current = null
+
+    suppressChangeRef.current = true
+    latestValueRef.current = value
+    lastEmittedRef.current = value
+    lastRevisionRef.current = contentRevision
+
+    try {
+      // flush=true：重建 EditorState，连带清空撤销栈与选区装饰，免得 ⌘Z 退回上一篇
+      editor.action(replaceAll(value, true))
+    } finally {
+      if (scrollRef.current) scrollRef.current.scrollTop = 0
+      setScrollTop(0)
+      setOutlineItems(collectOutline(editor))
+      requestAnimationFrame(() => {
+        suppressChangeRef.current = false
+        measureReadingRef.current?.()
+      })
+    }
+
+    if (consumeNewNoteFocus(noteId)) {
+      focusTitleForNewNote()
+    }
+  }, [noteId, value, contentRevision, flushPendingChanges, focusTitleForNewNote])
 
   // ================= 外部 value 回流 =================
   /*
@@ -855,13 +1022,15 @@ export default function MilkdownMarkdownEditor({
     if (value === lastEmittedRef.current) return
 
     suppressChangeRef.current = true
+    dirtyNoteIdRef.current = null
     lastEmittedRef.current = value
     try {
-      editor.action(replaceAll(value))
+      editor.action(replaceAll(value, true))
     } finally {
       // 给渲染一帧时间,避免把程序写入当作用户编辑
       requestAnimationFrame(() => {
         suppressChangeRef.current = false
+        measureReadingRef.current?.()
       })
     }
   }, [contentRevision, value])
@@ -1046,7 +1215,7 @@ export default function MilkdownMarkdownEditor({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key !== 'f') return
-      const root = mountRef.current
+      const root = scrollRef.current
       const active = document.activeElement
       if (!root || !active || !root.contains(active)) return
 
@@ -1114,18 +1283,84 @@ export default function MilkdownMarkdownEditor({
 
       <div className="relative min-h-0 flex-1 overflow-hidden max-md:order-1">
         <div
-          ref={mountRef}
+          ref={scrollRef}
           onContextMenu={handleContextMenu}
           className="milkdown-scroll h-full w-full overflow-y-auto"
-        />
+        >
+          <div
+            className="milkdown-paper-inner min-h-full flex flex-col"
+            onMouseDown={(event) => {
+              const target = event.target as HTMLElement
+              if (target.closest('.milkdown-content, .milkdown-title-bar, a, button, input, textarea')) return
+              event.preventDefault()
+              focusEditor()
+            }}
+          >
+            {/* 文档内联标题栏：与正文同宽同轴，支持回车直达正文、新建时自动聚焦全选 */}
+            <div className="milkdown-title-bar">
+              {preview ? (
+                <div className="milkdown-title-input select-text">
+                  {draftTitle || '未命名笔记'}
+                </div>
+              ) : (
+                <input
+                  ref={titleInputRef}
+                  type="text"
+                  value={draftTitle}
+                  placeholder="无标题笔记"
+                  maxLength={80}
+                  onCompositionStart={() => {
+                    isComposingTitleRef.current = true
+                  }}
+                  onCompositionEnd={(event) => {
+                    isComposingTitleRef.current = false
+                    const val = event.currentTarget.value
+                    setDraftTitle(val)
+                    if (renameTimerRef.current) window.clearTimeout(renameTimerRef.current)
+                    const trimmed = val.trim().slice(0, 80)
+                    if (trimmed && trimmed !== title) {
+                      const targetId = activeNoteIdRef.current
+                      renameTimerRef.current = window.setTimeout(() => {
+                        onRenameRef.current?.(targetId, trimmed)
+                      }, 350)
+                    }
+                  }}
+                  onChange={(event) => {
+                    const val = event.target.value
+                    setDraftTitle(val)
+                    if (isComposingTitleRef.current) return
+                    if (renameTimerRef.current) window.clearTimeout(renameTimerRef.current)
+                    const trimmed = val.trim().slice(0, 80)
+                    if (trimmed && trimmed !== title) {
+                      const targetId = activeNoteIdRef.current
+                      renameTimerRef.current = window.setTimeout(() => {
+                        onRenameRef.current?.(targetId, trimmed)
+                      }, 350)
+                    }
+                  }}
+                  onBlur={() => commitTitle(draftTitle)}
+                  onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing) return
+                    if (event.key === 'Enter' || event.key === 'ArrowDown') {
+                      event.preventDefault()
+                      commitTitle(draftTitle)
+                      focusEditorAtStart()
+                    }
+                  }}
+                  className="milkdown-title-input"
+                />
+              )}
+            </div>
+
+            <div ref={mountRef} className="milkdown-host flex-1 flex flex-col" />
+          </div>
+        </div>
 
         {/*
-          左侧书签标记。放在滚动容器**外面** —— ProseMirror 独占 mountRef 的
-          子节点，往里塞元素会被它当成文档内容。所以这一层盖在滚动容器上，
-          自己按 scrollTop 把标记挪到可视区里的正确高度。
+          左侧书签标记。放在滚动容器外面，靠 scrollTop 贴合对应块。
         */}
         <BookmarkGutter
-          container={mountRef.current}
+          container={scrollRef.current}
           bookmarks={bookmarks}
           content={value}
           scrollTop={scrollTop}
@@ -1156,18 +1391,13 @@ export default function MilkdownMarkdownEditor({
           onExport={() => void handleExportRef.current()}
         />
 
-        {/* 挂到编辑区内层容器上：Provider 用绝对定位放置，容器必须与编辑区同坐标系 */}
-        <SlashMenu editor={ready} />
+        {/* 浮层统一挂到 document.body（fixed 定位），避免被滚动容器裁掉 */}
+        <SlashMenu editor={ready} providerRef={slashMenuRef} />
         <BlockHandle
           editor={ready}
-          providerRef={blockHandleRef}
           onBookmarkBlock={onBookmarkBlock}
         />
-        {/* 表格的加行/加列按钮。光标落在单元格里时贴那一格浮出来 */}
         <TableTools editor={ready} providerRef={tableToolsRef} />
-
-        {/* 这几条的宿主元素会被 Provider 搬到 document.body 下，与编辑区不同坐标系
-            （用 fixed 定位），所以放在哪一层都行 */}
         <SelectionToolbar
           editor={ready}
           providerRef={selectionBarRef}
@@ -1177,7 +1407,6 @@ export default function MilkdownMarkdownEditor({
           snapshotSelection={() => snapshotSelection(ready)}
           getNoteId={() => noteId}
         />
-        <InsertToolbar editor={ready} providerRef={insertBarRef} />
 
         {/* 常驻挂载：开关交给 open，退出动画才有机会跑完（见 usePresence） */}
         {!onOpenSearch && (

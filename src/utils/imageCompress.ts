@@ -162,3 +162,67 @@ export async function imageToCompressedDataUrl(
   }
   return rawToDataUrl(file)
 }
+
+/**
+ * 头像专用裁剪与压缩：居中裁成正方形并缩放到 256×256 WebP Data URL。
+ *
+ * 头像随加密配置信封一起存进 Cloudflare KV，必须控制体积极小（通常 3~12KB），
+ * 同时 256px 边长在 2x/3x Retina 屏幕上显示 28~48px 圆形头像依然锐利。
+ */
+export async function compressAvatarToDataUrl(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('请选择图片文件')
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error('头像原图不能超过 10MB')
+  }
+
+  const objectUrl = URL.createObjectURL(file)
+  let canvas: HTMLCanvasElement | null = null
+  try {
+    const img = await loadImage(objectUrl)
+    const { naturalWidth: w, naturalHeight: h } = img
+    if (!w || !h) {
+      throw new Error('无法读取图片尺寸')
+    }
+
+    const side = Math.min(w, h)
+    const sx = Math.floor((w - side) / 2)
+    const sy = Math.floor((h - side) / 2)
+    const targetSize = Math.min(256, side)
+
+    const canvasEl = document.createElement('canvas')
+    canvas = canvasEl
+    canvasEl.width = targetSize
+    canvasEl.height = targetSize
+
+    const ctx = canvasEl.getContext('2d')
+    if (!ctx) {
+      throw new Error('无法创建 2D 画布上下文')
+    }
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(img, sx, sy, side, side, 0, 0, targetSize, targetSize)
+
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvasEl.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('头像压缩失败'))),
+        'image/webp',
+        0.85
+      )
+    })
+
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result || ''))
+      reader.onerror = () => reject(reader.error || new Error('读取头像数据失败'))
+      reader.readAsDataURL(blob)
+    })
+  } finally {
+    if (canvas) {
+      canvas.width = 0
+      canvas.height = 0
+    }
+    URL.revokeObjectURL(objectUrl)
+  }
+}

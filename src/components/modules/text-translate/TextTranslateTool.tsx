@@ -152,13 +152,18 @@ const AUTO_DEBOUNCE_MS = 300
 const TranslationOutput = memo(function TranslationOutput({
   isTranslating,
   progress,
+  containerRef,
 }: {
   isTranslating: boolean
   progress: { current: number; total: number }
+  containerRef?: React.RefObject<HTMLDivElement | null>
 }) {
   const output = useTranslateOutput()
   return (
-    <div className="flex-1 select-text overflow-y-auto whitespace-pre-wrap break-words text-[16px] leading-[1.85] tracking-[-0.01em] text-notion-ink dark:text-[#ECECEB]">
+    <div
+      ref={containerRef}
+      className="flex-1 select-text overflow-y-auto whitespace-pre-wrap break-words text-[16px] leading-[1.85] tracking-[-0.01em] text-notion-ink dark:text-[#ECECEB]"
+    >
       {output ? (
         output
       ) : isTranslating ? (
@@ -235,7 +240,7 @@ const DockCopyButton = memo(function DockCopyButton() {
   )
 })
 
-export default function TextTranslateTool() {
+export default function TextTranslateTool({ isActive = true }: { isActive?: boolean }) {
   /*
    * 挂载/卸载留痕。冷启动第一次截图出现「已订阅但没收到图」时，这两个日志能
    * 直接区分两种情况：StrictMode 双挂载、或组件被反复卸载重挂（切页动画把
@@ -460,30 +465,71 @@ export default function TextTranslateTool() {
     }
   }, [input, sourceLang, targetLang, primaryLang, api, unwrapLines, activeProviderConfig])
 
-  /** 输入框。挂载后自动聚焦，用户按快捷键唤起就能直接敲字 */
+  /** 输入框与译文区引用：切进翻译页自动聚焦输入框，Ctrl+A / Cmd+A 优先全选输入框而非整页 */
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const outputWrapRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    if (!isActive) return
+
     const focus = () => inputRef.current?.focus()
 
-    // 挂载即聚焦，覆盖「从别的工具切过来」这条路径。
-    // 延迟一帧：快捷键唤起时窗口刚从后台切到前台，立刻 focus 会被系统的
-    // 窗口激活流程覆盖掉，等布局落定再聚焦更稳。
-    const timer = window.setTimeout(focus, 0)
+    // 切进翻译页（含 Keep-Alive 从隐藏恢复）以及冷启动后等布局落定再聚焦，
+    // 防止焦点停在左侧栏按钮上导致 Ctrl+A / Cmd+A 全选整个应用画布
+    const raf = requestAnimationFrame(focus)
+    const timer = window.setTimeout(focus, 40)
 
     /*
-     * 还要覆盖「本来就在翻译页，只是窗口被隐藏」这条路径 —— 此时组件不会
-     * 重新挂载，只靠上面的 effect 拿不到焦点。窗口重新激活时补一次聚焦。
-     *
-     * 但用户主动点别处（比如点译文区）时不该抢回来，所以只在窗口级的
-     * focus 事件里做，不在 document 上做。
+     * 还要覆盖「本来就在翻译页，只是窗口被隐藏」这条路径 ——
+     * 仅在 isActive 为 true 时监听窗口级 focus，避免后台隐藏态抢焦点。
      */
     window.addEventListener('focus', focus)
     return () => {
+      cancelAnimationFrame(raf)
       window.clearTimeout(timer)
       window.removeEventListener('focus', focus)
     }
-  }, [])
+  }, [isActive])
+
+  useEffect(() => {
+    if (!isActive) return
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
+      if (event.key.toLowerCase() !== 'a') return
+
+      const active = document.activeElement as HTMLElement | null
+      // 弹层/设置/命令面板或其他输入控件内，交由其自身处理
+      if (active?.closest('[role="dialog"], [role="menu"], [data-radix-popper-content-wrapper]')) return
+      if (
+        active &&
+        active !== inputRef.current &&
+        (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)
+      ) {
+        return
+      }
+      // 若光标/选区明确落在右侧译文区内，仅全选译文区自身，避免浏览器顺带全选整页 UI
+      const selNode = window.getSelection()?.anchorNode
+      if (outputWrapRef.current && ((active && outputWrapRef.current.contains(active)) || (selNode && outputWrapRef.current.contains(selNode)))) {
+        event.preventDefault()
+        const range = document.createRange()
+        range.selectNodeContents(outputWrapRef.current)
+        const selection = window.getSelection()
+        selection?.removeAllRanges()
+        selection?.addRange(range)
+        return
+      }
+
+      const textarea = inputRef.current
+      if (!textarea) return
+      event.preventDefault()
+      textarea.focus()
+      textarea.select()
+    }
+
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [isActive])
 
   const openHistoryMenu = useHistoryContextMenu<string>({
     onUse: (item) => {
@@ -1347,7 +1393,11 @@ export default function TextTranslateTool() {
               </div>
             </div>
 
-            <TranslationOutput isTranslating={isTranslating} progress={progress} />
+            <TranslationOutput
+              containerRef={outputWrapRef}
+              isTranslating={isTranslating}
+              progress={progress}
+            />
           </div>
         </div>
 

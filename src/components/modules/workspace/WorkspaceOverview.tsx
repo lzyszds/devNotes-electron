@@ -62,11 +62,16 @@ function relativeDay(ts: number, now: number) {
   return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
 }
 
-/** 正文里第一段非空、非标题的文字，作为笔记摘要；空笔记给一句占位而不是空白 */
+/** 正文里第一段非空、非标题的文字，作为笔记摘要；过滤表格分割线与标签，避免原始符号外露 */
 function excerptOf(content: string, max = 96) {
   const text = content
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/^#{1,6}\s.*$/gm, ' ')
+    .replace(/^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{0,}:?\s*$/gm, ' ')
+    .replace(/^\s*[-*_]{3,}\s*$/gm, ' ')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
     .replace(/[>*_`~|[\]()!]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -146,8 +151,9 @@ export default function WorkspaceOverview({ onOpenTool, isActive = true }: Works
     return notes.filter((n) => !n.deletedAt && n.updatedAt >= cutoff).length
   }, [notes, now])
 
-  /* 今天的农历小句：节日/节气优先，否则「农历X月X日」 */
+  /* 日期行优先显示节日/节气，速览栏显示完整农历日期，避免同一屏连写两次「大雪」 */
   const lunarLine = lunar.festival || lunar.solarTerm || `农历${lunar.lunarFullText}`
+  const lunarGlanceValue = lunar.lunarFullText || lunarLine
   const dateLine = `${today.getFullYear()}年${today.getMonth() + 1}月${today.getDate()}日 · 周${WEEKDAY_CN[today.getDay()]} · ${lunarLine}`
 
   const openNote = (note: NoteItem) => {
@@ -202,7 +208,7 @@ export default function WorkspaceOverview({ onOpenTool, isActive = true }: Works
           </span>
           <span className="ws-glance-item">
             <span className="ws-glance-k">农历</span>
-            <span className="ws-glance-v">{lunarLine}</span>
+            <span className="ws-glance-v">{lunarGlanceValue}</span>
           </span>
           <span className="ws-glance-item">
             <span className="ws-glance-k">写作</span>
@@ -246,7 +252,7 @@ export default function WorkspaceOverview({ onOpenTool, isActive = true }: Works
           </button>
         </section>
 
-        <div className="ws-body grid grid-cols-1 gap-3 min-[900px]:grid-cols-2 min-[900px]:flex-none">
+        <div className="ws-body">
           {/* ---------- 今天的安排 ---------- */}
           <section className="ws-panel" aria-labelledby="wsAgendaTitle">
             <div className="ws-panel-head">
@@ -275,10 +281,18 @@ export default function WorkspaceOverview({ onOpenTool, isActive = true }: Works
                 ))}
               </ul>
             ) : (
-              <p className="ws-empty">
-                今天空着。去日历里记一项，或者就让它空着。
-                <ChevronRight className="inline h-3 w-3 align-[-2px]" />
-              </p>
+              <div className="ws-empty ws-empty--card">
+                <CalendarDays className="h-5 w-5 text-faint/70" />
+                <p>今天空着，暂时没有待办日程</p>
+                <button
+                  type="button"
+                  className="ws-empty-cta"
+                  onClick={() => onOpenTool('calendar')}
+                >
+                  去日历记一项
+                  <ChevronRight className="h-3 w-3" />
+                </button>
+              </div>
             )}
 
             <div className="ws-panel-foot ws-panel-foot--split">
@@ -322,9 +336,9 @@ export default function WorkspaceOverview({ onOpenTool, isActive = true }: Works
                 })}
               </ul>
             ) : (
-              <div className="ws-empty ws-empty--action">
-                <p>还没有笔记。第一行字随便写，之后再整理。</p>
-                <button type="button" className="ws-link ws-link--strong" onClick={createNote}>
+              <div className="ws-empty ws-empty--card">
+                <p>还没有笔记，第一行字随便写</p>
+                <button type="button" className="ws-empty-cta" onClick={createNote}>
                   <Plus className="h-3 w-3" /> 新建第一篇
                 </button>
               </div>

@@ -100,7 +100,7 @@ function ThemeCard({
       aria-pressed={active}
       data-theme-card={card.id}
       className={`group flex-1 basis-[220px] min-w-[160px] text-left rounded-2xl p-2 transition-[background-color,box-shadow] cursor-pointer ${active
-        ? "bg-white ring-1 ring-[var(--cf-ink)] shadow-tile"
+        ? "bg-white ring-1 ring-cobalt shadow-tile"
         : "bg-wash/70 ring-1 ring-transparent hover:bg-white/80"
         }`}
     >
@@ -150,7 +150,7 @@ function ThemeCard({
         <span className="text-xs font-semibold text-ink">{card.name}</span>
         <span
           aria-hidden
-          className={`w-3.5 h-3.5 rounded-full grid place-items-center text-[9px] text-white transition-opacity ${active ? "bg-ink opacity-100" : "opacity-0"
+          className={`w-3.5 h-3.5 rounded-full grid place-items-center text-[9px] text-white transition-opacity ${active ? "bg-cobalt opacity-100" : "opacity-0"
             }`}
         >
           ✓
@@ -322,7 +322,7 @@ export default function GeneralPanel({
         <SettingRow
           settingId="app-theme"
           label="主题"
-          description="两套皮肤共用同一布局：毛玻璃保留原版通透彩色渐变，马卡龙提供暖奶油纸面与粉彩触感"
+          description="切换后工作台与设置页同步生效：毛玻璃呈现冷白磨砂与靛蓝光晕，马卡龙呈献暖奶油纸面、粉彩贴纸与炭黑触感"
           stack
         >
           <div className="flex flex-wrap gap-2">
@@ -515,7 +515,13 @@ export default function GeneralPanel({
           settingId="app-update"
           label={
             <span className="flex items-center gap-2">
-              <span className="w-[26px] h-[26px] rounded-[7px] bg-cobalt text-white font-bold text-[11px] grid place-items-center shrink-0">
+              <span
+                className={
+                  appTheme === "macaron"
+                    ? "w-[26px] h-[26px] rounded-[8px] border-2 border-white bg-[var(--cf-accent)] text-white font-bold text-[11px] grid place-items-center shrink-0 shadow-[var(--mac-shadow-sticker)]"
+                    : "w-[26px] h-[26px] rounded-[7px] bg-[linear-gradient(150deg,#5B7BF0_0%,#3B5BD9_60%,#2F49C4_100%)] text-white font-bold text-[11px] grid place-items-center shrink-0 shadow-[0_3px_8px_-3px_rgba(59,91,217,.6)]"
+                }
+              >
                 D
               </span>
               devNotes 桌面工作台

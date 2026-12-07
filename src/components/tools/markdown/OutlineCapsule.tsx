@@ -301,8 +301,10 @@ export default function OutlineCapsule({
       ref={wrapperRef}
       className="absolute inset-y-0 right-4 z-20 flex flex-col items-end justify-center gap-2 py-3 select-none"
     >
-      {/* ---------------------------------------------------------------- 胶囊本体 */}
-      <div
+      {/* ---------------------------------------------------------------- 胶囊本体：
+          无标题且未展开时不渲染空白骨架胶囊，避免右侧挂一条空壳 */}
+      {(expanded || items.length > 0) && (
+        <div
           role={expanded ? undefined : 'button'}
           title={expanded ? undefined : '点击展开大纲'}
           onClick={() => {
@@ -328,8 +330,8 @@ export default function OutlineCapsule({
                   <Tooltip
                     key={`${item.pos}-${item.level}`}
                     content={marked ? `${item.text}（有书签）` : item.text}
-                    // 侧向弹出：胶囊只有 30px 宽，浮在上方会盖住相邻的骨架条
-                    placement="right"
+                    // 胶囊贴在编辑区右边缘，提示必须向左弹出，向右弹会被窗口右缘裁切
+                    placement="left"
                   >
                     <div
                       onClick={(event) => {
@@ -356,7 +358,7 @@ export default function OutlineCapsule({
                 )
               })}
               </div>
-              <Tooltip content="返回顶部" placement="right">
+              <Tooltip content="返回顶部" placement="left">
                 <button
                   type="button"
                   aria-label="返回顶部"
@@ -543,11 +545,29 @@ export default function OutlineCapsule({
             </div>
           )}
         </div>
+      )}
 
       {/* ---------------------------------------------------------------- 迷你悬浮功能操作胶囊 */}
       <div className="w-[32px] flex flex-col items-center gap-1 p-1 rounded-[12px] border border-black/[0.08] bg-white/95 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-md select-none">
+        {/* 无标题且页面已滚动时，把返回顶部收进功能胶囊顶部，不必为它单开一个空壳 */}
+        {!expanded && items.length === 0 && readPercent > 0 && (
+          <>
+            <Tooltip content="返回顶部" placement="left">
+              <button
+                type="button"
+                aria-label="返回顶部"
+                onClick={onScrollTop}
+                className="flex h-6 w-6 items-center justify-center rounded-lg text-ink-muted hover:bg-black/[0.05] hover:text-ink transition-colors cursor-pointer"
+              >
+                <ArrowUpToLine className="h-3.5 w-3.5" />
+              </button>
+            </Tooltip>
+            <span className="w-4 h-px bg-black/[0.06] my-0.5" />
+          </>
+        )}
+
         {/* 大纲开关始终显示，空目录也可展开 */}
-        <Tooltip content={expanded ? "收起目录大纲" : "目录大纲"} placement="right">
+        <Tooltip content={expanded ? "收起目录大纲" : "目录大纲"} placement="left">
               <button
                 type="button"
                 aria-label="目录大纲"
@@ -566,7 +586,7 @@ export default function OutlineCapsule({
 
         {/* 搜索替换 */}
         {onToggleSearch && (
-          <Tooltip content="搜索替换 (⌘F)" placement="right">
+          <Tooltip content="搜索替换 (⌘F)" placement="left">
             <button
               type="button"
               aria-label="搜索替换"
@@ -584,7 +604,7 @@ export default function OutlineCapsule({
 
         {/* 全屏编辑 */}
         {onToggleFullscreen && (
-          <Tooltip content={fullscreen ? "退出全屏 (F11)" : "全屏沉浸 (F11)"} placement="right">
+          <Tooltip content={fullscreen ? "退出全屏 (F11)" : "全屏沉浸 (F11)"} placement="left">
             <button
               type="button"
               aria-label="全屏"
@@ -602,7 +622,7 @@ export default function OutlineCapsule({
 
         {/* 预览阅读 */}
         {onTogglePreview && (
-          <Tooltip content="预览阅读" placement="right">
+          <Tooltip content="预览阅读" placement="left">
             <button
               type="button"
               aria-label="预览阅读"
@@ -622,7 +642,7 @@ export default function OutlineCapsule({
         {onExport && (
           <>
             <span className="w-4 h-px bg-black/[0.06] my-0.5" />
-            <Tooltip content="导出为 Markdown" placement="right">
+            <Tooltip content="导出为 Markdown" placement="left">
               <button
                 type="button"
                 aria-label="导出"

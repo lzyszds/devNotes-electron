@@ -57,6 +57,7 @@ export interface StructuredSettings {
   appearance?: {
     theme?: string
     codeTheme?: string
+    avatar?: string
   }
   /** 编辑器偏好设置 */
   editor?: {
@@ -161,6 +162,7 @@ export const SYNCED_SETTING_KEYS = [
   // 外观与界面偏好
   'fehelper-theme',
   'fehelper-code-theme',
+  'fehelper-user-avatar',
   'fehelper-editor-mode',
   'fehelper-editor-split',
   'fehelper-editor-view',
@@ -209,6 +211,7 @@ export type SettingsSnapshot = Record<string, unknown>
  */
 const UI_PREFS_SETTING_KEYS = new Set([
   'fehelper-code-theme',
+  'fehelper-user-avatar',
   'fehelper-editor-mode',
   'fehelper-editor-split',
   'fehelper-editor-view',
@@ -223,6 +226,9 @@ function collectUiPrefValue(key: string): unknown | undefined {
   switch (key) {
     case 'fehelper-code-theme':
       return s.codeBlockTheme || undefined
+    case 'fehelper-user-avatar':
+      // 空串也要同步出去：用户点击「恢复默认」时需要覆盖掉云端旧头像
+      return s.userAvatar ?? ''
     case 'fehelper-editor-mode':
       return s.editorMode || undefined
     case 'fehelper-editor-split':
@@ -248,6 +254,12 @@ function applyUiPrefValue(key: string, value: unknown): boolean {
     case 'fehelper-code-theme':
       if (typeof value === 'string' && value) {
         store.setCodeBlockTheme(value)
+        return true
+      }
+      return false
+    case 'fehelper-user-avatar':
+      if (typeof value === 'string') {
+        store.setUserAvatar(value)
         return true
       }
       return false
@@ -573,10 +585,15 @@ export async function applySettings(snapshot: SettingsSnapshot): Promise<number>
 export function packStructuredSettings(flat: SettingsSnapshot): StructuredSettings {
   const result: StructuredSettings = {}
 
-  if (flat['fehelper-theme'] !== undefined || flat['fehelper-code-theme'] !== undefined) {
+  if (
+    flat['fehelper-theme'] !== undefined ||
+    flat['fehelper-code-theme'] !== undefined ||
+    flat['fehelper-user-avatar'] !== undefined
+  ) {
     result.appearance = {
       theme: flat['fehelper-theme'] as string | undefined,
       codeTheme: flat['fehelper-code-theme'] as string | undefined,
+      avatar: flat['fehelper-user-avatar'] as string | undefined,
     }
   }
 
@@ -666,6 +683,7 @@ export function unpackStructuredSettings(settings: any): SettingsSnapshot {
   if (settings.appearance && typeof settings.appearance === 'object') {
     if (settings.appearance.theme !== undefined) flat['fehelper-theme'] = settings.appearance.theme
     if (settings.appearance.codeTheme !== undefined) flat['fehelper-code-theme'] = settings.appearance.codeTheme
+    if (settings.appearance.avatar !== undefined) flat['fehelper-user-avatar'] = settings.appearance.avatar
   }
   if (settings.editor && typeof settings.editor === 'object') {
     if (settings.editor.mode !== undefined) flat['fehelper-editor-mode'] = settings.editor.mode

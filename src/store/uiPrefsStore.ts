@@ -71,6 +71,8 @@ type UiPrefsState = {
    * html[data-app-theme="macaron"] 严格隔离。
    */
   appTheme: AppThemeId;
+  /** 自定义云端头像（WebP Data URL，仅在配置并开启云同步时展示与上传） */
+  userAvatar: string;
   _hasHydrated: boolean;
   setHasHydrated: (v: boolean) => void;
   setFolderTreeOpen: (v: boolean) => void;
@@ -93,6 +95,7 @@ type UiPrefsState = {
   setEnabledAiAppTools: (names: string[]) => void;
   toggleAiAppTool: (name: string, on?: boolean) => void;
   setAppTheme: (theme: AppThemeId) => void;
+  setUserAvatar: (avatar: string) => void;
 };
 
 function adoptLegacy(partial: Partial<UiPrefsState>): Partial<UiPrefsState> {
@@ -173,6 +176,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       workspaceSidebarPct: 23,
       enabledAiAppTools: [...DEFAULT_ENABLED_APP_TOOLS],
       appTheme: DEFAULT_APP_THEME,
+      userAvatar: "",
       _hasHydrated: false,
       setHasHydrated: (v) => set({ _hasHydrated: v }),
       setFolderTreeOpen: (folderTreeOpen) => set({ folderTreeOpen }),
@@ -198,6 +202,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         set({ workspaceSidebarPct: 23, folderTreeOpen: false }),
       setAppTheme: (theme) =>
         set({ appTheme: normalizeAppTheme(theme) }),
+      setUserAvatar: (userAvatar) => set({ userAvatar }),
       setEnabledAiAppTools: (enabledAiAppTools) =>
         set({
           enabledAiAppTools: [...new Set(enabledAiAppTools.filter(Boolean))],
@@ -236,6 +241,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         workspaceSidebarPct: s.workspaceSidebarPct,
         enabledAiAppTools: s.enabledAiAppTools,
         appTheme: s.appTheme,
+        userAvatar: s.userAvatar,
       }),
       merge: (persisted, current) => {
         const raw =

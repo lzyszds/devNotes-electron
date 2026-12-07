@@ -329,16 +329,23 @@ html[data-app-theme="macaron"] [data-tool-canvas] header {
   backdrop-filter: blur(12px);
 }
 
-/* Milkdown 正文纸面、暖灰代码块与黄油提示块 */
+/* Milkdown 正文纸面、暖灰代码块与黄油提示块：
+   整块编辑区统一铺满纯白纸面，与左侧暖米灰列表栏、底部暖米状态栏形成干净分层；
+   不再给 .milkdown-content 单独套小圆角卡片边框，避免内容少时半截截断、贴边露灰角或被大纲胶囊压边。 */
+html[data-app-theme="macaron"] .milkdown-notes-editor,
 html[data-app-theme="macaron"] .milkdown-notes-editor .milkdown-scroll {
-  background: var(--cf-canvas);
+  background: #FFFFFF;
+}
+
+html[data-app-theme="macaron"] .milkdown-notes-editor {
+  border-bottom: 1px solid var(--cf-line-soft);
 }
 
 html[data-app-theme="macaron"] .milkdown-notes-editor .milkdown-content {
-  background: #FFFFFF;
-  border: 1px solid var(--cf-line-soft);
-  border-radius: 14px;
-  box-shadow: 0 1px 2px rgba(48, 44, 36, .04);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
   color: var(--cf-ink);
 }
 
@@ -607,7 +614,58 @@ html[data-app-theme="macaron"] ::-webkit-scrollbar-thumb:hover {
   background: rgba(26, 25, 22, .26);
 }
 
-/* ================= 10. 减弱动态效果（无障碍） ================= */
+/* ================= 10. 设置弹窗（暖奶油纸面 · 粉彩索引 · 触感卡片） ================= */
+
+/*
+ * [role="dialog"] 在上文把弹窗底色统一压成 --cf-sheet（纯纸白），若设置弹窗也用纯白，
+ * 左侧索引栏、右侧设置分组卡与画布底就会白压白失去层次；这里把设置弹窗画布拉回暖纸 #F6F4EE
+ * 并铺上黄油/雾蓝柔光，让纯白分组卡像文具活页卡一样浮在奶油桌面上。
+ */
+html[data-app-theme="macaron"] [data-dialog="settings"] {
+  border-radius: 20px;
+  background:
+    radial-gradient(540px 260px at 0% 0%, rgba(243, 229, 188, .38), transparent 65%),
+    radial-gradient(480px 240px at 100% 0%, rgba(216, 229, 241, .34), transparent 65%),
+    var(--cf-canvas);
+  border: 1px solid rgba(255, 255, 255, .90);
+  box-shadow: var(--cf-shadow-lift);
+}
+
+/* 分组卡片标题旁的小色点按卡片顺序轮转粉彩，弱提示分组节奏 */
+html[data-app-theme="macaron"] [data-dialog="settings"] .mac-group-dot {
+  background: var(--mac-butter-deep);
+}
+html[data-app-theme="macaron"] [data-dialog="settings"] .mac-setting-group:nth-of-type(5n + 2) .mac-group-dot {
+  background: var(--mac-blue-deep);
+}
+html[data-app-theme="macaron"] [data-dialog="settings"] .mac-setting-group:nth-of-type(5n + 3) .mac-group-dot {
+  background: var(--mac-mint-deep);
+}
+html[data-app-theme="macaron"] [data-dialog="settings"] .mac-setting-group:nth-of-type(5n + 4) .mac-group-dot {
+  background: var(--mac-blush-deep);
+}
+html[data-app-theme="macaron"] [data-dialog="settings"] .mac-setting-group:nth-of-type(5n + 5) .mac-group-dot {
+  background: var(--mac-lavender-deep);
+}
+
+/* 滑杆轨道与滑块改为暖褐投影（覆盖 index.css 默认的靛蓝光晕） */
+html[data-app-theme="macaron"] .settings-range {
+  background: linear-gradient(
+    to right,
+    var(--cf-accent) 0,
+    var(--cf-accent) calc(var(--range-pct, 0) * 100%),
+    rgba(26, 25, 22, .10) calc(var(--range-pct, 0) * 100%),
+    rgba(26, 25, 22, .10) 100%
+  );
+}
+html[data-app-theme="macaron"] .settings-range::-webkit-slider-thumb {
+  box-shadow: 0 1px 4px rgba(48, 44, 36, .30);
+}
+html[data-app-theme="macaron"] .settings-range::-moz-range-thumb {
+  box-shadow: 0 1px 4px rgba(48, 44, 36, .30);
+}
+
+/* ================= 11. 减弱动态效果（无障碍） ================= */
 
 @media (prefers-reduced-motion: reduce) {
   html[data-app-theme="macaron"] aside nav > button,

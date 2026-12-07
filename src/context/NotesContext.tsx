@@ -51,6 +51,7 @@ import {
   type BackupSnapshot,
 } from '../utils/cloudflareSync'
 import { clearSyncSecrets } from '../utils/syncSecrets'
+import { flushPendingEditorChanges, requestNewNoteFocus } from '../utils/editorBus'
 
 /** 同步口令的安全存储状态，供设置页展示（口令本体永远不回传到组件树） */
 export interface SyncSecretsInfo {
@@ -121,7 +122,7 @@ interface NotesContextType {
   /** 把回收站里的一篇文档按原 id 放回 */
   handleRestore: (id: string) => void
   handleRename: (id: string, title: string) => void
-  handleContentChange: (content: string) => void
+  handleContentChange: (content: string, targetNoteId?: string) => void
   handleExport: (note?: NoteItem) => Promise<void>
   handleImport: () => Promise<void>
   insertText: (prefix: string, suffix?: string) => void
@@ -595,6 +596,7 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
    * 返回 what 供调用方给反馈：saved 真写了、clean 本来就没改动、error 写失败。
    */
   const saveNow = useCallback(async (): Promise<'saved' | 'clean' | 'error'> => {
+    flushPendingEditorChanges()
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current)
       saveTimerRef.current = null
@@ -613,6 +615,7 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
    * 状态栏也如实显示失败。
    */
   const flushSync = useCallback(() => {
+    flushPendingEditorChanges()
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current)
       saveTimerRef.current = null
@@ -812,7 +815,8 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
     (folderId?: string | null) => {
       const newDoc = createEmptyNote({
         title: '未命名笔记 ' + (visibleNotes(notes).length + 1),
-        content: '# 未命名笔记\n\n开始记录你的思路...\n',
+        // 正文保持空白，配合文档顶部的可编辑标题栏与空行占位提示，不再强塞占位正文要用户手动删
+        content: '',
         folderId: folderId ?? null,
         /*
          * 在书签视图里新建就顺手加书签。否则新文档不带书签、被当前视图过滤掉，
@@ -828,6 +832,7 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
         }),
         true
       )
+      requestNewNoteFocus(newDoc.id)
     },
     [notes, scope, updateState]
   )
@@ -1159,21 +1164,22 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
   )
 
   const handleContentChange = useCallback(
-    (content: string) => {
-      if (!activeId) return
+    (content: string, targetNoteId?: string) => {
+      const targetId = targetNoteId ?? activeId
+      if (!targetId) return
       // 若当前笔记内容未发生任何改变，坚决不触发 updatedAt 更新与自动保存，防止切笔记时目录误跳动
-      const currentNote = stateRef.current.notes.find((note) => note.id === activeId)
+      const currentNote = stateRef.current.notes.find((note) => note.id === targetId)
       if (!currentNote || currentNote.deletedAt) return
       if (currentNote.content === content) return
 
       updateState((prev) => {
-        const target = prev.notes.find((note) => note.id === activeId)
+        const target = prev.notes.find((note) => note.id === targetId)
         if (!target || target.content === content) return prev
 
         return {
           ...prev,
           notes: prev.notes.map((note) =>
-            note.id === activeId
+            note.id === targetId
               ? {
                   ...note,
                   content,

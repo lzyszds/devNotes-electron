@@ -121,3 +121,50 @@ export function subscribeOutlineJump(listener: OutlineJumpListener): () => void 
     outlineJumpListeners.delete(listener);
   };
 }
+
+/**
+ * 新建笔记后的自动聚焦信号。
+ *
+ * 新建动作可能发生在左侧栏或全局 ⌘N（此时编辑器甚至可能刚挂载），
+ * 用模块级 pending id + 订阅监听，保证无论编辑器已挂载还是刚挂上都能接到。
+ */
+let pendingNewNoteFocusId: string | null = null;
+type NewNoteFocusListener = (noteId: string) => void;
+const newNoteFocusListeners = new Set<NewNoteFocusListener>();
+
+export function requestNewNoteFocus(noteId: string): void {
+  pendingNewNoteFocusId = noteId;
+  newNoteFocusListeners.forEach((listener) => listener(noteId));
+}
+
+export function consumeNewNoteFocus(noteId: string): boolean {
+  if (!noteId || pendingNewNoteFocusId !== noteId) return false;
+  pendingNewNoteFocusId = null;
+  return true;
+}
+
+export function subscribeNewNoteFocus(listener: NewNoteFocusListener): () => void {
+  newNoteFocusListeners.add(listener);
+  return () => {
+    newNoteFocusListeners.delete(listener);
+  };
+}
+
+/**
+ * 落盘前把编辑器防抖队列里尚未提交的正文立刻冲刷到 NotesContext。
+ *
+ * Milkdown 的 listener 自带 200ms 防抖；如果用户在停手 200ms 内按下 ⌘S、
+ * 切去其他工具或关闭窗口，必须先冲刷一次，防止最后几个字丢盘。
+ */
+const pendingEditorFlushers = new Set<() => void>();
+
+export function registerFlushPendingEditor(flusher: () => void): () => void {
+  pendingEditorFlushers.add(flusher);
+  return () => {
+    pendingEditorFlushers.delete(flusher);
+  };
+}
+
+export function flushPendingEditorChanges(): void {
+  pendingEditorFlushers.forEach((flusher) => flusher());
+}

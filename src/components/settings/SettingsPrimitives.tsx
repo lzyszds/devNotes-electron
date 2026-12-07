@@ -11,6 +11,11 @@ import { Eye, EyeOff } from "lucide-react";
 import { Switch as ShadcnSwitch } from "../ui/shadcn/switch";
 import Tooltip from "../ui/Tooltip";
 import { cn } from "../../lib/utils";
+import { useUiPrefsStore } from "../../store/uiPrefsStore";
+
+function useIsMacaron(): boolean {
+  return useUiPrefsStore((s) => s.appTheme === "macaron");
+}
 
 /*
  * ==========================================================================
@@ -90,16 +95,28 @@ export function SettingGroup({
   children: ReactNode;
   className?: string;
 }) {
+  const isMacaron = useIsMacaron();
   return (
     <section
       className={cn(
-        "rounded-2xl border border-line bg-white/85 overflow-hidden shadow-tile",
+        "overflow-hidden shadow-tile",
+        isMacaron
+          ? "mac-setting-group rounded-[16px] border border-white/95 ring-1 ring-[rgba(26,25,22,0.06)] bg-white"
+          : "rounded-2xl border border-white/90 ring-1 ring-line bg-white/78 backdrop-blur-sm",
         className
       )}
     >
-      <div className="flex items-center justify-between gap-3 h-9 px-4 bg-glass-fill border-b border-line-soft">
-        <h3 className="text-[12px] font-semibold text-ink-2 tracking-[0.01em]">
-          {title}
+      <div
+        className={cn(
+          "flex items-center justify-between gap-3 h-9 px-4 border-b border-line-soft",
+          isMacaron ? "bg-[#FAF8F2]" : "bg-white/55"
+        )}
+      >
+        <h3 className="text-[12px] font-semibold text-ink-2 tracking-[0.01em] flex items-center gap-2 min-w-0">
+          {isMacaron && (
+            <span aria-hidden className="mac-group-dot w-1.5 h-1.5 rounded-full shrink-0" />
+          )}
+          <span className="truncate">{title}</span>
         </h3>
         {meta && (
           <span className="text-[11.5px] text-ink-muted truncate">{meta}</span>
@@ -138,6 +155,7 @@ export function SettingRow({
   className?: string;
 }) {
   const { highlightedSettingId } = useContext(SettingsChromeContext);
+  const isMacaron = useIsMacaron();
   const highlighted = Boolean(settingId && highlightedSettingId === settingId);
 
   return (
@@ -148,16 +166,19 @@ export function SettingRow({
         stack
           ? "flex flex-col items-stretch gap-2.5"
           : "flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-5",
-        sub && "bg-[rgba(17,21,28,0.022)] sm:pl-[30px]",
+        sub && (isMacaron ? "bg-[rgba(244,241,234,0.55)] sm:pl-[30px]" : "bg-[rgba(17,21,28,0.022)] sm:pl-[30px]"),
         disabled && "opacity-45 pointer-events-none",
-        highlighted && "bg-cobalt-wash/80",
+        highlighted && (isMacaron ? "bg-[rgba(243,229,188,0.48)]" : "bg-cobalt-wash/80"),
         className
       )}
     >
       {sub && (
         <span
           aria-hidden
-          className="hidden sm:block absolute left-4 top-3 bottom-3 w-0.5 rounded-full bg-line"
+          className={cn(
+            "hidden sm:block absolute left-4 top-3 bottom-3 w-0.5 rounded-full",
+            isMacaron ? "bg-[var(--mac-butter-deep)]" : "bg-cobalt/35"
+          )}
         />
       )}
 
@@ -196,21 +217,33 @@ export function SettingButton({
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "secondary" | "subtle" | "danger";
 }) {
-  const styles = {
-    primary:
-      "border-transparent bg-[linear-gradient(150deg,#5B7BF0_0%,#3B5BD9_58%,#2F49C4_100%)] text-white hover:brightness-[1.06] shadow-[0_1px_0_rgba(255,255,255,.28)_inset,0_6px_14px_-8px_rgba(59,91,217,.8)]",
-    secondary:
-      "bg-white border-line text-ink hover:bg-wash",
-    subtle: "bg-wash border-transparent text-ink hover:bg-wash-strong",
-    danger:
-      "bg-white border-danger/25 text-danger hover:bg-danger-wash",
-  }[variant];
+  const isMacaron = useIsMacaron();
+  const styles = isMacaron
+    ? {
+        primary:
+          "border-transparent bg-[var(--cf-accent)] text-white hover:bg-[var(--cf-accent-deep)] shadow-[0_1px_0_rgba(255,255,255,.16)_inset,0_4px_10px_-6px_rgba(28,28,28,.5)]",
+        secondary:
+          "bg-white border-line text-ink hover:bg-wash shadow-[0_1px_0_rgba(255,255,255,.9)_inset,0_1px_2px_rgba(48,44,36,.05)]",
+        subtle: "bg-wash border-transparent text-ink hover:bg-wash-strong",
+        danger:
+          "bg-white border-danger/25 text-danger hover:bg-danger-wash",
+      }[variant]
+    : {
+        primary:
+          "border-transparent bg-[linear-gradient(150deg,#5B7BF0_0%,#3B5BD9_58%,#2F49C4_100%)] text-white hover:brightness-[1.06] shadow-[0_1px_0_rgba(255,255,255,.28)_inset,0_6px_14px_-8px_rgba(59,91,217,.8)]",
+        secondary:
+          "bg-white/90 border-line text-ink hover:bg-white shadow-[0_1px_2px_rgba(17,21,28,.04)]",
+        subtle: "bg-wash border-transparent text-ink hover:bg-wash-strong",
+        danger:
+          "bg-white border-danger/25 text-danger hover:bg-danger-wash",
+      }[variant];
 
   return (
     <button
       type={type}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-full border text-[12.5px] font-medium whitespace-nowrap transition-all active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none cursor-pointer",
+        "inline-flex items-center justify-center gap-1.5 h-8 px-3 border text-[12.5px] font-medium whitespace-nowrap transition-all active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none cursor-pointer",
+        isMacaron ? "rounded-[10px]" : "rounded-full",
         styles,
         className
       )}
@@ -219,16 +252,20 @@ export function SettingButton({
   );
 }
 
-/** 统一设置输入框：h-8 (32px)，靛蓝聚焦环 */
+/** 统一设置输入框：h-8 (32px)，聚焦环跟随主题 */
 export function SettingInput({
   mono = false,
   className,
   ...props
 }: InputHTMLAttributes<HTMLInputElement> & { mono?: boolean }) {
+  const isMacaron = useIsMacaron();
   return (
     <input
       className={cn(
-        "h-8 w-full px-2.5 rounded-[9px] border border-line bg-white text-ink placeholder:text-faint outline-none transition-all focus:border-cobalt focus:ring-2 focus:ring-cobalt/15",
+        "h-8 w-full px-2.5 border border-line text-ink placeholder:text-faint outline-none transition-all",
+        isMacaron
+          ? "rounded-[9px] bg-white focus:border-ink-2 focus:ring-2 focus:ring-[rgba(28,28,28,0.12)]"
+          : "rounded-[10px] bg-white/88 focus:bg-white focus:border-cobalt focus:ring-2 focus:ring-cobalt/15",
         mono ? "font-mono text-[12.5px]" : "text-[13px]",
         className
       )}
@@ -282,10 +319,14 @@ export function SegmentedControl<T extends string | number>({
   onChange: (value: T) => void;
   className?: string;
 }) {
+  const isMacaron = useIsMacaron();
   return (
     <div
       className={cn(
-        "inline-flex items-center gap-0.5 p-0.5 rounded-full bg-[rgba(17,21,28,0.045)]",
+        "inline-flex items-center gap-0.5 p-0.5",
+        isMacaron
+          ? "rounded-[10px] bg-[rgba(26,25,22,0.05)]"
+          : "rounded-full bg-[rgba(17,21,28,0.045)]",
         className
       )}
     >
@@ -297,9 +338,12 @@ export function SegmentedControl<T extends string | number>({
             type="button"
             onClick={() => onChange(opt.value)}
             className={cn(
-              "h-[26px] px-3 rounded-full text-[12.5px] transition-all whitespace-nowrap cursor-pointer",
+              "h-[26px] px-3 text-[12.5px] transition-all whitespace-nowrap cursor-pointer",
+              isMacaron ? "rounded-[8px]" : "rounded-full",
               active
-                ? "bg-white text-ink font-semibold shadow-[0_1px_2px_rgba(17,21,28,.08)]"
+                ? isMacaron
+                  ? "bg-white text-ink font-semibold shadow-[0_1px_2px_rgba(48,44,36,.10)]"
+                  : "bg-white text-ink font-semibold shadow-[0_1px_2px_rgba(17,21,28,.08)]"
                 : "text-ink-muted hover:text-ink font-medium"
             )}
           >
@@ -377,7 +421,7 @@ export function SettingFeedback({
 export const SETTING_SELECT_CLS =
   "h-8 rounded-[9px] border-line text-[13px] font-normal shadow-none";
 
-/** 设置页专用开关：淡墨未选中轨 + 靛蓝选中轨 */
+/** 设置页专用开关：未选中轨随主题冷/暖灰，选中轨走主题主动作色（毛玻璃靛蓝 / 马卡龙炭黑） */
 export function SettingSwitch({
   checked,
   onChange,
@@ -389,13 +433,19 @@ export function SettingSwitch({
   disabled?: boolean;
   ariaLabel?: string;
 }) {
+  const isMacaron = useIsMacaron();
   return (
     <ShadcnSwitch
       checked={checked}
       onCheckedChange={onChange}
       disabled={disabled}
       aria-label={ariaLabel}
-      className="data-[state=unchecked]:bg-[rgba(17,21,28,0.16)] data-[state=checked]:bg-cobalt"
+      className={cn(
+        "data-[state=checked]:bg-cobalt",
+        isMacaron
+          ? "data-[state=unchecked]:bg-[rgba(26,25,22,0.16)]"
+          : "data-[state=unchecked]:bg-[rgba(17,21,28,0.16)]"
+      )}
     />
   );
 }

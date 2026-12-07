@@ -1268,29 +1268,75 @@ html .cherry-notes-editor .cherry {
 }
 
 /* 工具栏在滚动层上方，两者都是不透明白底拼接，工具栏也要收顶部圆角才接得上 */
-.milkdown-notes-editor>.max-md\\:order-2 {
+.milkdown-notes-editor>.max-md\:order-2 {
   border-radius: inherit inherit 0 0;
 }
 
-/* 不限宽：所见即所得是单栏内核，正文铺满整个编辑区。
- 左侧留白比右侧宽，是给块操作手柄预留的通道 —— 手柄固定挂在编辑区左边缘起
- 20px 处（见 .fehelper-block-handle 那段），塞不进这条留白就会压到正文上。
- 把左内边距改回与右侧相同之前，先确认手柄还放得下。 */
-/*
- * 内边距一律用 `calc(Npx / var(--editor-zoom, 1))` 写成——因为这一层处在缩放层内部
- * （见第 21 节，zoom 施加在 .milkdown-scroll 上），裸写的 px 会跟着倍率一起被放大。
- * 而右侧大纲胶囊是**浮层**、在缩放层外面，物理宽度恒定不变，两边就对不上了：
- * 倍率 < 100% → 留白被压窄，撑不住胶囊，正文末尾几个字被浮层盖住；
- * 倍率 > 100% → 留白被放大，白空一大块，上下留白也会空出巨缝。
- * 除以倍率之后，渲染出来的物理留白恒为设定的值，与胶囊、手柄永远对得上。
- */
+/* Milkdown 挂载后会在 .milkdown-host 内自动包一层 .milkdown，
+   必须让这一层至少撑满剩余高度，否则内层 .milkdown-content 点击下方空白处时无法聚焦编辑。 */
+.milkdown-notes-editor .milkdown-host>.milkdown {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 文档顶部内联标题栏：与正文保持完全一致的居中版心与左右留白 */
+.milkdown-notes-editor .milkdown-title-bar {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(860px / var(--editor-zoom, 1));
+  margin: 0 auto;
+  padding: calc(24px / var(--editor-zoom, 1)) calc(60px / var(--editor-zoom, 1)) calc(14px / var(--editor-zoom, 1)) calc(48px / var(--editor-zoom, 1));
+}
+
+.milkdown-notes-editor .milkdown-title-input {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--cf-line-soft, rgba(17, 21, 28, 0.08));
+  padding-bottom: calc(12px / var(--editor-zoom, 1));
+  background: transparent;
+  outline: none;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: var(--cf-ink, #191918);
+}
+
+.milkdown-notes-editor .milkdown-title-input::placeholder {
+  color: var(--cf-faint, #9A9996);
+  font-weight: 600;
+}
+
+/* 舒适居中版心（860px 含左右留白，正文约 750px 宽，扫读不串行）：
+ 左侧留白比右侧宽，是给块操作手柄与书签标记预留的通道 ——
+ 手柄挂在编辑区左边缘起 12px 处，塞不进这条留白就会压到正文上。 */
 .milkdown-notes-editor .milkdown-content {
   box-sizing: border-box;
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: calc(860px / var(--editor-zoom, 1));
+  margin: 0 auto;
   min-height: 100%;
-  padding: calc(28px / var(--editor-zoom, 1)) calc(60px / var(--editor-zoom, 1)) calc(96px / var(--editor-zoom, 1)) calc(48px / var(--editor-zoom, 1));
+  padding: calc(18px / var(--editor-zoom, 1)) calc(60px / var(--editor-zoom, 1)) calc(96px / var(--editor-zoom, 1)) calc(48px / var(--editor-zoom, 1));
   /* contenteditable 聚焦时浏览器会给一圈默认描边，在全站观感里很突兀 */
   outline: none;
   caret-color: rgb(var(--brand-600-rgb, 33 131 151));
+}
+
+/* 空文档引导占位符：由 CSS 实时感知 ProseMirror 空段落，零 React 重渲染开销 */
+.milkdown-notes-editor .milkdown-content>p:only-child:has(> br.ProseMirror-trailingBreak:only-child) {
+  position: relative;
+}
+
+.milkdown-notes-editor .milkdown-content>p:only-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
+  content: "开始记录想法，输入 / 插入标题、清单、代码块或表格…";
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  color: var(--cf-faint, #9A9996);
+  opacity: 0.72;
 }
 
 /* ================= 选中文本高亮 ================= */
@@ -1525,6 +1571,7 @@ mark {
   position: fixed;
   top: 0;
   left: 0;
+  z-index: 35;
   display: none;
 }
 
@@ -2261,8 +2308,18 @@ html .milkdown-notes-editor .milkdown-content pre>code {
  * 这里同样要除以倍率：手机上的阅读倍率照样会缩放到这一层。
  */
 @media (max-width: 767px) {
+  .milkdown-notes-editor .milkdown-title-bar {
+    max-width: none;
+    padding: calc(16px / var(--editor-zoom, 1)) calc(14px / var(--editor-zoom, 1)) calc(10px / var(--editor-zoom, 1));
+  }
+
+  .milkdown-notes-editor .milkdown-title-input {
+    font-size: 22px;
+  }
+
   .milkdown-notes-editor .milkdown-content {
-    padding: calc(16px / var(--editor-zoom, 1)) calc(14px / var(--editor-zoom, 1)) calc(72px / var(--editor-zoom, 1));
+    max-width: none;
+    padding: calc(14px / var(--editor-zoom, 1)) calc(14px / var(--editor-zoom, 1)) calc(72px / var(--editor-zoom, 1));
   }
 
   .cherry-notes-editor .cherry-previewer {
@@ -2473,21 +2530,6 @@ html .milkdown-notes-editor .milkdown-content pre>code {
  下面这些覆盖规则一律追加在文件末尾 —— 与第 8 节的正交排版特异度相同，
  靠文档顺序取胜，不额外堆 !important。
  ========================================================================== */
-
-/* ---------------------------------------------------------- 16.1 版心与行长 */
-/*
- * 正文限宽并居中，宽度由 --fe-read-max-width 统一控制（与 Cherry 同一个旋钮）。
- * 早先取 56rem（896px）：编辑区实宽 = 窗口宽 - 56(工具侧栏) - 240(笔记列表) - 边框，
- * 于是 1600px 窗口左右各空 200px 以上，1920px 更是超过 360px，正文被压成窄条。
- * 放宽到 80rem（1280px）后，1600px 窗口两边只剩约 12px，1920px 约 170px ——
- * 仍保留行长约束，但放大窗口时不再满屏空白。
- * 左右内边距不动：块手柄按 view.dom 的左边缘定位（BlockHandle 的 pinLeftOfEditor），
- * 而 view.dom 正是 .milkdown-content 本身，所以居中后手柄会跟着内容一起走。
- */
-.milkdown-notes-editor .milkdown-content {
-  max-width: var(--fe-read-max-width);
-  margin-inline: auto;
-}
 
 /* ---------------------------------------------------------- 16.2 垂直节奏 */
 /* 大章节前给足留白，与小节拉开差距，快速滚动时结构感才清晰 */
@@ -5699,6 +5741,7 @@ dialog.toast-detail-dialog:not([open]) {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px 20px;
+  padding-bottom: 8px;
 }
 
 .ws-home-title {
@@ -5714,11 +5757,14 @@ dialog.toast-detail-dialog:not([open]) {
 }
 
 .ws-home-tag {
-  padding: 2px 8px;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border: 1px solid rgba(31, 122, 104, 0.14);
   border-radius: 999px;
-  background: rgba(31, 122, 104, 0.1);
+  background: rgba(31, 122, 104, 0.08);
   color: var(--cf-jade);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 550;
   letter-spacing: 0.02em;
 }
@@ -5744,18 +5790,23 @@ dialog.toast-detail-dialog:not([open]) {
   height: 34px;
   max-width: min(320px, 46vw);
   padding: 0 13px;
-  border: 1px solid rgba(17, 21, 28, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.88);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.72);
   color: var(--cf-ink-2);
   font-size: 12.5px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 4px 12px -8px rgba(17, 21, 28, 0.16);
+  backdrop-filter: blur(12px);
   cursor: pointer;
-  transition: background 0.18s ease, border-color 0.18s ease;
+  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .ws-home-ghost:hover {
-  background: #fff;
-  border-color: rgba(59, 91, 217, 0.2);
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(59, 91, 217, 0.22);
+  box-shadow: 0 1px 0 #fff inset,
+    0 6px 16px -10px rgba(23, 31, 53, 0.22);
 }
 
 .ws-home-ghost-label {
@@ -5771,24 +5822,37 @@ dialog.toast-detail-dialog:not([open]) {
   font-weight: 550;
 }
 
-/* 今日速览：一行四项，只挑今天真正会看的数 */
+/* 今日速览：整条透亮玻璃条 + 内部极淡发丝分隔线，避免半透明格叠在深色底上显脏 */
 .ws-glance {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
   overflow: hidden;
-  border: 1px solid rgba(17, 21, 28, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.85);
   border-radius: 14px;
-  background: rgba(17, 21, 28, 0.06);
+  background: rgba(255, 255, 255, 0.68);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 6px 18px -14px rgba(17, 21, 28, 0.14);
+  backdrop-filter: blur(12px);
 }
 
 .ws-glance-item {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  padding: 10px 14px;
-  background: rgba(255, 255, 255, 0.62);
+  padding: 10px 16px;
+  background: transparent;
+}
+
+.ws-glance-item + .ws-glance-item::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 1px;
+  background: rgba(17, 21, 28, 0.06);
 }
 
 .ws-glance-k {
@@ -5810,6 +5874,12 @@ dialog.toast-detail-dialog:not([open]) {
 @container (max-width: 760px) {
   .ws-glance {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ws-glance-item:nth-child(3)::before {
+    display: none;
+  }
+  .ws-glance-item:nth-child(n + 3) {
+    border-top: 1px solid rgba(17, 21, 28, 0.06);
   }
 }
 
@@ -5848,37 +5918,46 @@ dialog.toast-detail-dialog:not([open]) {
   gap: clamp(8px, 1.2vw, 12px);
 }
 
-/* 状态卡拉伸成一条状态带：图标 / 标题 / 当前值三段从上到下排开，撑住第一屏的高度 */
+/* 状态卡：与上下玻璃面板统一使用 16px 圆角、内高光描边与柔和悬浮感 */
 .ws-status-card {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  padding: 18px 18px 16px;
+  padding: 16px 18px 15px;
   min-width: 0;
   text-align: left;
-  border: 1px solid rgba(17, 21, 28, 0.06);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.66);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.7);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.92) inset,
+    0 8px 20px -16px rgba(17, 21, 28, 0.16);
+  backdrop-filter: blur(12px);
   cursor: pointer;
   transition: background 0.18s ease, border-color 0.18s ease,
     box-shadow 0.18s ease, transform 0.18s ease;
 }
 
 .ws-status-card:hover {
-  background: #fff;
-  border-color: rgba(59, 91, 217, 0.18);
-  box-shadow: 0 10px 22px -18px rgba(23, 31, 53, 0.45);
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(59, 91, 217, 0.22);
+  box-shadow: 0 1px 0 #fff inset,
+    0 14px 26px -18px rgba(23, 31, 53, 0.32);
   transform: translateY(-1px);
+}
+
+.ws-status-card:active {
+  transform: translateY(0) scale(0.99);
 }
 
 .ws-status-icon {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  margin-bottom: 4px;
-  border-radius: 9px;
+  width: 30px;
+  height: 30px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.65) inset;
 }
 
 .ws-status-icon svg {
@@ -5931,17 +6010,18 @@ dialog.toast-detail-dialog:not([open]) {
 }
 
 /*
- * 主体：宽 > 900 时两块面板左右并排、铺满剩余高度（内容只有几行也不会缩在顶上）；
- * 窄了（窗口常不是全屏，或二级侧栏开着）上下堆叠、整页滚动。
- * 堆叠档绝不能给 flex:1 —— 两块面板会被压成只剩标题条、列表溢出面板。
+ * 主体：全部跟随 @container 宽度自适应，不再混用 Tailwind 视口断点。
+ * 容器 >= 820px 时左右并排并吃掉剩余高度，两侧面板底栏齐平；窄了自动切单栏堆叠。
  */
 .ws-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
   min-height: 0;
 }
 
-@container (min-width: 900px) {
+@container (min-width: 820px) {
   .ws-body {
-    display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: stretch;
     flex: 1;
@@ -5949,15 +6029,17 @@ dialog.toast-detail-dialog:not([open]) {
 }
 
 .ws-panel {
-  /* 面板铺满主体剩余高度（stretch）：内容只有几行时不会整块缩在顶上、下面空出半个屏幕 */
   display: flex;
   flex-direction: column;
   height: 100%;
   min-width: 0;
-  padding: 14px 16px 12px;
-  border: 1px solid rgba(17, 21, 28, 0.06);
+  padding: 15px 17px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.66);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 10px 26px -18px rgba(17, 21, 28, 0.14);
+  backdrop-filter: blur(12px);
 }
 
 /* 列表在面板里吃掉剩余高度：只有几行时也贴着面板顶部排，不悬在中间 */
@@ -6138,15 +6220,45 @@ dialog.toast-detail-dialog:not([open]) {
   color: var(--cf-faint);
 }
 
-.ws-empty--action {
+/* 面板空态吃满剩余高度，保证底部 footer 始终钉在卡片下沿、与另一张卡片齐平 */
+.ws-empty--card {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
+  min-height: 132px;
+  padding: 20px 12px;
+  text-align: center;
 }
 
-.ws-empty--action p {
+.ws-empty--card p {
   margin: 0;
+  font-size: 12px;
+  color: var(--cf-muted);
+}
+
+.ws-empty-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid rgba(17, 21, 28, 0.08);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--cf-ink-2);
+  font-size: 11.5px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.ws-empty-cta:hover {
+  background: #fff;
+  border-color: rgba(59, 91, 217, 0.24);
+  color: var(--cf-accent-deep);
 }
 
 .ws-panel-foot {

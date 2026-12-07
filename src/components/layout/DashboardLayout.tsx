@@ -1,5 +1,5 @@
 import { platform } from '../../platform'
-import { useState, useRef, useEffect, useMemo, useCallback, forwardRef, lazy, Suspense } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, startTransition, forwardRef, lazy, Suspense } from "react";
 import type { ComponentType } from "react";
 import {
   PanelLeft,
@@ -109,6 +109,7 @@ import {
 import { recordEvent } from "../../utils/usageJournal";
 
 import WindowControls from "./WindowControls";
+import UserAvatarControl from "./UserAvatarControl";
 import ToolIcon from "../ui/ToolIcon";
 import { useContextMenu, type ContextMenuItem } from "../ui/ContextMenu";
 import { useToast } from "../ui/Toast";
@@ -332,7 +333,12 @@ export default function DashboardLayout({
   const routeCanvasRef = useRef<HTMLDivElement>(null);
   const previousRouteRef = useRef(activeTabId);
 
-  useEffect(() => {
+  /*
+   * 用 useLayoutEffect 在首帧 paint 之前就启动 Web Animation：
+   * 若放在 useEffect 里，浏览器会先把新路由以 opacity:1/scale(1) 画一帧，
+   * 下一帧动画才把画布打回 opacity:0 再淡入，肉眼会看到一次闪烁。
+   */
+  useLayoutEffect(() => {
     if (previousRouteRef.current === activeTabId) return;
     previousRouteRef.current = activeTabId;
 
@@ -494,12 +500,16 @@ export default function DashboardLayout({
   const isToolCollectionActive = activeRouteId === "tool-collection";
 
   // 路由点击（不动侧栏）：keepSidebar 的页面再点一次不做任何事，
-  // 开关侧栏只走顶栏按钮 / ⌘B，路由点击不背「开关」职责
+  // 开关侧栏只走顶栏按钮 / ⌘B，路由点击不背「开关」职责。
+  // setIsSidebarOpen 必须与 App.openTool 里的 setActiveTabId 一样放进 startTransition：
+  // 否则同步更新会抢在 lazy 路由 transition 提交之前先把旧页面的双栏收起，造成一次明显的收缩闪烁。
   const handleSelectRoute = useCallback(
     (item: Extract<RailItem, { kind: "route" }>) => {
       if (activeRouteId === item.id && item.keepSidebar) return;
       onOpenTool(item.id);
-      setIsSidebarOpen(item.keepSidebar);
+      startTransition(() => {
+        setIsSidebarOpen(item.keepSidebar);
+      });
     },
     [activeRouteId, onOpenTool],
   );
@@ -552,7 +562,7 @@ export default function DashboardLayout({
   const hasFolderTree =
     isMarkdownActive || isSnippetsActive || isToolCollectionActive;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!hasOuterSidebar) {
       setIsSidebarOpen(false);
     }
@@ -679,7 +689,9 @@ export default function DashboardLayout({
         return;
       }
       onOpenTool(toolId);
-      setIsSidebarOpen(true);
+      startTransition(() => {
+        setIsSidebarOpen(true);
+      });
     },
     [onOpenTool, onTallyTool],
   );
@@ -698,11 +710,18 @@ export default function DashboardLayout({
   const openRouteMenu = (route: RouteMenuId, e: React.MouseEvent) => {
     e.preventDefault();
     const goto = (id: string) => {
-      // 翻译、日历与行情页无外层侧栏，其余导航进来都展开
-      setIsSidebarOpen(
-        id !== "text-translate" && id !== "calendar" && id !== "market-board" && id !== "network-proxy",
-      );
       onOpenTool(id);
+      // 无外层侧栏的独立页收起侧栏，其余导航进来展开；放进 startTransition 与路由同帧提交
+      startTransition(() => {
+        setIsSidebarOpen(
+          id !== "overview" &&
+            id !== "sys-suite" &&
+            id !== "text-translate" &&
+            id !== "calendar" &&
+            id !== "market-board" &&
+            id !== "network-proxy",
+        );
+      });
     };
     const items: ContextMenuItem[] = [];
 
@@ -826,7 +845,9 @@ export default function DashboardLayout({
         ? lastActiveToolId
         : openedToolTabs[0] || "json-toolbox";
     onOpenTool(target);
-    setIsSidebarOpen(true);
+    startTransition(() => {
+      setIsSidebarOpen(true);
+    });
   };
 
   // 普通小工具分类筛选与搜索
@@ -988,9 +1009,16 @@ export default function DashboardLayout({
       prefetchRouteChunk(id);
       onOpenTool(id);
       setIsCmdOpen(false);
-      setIsSidebarOpen(
-        id !== "text-translate" && id !== "calendar" && id !== "market-board",
-      );
+      startTransition(() => {
+        setIsSidebarOpen(
+          id !== "overview" &&
+            id !== "sys-suite" &&
+            id !== "text-translate" &&
+            id !== "calendar" &&
+            id !== "market-board" &&
+            id !== "network-proxy",
+        );
+      });
     };
 
     const moduleItems: CmdItem[] = allModules
@@ -1222,7 +1250,9 @@ export default function DashboardLayout({
         case "new-note": {
           if (!isMarkdownActive) {
             onOpenTool("markdown-notes");
-            setIsSidebarOpen(true);
+            startTransition(() => {
+              setIsSidebarOpen(true);
+            });
           }
           handleCreateNote();
           return;
@@ -1307,15 +1337,24 @@ export default function DashboardLayout({
     [workspaceSidebarPct, folderTreeOffsetPct],
   );
 
-  // 当折叠开关、路由或目录树展开状态变化时，同步驱动 ResizablePanel
-  useEffect(() => {
+  /*
+   * 当折叠开关、路由或目录树展开状态变化时，在浏览器 paint 之前同步驱动 ResizablePanel：
+   * 若放在 useEffect 里，切路由首帧会先按旧宽度绘制（左边留空或右侧被挤窄），
+   * 下一帧 collapse/expand/resize 生效时再猛地收缩/弹开，肉眼会看到明显的收缩闪烁。
+   */
+  useLayoutEffect(() => {
     const panel = sidebarPanelRef.current;
     if (!panel) return;
     if (!sidebarVisible) {
       if (!panel.isCollapsed()) panel.collapse();
     } else {
       if (panel.isCollapsed()) panel.expand();
-      panel.resize(targetSidebarPct);
+      if (
+        !isDraggingSidebarRef.current &&
+        Math.abs(panel.getSize() - targetSidebarPct) > 0.1
+      ) {
+        panel.resize(targetSidebarPct);
+      }
     }
   }, [sidebarVisible, targetSidebarPct]);
 
@@ -1496,9 +1535,9 @@ export default function DashboardLayout({
                 <span className="absolute right-0.5 top-0.5 w-1.5 h-1.5 rounded-full bg-emerald-500 ring-2 ring-white animate-pulse" />
               )}
             </button>
-            <span className="w-7 h-7 rounded-full bg-notion-char text-white grid place-items-center text-[11px] font-semibold select-none">
-              本
-            </span>
+            <UserAvatarControl
+              onOpenCloudSettings={() => openSettings("backup")}
+            />
           </div>
         </header>
       </div>
@@ -1609,7 +1648,7 @@ export default function DashboardLayout({
         <main className="rounded-[22px] mr-4 mb-4 bg-[radial-gradient(720px_260px_at_100%_-8%,rgba(99,132,255,0.12),rgba(99,132,255,0)_68%),radial-gradient(520px_220px_at_0%_0%,rgba(120,224,205,0.08),rgba(120,224,205,0)_70%),var(--cf-glass-strong)] shadow-float flex-1 flex flex-row overflow-hidden min-w-0 relative">
           <ResizablePanelGroup
             direction="horizontal"
-            className="h-full w-full overflow-hidden rounded-2xl"
+            className="h-full w-full overflow-hidden rounded-[inherit]"
           >
             {/* ================= 2. 侧边栏 ResizablePanel（统一接管笔记/智聊/代码/电脑配置/工具箱） ================= */}
             <ResizablePanel

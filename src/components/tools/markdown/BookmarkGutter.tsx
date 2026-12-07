@@ -45,6 +45,7 @@ export default function BookmarkGutter({
   onDelete,
 }: BookmarkGutterProps) {
   const [markers, setMarkers] = useState<Marker[]>([])
+  const [gutterLeft, setGutterLeft] = useState(0)
   const { openContextMenu } = useContextMenu()
 
   /**
@@ -79,7 +80,14 @@ export default function BookmarkGutter({
       setMarkers([])
       return
     }
-    const containerTop = container.getBoundingClientRect().top
+    const containerRect = container.getBoundingClientRect()
+    const contentEl = container.querySelector<HTMLElement>('.milkdown-content, .cherry-previewer')
+    const contentLeftOffset = contentEl
+      ? Math.max(0, contentEl.getBoundingClientRect().left - containerRect.left)
+      : 0
+    setGutterLeft(contentLeftOffset)
+
+    const containerTop = containerRect.top
     const next: Marker[] = []
     bookmarks.forEach((bookmark) => {
       const block = findBookmarkBlock(container, bookmark)
@@ -129,11 +137,8 @@ export default function BookmarkGutter({
   })
 
   return (
-    // 盖在滚动容器左留白上，与块手柄**同一列**（手柄也在 left: 12 附近）。
-    // 层级取 15，**低于**块手柄（它的浮层在 z-index 更高的一档）——
-    // 光标停在某段时手柄浮出来会盖住这一格的标记，那是刻意的：
-    // 手柄是「此刻能操作的工具」，标记是「这里标过」的提示，工具优先。
-    <div className="pointer-events-none absolute inset-y-0 left-0 z-[15] w-12 overflow-hidden select-none">
+    // 盖在滚动容器上，横向随居中正文版心左边缘对齐，与块手柄保持同一列
+    <div className="pointer-events-none absolute inset-0 z-[15] overflow-hidden select-none">
       {visible.map(({ bookmark, center }) => (
         <Tooltip
           key={bookmark.id}
@@ -153,10 +158,8 @@ export default function BookmarkGutter({
             style={{
               // 图标高 16px，减半让它的**中心**落在块的中心上
               top: center - scrollTop - 8,
-              // 与块手柄对齐到同一列（手柄是编辑区左边缘 +12px，图标比它宽 2px，
-              // 所以这里多退 1px 让两者中心重合）。除以倍率抵消缩放 ——
-              // 外层不在 zoom 层里，而左留白是 zoom 层内换算的
-              left: `calc(11px / var(--editor-zoom, 1))`,
+              // 跟随正文版心左偏移，再向内缩进 11px，始终与块手柄对齐在 48px 左留白通道内
+              left: gutterLeft + 11,
             }}
             className={`pointer-events-auto absolute flex h-4 w-4 items-center justify-center rounded transition-transform hover:scale-125 ${
               bookmark.note

@@ -23,9 +23,22 @@ import {
 } from "../settings/SettingsPrimitives";
 import { SETTINGS_SEARCH_INDEX } from "../settings/settingsSearchIndex";
 import { useNotes } from "../../context/NotesContext";
+import { useUiPrefsStore } from "../../store/uiPrefsStore";
+import { cn } from "../../lib/utils";
 import { getCachedAiChannel } from "../../utils/aiChannel";
 import { getCachedTranslateConfig } from "../../utils/translateConfig";
 import { isRecordingShortcut } from "../../utils/shortcutSettings";
+
+/** 马卡龙主题下各分区的粉彩贴纸色板（与主侧栏 5 色贴纸同源） */
+const MACARON_SECTION_BG: Record<SettingsSection, string> = {
+  general: "var(--mac-butter)",
+  shortcuts: "var(--mac-blue)",
+  permissions: "var(--mac-mint)",
+  "ai-channel": "var(--mac-lavender)",
+  "translate-api": "var(--mac-blush)",
+  backup: "var(--mac-blue)",
+  speech: "var(--mac-butter)",
+};
 
 /* 分区类型与元数据已抽到 settingsSections.ts（原因见那里），这里原样转发，旧导入路径不受影响 */
 export type { SettingsSection, SectionMeta, NavGroupId };
@@ -59,6 +72,7 @@ export default function SettingsModal({
   onResetSidebarWidth,
 }: SettingsModalProps) {
   const { cfConfig } = useNotes();
+  const isMacaron = useUiPrefsStore((s) => s.appTheme === "macaron");
 
   // 记录已经访问过的 section 集合，保留切走前的草稿态
   const [visitedSections, setVisitedSections] = useState<Set<SettingsSection>>(
@@ -265,10 +279,49 @@ export default function SettingsModal({
     setHighlightedSettingId(settingId);
   };
 
+  const HeaderIcon = isSearching ? Search : activeMeta.icon;
+  const titleIcon = isMacaron ? (
+    <span
+      aria-hidden
+      className="w-[34px] h-[34px] rounded-[10px] border-2 border-white grid place-items-center shrink-0 text-ink shadow-[var(--mac-shadow-sticker)] transition-colors"
+      style={{
+        background: isSearching
+          ? "var(--mac-butter)"
+          : MACARON_SECTION_BG[activeMeta.id],
+      }}
+    >
+      <HeaderIcon className="w-4 h-4" />
+    </span>
+  ) : (
+    <span
+      aria-hidden
+      className="w-[34px] h-[34px] rounded-[11px] border border-cobalt/15 bg-cobalt-wash/85 grid place-items-center shrink-0 text-cobalt shadow-[0_1px_0_rgba(255,255,255,0.85)_inset]"
+    >
+      <HeaderIcon className="w-4 h-4" />
+    </span>
+  );
+
   return (
     <AppDialog
       open={open}
       onClose={onClose}
+      dialogName="settings"
+      className={
+        isMacaron
+          ? "rounded-[20px]"
+          : "bg-[radial-gradient(560px_260px_at_88%_-8%,rgba(99,132,255,0.14),transparent_65%),radial-gradient(420px_220px_at_6%_106%,rgba(120,224,205,0.10),transparent_68%),rgba(248,250,254,0.95)]"
+      }
+      headerClassName={
+        isMacaron
+          ? "bg-[rgba(251,251,248,0.88)] border-line-soft"
+          : "bg-white/60 backdrop-blur-md border-line-soft"
+      }
+      footerClassName={
+        isMacaron
+          ? "bg-[rgba(251,251,248,0.88)] border-line-soft"
+          : "bg-white/60 backdrop-blur-md border-line-soft"
+      }
+      titleIcon={titleIcon}
       title={isSearching ? `搜索 "${searchQuery.trim()}"` : activeMeta.label}
       subtitle={
         isSearching
@@ -280,10 +333,15 @@ export default function SettingsModal({
       footerActions={showFooter ? <div ref={setFooterActionsEl} className="flex items-center gap-2" /> : undefined}
     >
       <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
-            {/* 左侧轻分组导航栏 */}
+            {/* 左侧轻分组导航栏：毛玻璃走半透冷白窄轨 + 靛蓝竖标，马卡龙走暖麻纸索引 + 粉彩模切贴纸 */}
             <aside
               aria-label="设置分类"
-              className="w-full md:w-[224px] flex-shrink-0 bg-white/45 border-b md:border-b-0 md:border-r border-line flex flex-col min-h-0"
+              className={cn(
+                "w-full md:w-[232px] flex-shrink-0 border-b md:border-b-0 md:border-r flex flex-col min-h-0",
+                isMacaron
+                  ? "bg-[rgba(244,241,234,0.80)] border-line-soft"
+                  : "bg-white/45 border-line-soft"
+              )}
             >
               {/* 顶部跨分区搜索框 */}
               <div className="px-3 pt-3.5 pb-2.5">
@@ -296,7 +354,12 @@ export default function SettingsModal({
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="搜索设置项…"
                     aria-label="搜索设置项"
-                    className="w-full h-8 pl-[30px] pr-7 rounded-full border border-line bg-white/80 text-[12.5px] text-ink placeholder:text-faint outline-none transition-all focus:bg-white focus:border-cobalt focus:ring-2 focus:ring-cobalt/15"
+                    className={cn(
+                      "w-full h-8 pl-[30px] pr-7 border text-[12.5px] text-ink placeholder:text-faint outline-none transition-all",
+                      isMacaron
+                        ? "rounded-[10px] border-transparent bg-[rgba(26,25,22,0.045)] focus:bg-white focus:border-line-strong"
+                        : "rounded-full border-line bg-white/80 focus:bg-white focus:border-cobalt focus:ring-2 focus:ring-cobalt/15"
+                    )}
                   />
                   {searchQuery ? (
                     <button
@@ -322,7 +385,7 @@ export default function SettingsModal({
               </div>
 
               {/* 导航分组列表 */}
-              <nav className="flex-1 overflow-x-auto md:overflow-y-auto px-2.5 pb-3 flex md:flex-col gap-3.5 min-h-0">
+              <nav className="flex-1 overflow-x-auto md:overflow-y-auto px-2.5 pt-0.5 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden flex md:flex-col gap-3.5 min-h-0">
                 {NAV_GROUPS.map((grp) => {
                   const items = SETTINGS_SECTIONS.filter(
                     (s) => s.group === grp.id
@@ -344,17 +407,44 @@ export default function SettingsModal({
                             key={item.id}
                             type="button"
                             onClick={() => handleSelectNav(item.id)}
-                            className={`h-8 px-2.5 rounded-full text-[13px] flex items-center gap-2 whitespace-nowrap text-left transition-all cursor-pointer ${
-                              active
-                                ? "bg-white text-ink font-semibold shadow-[0_1px_2px_rgba(17,21,28,0.08),inset_0_0_0_1px_rgba(255,255,255,0.7)]"
-                                : "text-ink-2 font-medium hover:bg-white/55 hover:text-ink"
-                            }`}
+                            className={cn(
+                              "relative px-2.5 text-[13px] flex items-center whitespace-nowrap text-left transition-all cursor-pointer",
+                              isMacaron
+                                ? cn(
+                                    "h-9 gap-2.5 rounded-[11px]",
+                                    active
+                                      ? "bg-white text-ink font-semibold shadow-[0_1px_0_#FFFFFF_inset,0_0_0_1px_var(--cf-line-soft),0_3px_8px_-6px_rgba(48,44,36,0.36)]"
+                                      : "text-ink-2 font-medium hover:bg-white/65 hover:text-ink"
+                                  )
+                                : cn(
+                                    "h-8 gap-2 rounded-[10px]",
+                                    active
+                                      ? "bg-white text-ink font-semibold shadow-[0_1px_2px_rgba(17,21,28,0.08),inset_0_0_0_1px_rgba(255,255,255,0.85)]"
+                                      : "text-ink-2 font-medium hover:bg-white/60 hover:text-ink"
+                                  )
+                            )}
                           >
-                            <Icon
-                              className={`w-[15px] h-[15px] shrink-0 ${
-                                active ? "text-cobalt" : "text-ink-muted"
-                              }`}
-                            />
+                            {!isMacaron && active && (
+                              <span
+                                aria-hidden
+                                className="hidden md:block absolute left-1 top-2 bottom-2 w-[2.5px] rounded-full bg-cobalt"
+                              />
+                            )}
+                            {isMacaron ? (
+                              <span
+                                className="w-[22px] h-[22px] rounded-[7px] border-2 border-white grid place-items-center shrink-0 text-ink shadow-[var(--mac-shadow-sticker)] transition-transform"
+                                style={{ background: MACARON_SECTION_BG[item.id] }}
+                              >
+                                <Icon className="w-[11px] h-[11px]" />
+                              </span>
+                            ) : (
+                              <Icon
+                                className={cn(
+                                  "w-[15px] h-[15px] shrink-0",
+                                  active ? "text-cobalt" : "text-ink-muted"
+                                )}
+                              />
+                            )}
                             <span className="flex-1 min-w-0 truncate">
                               {item.label}
                             </span>
@@ -376,28 +466,43 @@ export default function SettingsModal({
               </nav>
 
               {/* 左侧底部版本名片 */}
-              <div className="hidden md:flex items-center gap-2.5 px-3 py-2.5 border-t border-line-soft">
-                <div className="w-[26px] h-[26px] rounded-[8px] bg-[linear-gradient(150deg,#5B7BF0_0%,#3B5BD9_60%,#2F49C4_100%)] text-white font-bold text-xs grid place-items-center shrink-0 shadow-[0_4px_10px_-4px_rgba(59,91,217,.7)]">
-                  D
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-xs font-semibold text-ink leading-tight">
-                    devNotes
-                  </div>
-                  <div className="text-[11px] font-mono text-ink-muted truncate">
-                    v{appVersion || "2.0.1"} · 离线优先
-                  </div>
-                </div>
-                <SettingPill
-                  tone={updateBadgeState === "latest" ? "green" : "amber"}
-                  className="h-5 px-[7px] text-[10.5px]"
+              <div className="hidden md:block p-2.5 border-t border-line-soft">
+                <div
+                  className={cn(
+                    "flex items-center gap-2.5 px-2.5 py-2",
+                    isMacaron
+                      ? "rounded-xl bg-white/85 border border-white/95 shadow-tile"
+                      : "rounded-xl bg-white/55 border border-white/80"
+                  )}
                 >
-                  {updateBadgeState === "downloaded"
-                    ? "待安装"
-                    : updateBadgeState === "available"
-                    ? "有新版"
-                    : "最新"}
-                </SettingPill>
+                  {isMacaron ? (
+                    <div className="w-[26px] h-[26px] rounded-[8px] border-2 border-white bg-[var(--cf-accent)] text-white font-bold text-xs grid place-items-center shrink-0 shadow-[var(--mac-shadow-sticker)]">
+                      D
+                    </div>
+                  ) : (
+                    <div className="w-[26px] h-[26px] rounded-[8px] bg-[linear-gradient(150deg,#5B7BF0_0%,#3B5BD9_60%,#2F49C4_100%)] text-white font-bold text-xs grid place-items-center shrink-0 shadow-[0_4px_10px_-4px_rgba(59,91,217,.7)]">
+                      D
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <div className="text-xs font-semibold text-ink leading-tight">
+                      devNotes
+                    </div>
+                    <div className="text-[11px] font-mono text-ink-muted truncate">
+                      v{appVersion || "2.0.1"} · 离线优先
+                    </div>
+                  </div>
+                  <SettingPill
+                    tone={updateBadgeState === "latest" ? "green" : "amber"}
+                    className="h-5 px-[7px] text-[10.5px]"
+                  >
+                    {updateBadgeState === "downloaded"
+                      ? "待安装"
+                      : updateBadgeState === "available"
+                      ? "有新版"
+                      : "最新"}
+                  </SettingPill>
+                </div>
               </div>
             </aside>
 
@@ -424,7 +529,14 @@ export default function SettingsModal({
                           <SettingRow
                             label={entry.label}
                             badge={
-                              <span className="px-1.5 py-0.5 rounded-full bg-cobalt-wash text-[11px] font-medium text-cobalt">
+                              <span
+                                className={cn(
+                                  "px-1.5 py-0.5 text-[11px] font-medium",
+                                  isMacaron
+                                    ? "rounded-md bg-[var(--mac-butter)] text-ink"
+                                    : "rounded-full bg-cobalt-wash text-cobalt"
+                                )}
+                              >
                                 {entry.sectionLabel}
                               </span>
                             }

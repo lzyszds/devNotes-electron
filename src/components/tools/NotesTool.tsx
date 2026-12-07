@@ -72,6 +72,7 @@ export default function NotesTool() {
     ready,
     activeNote,
     handleContentChange,
+    handleRename,
     handleSaveReadingBookmark,
     handleDeleteReadingBookmark,
     saveStatus,
@@ -537,11 +538,13 @@ export default function NotesTool() {
             className="h-full"
           />
         ) : (
+          /* 不再按 activeNote.id 重建实例：切笔记在内核内通过 replaceAll(value, true)
+             复用已有 EditorView 并重置撤销栈，消除整套编辑器销毁/重构带来的停顿与闪白。 */
           <MilkdownMarkdownEditor
-            key={activeNote.id}
             value={activeNote.content}
             contentRevision={contentRevision}
             onChange={handleContentChange}
+            onRename={handleRename}
             onWarning={setWarning}
             title={activeNote.title}
             onToggleFullscreen={toggleFullscreen}
