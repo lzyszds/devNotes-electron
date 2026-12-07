@@ -15,7 +15,7 @@ import { createHash } from 'crypto'
 import { chmodSync, copyFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'fs'
 import https from 'https'
 import net from 'net'
-import path from 'path'
+import path, { join } from 'path'
 import type Store from 'electron-store'
 import { getSystemProxy, setSystemProxy, type SystemProxyConfig } from '../systemProxy'
 import * as clashApi from './clashApi'
@@ -39,6 +39,13 @@ const RELEASE_HOST = 'https://github.com/SagerNet/sing-box/releases/download'
 /** 空字符串是直连 GitHub，其余为国内可用反代，直连失败时依次回退 */
 const RELEASE_MIRRORS = ['', 'https://ghfast.top/', 'https://gh-proxy.com/', 'https://ghproxy.net/']
 const CORE_STAMP = '.core-version'
+/*
+ * 缓存目录的修复标记。cache_file 没写 path 的版本会把 cache.db 丢进进程工作目录；
+ * 有的环境（root / 受限容器挂载）里工作目录恰好可写，cache.db 就落在那里成了孤儿文件，
+ * 换个启动方式又变成只读。配置改对之后打上前缀标记，下次 ensureCore 时把可写的旧文件收走。
+ */
+const CACHE_LAYOUT_STAMP = '.cache-layout'
+const CACHE_LAYOUT_VERSION = 'path-in-userdata'
 const LOG_RING = 500
 const START_TIMEOUT = 15000
 
@@ -237,6 +244,7 @@ function findBinary(directory: string, executable: string): string | null {
  * 下载带镜像回退 + checksums.txt 校验，失败不会留下半个二进制让下次误用。
  */
 export async function ensureCore(): Promise<string> {
+  migrateLegacyCacheFiles()
   if (readyBinary && ensuredVersion === CORE_VERSION && existsSync(readyBinary)) return readyBinary
   const binary = coreBinary()
   const bundled = findBundledCore()
@@ -295,6 +303,27 @@ export async function ensureCore(): Promise<string> {
   } finally {
     rmSync(archivePath, { force: true })
     rmSync(extractDir, { recursive: true, force: true })
+  }
+}
+
+/** 旧版把 cache.db 写进了进程工作目录；只做一次、只动可写的，root 属主的交给系统权限流程 */
+function migrateLegacyCacheFiles(): void {
+  const stampPath = path.join(coreDir(), CACHE_LAYOUT_STAMP)
+  if (existsSync(stampPath) && readFileSync(stampPath, 'utf8').trim() === CACHE_LAYOUT_VERSION) return
+  for (const candidate of [path.join(process.cwd(), 'cache.db'), path.resolve(app.getAppPath(), '..', 'cache.db')]) {
+    try {
+      if (!existsSync(candidate) || candidate === join(coreDir(), 'cache.db')) continue
+      unlinkSync(candidate)
+      pushLog('info', `已清理旧位置的内核缓存：${candidate}`)
+    } catch {
+      /* 不可写（如 root 属主）就跳过，不是致命问题 */
+    }
+  }
+  try {
+    mkdirSync(coreDir(), { recursive: true })
+    writeFileSync(stampPath, CACHE_LAYOUT_VERSION)
+  } catch {
+    /* 写不进标记下次再试 */
   }
 }
 

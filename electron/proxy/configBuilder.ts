@@ -10,6 +10,8 @@
  * 3. TUN 下规则集的远程下载必须走直连：核心还没连通代理时就先拉规则集，
  *    绕代理出口会卡死，失败则整份配置起不来。
  */
+import { app } from 'electron'
+import { join } from 'node:path'
 import type Store from 'electron-store'
 import {
   activeProfile,
@@ -519,7 +521,15 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
         // 打开默认模式，连接表里才能拿到进程名 / 域名（活动连接页依赖这个）
         default_mode: 'rule',
       },
-      cache_file: { enabled: true },
+      /*
+       * 必须给出 path：只写 enabled 时内核把 cache.db 写进「进程工作目录」，
+       * 打包后的应用工作目录是 /（只读），启动直接 FATAL「read-only file system」。
+       * 与 core.ts 的 coreDir() 一致，放在 userData/proxy-core 下（启动前的缓存清理也覆盖它）。
+       */
+      cache_file: {
+        enabled: true,
+        path: join(app.getPath('userData'), 'proxy-core', 'cache.db'),
+      },
     },
   }
   return { config, groupTags: new Set(profile.policyGroups.map((group) => group.tag)), nodeTags }
