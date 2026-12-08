@@ -7,38 +7,39 @@ type ToasterProps = React.ComponentProps<typeof Sonner> & {
   customBody?: React.ReactNode
 }
 
-/** shadcn registry 的 Sonner 容器；通知本身完全交给 Sonner 管理。 */
+/**
+ * 底部居中容器；避开 Electron 顶部拖拽区，实际通知卡片由 `Toast.tsx` 的
+ * `toast.custom` 渲染为可向上展开的灵动岛胶囊。
+ */
 const Toaster = ({ style, toastOptions, customBody, ...props }: ToasterProps) => (
   <>
   <Sonner
-    position="bottom-right"
-    offset={{ right: 16, bottom: 24 }}
-    mobileOffset={{ right: 16, left: 16, bottom: 16 }}
-    theme="light"
+    position="bottom-center"
+    offset={{ bottom: 28 }}
+    mobileOffset={{ bottom: 20, left: 16, right: 16 }}
+    theme="dark"
     richColors
-    closeButton
-    expand={false}
+    closeButton={false}
+    expand={true}
     visibleToasts={3}
-    className="toaster group"
+    className="toaster group no-drag"
     style={{
-      "--width": "min(384px, calc(100vw - 32px))",
-      // 仅映射普通通知的主题色，error 等状态继续用 Sonner 原生配色。
-      "--normal-bg": "hsl(var(--background))",
-      "--normal-text": "hsl(var(--foreground))",
-      "--normal-border": "hsl(var(--border))",
+      // 与 IslandToast 展开态最大宽度保持一致，确保 Sonner 居中容器不偏左、不溢出
+      "--width": "min(460px, calc(100vw - 32px))",
+      "--normal-bg": "#191918",
+      "--normal-text": "#fbfbfa",
+      "--normal-border": "rgba(255, 255, 255, 0.1)",
       ...style,
     } as React.CSSProperties}
     toastOptions={{
       ...toastOptions,
-      closeButton: true,
       classNames: {
         ...toastOptions?.classNames,
-        toast: "group toast",
-        // 单行契约：标题永不换行，超出部分用省略号，详情统一走「详情」按钮
-        title: "text-[13px] leading-snug font-medium line-clamp-1 break-all",
-        description: "text-[12px] leading-snug",
+        toast: "group toast no-drag",
+        title: "text-[12px] leading-tight font-medium truncate",
+        description: "text-[11px] leading-snug text-[#9a9996]",
         actionButton:
-          "!h-7 !rounded-lg !border !border-border !bg-white !px-2.5 !text-[12px] !font-medium !text-foreground !shadow-none hover:!bg-muted",
+          "!h-5 !rounded-full !border !border-white/15 !bg-white/12 !px-2 !text-[11px] !font-medium !text-[#fbfbfa] !shadow-none hover:!bg-white/20",
       },
     }}
     {...props}

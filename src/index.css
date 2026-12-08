@@ -101,17 +101,27 @@
 }
 
 /*
- * 按钮点击涟漪的宿主约束（涟漪见 utils/clickRipple.ts）：
- * 涟漪 span 绝对定位在按钮内、靠 overflow 裁在圆角里，这两条就是给它兜底的。
- * 必须放进 @layer base：Tailwind v4 下未分层的元素选择器会压过 @layer utilities，
- * 导致所有 <button className="absolute ..."> 被强制变成 position: relative（例如密码框
- * 右侧的显隐眼睛按钮、搜索框右侧清空按钮会掉出框外）。放进 @layer base 后工具类总能赢。
+ * 全局按钮基础与按压反馈（替代旧版 Material 灰色涟漪）：
+ * 放进 @layer base 且按压态用 :where() 保持低特异性，确保各组件自定义定位、
+ * transition 与 :active 样式优先；仅做克制的微压反馈（scale 0.975 + 轻降透明），不注入 DOM。
  */
 @layer base {
   button {
-    position: relative;
-    overflow: hidden;
     cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  :where(button:not(:disabled):not([role="switch"]):not([role="checkbox"]):not([data-no-ripple])) {
+    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms ease;
+  }
+  :where(button:not(:disabled):not([role="switch"]):not([role="checkbox"]):not([data-no-ripple]):active) {
+    transform: scale(0.975);
+    opacity: 0.88;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :where(button:not(:disabled):not([role="switch"]):not([role="checkbox"]):not([data-no-ripple]):active) {
+      transform: none;
+    }
   }
 }
 
@@ -3990,49 +4000,52 @@ select:focus-visible {
   height: auto;
 }
 
-/* shadcn Sonner 通知尺寸：紧凑单行高度、右侧关闭。 */
+/* 底部居中灵动岛胶囊容器：让收起/展开不同宽度的胶囊始终水平居中，且明确不参与窗口拖拽 */
+.toaster[data-sonner-toaster][data-x-position="center"] [data-sonner-toast] {
+  width: 100%;
+  height: auto !important;
+  display: flex;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  -webkit-app-region: no-drag;
+}
+
+/* 堆叠在后方的灵动岛卡片减弱阴影，避免多层深色投影叠加发脏 */
+.toaster[data-sonner-toaster] [data-sonner-toast][data-front="false"] .island-toast {
+  box-shadow: 0 4px 12px -4px rgba(25, 25, 24, 0.22);
+}
+
+/* 兜底普通 Sonner 通知也保持圆角胶囊外观 */
 .toaster[data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
   min-height: 40px;
-  padding: 9px 36px 9px 14px;
-  border-radius: 12px;
-  gap: 6px;
-  box-shadow: 0 6px 16px rgb(0 0 0 / 0.1);
+  padding: 8px 16px;
+  border-radius: 9999px;
+  gap: 8px;
+  background: #191918;
+  color: #fbfbfa;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 14px 38px -10px rgba(25, 25, 24, 0.45);
 }
 
 .toaster[data-sonner-toaster] [data-sonner-toast] [data-content] {
   gap: 2px;
 }
 
-.toaster[data-sonner-toaster] [data-sonner-toast] [data-close-button] {
-  top: 50% !important;
-  right: 10px !important;
-  left: auto !important;
-  width: 18px !important;
-  height: 18px !important;
-  transform: translateY(-50%) !important;
-  border: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
+.island-toast-detail::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
 }
 
-.toaster[data-sonner-toaster] [data-sonner-toast] [data-close-button] svg {
-  width: 14px;
-  height: 14px;
-  color: #737373;
+.island-toast-detail::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.2);
 }
 
-@media (max-width: 600px) {
-  .toaster[data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
-    min-height: 38px;
-    padding: 8px 34px 8px 12px;
-    border-radius: 10px;
-  }
-
-  .toaster[data-sonner-toaster] [data-sonner-toast] [data-close-button] {
-    right: 10px !important;
-    width: 18px !important;
-    height: 18px !important;
-  }
+.island-toast-detail::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 /*
@@ -4138,26 +4151,6 @@ select:focus-visible {
   background: #ffffff;
   border: 1.5px solid var(--cf-accent);
   box-shadow: 0 1px 4px rgba(59, 91, 217, 0.35);
-}
-
-/* ==========================================================================
- * Toast 详情弹窗（src/components/ui/Toast.tsx，原生 <dialog>）
- *
- * 浏览器默认把 dialog 摆到 top: 计算后的位置、包裹内容宽度，
- * 这里统一居中并清掉 margin；白底带 UA 默认边框，外层 Tailwind 的
- * border-[#E6E6E3] 特意提高优先级覆盖掉。
- * ========================================================================== */
-dialog.toast-detail-dialog {
-  margin: auto;
-  padding: 0;
-  position: fixed;
-  inset: 0;
-  border-color: #e6e6e3;
-  background-color: #ffffff;
-}
-
-dialog.toast-detail-dialog:not([open]) {
-  display: none;
 }
 
 /* ==========================================================================
