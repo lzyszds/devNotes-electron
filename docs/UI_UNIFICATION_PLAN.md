@@ -195,3 +195,14 @@
   - 执行 `npx tsc --noEmit -p tsconfig.json` 与 `npx vite build`。
 - [x] **6.3 逐模块视觉走查**
   - 逐一检查：笔记、智聊、翻译、代码片段、电脑配置、行情、工具箱（含局域网互传/JSON/二维码/WS）、日历、设置弹窗、剪贴板小窗、草稿纸小窗，确认拖拽 `Resizable`、按钮高度圆角、下拉浮层样式高度统一。
+
+---
+
+### 现状：展示页 + 门禁
+
+文字约束挡不住新增组件，所以补了两道硬的：
+
+- **展示页**：左栏「设计」入口（路由 `design-system`，`src/components/design-system/`）。所有标准组件按分组渲染真实效果，并标注唯一导入路径。新增组件必须登记 `registry.ts` 并在对应分组渲染。
+- **门禁**：`npm run check:ui`（`scripts/check-ui.mjs`）。核对组件登记，拦截原生 `<select>`、`window.confirm`、冷灰色阶与已废弃的 `.tool-*` 类，违规直接失败。
+
+约定写在 `AGENTS.md` 六·二。设置页的 `SettingsPrimitives` 与 `proxy/motion`、`motion-lab` 的动效组件暂未收编，门禁只统计不拦截。

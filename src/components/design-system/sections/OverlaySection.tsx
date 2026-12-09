@@ -8,6 +8,7 @@
  * 它演示出来的开合表现归 AppDialog 管，不是裸 Radix 原语的默认行为。
  */
 import { useState } from 'react'
+import { Copy, Pencil, Trash2 } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,7 +30,16 @@ import {
 } from '@/components/ui'
 import AppDialog from '@/components/ui/AppDialog'
 import Tooltip from '@/components/ui/Tooltip'
+import { useContextMenu, type ContextMenuItem } from '@/components/ui/ContextMenu'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/shadcn'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/shadcn/dropdown-menu'
 import { Separator } from '@/components/ui/shadcn/separator'
 import { cn } from '@/lib/utils'
 import { DsRow, DsSection, ShowcaseItem } from '../ShowcaseItem'
@@ -39,6 +49,8 @@ import { getDsComponent } from '../registry'
 const ITEMS = {
   popover: getDsComponent('popover')!,
   tooltip: getDsComponent('tooltip')!,
+  dropdownMenu: getDsComponent('dropdown-menu')!,
+  contextMenu: getDsComponent('context-menu')!,
   dialog: getDsComponent('dialog')!,
   alertDialog: getDsComponent('alert-dialog')!,
   confirmDialog: getDsComponent('confirm-dialog')!,
@@ -51,6 +63,8 @@ export default function OverlaySection() {
     <DsSection id="overlay" title="浮层" hint="弹窗、气泡、提示：临时覆盖在页面之上。展示页里全部默认关闭，点按钮才会出现。">
       <PopoverDemo item={ITEMS.popover} />
       <TooltipDemo item={ITEMS.tooltip} />
+      <DropdownMenuDemo item={ITEMS.dropdownMenu} />
+      <ContextMenuDemo item={ITEMS.contextMenu} />
       <DialogDemo item={ITEMS.dialog} />
       <AlertDialogDemo item={ITEMS.alertDialog} />
       <ConfirmDialogDemo item={ITEMS.confirmDialog} />
@@ -103,6 +117,71 @@ function TooltipDemo({ item }: { item: NonNullable<ReturnType<typeof getDsCompon
             <Button variant="outline" size="sm">{place.label}</Button>
           </Tooltip>
         ))}
+      </DsRow>
+    </ShowcaseItem>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* 菜单：点击触发的下拉菜单，以及跟随指针的右键菜单                        */
+/* ------------------------------------------------------------------ */
+
+/*
+ * 下拉菜单挂在按钮上，位置由原语自己算；右键菜单跟的是指针坐标，
+ * 全应用只有 App 根部挂的那一个 ContextMenuProvider，这里直接用它，
+ * 不再套第二层，否则两套菜单会抢同一个右键事件。
+ */
+function DropdownMenuDemo({ item }: { item: NonNullable<ReturnType<typeof getDsComponent>> }) {
+  const [last, setLast] = useState('未选择')
+  return (
+    <ShowcaseItem item={item}>
+      <DsRow label={`点击触发，最近选择：${last}`}>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm">打开菜单</Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuLabel>记录操作</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setLast('复制')}>
+              <Copy className="size-3.5" /> 复制
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setLast('重命名')}>
+              <Pencil className="size-3.5" /> 重命名
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setLast('删除')}>
+              <Trash2 className="size-3.5" /> 删除
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </DsRow>
+    </ShowcaseItem>
+  )
+}
+
+function ContextMenuDemo({ item }: { item: NonNullable<ReturnType<typeof getDsComponent>> }) {
+  const { openContextMenu } = useContextMenu()
+  const [last, setLast] = useState('未触发')
+  const items: ContextMenuItem[] = [
+    { id: 'copy', label: '复制', icon: <Copy className="size-3.5" />, onSelect: () => setLast('复制') },
+    { id: 'rename', label: '重命名', icon: <Pencil className="size-3.5" />, onSelect: () => setLast('重命名') },
+    { id: 'sep', separator: true },
+    { id: 'delete', label: '删除', icon: <Trash2 className="size-3.5" />, danger: true, onSelect: () => setLast('删除') },
+  ]
+  return (
+    <ShowcaseItem item={item}>
+      <DsRow label={`右键触发，最近选择：${last}`}>
+        <Button
+          variant="outline"
+          size="sm"
+          onContextMenu={(event) => {
+            event.preventDefault()
+            openContextMenu(event, items)
+          }}
+        >
+          在此右键
+        </Button>
       </DsRow>
     </ShowcaseItem>
   )
