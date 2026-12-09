@@ -255,6 +255,11 @@ export const useUiPrefsStore = create<UiPrefsState>()(
               (n): n is string => typeof n === "string" && n.length > 0,
             )
           : current.enabledAiAppTools;
+        // 存档里没有的新增只读工具（read_config）补进去：它默认开，老存档不该把它挡在外面。
+        // 空数组是用户主动「清空」，尊重原样，不补。（每次合并都会跑，取消勾选后重开又会被补回，是有意为之）
+        if (enabledAiAppTools.length > 0 && !enabledAiAppTools.includes("read_config")) {
+          enabledAiAppTools.push("read_config");
+        }
         return {
           ...current,
           ...adopted,

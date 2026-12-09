@@ -14,6 +14,7 @@ import { useCalendarStore } from '../../store/calendarStore'
 import { useMarketBoardStore } from '../../store/marketBoardStore'
 import type { AiAppToolDefinition, AiAppToolExecuteResult } from './types'
 import { DEV_TOOL_HANDLERS } from './handlersDevTools'
+import { CONFIG_TOOL_HANDLERS } from './handlersConfig'
 
 function asString(v: unknown, fallback = ''): string {
   return typeof v === 'string' ? v.trim() : fallback
@@ -608,4 +609,5 @@ export const APP_TOOL_HANDLERS: AiAppToolDefinition[] = [
   marketPortfolio,
   ...DEV_TOOL_HANDLERS,
   ...AI_JUDGE_HANDLERS,
+  ...CONFIG_TOOL_HANDLERS,
 ]

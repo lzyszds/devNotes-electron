@@ -48,9 +48,16 @@ export function buildAppToolsSystemHint(enabledNames?: string[] | null): string 
   const enabled = resolveEnabled(enabledNames)
   if (!enabled.length) return ''
   const lines = enabled.map((t) => `- ${t.name}（${t.label}）：${t.description}`)
-  const extra = enabled.some((t) => t.name === 'market_portfolio')
-    ? '\n涉及持仓规划时：先调用 market_portfolio 拿真实仓位，再给分步建议；明确这是分析而非下单指令，并提示风险。'
-    : ''
+  const extra = [
+    enabled.some((t) => t.name === 'market_portfolio')
+      ? '涉及持仓规划时：先调用 market_portfolio 拿真实仓位，再给分步建议；明确这是分析而非下单指令，并提示风险。'
+      : '',
+    enabled.some((t) => t.name === 'manage_proxy' || t.name === 'update_ai_config')
+      ? '涉及改配置时：先 read_config 读现状（策略组 tag / 节点 id / 规则 id 以读到的为准），把要改的内容讲清楚并得到用户同意后，再带 confirm=true 调用写入工具；不要把配置里的密钥原文复述给用户。'
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
   return [
     '【应用内工具】你可以直接调用本应用提供的、用户已勾选的工具获取实时数据或生成产物，不要凭空编造行情、持仓、天气、IP 归属等信息。',
     '当前可用工具：',

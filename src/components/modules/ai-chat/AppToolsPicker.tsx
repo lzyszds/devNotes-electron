@@ -18,6 +18,7 @@ import {
   APP_TOOL_GROUPS,
   DEFAULT_ENABLED_APP_TOOLS,
   allCatalogToolNames,
+  safeCatalogToolNames,
 } from '../../../utils/aiAppTools/catalog'
 import { getAppTool } from '../../../utils/aiAppTools'
 import { ComposerTextButton } from './ChatThreadView'
@@ -88,7 +89,8 @@ export const AppToolsPicker: FC = () => {
             <button
               type="button"
               className="text-ink-muted hover:text-ink cursor-pointer"
-              onClick={() => setEnabled([...allNames])}
+              title="勾选除「本地配置」写入类以外的全部工具"
+              onClick={() => setEnabled(safeCatalogToolNames())}
             >
               全选
             </button>
@@ -107,6 +109,7 @@ export const AppToolsPicker: FC = () => {
             <div key={group.id} className="mb-2 last:mb-0">
               <div className="px-1.5 py-1 text-[10px] font-semibold tracking-wider text-ink-muted uppercase">
                 {group.label}
+                {group.mutating && <span className="ml-1 font-normal normal-case">· 写入需确认</span>}
               </div>
               <div className="flex flex-col gap-0.5">
                 {group.items.map((item) => {

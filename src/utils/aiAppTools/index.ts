@@ -19,6 +19,7 @@ export {
   APP_TOOL_GROUPS,
   DEFAULT_ENABLED_APP_TOOLS,
   allCatalogToolNames,
+  safeCatalogToolNames,
   type AppToolGroup,
   type AppToolGroupId,
 } from './catalog'
