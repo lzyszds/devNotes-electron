@@ -7,26 +7,12 @@
  */
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
-import {
-  Button,
-  CountUp,
-  NoteCard,
-  ToolHistoryOverlay,
-  VirtualList,
-  type NoteVariant,
-} from '@/components/ui'
+import { Button, CountUp, NoteCard, ToolHistoryOverlay, VirtualList, type NoteVariant } from '@/components/ui'
 import { DataTable } from '@/components/ui/data-table'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { HistoryItem } from '@/hooks/useToolHistory'
 import { DS_COMPONENTS, type DsComponent } from '../registry'
-import { DsRow, DsSection, ShowcaseItem } from '../ShowcaseItem'
+import { DsItem, DsRow, DsSection } from '../ShowcaseItem'
 
 const items = DS_COMPONENTS.filter((item) => item.group === 'data')
 
@@ -62,30 +48,34 @@ const TABLE_ROWS = [
 
 function TableDemo({ item }: { item: DsComponent }) {
   return (
-    <ShowcaseItem item={item} stacked>
-      <DsRow label="三列工具使用记录">
-        <div className="w-full overflow-x-auto rounded-md border border-line-soft">
-          <Table className="text-xs">
-            <TableHeader>
-              <TableRow className="border-line-soft hover:bg-transparent">
-                <TableHead className="h-8 px-3 text-ink-muted">工具</TableHead>
-                <TableHead className="h-8 px-3 text-right text-ink-muted">使用次数</TableHead>
-                <TableHead className="h-8 px-3 text-ink-muted">最近使用</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {TABLE_ROWS.map((row) => (
-                <TableRow key={row.tool} className="border-line-soft">
-                  <TableCell className="px-3 py-2 text-ink">{row.tool}</TableCell>
-                  <TableCell className="px-3 py-2 text-right tabular-nums text-ink-2">{row.runs}</TableCell>
-                  <TableCell className="px-3 py-2 text-ink-muted">{row.last}</TableCell>
+    <DsItem
+      item={item}
+      stacked
+      body={() => (
+        <DsRow label="三列工具使用记录">
+          <div className="w-full overflow-x-auto rounded-md border border-line-soft">
+            <Table className="text-xs">
+              <TableHeader>
+                <TableRow className="border-line-soft hover:bg-transparent">
+                  <TableHead className="h-8 px-3 text-ink-muted">工具</TableHead>
+                  <TableHead className="h-8 px-3 text-right text-ink-muted">使用次数</TableHead>
+                  <TableHead className="h-8 px-3 text-ink-muted">最近使用</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      </DsRow>
-    </ShowcaseItem>
+              </TableHeader>
+              <TableBody>
+                {TABLE_ROWS.map((row) => (
+                  <TableRow key={row.tool} className="border-line-soft">
+                    <TableCell className="px-3 py-2 text-ink">{row.tool}</TableCell>
+                    <TableCell className="px-3 py-2 text-right tabular-nums text-ink-2">{row.runs}</TableCell>
+                    <TableCell className="px-3 py-2 text-ink-muted">{row.last}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </DsRow>
+      )}
+    />
   )
 }
 
@@ -138,19 +128,23 @@ function DataTableDemo({ item }: { item: DsComponent }) {
     [],
   )
   return (
-    <ShowcaseItem item={item} stacked>
-      <DsRow label="maxHeight 240px，六行示例数据">
-        <div className="w-full overflow-hidden rounded-md border border-line-soft bg-sheet">
-          <DataTable
-            columns={columns}
-            data={DATA_TABLE_ROWS}
-            getRowId={(row) => row.id}
-            maxHeight={240}
-            estimateRowHeight={36}
-          />
-        </div>
-      </DsRow>
-    </ShowcaseItem>
+    <DsItem
+      item={item}
+      stacked
+      body={() => (
+        <DsRow label="maxHeight 240px，六行示例数据">
+          <div className="w-full overflow-hidden rounded-md border border-line-soft bg-sheet">
+            <DataTable
+              columns={columns}
+              data={DATA_TABLE_ROWS}
+              getRowId={(row) => row.id}
+              maxHeight={240}
+              estimateRowHeight={36}
+            />
+          </div>
+        </DsRow>
+      )}
+    />
   )
 }
 
@@ -168,17 +162,21 @@ const NOTE_VARIANTS: { variant: NoteVariant; title: string; body: string }[] = [
 
 function NoteCardDemo({ item }: { item: DsComponent }) {
   return (
-    <ShowcaseItem item={item} stacked>
-      <DsRow label="variant 取自语义而不是装饰" className="w-full">
-        <div className="grid w-full gap-2 sm:grid-cols-2">
-          {NOTE_VARIANTS.map((note) => (
-            <NoteCard key={note.variant} variant={note.variant} title={note.title}>
-              {note.body}
-            </NoteCard>
-          ))}
-        </div>
-      </DsRow>
-    </ShowcaseItem>
+    <DsItem
+      item={item}
+      stacked
+      body={() => (
+        <DsRow label="variant 取自语义而不是装饰" className="w-full">
+          <div className="grid w-full gap-2 sm:grid-cols-2">
+            {NOTE_VARIANTS.map((note) => (
+              <NoteCard key={note.variant} variant={note.variant} title={note.title}>
+                {note.body}
+              </NoteCard>
+            ))}
+          </div>
+        </DsRow>
+      )}
+    />
   )
 }
 
@@ -196,24 +194,29 @@ function HistoryDemo({ item }: { item: DsComponent }) {
   const [open, setOpen] = useState(false)
   const [history, setHistory] = useState(HISTORY_ITEMS)
   return (
-    <ShowcaseItem item={item}>
-      <DsRow label="点开看看：列表、搜索、单条删除、清空确认">
-        <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
-          打开最近记录
-        </Button>
-        <span className="text-xs text-faint">共 {history.length} 条</span>
-      </DsRow>
-      <ToolHistoryOverlay<string>
-        open={open}
-        onClose={() => setOpen(false)}
-        title="最近翻译"
-        items={history}
-        onClear={() => setHistory([])}
-        onPick={() => setOpen(false)}
-        onDelete={(id) => setHistory((prev) => prev.filter((entry) => entry.id !== id))}
-        emptyText="暂无历史记录"
-      />
-    </ShowcaseItem>
+    <DsItem
+      item={item}
+      body={() => (
+        <>
+          <DsRow label="点开看看：列表、搜索、单条删除、清空确认">
+            <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+              打开最近记录
+            </Button>
+            <span className="text-xs text-faint">共 {history.length} 条</span>
+          </DsRow>
+          <ToolHistoryOverlay<string>
+            open={open}
+            onClose={() => setOpen(false)}
+            title="最近翻译"
+            items={history}
+            onClear={() => setHistory([])}
+            onPick={() => setOpen(false)}
+            onDelete={(id) => setHistory((prev) => prev.filter((entry) => entry.id !== id))}
+            emptyText="暂无历史记录"
+          />
+        </>
+      )}
+    />
   )
 }
 
@@ -227,26 +230,29 @@ function CountUpDemo({ item }: { item: DsComponent }) {
   const [step, setStep] = useState(1)
   const value = COUNT_STEPS[step]
   return (
-    <ShowcaseItem item={item}>
-      <DsRow label="千分位格式，点按钮换目标值">
-        <div className="flex items-baseline gap-2">
-          <CountUp
-            value={value}
-            format={(n) => Math.round(n).toLocaleString('zh-CN')}
-            className="text-xl font-semibold tabular-nums text-ink"
-          />
-          <span className="text-xs text-ink-muted">次调用</span>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setStep((prev) => (prev + 1) % COUNT_STEPS.length)}
-        >
-          换一个数
-        </Button>
-      </DsRow>
-    </ShowcaseItem>
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="千分位格式，点按钮换目标值">
+          <div className="flex items-baseline gap-2">
+            <CountUp
+              value={value}
+              format={(n) => Math.round(n).toLocaleString('zh-CN')}
+              className="text-xl font-semibold tabular-nums text-ink"
+            />
+            <span className="text-xs text-ink-muted">次调用</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setStep((prev) => (prev + 1) % COUNT_STEPS.length)}
+          >
+            换一个数
+          </Button>
+        </DsRow>
+      )}
+    />
   )
 }
 
@@ -262,23 +268,27 @@ const VIRTUAL_ROWS = Array.from({ length: 200 }, (_, index) => ({
 
 function VirtualListDemo({ item }: { item: DsComponent }) {
   return (
-    <ShowcaseItem item={item} stacked>
-      <DsRow label="200 行，只渲染可视窗口；行高固定 32px" className="w-full">
-        <div className="w-full rounded-md border border-line-soft bg-sheet">
-          <VirtualList
-            items={VIRTUAL_ROWS}
-            rowHeight={32}
-            getRowKey={(row) => row.id}
-            className="h-[192px]"
-            renderRow={(row) => (
-              <div className="flex h-full items-center gap-3 border-b border-line-soft px-3 text-xs">
-                <span className="w-10 shrink-0 text-right tabular-nums text-faint">{row.rank}</span>
-                <span className="truncate text-ink-2">{row.name}</span>
-              </div>
-            )}
-          />
-        </div>
-      </DsRow>
-    </ShowcaseItem>
+    <DsItem
+      item={item}
+      stacked
+      body={() => (
+        <DsRow label="200 行，只渲染可视窗口；行高固定 32px" className="w-full">
+          <div className="w-full rounded-md border border-line-soft bg-sheet">
+            <VirtualList
+              items={VIRTUAL_ROWS}
+              rowHeight={32}
+              getRowKey={(row) => row.id}
+              className="h-[192px]"
+              renderRow={(row) => (
+                <div className="flex h-full items-center gap-3 border-b border-line-soft px-3 text-xs">
+                  <span className="w-10 shrink-0 text-right tabular-nums text-faint">{row.rank}</span>
+                  <span className="truncate text-ink-2">{row.name}</span>
+                </div>
+              )}
+            />
+          </div>
+        </DsRow>
+      )}
+    />
   )
 }
