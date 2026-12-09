@@ -1,0 +1,292 @@
+/*
+ * InlineConfirm —— 三态弹簧形变确认胶囊（idle -> armed -> confirmed -> idle）。
+ *
+ * 严格遵循以下动效与令牌约束：
+ * - 颜色全部走 --s-* 语义变量（明/暗两套 stage 均成立），阴影用 rgba(var(--s-shadow), ...)；
+ * - 物理曲线：--ease（位移与出场）、--spring（带过冲的弹性确认）、--snappy（干脆落点）；
+ * - 动效只驱动 transform / opacity / filter: blur()，状态变形 420ms，微交互 220–280ms；
+ * - 完整尊重 prefers-reduced-motion。
+ */
+:root {
+  --s-bg: var(--cf-desk, #F2F4F8);
+  --s-surface: var(--cf-sheet, #FFFFFF);
+  --s-fg: var(--cf-ink, #11151C);
+  --s-fg-muted: var(--cf-muted, #5B6474);
+  --s-border: var(--cf-line, rgba(17, 21, 28, 0.08));
+  --s-shadow: 17, 21, 28;
+  --s-ok: var(--cf-jade, #1F7A68);
+  --s-danger: var(--cf-danger, #D1453B);
+  --s-warn: var(--cf-ochre, #9A6A14);
+  --s-info: var(--cf-accent, #3B5BD9);
+
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --snappy: cubic-bezier(0.2, 0, 0, 1);
+}
+
+.dark,
+[data-stage="dark"] {
+  --s-bg: #141518;
+  --s-surface: #1E2026;
+  --s-fg: #F3F4F6;
+  --s-fg-muted: #9CA3AF;
+  --s-border: rgba(255, 255, 255, 0.12);
+  --s-shadow: 0, 0, 0;
+  --s-ok: #34D399;
+  --s-danger: #F87171;
+  --s-warn: #FBBF24;
+  --s-info: #60A5FA;
+}
+
+/* 外层胶囊壳：只做平滑色彩/边框/投影与弹性宽度形变 */
+.ic-shell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--s-danger) 24%, var(--s-border));
+  background: var(--s-surface);
+  color: var(--s-danger);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.65) inset,
+    0 2px 8px -2px rgba(var(--s-shadow), 0.10);
+  overflow: hidden;
+  vertical-align: middle;
+  transition:
+    width 420ms var(--spring),
+    background-color 320ms var(--ease),
+    border-color 320ms var(--ease),
+    box-shadow 320ms var(--ease),
+    transform 220ms var(--snappy);
+}
+
+.ic-shell[data-phase="idle"]:hover {
+  border-color: color-mix(in srgb, var(--s-danger) 40%, var(--s-border));
+  background: color-mix(in srgb, var(--s-danger) 7%, var(--s-surface));
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.7) inset,
+    0 6px 16px -6px rgba(var(--s-shadow), 0.16);
+}
+
+.ic-shell[data-phase="armed"] {
+  border-color: color-mix(in srgb, var(--s-danger) 38%, var(--s-border));
+  background: color-mix(in srgb, var(--s-danger) 10%, var(--s-surface));
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.5) inset,
+    0 10px 24px -10px color-mix(in srgb, var(--s-danger) 42%, transparent),
+    0 2px 6px -2px rgba(var(--s-shadow), 0.10);
+}
+
+.ic-shell[data-phase="confirmed"] {
+  border-color: color-mix(in srgb, var(--s-ok) 38%, var(--s-border));
+  background: color-mix(in srgb, var(--s-ok) 12%, var(--s-surface));
+  color: var(--s-ok);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.5) inset,
+    0 10px 24px -10px color-mix(in srgb, var(--s-ok) 40%, transparent),
+    0 2px 6px -2px rgba(var(--s-shadow), 0.10);
+  animation: ic-confirm-pop 420ms var(--spring);
+}
+
+.ic-shell[data-disabled="true"] {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+@keyframes ic-confirm-pop {
+  0% { transform: scale(0.95); }
+  55% { transform: scale(1.035); }
+  100% { transform: scale(1); }
+}
+
+/* 三态叠层舞台：同一位置景深切换（transform + opacity + blur），绝不卸载导致硬切 */
+.ic-stage {
+  position: relative;
+  display: inline-grid;
+  align-items: center;
+  height: 100%;
+  width: 100%;
+}
+
+.ic-face {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  width: max-content;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(7px) scale(0.92);
+  filter: blur(4px);
+  transition:
+    opacity 240ms var(--ease),
+    transform 380ms var(--ease),
+    filter 260ms var(--ease);
+}
+
+.ic-face[data-active="true"] {
+  pointer-events: auto;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  filter: blur(0px);
+  transition:
+    opacity 260ms var(--ease),
+    transform 440ms var(--spring),
+    filter 280ms var(--ease);
+}
+
+/* 退出到上方的景深层次（idle -> armed 或 armed -> confirmed） */
+.ic-face[data-exit="up"] {
+  transform: translateY(-7px) scale(0.92);
+  filter: blur(4px);
+}
+
+/* 初始触发按钮 */
+.ic-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 13px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 180ms var(--snappy);
+}
+.ic-trigger:active {
+  transform: scale(0.96);
+}
+.ic-trigger:focus-visible {
+  outline: 2px solid var(--s-danger);
+  outline-offset: -3px;
+  border-radius: 999px;
+}
+
+/* 二次确认态内部布局 */
+.ic-armed-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  height: 100%;
+}
+
+.ic-confirm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--s-danger);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.28) inset,
+    0 3px 10px -3px color-mix(in srgb, var(--s-danger) 55%, transparent);
+  transition:
+    transform 200ms var(--spring),
+    filter 180ms var(--ease);
+}
+.ic-confirm-btn:hover {
+  filter: brightness(1.06);
+}
+.ic-confirm-btn:active {
+  transform: scale(0.93);
+}
+.ic-confirm-btn:focus-visible {
+  outline: 2px solid var(--s-fg);
+  outline-offset: 1px;
+}
+
+.ic-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--s-fg-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 180ms var(--ease),
+    color 180ms var(--ease),
+    transform 200ms var(--snappy);
+}
+.ic-cancel-btn:hover {
+  background: color-mix(in srgb, var(--s-fg) 8%, transparent);
+  color: var(--s-fg);
+}
+.ic-cancel-btn:active {
+  transform: scale(0.93);
+}
+.ic-cancel-btn:focus-visible {
+  outline: 2px solid var(--s-info);
+  outline-offset: 1px;
+}
+
+/* 确认完成态 + SVG 勾号描边弹出 */
+.ic-confirmed-body {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 13px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--s-ok);
+}
+
+.ic-check-svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.ic-check-path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 22;
+  stroke-dashoffset: 22;
+}
+.ic-face[data-active="true"] .ic-check-path {
+  animation: ic-draw-check 340ms var(--ease) 60ms forwards;
+}
+
+@keyframes ic-draw-check {
+  to { stroke-dashoffset: 0; }
+}
+
+/* 完整尊重系统减弱动态偏好：关闭位移、模糊与动画，保留最终态 */
+@media (prefers-reduced-motion: reduce) {
+  .ic-shell,
+  .ic-face,
+  .ic-trigger,
+  .ic-confirm-btn,
+  .ic-cancel-btn {
+    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transform: none !important;
+    filter: none !important;
+  }
+  .ic-face[data-active="true"] .ic-check-path {
+    animation: none !important;
+    stroke-dashoffset: 0;
+  }
+}

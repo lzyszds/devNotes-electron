@@ -90,7 +90,12 @@ function applyFrame(set: (partial: Partial<ProxyStore> | ((s: ProxyStore) => Par
   set((current) => {
     const next: Partial<ProxyStore> = {}
     if (frame.runtime) next.runtime = frame.runtime
-    if (frame.traffic) next.traffic = [...current.traffic, frame.traffic].slice(-TRAFFIC_LIMIT)
+    if (frame.traffic) {
+      // 序号变了说明主进程重开过一次运行（核心重启 / 重新订阅），旧曲线直接丢掉，不能接在新样本前面
+      const previous = current.traffic[current.traffic.length - 1]
+      const restarted = previous !== undefined && previous.run !== frame.traffic.run
+      next.traffic = [...(restarted ? [] : current.traffic), frame.traffic].slice(-TRAFFIC_LIMIT)
+    }
     if (frame.connections) next.connections = frame.connections
     if (frame.logs.length) next.logs = [...current.logs, ...frame.logs].slice(-LOG_LIMIT)
     if (frame.mitm.length) {
@@ -149,6 +154,8 @@ export const useProxyStore = create<ProxyStore>((set, get) => ({
 
   startSubscription() {
     if (unsubscribe) return unsubscribe
+    // 重新进入工作台时主进程会给一份新的运行序号；先清空，免得旧曲线挂在新会话前面
+    set({ traffic: [] })
     unsubscribe = onProxyEvent((event) => enqueue(event, set))
     void get().refresh().catch(() => set({ loaded: true }))
     return () => {
@@ -184,7 +191,12 @@ export const useProxyStore = create<ProxyStore>((set, get) => ({
 
   async testAllLatency() {
     if (get().testingAll) return
-    const nodes = get().config.nodes
+    const cfg = get().config
+    const profile = activeProfileOf(cfg)
+    const allowed = profile ? new Set(profile.subscriptionIds) : null
+    const nodes = allowed
+      ? cfg.nodes.filter((node) => node.sourceId === 'local' || allowed.has(node.sourceId))
+      : cfg.nodes
     if (nodes.length === 0) return
     set({ testingAll: true })
     // 用与策略组成员一致的 node-<id> tag：测速结果按 tag 回填，用 node.id 会对不上高亮
@@ -199,9 +211,17 @@ export const useProxyStore = create<ProxyStore>((set, get) => ({
         latency: { ...state.latency, [tag]: result?.ok ? { state: 'ok', ms: result.ms } : { state: 'fail' } },
       }))
     try {
-      // 主进程有批量接口就一次拿回全部；没有时退回前端限并发
+      // 主进程有批量接口就一次拿回全部；按节点顺序递进回填，触发波浪式数字翻转
       const batch = await getProxyWorkbench().testLatencyAll()
-      for (const [tag, result] of Object.entries(batch)) applyResult(tag, result)
+      const entries = Object.entries(batch)
+      const stepMs = entries.length > 0 ? Math.min(35, Math.max(12, Math.floor(600 / entries.length))) : 0
+      for (let i = 0; i < entries.length; i++) {
+        const [tag, result] = entries[i]
+        applyResult(tag, result)
+        if (i < entries.length - 1 && stepMs > 0) {
+          await new Promise((resolve) => window.setTimeout(resolve, stepMs))
+        }
+      }
     } catch {
       const queue = [...tags]
       const worker = async () => {

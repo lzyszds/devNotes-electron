@@ -4,7 +4,7 @@ import { useToolDirty } from '../../utils/toolDirtyBus'
 import { Check, File as FileIcon, KeyRound, ShieldCheck, ShieldX, TriangleAlert, X } from 'lucide-react'
 import {
   BODY_TEXTAREA,
-  BTN,
+  Button,
   META,
   SECTION_LABEL,
   Segmented,
@@ -348,7 +348,7 @@ export default function SignatureTool() {
                   sublabel="MESSAGE"
                   meta={mode === 'digest' ? '纯文本' : '原文不参与传输'}
                 />
-                <div className="flex-1 min-h-0 p-4 flex flex-col">
+                <div className="flex-1 min-h-0 p-2 flex flex-col">
                   <textarea
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
@@ -361,10 +361,6 @@ export default function SignatureTool() {
                     className={BODY_TEXTAREA}
                   />
                 </div>
-                <ToolCardFooter>
-                  <span className="font-mono">{message.length} 字符</span>
-                  <span className={META}>UTF-8</span>
-                </ToolCardFooter>
               </ToolCard>
             )}
 
@@ -397,7 +393,7 @@ export default function SignatureTool() {
                     title={mode === 'verify' ? '比对结果' : '签名结果'}
                     content={() =>
                       mode === 'verify' && verdict !== null
-                        ? `${verdict ? '✓ 一致，签名正确' : '✗ 不一致，签名不匹配'}\n\n${result}`
+                        ? `${verdict ? '一致，签名正确': '不一致，签名不匹配'}\n\n${result}`
                         : result
                     }
                     disabled={!result}
@@ -477,17 +473,17 @@ export default function SignatureTool() {
             </>
           }
         >
-          <button type="button" onClick={() => void run()} disabled={!canRun} className={BTN.primary}>
+          <Button variant="default" size="sm" onClick={() => void run()} disabled={!canRun}>
             {running ? '计算中…' : mode === 'verify' ? '比对签名' : mode === 'digest' ? '计算摘要' : '生成签名'}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={clearAll}
             disabled={!message && !file && !expected && !result}
-            className={BTN.secondary}
           >
             清空
-          </button>
+          </Button>
         </ToolActionBar>
       </div>
     </div>

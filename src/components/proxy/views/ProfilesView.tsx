@@ -5,10 +5,11 @@
  * upload + download 与 total，换算成剩余要多一次减法，还容易和到期时间混淆。
  */
 import { useState } from 'react'
-import { Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { BreathingEmptyState, Button, Input, Select, ToolCard, ToolCardHeader, iconButtonClass } from '@/components/ui'
+import { Check, Loader2, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { BreathingEmptyState, Button, Input, Select, Switch, ToolCard, ToolCardHeader, iconButtonClass } from '@/components/ui'
 import { confirmAction } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
+import { cn } from '@/lib/utils'
 import { getProxyWorkbench } from '@/platform/proxyWorkbench'
 import { activeProfileOf, useProxyStore } from '../useProxyStore'
 import ImportDialog from '../components/ImportDialog'
@@ -44,6 +45,8 @@ export default function ProfilesView() {
   const [syncingId, setSyncingId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [draftName, setDraftName] = useState('')
+  const [renamingProfile, setRenamingProfile] = useState(false)
+  const [profileRenameDraft, setProfileRenameDraft] = useState('')
 
   const profile = activeProfileOf(config)
 
@@ -96,6 +99,17 @@ export default function ProfilesView() {
     }
   }
 
+  const renameProfile = async () => {
+    if (!profile) return
+    const name = profileRenameDraft.trim()
+    if (!name || name === profile.name) {
+      setRenamingProfile(false)
+      return
+    }
+    const ok = await run(() => getProxyWorkbench().updateProfile(profile.id, { name }), `配置已重命名为「${name}」`)
+    if (ok) setRenamingProfile(false)
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-0.5 pb-6 [scrollbar-gutter:stable]">
       <ToolCard fill={false}>
@@ -115,31 +129,106 @@ export default function ProfilesView() {
           }
         />
         <div className="space-y-3 p-4">
-          <Select
-            value={config.activeProfileId}
-            options={config.profiles.map((item) => ({ value: item.id, label: item.name }))}
-            onChange={(id) => void run(() => getProxyWorkbench().setActiveProfile(id), '已切换配置')}
-            placeholder="选择配置"
-            disabled={config.profiles.length === 0}
-            size="sm"
-          />
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <Select
+                value={config.activeProfileId}
+                options={config.profiles.map((item) => ({ value: item.id, label: item.name }))}
+                onChange={(id) => {
+                  setRenamingProfile(false)
+                  void run(() => getProxyWorkbench().setActiveProfile(id), '已切换配置')
+                }}
+                placeholder="选择配置"
+                disabled={config.profiles.length === 0}
+                size="sm"
+              />
+            </div>
+            {profile && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 shrink-0 px-2.5 text-[12.5px]"
+                onClick={() => {
+                  setRenamingProfile((open) => !open)
+                  setProfileRenameDraft(profile.name)
+                }}
+              >
+                <Pencil size={13} />
+                重命名
+              </Button>
+            )}
+          </div>
+          {renamingProfile && profile && (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault()
+                void renameProfile()
+              }}
+              className="flex items-center gap-2"
+            >
+              <Input
+                autoFocus
+                value={profileRenameDraft}
+                onChange={(event) => setProfileRenameDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') setRenamingProfile(false)
+                }}
+                placeholder="输入新的配置档名称"
+                className="h-9 text-[13px]"
+              />
+              <Button
+                type="submit"
+                size="sm"
+                className="h-9 shrink-0 px-3.5 text-[13px]"
+                disabled={busy || !profileRenameDraft.trim()}
+              >
+                保存
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 shrink-0 px-3 text-[13px]"
+                onClick={() => setRenamingProfile(false)}
+              >
+                取消
+              </Button>
+            </form>
+          )}
           {creating && (
             <form
               onSubmit={(event) => {
                 event.preventDefault()
                 void createProfile()
               }}
-              className="flex items-center gap-2.5"
+              className="flex items-center gap-2"
             >
-              <Input value={draftName} onChange={(event) => setDraftName(event.target.value)} placeholder="新配置名称" className="h-9 text-[13px]" />
+              <Input
+                autoFocus
+                value={draftName}
+                onChange={(event) => setDraftName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') setCreating(false)
+                }}
+                placeholder="输入新配置名称"
+                className="h-9 text-[13px]"
+              />
               <Button
                 type="submit"
-                variant="outline"
                 size="sm"
-                className="h-9 shrink-0 border-cobalt/30 bg-cobalt px-4 text-[13px] text-white hover:brightness-[0.97]"
+                className="h-9 shrink-0 px-3.5 text-[13px]"
                 disabled={busy || !draftName.trim()}
               >
                 创建
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 shrink-0 px-3 text-[13px]"
+                onClick={() => setCreating(false)}
+              >
+                取消
               </Button>
             </form>
           )}
@@ -197,27 +286,56 @@ export default function ProfilesView() {
           />
         ) : (
           <div className="space-y-3">
-            {config.subscriptions.map((sub) => (
-              <SubscriptionCard
-                key={sub.id}
-                sub={sub}
-                syncing={syncingId === sub.id}
-                onSync={() => void sync(sub)}
-                onRemove={() => void removeSubscription(sub)}
-                onChangeHours={(hours) =>
-                  void run(
-                    () => getProxyWorkbench().updateSubscription(sub.id, { autoUpdateHours: hours }),
-                    '自动更新周期已修改',
-                  )
-                }
-              />
-            ))}
+            {config.subscriptions.map((sub) => {
+              const enabled = profile ? profile.subscriptionIds.includes(sub.id) : true
+              return (
+                <SubscriptionCard
+                  key={sub.id}
+                  sub={sub}
+                  enabled={enabled}
+                  syncing={syncingId === sub.id}
+                  onToggleEnabled={(checked) => {
+                    if (!profile) return
+                    const nextIds = checked
+                      ? Array.from(new Set([...profile.subscriptionIds, sub.id]))
+                      : profile.subscriptionIds.filter((id) => id !== sub.id)
+                    void run(
+                      () => getProxyWorkbench().updateProfile(profile.id, { subscriptionIds: nextIds }),
+                      checked ? `已为「${profile.name}」启用订阅` : `已从「${profile.name}」停用订阅`,
+                    )
+                  }}
+                  onSync={() => void sync(sub)}
+                  onRemove={() => void removeSubscription(sub)}
+                  onRename={(nextName) =>
+                    void run(() => getProxyWorkbench().updateSubscription(sub.id, { name: nextName }), `订阅已重命名为「${nextName}」`)
+                  }
+                  onChangeHours={(hours) =>
+                    void run(
+                      () => getProxyWorkbench().updateSubscription(sub.id, { autoUpdateHours: hours }),
+                      '自动更新周期已修改',
+                    )
+                  }
+                  onDismissError={() =>
+                    void getProxyWorkbench()
+                      .updateSubscription(sub.id, { lastError: '' })
+                      .then(() => refreshConfig())
+                      .catch(() => undefined)
+                  }
+                />
+              )
+            })}
           </div>
         )}
       </section>
 
       <p className="text-[13px] text-ink-muted">
-        本地手动节点 {config.nodes.filter((node) => node.sourceId === 'local').length} 个 · 全部节点 {config.nodes.length} 个
+        当前配置已启用{' '}
+        {
+          config.nodes.filter(
+            (node) => node.sourceId === 'local' || (profile ? profile.subscriptionIds.includes(node.sourceId) : true),
+          ).length
+        }{' '}
+        个节点 · 本地手动 {config.nodes.filter((node) => node.sourceId === 'local').length} 个 · 全部订阅共 {config.nodes.length} 个
       </p>
 
       <ImportDialog
@@ -226,7 +344,13 @@ export default function ProfilesView() {
         busy={busy}
         onAddSubscription={(input) =>
           run(
-            () => getProxyWorkbench().addSubscription({ url: input.url, name: input.name || undefined, format: input.format }),
+            () =>
+              getProxyWorkbench().addSubscription({
+                url: input.url,
+                name: input.name || undefined,
+                format: input.format,
+                autoUpdateHours: input.autoUpdateHours,
+              }),
             '订阅已添加',
           )
         }
@@ -238,31 +362,93 @@ export default function ProfilesView() {
 
 function SubscriptionCard({
   sub,
+  enabled,
   syncing,
+  onToggleEnabled,
   onSync,
   onRemove,
+  onRename,
   onChangeHours,
+  onDismissError,
 }: {
   sub: SubscriptionSource
+  enabled: boolean
   syncing: boolean
+  onToggleEnabled: (enabled: boolean) => void
   onSync: () => void
   onRemove: () => void
+  onRename: (name: string) => void
   onChangeHours: (hours: number) => void
+  onDismissError: () => void
 }) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(sub.name)
   const traffic = sub.traffic
   const used = traffic ? traffic.uploadBytes + traffic.downloadBytes : 0
   const percent = traffic && traffic.totalBytes > 0 ? Math.min(100, (used / traffic.totalBytes) * 100) : null
   const expired = traffic?.expireAt ? traffic.expireAt < Date.now() : false
 
+  const commitRename = () => {
+    const next = draft.trim()
+    setEditing(false)
+    if (next && next !== sub.name) onRename(next)
+  }
+
   return (
-    <div className="rounded-xl border border-line bg-glass px-4 py-3.5">
-      <div className="flex items-center gap-2.5">
-        <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{sub.name || '未命名订阅'}</span>
+    <div className={cn('rounded-xl border border-line bg-glass px-4 py-3.5 transition-opacity', !enabled && 'opacity-65')}>
+      <div className="flex items-center gap-2">
+        <Switch
+          checked={enabled}
+          onChange={onToggleEnabled}
+          aria-label={enabled ? `从当前配置停用 ${sub.name || '订阅'}` : `在当前配置启用 ${sub.name || '订阅'}`}
+        />
+        {editing ? (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              commitRename()
+            }}
+            className="flex min-w-0 flex-1 items-center gap-1.5"
+          >
+            <Input
+              autoFocus
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setEditing(false)
+              }}
+              placeholder="输入订阅名称"
+              className="h-7 flex-1 text-[13px]"
+            />
+            <button type="submit" aria-label="保存订阅名称" className={iconButtonClass('neutral')}>
+              <Check size={14} className="text-jade" />
+            </button>
+            <button type="button" aria-label="取消重命名" onClick={() => setEditing(false)} className={iconButtonClass('neutral')}>
+              <X size={14} />
+            </button>
+          </form>
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            <span className="truncate text-[14px] font-semibold text-ink">{sub.name || '未命名订阅'}</span>
+            <button
+              type="button"
+              aria-label={`重命名 ${sub.name || '订阅'}`}
+              title="重命名订阅"
+              onClick={() => {
+                setDraft(sub.name)
+                setEditing(true)
+              }}
+              className={iconButtonClass('neutral')}
+            >
+              <Pencil size={13} />
+            </button>
+          </div>
+        )}
         <span className="shrink-0 text-[12px] text-ink-muted tabular-nums">{sub.nodeCount} 节点</span>
-        <button type="button" aria-label="立即同步" onClick={onSync} disabled={syncing} className={iconButtonClass('neutral')}>
+        <button type="button" aria-label="立即同步" title="立即同步" onClick={onSync} disabled={syncing} className={iconButtonClass('neutral')}>
           {syncing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
         </button>
-        <button type="button" aria-label="删除订阅" onClick={onRemove} className={iconButtonClass('danger')}>
+        <button type="button" aria-label="删除订阅" title="删除订阅" onClick={onRemove} className={iconButtonClass('danger')}>
           <Trash2 size={14} />
         </button>
       </div>
@@ -285,14 +471,32 @@ function SubscriptionCard({
       )}
 
       <div className="mt-3 flex items-center justify-between gap-3">
-        <span className="text-[13px] text-ink-muted">
-          {sub.lastSyncedAt ? `上次同步 ${formatDate(sub.lastSyncedAt)}` : '尚未同步'}
-        </span>
-        <div className="w-32">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-[13px] text-ink-muted">
+            {sub.lastSyncedAt ? `上次同步 ${formatDate(sub.lastSyncedAt)}` : '尚未同步'}
+          </span>
+          {sub.lastError && (
+            <span
+              title={sub.lastError}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-wash px-2 py-0.5 text-[11px] font-medium text-ink-muted"
+            >
+              <span>同步失败</span>
+              <button
+                type="button"
+                aria-label="忽略失败提示"
+                title="清除提示"
+                onClick={onDismissError}
+                className="flex h-3.5 w-3.5 cursor-pointer items-center justify-center rounded-full text-faint transition-colors hover:bg-wash-strong hover:text-ink"
+              >
+                <X size={10} />
+              </button>
+            </span>
+          )}
+        </div>
+        <div className="w-32 shrink-0">
           <Select value={sub.autoUpdateHours} options={AUTO_UPDATE_OPTIONS} onChange={onChangeHours} size="sm" />
         </div>
       </div>
-      {sub.lastError && <p className="mt-2 text-[12.5px] leading-relaxed text-danger">{sub.lastError}</p>}
     </div>
   )
 }

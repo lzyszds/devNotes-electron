@@ -45,7 +45,8 @@ interface PortInspectResult {
   error?: string
 }
 
-type TrayTitleMode = 'dual' | 'mem_cpu' | 'equity' | 'pnl' | 'none'
+type TrayTitleMode = 'dual' | 'mem_cpu' | 'net' | 'equity' | 'pnl' | 'none'
+type TrayMetricKey = 'market' | 'mem_cpu' | 'net'
 
 /** 托盘状态显示配置（主进程持久化到 electron-store 的 tray-status 键） */
 interface TrayStatusConfig {
@@ -54,6 +55,8 @@ interface TrayStatusConfig {
   intervalSec: 5 | 10 | 30
   /** 状态栏标题挂字模式 */
   titleMode?: TrayTitleMode
+  /** 多选状态栏指标 */
+  metrics?: TrayMetricKey[]
   /** 是否在托盘右键菜单中显示行情与持仓收益 */
   showMarketInMenu?: boolean
 }
@@ -140,6 +143,26 @@ interface Window {
     ) => Promise<{ ok: boolean; reason?: string }>
     codesignElectronApp: () => Promise<{ ok: boolean; reason?: string }>
     getAppVersion: () => Promise<string>
+    /** 开机自启（macOS / Windows 登录项，仅桌面端支持） */
+    autoLaunchGet?: () => Promise<{
+      supported: boolean
+      openAtLogin: boolean
+      openAsHidden: boolean
+      isPackaged: boolean
+      ok?: boolean
+      error?: string
+    }>
+    autoLaunchSet?: (payload: {
+      openAtLogin: boolean
+      openAsHidden?: boolean
+    }) => Promise<{
+      supported: boolean
+      openAtLogin: boolean
+      openAsHidden: boolean
+      isPackaged: boolean
+      ok?: boolean
+      error?: string
+    }>
     /** 自动更新(可选,浏览器环境下不存在) */
     checkForUpdates?: () => Promise<unknown>
     installUpdate?: () => Promise<void>

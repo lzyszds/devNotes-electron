@@ -40,25 +40,31 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          {description && (
-            <AlertDialogDescription>{description}</AlertDialogDescription>
-          )}
-        </AlertDialogHeader>
-        <AlertDialogFooter>
+      <AlertDialogContent className="tray-outer gap-0">
+        <div className="tray-inner">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-[14px] font-bold text-ink">{title}</AlertDialogTitle>
+            {description && (
+              <AlertDialogDescription className="text-[12.5px] leading-relaxed text-ink-muted">{description}</AlertDialogDescription>
+            )}
+          </AlertDialogHeader>
+        </div>
+        <AlertDialogFooter className="tray-footer pt-2.5">
           {/* 破坏性操作默认把安全焦点放在「取消」按钮上，避免连按回车误删 */}
-          <AlertDialogCancel autoFocus={danger}>{cancelText}</AlertDialogCancel>
+          <AlertDialogCancel autoFocus={danger} className="mt-0 h-8 rounded-xl border-line bg-white/80 px-3.5 text-[12px] font-semibold text-ink-muted hover:bg-white hover:text-ink dark:bg-white/10 dark:hover:bg-white/15">
+            {cancelText}
+          </AlertDialogCancel>
           <AlertDialogAction
             onClick={onConfirm}
             className={cn(
-              danger &&
-                buttonVariants({
-                  variant: "destructive",
-                  size: "sm",
-                  className: "bg-rose-600 text-white border-rose-600 hover:bg-rose-700",
-                })
+              "h-8 rounded-xl px-4 text-[12px] font-semibold",
+              danger
+                ? buttonVariants({
+                    variant: "destructive",
+                    size: "sm",
+                    className: "h-8 rounded-xl bg-rose-600 px-4 text-white border-rose-600 hover:bg-rose-700",
+                  })
+                : "bg-[#1C1C1C] text-white hover:bg-[#1C1C1C]/90 dark:bg-white dark:text-[#1C1C1C]",
             )}
           >
             {confirmText}
@@ -130,25 +136,32 @@ export function ConfirmDialogHost() {
         if (!open) finish(false)
       }}
     >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{pending.title}</AlertDialogTitle>
-          {pending.description && (
-            <AlertDialogDescription>{pending.description}</AlertDialogDescription>
-          )}
-        </AlertDialogHeader>
-        <AlertDialogFooter>
+      <AlertDialogContent className="tray-outer gap-0">
+        <div className="tray-inner">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-[14px] font-bold text-ink">{pending.title}</AlertDialogTitle>
+            {pending.description && (
+              <AlertDialogDescription className="text-[12.5px] leading-relaxed text-ink-muted">
+                {pending.description}
+              </AlertDialogDescription>
+            )}
+          </AlertDialogHeader>
+        </div>
+        <AlertDialogFooter className="tray-footer pt-2.5">
           <AlertDialogCancel
             autoFocus={pending.danger ?? true}
             onClick={() => finish(false)}
+            className="mt-0 h-8 rounded-xl border-line bg-white/80 px-3.5 text-[12px] font-semibold text-ink-muted hover:bg-white hover:text-ink dark:bg-white/10 dark:hover:bg-white/15"
           >
             {pending.cancelText ?? pending.cancelLabel ?? "取消"}
           </AlertDialogCancel>
           <AlertDialogAction
             onClick={() => finish(true)}
             className={cn(
-              (pending.danger ?? true) &&
-                "bg-rose-600 text-white border-rose-600 hover:bg-rose-700"
+              "h-8 rounded-xl px-4 text-[12px] font-semibold",
+              (pending.danger ?? true)
+                ? "bg-rose-600 text-white border-rose-600 hover:bg-rose-700"
+                : "bg-[#1C1C1C] text-white hover:bg-[#1C1C1C]/90 dark:bg-white dark:text-[#1C1C1C]",
             )}
           >
             {pending.confirmText ?? pending.confirmLabel ?? "确定"}

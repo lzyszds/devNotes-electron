@@ -108,6 +108,20 @@ export const GROUP = {
   final: '🐟 漏网之鱼',
 } as const
 
+const REGION_NAME_MAP: Record<string, string> = {
+  HK: '香港', TW: '台湾', JP: '日本', SG: '新加坡', KR: '韩国', US: '美国',
+  UK: '英国', GB: '英国', DE: '德国', MY: '马来西亚', CA: '加拿大', AU: '澳洲',
+  FR: '法国', NL: '荷兰', RU: '俄罗斯', IN: '印度', TR: '土耳其', TH: '泰国',
+}
+
+/** 隐式地区自动测速组 tag（不占顶栏卡片，切到对应地区分类时作为首个卡片出现） */
+export function regionAutoTag(code: string): string {
+  const upper = code.toUpperCase()
+  return `⚡ ${REGION_NAME_MAP[upper] ?? upper}自动`
+}
+
+export const REGION_AUTO_ID_PREFIX = 'grp-region-'
+
 export const OUTBOUND_DIRECT = 'DIRECT'
 export const OUTBOUND_REJECT = 'REJECT'
 
@@ -117,7 +131,8 @@ export const DEFAULT_POLICY_GROUPS: PolicyGroup[] = [
     tag: GROUP.main,
     icon: '🚀',
     type: 'selector',
-    members: [GROUP.auto, GROUP.main /* 占位，编译时会展开为全部节点 */, OUTBOUND_DIRECT],
+    selected: GROUP.auto,
+    members: [GROUP.auto, GROUP.main /* 占位，编译时会展开为全部节点 */],
   },
   {
     id: 'grp-auto',
@@ -129,14 +144,76 @@ export const DEFAULT_POLICY_GROUPS: PolicyGroup[] = [
     interval: '5m',
     tolerance: 50,
   },
-  { id: 'grp-ai', tag: GROUP.ai, icon: '🤖', type: 'selector', members: [GROUP.main] },
-  { id: 'grp-stream', tag: GROUP.stream, icon: '🎬', type: 'selector', members: [GROUP.main] },
-  { id: 'grp-apple', tag: GROUP.apple, icon: '🍎', type: 'selector', members: [OUTBOUND_DIRECT] },
-  { id: 'grp-adblock', tag: GROUP.adblock, icon: '🛑', type: 'selector', members: [OUTBOUND_REJECT, OUTBOUND_DIRECT] },
-  { id: 'grp-final', tag: GROUP.final, icon: '🐟', type: 'selector', members: [GROUP.main, OUTBOUND_DIRECT] },
+  {
+    id: 'grp-ai',
+    tag: GROUP.ai,
+    icon: '🤖',
+    type: 'selector',
+    selected: GROUP.main,
+    members: [GROUP.main, GROUP.auto, OUTBOUND_DIRECT],
+  },
+  {
+    id: 'grp-stream',
+    tag: GROUP.stream,
+    icon: '🎬',
+    type: 'selector',
+    selected: GROUP.main,
+    members: [GROUP.main, GROUP.auto, OUTBOUND_DIRECT],
+  },
+  {
+    id: 'grp-apple',
+    tag: GROUP.apple,
+    icon: '🍎',
+    type: 'selector',
+    selected: OUTBOUND_DIRECT,
+    members: [OUTBOUND_DIRECT, GROUP.main, GROUP.auto],
+  },
+  {
+    id: 'grp-adblock',
+    tag: GROUP.adblock,
+    icon: '🛑',
+    type: 'selector',
+    selected: OUTBOUND_REJECT,
+    members: [OUTBOUND_REJECT, OUTBOUND_DIRECT],
+  },
+  {
+    id: 'grp-final',
+    tag: GROUP.final,
+    icon: '🐟',
+    type: 'selector',
+    selected: GROUP.main,
+    members: [GROUP.main, OUTBOUND_DIRECT],
+  },
 ]
 
-export const DEFAULT_CUSTOM_RULES: ProxyRule[] = []
+export const DEFAULT_CUSTOM_RULES: ProxyRule[] = [
+  // AI 服务：默认跟随主组，发现香港节点受限时可一键切到美国/日本组
+  { id: 'def-ai-openai', enabled: true, type: 'DOMAIN-SUFFIX', value: 'openai.com', target: GROUP.ai, comment: 'ChatGPT / OpenAI' },
+  { id: 'def-ai-chatgpt', enabled: true, type: 'DOMAIN-SUFFIX', value: 'chatgpt.com', target: GROUP.ai, comment: 'ChatGPT Web' },
+  { id: 'def-ai-oai-assets', enabled: true, type: 'DOMAIN-SUFFIX', value: 'oaistatic.com', target: GROUP.ai, comment: 'OpenAI 静态资源' },
+  { id: 'def-ai-oai-user', enabled: true, type: 'DOMAIN-SUFFIX', value: 'oaiusercontent.com', target: GROUP.ai, comment: 'OpenAI 文件资源' },
+  { id: 'def-ai-anthropic', enabled: true, type: 'DOMAIN-SUFFIX', value: 'anthropic.com', target: GROUP.ai, comment: 'Claude API' },
+  { id: 'def-ai-claude', enabled: true, type: 'DOMAIN-SUFFIX', value: 'claude.ai', target: GROUP.ai, comment: 'Claude Web' },
+  { id: 'def-ai-gemini', enabled: true, type: 'DOMAIN-SUFFIX', value: 'gemini.google.com', target: GROUP.ai, comment: 'Google Gemini' },
+  { id: 'def-ai-perplexity', enabled: true, type: 'DOMAIN-SUFFIX', value: 'perplexity.ai', target: GROUP.ai, comment: 'Perplexity' },
+  { id: 'def-ai-cursor', enabled: true, type: 'DOMAIN-SUFFIX', value: 'cursor.sh', target: GROUP.ai, comment: 'Cursor' },
+  // 流媒体
+  { id: 'def-stream-yt', enabled: true, type: 'DOMAIN-SUFFIX', value: 'youtube.com', target: GROUP.stream, comment: 'YouTube' },
+  { id: 'def-stream-googlevideo', enabled: true, type: 'DOMAIN-SUFFIX', value: 'googlevideo.com', target: GROUP.stream, comment: 'YouTube 视频流' },
+  { id: 'def-stream-nf', enabled: true, type: 'DOMAIN-SUFFIX', value: 'netflix.com', target: GROUP.stream, comment: 'Netflix' },
+  { id: 'def-stream-nflx', enabled: true, type: 'DOMAIN-SUFFIX', value: 'nflxvideo.net', target: GROUP.stream, comment: 'Netflix 视频流' },
+  { id: 'def-stream-disney', enabled: true, type: 'DOMAIN-SUFFIX', value: 'disneyplus.com', target: GROUP.stream, comment: 'Disney+' },
+  { id: 'def-stream-spotify', enabled: true, type: 'DOMAIN-SUFFIX', value: 'spotify.com', target: GROUP.stream, comment: 'Spotify' },
+  // Apple & 开发
+  { id: 'def-apple-com', enabled: true, type: 'DOMAIN-SUFFIX', value: 'apple.com', target: GROUP.apple, comment: 'Apple 服务' },
+  { id: 'def-apple-icloud', enabled: true, type: 'DOMAIN-SUFFIX', value: 'icloud.com', target: GROUP.apple, comment: 'iCloud' },
+  { id: 'def-dev-github', enabled: true, type: 'DOMAIN-SUFFIX', value: 'github.com', target: GROUP.apple, comment: 'GitHub' },
+  { id: 'def-dev-ghuser', enabled: true, type: 'DOMAIN-SUFFIX', value: 'githubusercontent.com', target: GROUP.apple, comment: 'GitHub Raw' },
+  // 广告拦截
+  { id: 'def-ad-doubleclick', enabled: true, type: 'DOMAIN-SUFFIX', value: 'doubleclick.net', target: GROUP.adblock, comment: '广告追踪' },
+  { id: 'def-ad-googlesyndication', enabled: true, type: 'DOMAIN-SUFFIX', value: 'googlesyndication.com', target: GROUP.adblock, comment: 'Google 广告' },
+  { id: 'def-ad-googleadservices', enabled: true, type: 'DOMAIN-SUFFIX', value: 'googleadservices.com', target: GROUP.adblock, comment: 'Google 广告服务' },
+]
 
 /* ---------------- 基础读写 ---------------- */
 
@@ -161,6 +238,13 @@ export function listNodes(store: Store): ProxyNode[] {
 
 export function listLocalNodes(store: Store): ProxyNode[] {
   return listNodes(store).filter((node) => node.sourceId === LOCAL_SOURCE_ID)
+}
+
+/** 仅返回当前配置档已启用订阅（以及本地手动导入）的节点 */
+export function filterNodesForProfile(nodes: ProxyNode[], profile?: ProxyProfile | null): ProxyNode[] {
+  if (!profile) return nodes
+  const allowed = new Set(profile.subscriptionIds ?? [])
+  return nodes.filter((node) => node.sourceId === LOCAL_SOURCE_ID || allowed.has(node.sourceId))
 }
 
 export function replaceNodes(store: Store, nodes: ProxyNode[]): void {
@@ -260,7 +344,7 @@ export function createProfile(store: Store, name: string): ProxyProfileRecord {
     subscriptionIds: listSubscriptions(store).map((sub) => sub.id),
     localNodeIds: listLocalNodes(store).map((node) => node.id),
     policyGroups: structuredClone(DEFAULT_POLICY_GROUPS),
-    customRules: [],
+    customRules: structuredClone(DEFAULT_CUSTOM_RULES),
     ruleSets: structuredClone(DEFAULT_RULESETS),
     dns: { ...DEFAULT_DNS },
     mitm: { ...DEFAULT_MITM },
@@ -295,12 +379,15 @@ export function upsertSubscription(store: Store, sub: SubscriptionSource): Subsc
   if (index >= 0) subs[index] = sub
   else subs.push(sub)
   store.set(KEYS.subscriptions, subs)
-  // 所有 Profile 都跟订阅池对齐，避免新订阅的节点在旧 Profile 里不可见
-  const profiles = listProfiles(store).map((profile) => ({
-    ...profile,
-    subscriptionIds: Array.from(new Set([...profile.subscriptionIds, sub.id])),
-  }))
-  if (profiles.length) store.set(KEYS.profiles, profiles)
+  // 仅在新增订阅时默认挂载到当前激活的配置档；更新已有订阅信息时不动各配置档的勾选状态
+  if (index < 0) {
+    const active = activeProfile(store)
+    if (active) {
+      updateProfile(store, active.id, {
+        subscriptionIds: Array.from(new Set([...active.subscriptionIds, sub.id])),
+      })
+    }
+  }
   return sub
 }
 
@@ -395,7 +482,7 @@ export function ensureMigrated(store: Store): { migrated: boolean; legacy: Legac
       subscriptionIds: [],
       localNodeIds: [],
       policyGroups: structuredClone(DEFAULT_POLICY_GROUPS),
-      customRules: [],
+      customRules: structuredClone(DEFAULT_CUSTOM_RULES),
       ruleSets: structuredClone(DEFAULT_RULESETS),
       dns: { ...DEFAULT_DNS },
       mitm: { ...DEFAULT_MITM },

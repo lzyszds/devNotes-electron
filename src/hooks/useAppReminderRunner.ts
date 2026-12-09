@@ -68,7 +68,7 @@ function dispatchNotify(task: TimedTaskItem, title: string, body: string, showTo
     notifySystem(title, body, showToast)
   }
   if (mode !== 'system') {
-    showToast?.(`⏰ ${task.title}：${task.description || '时间到了'}`, 'default')
+    showToast?.(`${task.title}：${task.description || '时间到了'}`, 'default')
   }
 }
 
@@ -100,17 +100,17 @@ async function runTaskAction(task: TimedTaskItem, showToast?: ToastFn) {
       })
       if (!digest.notable) {
         /* 「发现行情才通知」：太平淡就静默，只在 toast 里轻轻带一句（关掉应用内提醒时彻底静默） */
-        if (viaToast) showToast?.(`📡 ${task.title}：暂无显著行情`, 'default')
+        if (viaToast) showToast?.(`${task.title}：暂无显著行情`, 'default')
         return
       }
       if (viaSystem) {
         notifySystem(digest.title, digest.body, showToast)
       }
-      if (viaToast) showToast?.(`📡 ${digest.title}`, 'default')
+      if (viaToast) showToast?.(`${digest.title}`, 'default')
     } catch (err) {
       const message = err instanceof Error ? err.message : '行情巡检失败'
       if (viaSystem) {
-        notifySystem(`📡 ${task.title} · 巡检失败`, message, showToast)
+        notifySystem(`${task.title} · 巡检失败`, message, showToast)
       }
       if (viaToast) showToast?.(message, 'error')
     }
@@ -119,7 +119,7 @@ async function runTaskAction(task: TimedTaskItem, showToast?: ToastFn) {
 
   dispatchNotify(
     task,
-    task.mode === 'daily-time' ? `🔔 每日定时 · ${task.title}` : `⏰ 定时提醒 · ${task.title}`,
+    task.mode === 'daily-time' ? `每日定时 · ${task.title}` : `定时提醒 · ${task.title}`,
     task.description ||
       (task.mode === 'interval'
         ? `已满 ${task.intervalMinutes} 分钟，请起身活动放松一下！`
@@ -209,11 +209,11 @@ export function useAppReminderRunner(showToast?: ToastFn) {
          */
         state.updateEvent(ev.id, { lastNotifiedDate: curDateKey })
         notifySystem(
-          `📅 日历事项提醒 · ${ev.title}`,
+          ` 日历事项提醒 · ${ev.title}`,
           `计划时间 ${ev.time}${ev.note ? ` · ${ev.note}` : ''}`,
           toastRef.current,
         )
-        toastRef.current?.(`📅 事项提醒：${ev.title} (${ev.time})`, 'default')
+        toastRef.current?.(` 事项提醒：${ev.title} (${ev.time})`, 'default')
       }
     }, 1000)
 

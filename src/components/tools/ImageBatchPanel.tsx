@@ -5,24 +5,26 @@ import {
   Layers,
   Loader2,
   Package,
-  Trash2,
   Upload,
   X,
   Zap,
 } from 'lucide-react'
 import {
-  BTN,
-  META,
-  SECTION_LABEL,
-  Segmented,
+  Button,
+  InlineConfirm,
+  Input,
   LiquidDropzone,
+  META,
+  Progress,
+  SECTION_LABEL,
+  Slider,
+  SpringSegmented,
   ToolCard,
   ToolCardFooter,
   ToolCardHeader,
   ToolNotice,
   ToolTag,
-  iconButtonClass,
-  type SegmentOption,
+  type SpringSegmentOption,
 } from '../ui'
 import Tooltip from '../ui/Tooltip'
 import VirtualList from '../ui/VirtualList'
@@ -55,13 +57,7 @@ interface BatchItem {
   file: File
   /** 原图的 object URL，用于转换时解码（缩略图不直接用它） */
   url: string
-  /**
-   * 40×40 缩略图的 object URL。
-   *
-   * 以前列表直接用原图 url 渲染 40px 缩略图：拖入 50 张 4K 图时，浏览器要为
-   * 每张原图分配一份完整解码位图（单张几十 MB）才能缩到 40px 显示，峰值很高。
-   * 这里入队时统一压成 80px 的小图给列表用，原图只在「转换」时才解码。
-   */
+  /** 80px 缩略图的 object URL，避免列表里常驻几十张 4K 完整解码位图 */
   thumbUrl?: string
   width: number
   height: number
@@ -71,7 +67,7 @@ interface BatchItem {
 }
 
 /** 长边上限：'0' 表示保持原尺寸。只缩不放，比上限小的图保持原样 */
-const LONG_EDGE_OPTIONS: SegmentOption<string>[] = [
+const LONG_EDGE_OPTIONS: SpringSegmentOption<string>[] = [
   { value: '0', label: '原尺寸' },
   { value: '1920', label: '1920' },
   { value: '1280', label: '1280' },
@@ -99,17 +95,17 @@ function baseNameOf(file: File) {
 /** 列表缩略图边长（@2x 覆盖 40px 显示尺寸即可，再大就是白烧内存） */
 const THUMB_EDGE = 80
 
-/** 一张图生成小缩略图 object URL；失败返回 undefined（渲染时回退原图） */
-async function makeThumbUrl(file: File): Promise<string | undefined> {
+/**
+ * 复用已解码的 HTMLImageElement 生成等比缩略图 object URL（避免同图解码两次，
+ * 并用 naturalWidth / naturalHeight 分别乘以 scale，防止竖图被拉宽变形）。
+ */
+async function makeThumbUrlFromImage(img: HTMLImageElement, file: File): Promise<string | undefined> {
   if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) return undefined
-  let src = ''
   let thumbCanvas: HTMLCanvasElement | null = null
   try {
-    src = URL.createObjectURL(file)
-    const img = await loadImage(src)
-    const natural = Math.max(img.naturalWidth, img.naturalHeight) || 1
-    const scale = Math.min(1, THUMB_EDGE / natural)
-    const w = Math.max(1, Math.round(natural * scale))
+    const naturalMax = Math.max(img.naturalWidth, img.naturalHeight) || 1
+    const scale = Math.min(1, THUMB_EDGE / naturalMax)
+    const w = Math.max(1, Math.round(img.naturalWidth * scale))
     const h = Math.max(1, Math.round(img.naturalHeight * scale))
     const canvas = document.createElement('canvas')
     thumbCanvas = canvas
@@ -125,8 +121,6 @@ async function makeThumbUrl(file: File): Promise<string | undefined> {
   } catch {
     return undefined
   } finally {
-    if (src) URL.revokeObjectURL(src)
-    // 离屏 canvas 位图不随引用回收，显式清零（见 imageCompress.ts 同类原因）
     if (thumbCanvas) {
       thumbCanvas.width = 0
       thumbCanvas.height = 0
@@ -166,7 +160,6 @@ async function convertOne(item: BatchItem, opts: ConvertOptions): Promise<BatchR
       opts.format.lossy ? opts.quality / 100 : undefined,
     )
   }
-  // 体积目标可能把画布再缩过，所以尺寸以画布实际值为准
   return { blob, width: canvas.width, height: canvas.height, ext: opts.format.ext }
 }
 
@@ -204,12 +197,12 @@ function BatchRow({
 }) {
   return (
     <li className="flex items-center gap-3 px-4 py-2.5">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-notion-50 ring-1 ring-notion-300">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[9px] bg-wash ring-1 ring-line">
         <img src={item.thumbUrl || item.url} alt="" className="max-h-full max-w-full object-contain" />
       </div>
 
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[12.5px] font-semibold text-notion-ink">
+        <p className="truncate text-[12.5px] font-semibold text-ink">
           {item.file.name}
         </p>
         <p className={`${META} mt-0.5 font-mono tabular-nums`}>
@@ -217,7 +210,7 @@ function BatchRow({
           {item.result && ` → ${item.result.width} × ${item.result.height} · ${formatBytes(item.result.blob.size)}`}
         </p>
         {item.error && (
-          <p className="mt-0.5 truncate text-[11px] text-rose-500 " title={item.error}>
+          <p className="mt-0.5 truncate text-[11px] text-danger" title={item.error}>
             {item.error}
           </p>
         )}
@@ -228,15 +221,26 @@ function BatchRow({
       <div className="flex shrink-0 items-center gap-0.5">
         {item.status === 'done' && (
           <Tooltip content="下载这张">
-            <button onClick={onDownload} className={iconButtonClass('brand')}>
-              <Download size={15} />
-            </button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onDownload}
+              aria-label="下载这张"
+            >
+              <Download size={14} />
+            </Button>
           </Tooltip>
         )}
         <Tooltip content="移除">
-          <button onClick={onRemove} disabled={locked} className={iconButtonClass('danger')}>
-            <X size={15} />
-          </button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onRemove}
+            disabled={locked}
+            aria-label="移除"
+          >
+            <X size={14} />
+          </Button>
         </Tooltip>
       </div>
     </li>
@@ -245,7 +249,7 @@ function BatchRow({
 
 /**
  * 批量转换：一次挑多张图，用同一套格式 / 画质 / 体积 / 长边设置逐张转换，
- * 结果可以逐张下载，也可以打成一个 zip。转换按顺序进行，避免同时解码太多大图撑爆内存。
+ * 结果可以逐张下载，也可以打成一个 zip。
  */
 export default function ImageBatchPanel() {
   const { showToast } = useToast()
@@ -258,14 +262,13 @@ export default function ImageBatchPanel() {
   const [bgColor, setBgColor] = useState('#ffffff')
   const [longEdge, setLongEdge] = useState('0')
 
-  // 批量转换期间，图片转换的标签亮绿点
   useEffect(() => {
     setToolBusy('image-convert', running)
     return () => setToolBusy('image-convert', false)
   }, [running])
 
   const encodable = useMemo(() => listEncodableFormats(), [])
-  const formatOptions: SegmentOption<FormatValue>[] = useMemo(
+  const formatOptions: SpringSegmentOption<FormatValue>[] = useMemo(
     () => encodable.map((item) => ({ value: item.value, label: item.label })),
     [encodable],
   )
@@ -277,7 +280,6 @@ export default function ImageBatchPanel() {
     }
   }, [encodable, format])
 
-  // 组件卸载时释放所有 object URL
   const itemsRef = useRef<BatchItem[]>([])
   useEffect(() => {
     itemsRef.current = items
@@ -298,11 +300,6 @@ export default function ImageBatchPanel() {
       showToast('只能处理图片文件', 'error')
       return
     }
-    /*
-     * 并发受限地逐张建项：每张都要先完整解码一次取尺寸再缩缩略图，
-     * 一次 Promise.all 几十张 4K 图会同时解码几十个位图，页面直接卡死。
-     * 这里最多同时 4 张在途，其余排队。
-     */
     const results: (BatchItem | null)[] = new Array(accepted.length).fill(null)
     let cursor = 0
     const DECODE_CONCURRENCY = 4
@@ -317,7 +314,7 @@ export default function ImageBatchPanel() {
             id: newId(),
             file,
             url,
-            thumbUrl: await makeThumbUrl(file),
+            thumbUrl: await makeThumbUrlFromImage(img, file),
             width: img.naturalWidth || 1024,
             height: img.naturalHeight || 1024,
             status: 'idle',
@@ -391,6 +388,8 @@ export default function ImageBatchPanel() {
   }
 
   const doneItems = items.filter((item) => item.status === 'done' && item.result)
+  const finishedCount = items.filter((item) => item.status === 'done' || item.status === 'error').length
+  const progressPct = items.length > 0 ? Math.round((finishedCount / items.length) * 100) : 0
 
   const downloadOne = (item: BatchItem) => {
     if (!item.result) return
@@ -399,7 +398,6 @@ export default function ImageBatchPanel() {
 
   const downloadZip = async () => {
     if (doneItems.length === 0) return
-    // 同名文件（比如两个目录下都有 logo.png）加序号，避免 zip 里互相覆盖
     const used = new Map<string, number>()
     const entries: BundleEntry[] = doneItems.map((item) => {
       const result = item.result as BatchResult
@@ -422,7 +420,7 @@ export default function ImageBatchPanel() {
   const doneCount = doneItems.length
 
   return (
-    <div className="tool-cascade grid grid-cols-1 gap-4 pr-4 items-start lg:grid-cols-[minmax(0,1fr)_340px] lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
+    <div className="tool-cascade grid grid-cols-1 gap-4 items-start lg:grid-cols-[minmax(0,1fr)_340px] lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
       {/* ---------------- 待转换列表 ---------------- */}
       <div className="min-w-0">
         <ToolCard fill={false}>
@@ -433,19 +431,21 @@ export default function ImageBatchPanel() {
             actions={
               items.length > 0 ? (
                 <>
-                  <button
+                  <Button
+                    variant="outline"
+                    size="xs"
                     onClick={() => inputRef.current?.click()}
                     disabled={running}
-                    className={`${BTN.secondary} !h-7 px-2.5 text-[11px]`}
                   >
                     <Upload size={13} />
                     <span>继续添加</span>
-                  </button>
-                  <Tooltip content="清空列表">
-                    <button onClick={clearAll} disabled={running} className={iconButtonClass('danger')}>
-                      <Trash2 size={15} />
-                    </button>
-                  </Tooltip>
+                  </Button>
+                  <InlineConfirm
+                    label="清空"
+                    confirmLabel="确认清空"
+                    disabled={running}
+                    onConfirm={clearAll}
+                  />
                 </>
               ) : null
             }
@@ -464,20 +464,14 @@ export default function ImageBatchPanel() {
               />
             </div>
           ) : (
-            /*
-             * 虚拟列表：批量任务动辄几十上百张，全部渲染会长期挂着一整排 <img>。
-             * 行高固定 60（py-2.5×2 + h-10 缩略图 + 分隔线），所以可以直接复用
-             * 项目自带的等高行 VirtualList。ToolCard 是 flex 列布局，列表用 flex-1
-             * 吃掉中间剩余高度，由 VirtualList 自己是滚动容器。
-             */
             <div className="flex min-h-0 flex-col">
               <VirtualList
-                className="max-h-[60vh] overflow-y-auto divide-y divide-notion-200"
+                className="max-h-[60vh] overflow-y-auto divide-y divide-line-soft"
                 items={items}
                 rowHeight={60}
                 getRowKey={(item) => item.id}
                 renderRow={(item) => (
-                  <div className="h-full bg-glass">
+                  <div className="h-full bg-sheet/80">
                     <BatchRow
                       item={item}
                       locked={running}
@@ -496,7 +490,7 @@ export default function ImageBatchPanel() {
               {doneCount > 0 && ` → 输出 ${formatBytes(totalOutput)}`}
             </span>
             <span className="tabular-nums">
-              {running ? `转换中 ${doneCount} / ${items.length}` : doneCount > 0 ? `已完成 ${doneCount} 张` : ''}
+              {running ? `转换中 ${finishedCount} / ${items.length}` : doneCount > 0 ? `已完成 ${doneCount} 张` : ''}
             </span>
           </ToolCardFooter>
         </ToolCard>
@@ -511,7 +505,6 @@ export default function ImageBatchPanel() {
         onChange={(event) => {
           const files = Array.from(event.target.files ?? [])
           if (files.length > 0) void addFiles(files)
-          // 清掉 value，否则连续选同一批文件不会再触发 change
           event.target.value = ''
         }}
       />
@@ -524,62 +517,68 @@ export default function ImageBatchPanel() {
           <div className="flex flex-col gap-5 p-4">
             <div className="flex flex-col gap-2">
               <span className={SECTION_LABEL}>目标格式</span>
-              <Segmented value={format} options={formatOptions} onChange={setFormat} />
+              <SpringSegmented
+                value={format}
+                options={formatOptions}
+                onChange={setFormat}
+                motion="liquid"
+                size="sm"
+                ariaLabel="批量目标格式"
+              />
               {activeFormat && (
-                <p className="text-[11px] text-notion-muted">{activeFormat.hint}</p>
+                <p className="text-[11px] text-ink-muted">{activeFormat.hint}</p>
               )}
             </div>
 
             <div className="flex flex-col gap-2">
               <span className={SECTION_LABEL}>长边上限</span>
-              <Segmented value={longEdge} options={LONG_EDGE_OPTIONS} onChange={setLongEdge} />
-              <p className="text-[11px] text-notion-muted">
+              <SpringSegmented
+                value={longEdge}
+                options={LONG_EDGE_OPTIONS}
+                onChange={setLongEdge}
+                motion="spring"
+                size="sm"
+                ariaLabel="长边上限"
+              />
+              <p className="text-[11px] text-ink-muted">
                 只缩小不放大，比上限小的图保持原样
               </p>
             </div>
 
             {activeFormat?.lossy && (
               <>
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-2.5">
                   <div className="flex items-center justify-between">
                     <span className={SECTION_LABEL}>画质</span>
-                    <span className="text-xs font-semibold text-notion-ink tabular-nums">
+                    <span className="text-xs font-mono font-semibold text-ink tabular-nums">
                       {quality}%
                     </span>
                   </div>
-                  <input
-                    type="range"
-                    min="10"
-                    max="100"
-                    step="5"
-                    value={quality}
-                    onChange={(event) => setQuality(Number(event.target.value))}
-                    className="tool-range"
+                  <Slider
+                    min={10}
+                    max={100}
+                    step={5}
+                    value={[quality]}
+                    onValueChange={([v]) => setQuality(v)}
+                    aria-label="批量转换画质"
                   />
                 </div>
 
                 <div className="flex flex-col gap-2">
-                  <span className={SECTION_LABEL}>目标体积</span>
-                  <label className="flex cursor-text items-center gap-3 rounded-xl border border-notion-300 bg-notion-50 py-2 pl-3 pr-2.5">
-                    <Zap
-                      size={15}
-                      className={`shrink-0 ${
-                        Number(targetKb) > 0
-                          ? 'text-notion-ink'
-                          : 'text-notion-muted'
-                      }`}
-                    />
-                    <input
+                  <span className={SECTION_LABEL}>目标体积（KB）</span>
+                  <div className="flex items-center gap-2">
+                    <Input
                       type="number"
-                      min="1"
+                      min={1}
                       value={targetKb}
                       onChange={(event) => setTargetKb(event.target.value)}
                       placeholder="留空表示不限制"
-                      className="min-w-0 flex-1 bg-transparent text-[13px] font-medium tabular-nums text-notion-ink outline-none placeholder:text-notion-faint"
+                      aria-label="目标体积 KB"
+                      className="flex-1 h-8 font-mono text-[12.5px] tabular-nums"
                     />
-                    <span className="shrink-0 text-xs font-semibold text-notion-muted">KB</span>
-                  </label>
-                  <p className="text-[11px] text-notion-muted">
+                    <span className="shrink-0 text-xs font-semibold text-ink-muted">KB</span>
+                  </div>
+                  <p className="text-[11px] text-ink-muted">
                     每张都会单独压到这个大小以内：先降画质，还不够再缩尺寸
                   </p>
                 </div>
@@ -587,17 +586,17 @@ export default function ImageBatchPanel() {
             )}
 
             {activeFormat && !activeFormat.alpha && (
-              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-notion-300 bg-notion-50 py-2 pl-2.5 pr-3">
+              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[9px] border border-line bg-wash py-2 pl-2.5 pr-3 hover:border-line-strong transition-colors">
                 <span className="flex items-center gap-2.5">
                   <input
                     type="color"
                     value={bgColor}
                     onChange={(event) => setBgColor(event.target.value)}
-                    className="h-7 w-7 cursor-pointer rounded-lg border-0 bg-transparent p-0"
+                    className="h-7 w-7 cursor-pointer rounded-[6px] border-0 bg-transparent p-0"
                   />
-                  <span className="text-xs font-medium text-notion-ink">背景填充色</span>
+                  <span className="text-xs font-medium text-ink">背景填充色</span>
                 </span>
-                <span className="font-mono text-[11px] text-notion-muted">{bgColor}</span>
+                <span className="font-mono text-[11px] text-ink-muted">{bgColor}</span>
               </label>
             )}
 
@@ -607,23 +606,36 @@ export default function ImageBatchPanel() {
               </ToolNotice>
             )}
 
-            <div className="flex flex-col gap-2 border-t border-notion-300 pt-4">
-              <button
+            <div className="flex flex-col gap-2 border-t border-line-soft pt-4">
+              {running && (
+                <div className="space-y-1 pb-1">
+                  <div className="flex items-center justify-between text-[11px] text-ink-muted font-mono tabular-nums">
+                    <span>处理进度</span>
+                    <span>{progressPct}%</span>
+                  </div>
+                  <Progress value={progressPct} />
+                </div>
+              )}
+              <Button
+                variant="default"
+                size="sm"
                 onClick={() => void runAll()}
                 disabled={running || items.length === 0}
-                className={`${BTN.primary} w-full`}
+                className="w-full"
               >
                 {running ? <Loader2 size={14} className="animate-spin" /> : <Layers size={14} />}
                 <span>{running ? '转换中…' : `开始转换（${items.length} 张）`}</span>
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => void downloadZip()}
                 disabled={running || doneCount === 0}
-                className={`${BTN.secondary} w-full`}
+                className="w-full"
               >
                 <Package size={14} />
                 <span>打包下载 ZIP{doneCount > 0 ? `（${doneCount} 张）` : ''}</span>
-              </button>
+              </Button>
               <p className={`${META} text-center`}>转换全在本机完成，不上传</p>
             </div>
           </div>

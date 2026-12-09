@@ -10,6 +10,7 @@
  * 这样拆的原因：main.ts 已经三千多行，再把三十多个代理 handler 和订阅调度塞进去
  * 会失控；代理子系统内部模块之间也不该反向 import main.ts（会成环）。
  */
+import net from 'node:net'
 import { ipcMain } from 'electron'
 import type Store from 'electron-store'
 import * as core from './core'
@@ -18,7 +19,7 @@ import * as mitm from './mitm'
 import * as storeApi from './store'
 import { createTunManager } from './tun'
 import { parseLinks, parseSubscription, parseSubscriptionUserinfo, toShareUri } from './parser'
-import { testRule as runRuleTest } from './configBuilder'
+import { resolveOutboundTag, testRule as runRuleTest } from './configBuilder'
 import type {
   LatencyResult,
   MitmConfig,
@@ -43,6 +44,43 @@ const PUSH_CHANNEL = 'proxy:push'
 /** MITM 前置端口：系统代理指向它，再原样转发到 sing-box mixed 入站 */
 function mitmPort(store: Store): number {
   return storeApi.getLocalPort(store) + 1
+}
+
+/**
+ * 代理未启动时的 TCP 握手测速兜底。
+ * 不依赖 sing-box / Clash API，直接测量到节点 server:port 的 TCP 建连耗时，
+ * 让用户在启动代理前就能筛选低延迟节点。
+ */
+function tcpPingNode(node: ProxyNode, timeoutMs = 3500): Promise<LatencyResult> {
+  if (!node.server || !node.port) return Promise.resolve({ ok: false, ms: -1, error: '节点地址无效' })
+  return new Promise((resolve) => {
+    const start = Date.now()
+    let settled = false
+    const socket = net.createConnection({ host: node.server, port: node.port })
+    const finish = (result: LatencyResult) => {
+      if (settled) return
+      settled = true
+      socket.destroy()
+      resolve(result)
+    }
+    socket.setTimeout(timeoutMs)
+    socket.once('connect', () => finish({ ok: true, ms: Math.max(1, Date.now() - start) }))
+    socket.once('timeout', () => finish({ ok: false, ms: -1, error: '连接超时' }))
+    socket.once('error', (error) => finish({ ok: false, ms: -1, error: error.message }))
+  })
+}
+
+/** 限并发批量 TCP 测速：避免一次性开几百个 socket 触发系统句柄或路由器限流 */
+async function tcpPingAllNodes(nodes: ProxyNode[], concurrency = 12): Promise<Record<string, LatencyResult>> {
+  const results: Record<string, LatencyResult> = {}
+  const queue = [...nodes]
+  const worker = async () => {
+    for (let node = queue.shift(); node; node = queue.shift()) {
+      results[`node-${node.id}`] = await tcpPingNode(node)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker))
+  return results
 }
 
 let currentStore: Store | null = null
@@ -124,12 +162,18 @@ function startRealtime(): void {
   trafficActive = true
   rendererVisible = true
 
+  // 每次重建订阅都可能是新的一次运行（核心重启 / 重新进入代理页）：
+  // 速率是差值算的，旧样本接到新会话后面会把上一次运行的速度画进来
+  clashApi.resetTrafficRun()
+
   unsubscribers.push(
     clashApi.subscribeTraffic((sample) => {
       if (rendererVisible) push({ type: 'traffic', sample })
     }),
     clashApi.subscribeConnections((connections: ProxyConnection[]) => {
-      if (rendererVisible) push({ type: 'connections', connections })
+      // 核心已停时 WS 不会再推连接；钩子重连后的空快照也不推，避免活动连接页的历史行被清掉
+      if (!rendererVisible) return
+      if (core.isProxyRunning() || connections.length > 0) push({ type: 'connections', connections })
     }),
     clashApi.subscribeLogs((entry) => push({ type: 'log', entry })),
     core.subscribeLog((entry) => push({ type: 'log', entry })),
@@ -194,26 +238,120 @@ function nodeTagsOf(nodes: ProxyNode[]): string[] {
   return nodes.map((node) => storeApi.nodeTag(node))
 }
 
-/** 让「节点选择」组的成员包含全部节点；用户手动改过的组不动 */
+const REGION_KEYWORDS: Array<[string, RegExp]> = [
+  ['HK', /香港|港|\bHK\b|Hong\s*Kong/i],
+  ['JP', /日本|日|\bJP\b|Tokyo|Osaka|Japan/i],
+  ['SG', /新加坡|狮城|\bSG\b|Singapore/i],
+  ['TW', /台湾|台|\bTW\b|Taiwan|Taipei/i],
+  ['US', /美国|美|\bUS\b|America|United\s*States|Los\s*Angeles|San\s*Jose|Seattle/i],
+]
+
+function nodeRegionOf(node: ProxyNode): string {
+  if (node.regionCode) return node.regionCode.toUpperCase()
+  const flag = node.name.match(/[\u{1F1E6}-\u{1F1FF}]{2}/u)
+  if (flag) {
+    return [...flag[0]].map((ch) => String.fromCharCode(0x41 + ((ch.codePointAt(0) ?? 0x1f1e6) - 0x1f1e6))).join('')
+  }
+  for (const [code, re] of REGION_KEYWORDS) {
+    if (re.test(node.name)) return code
+  }
+  return ''
+}
+
+const SURGE_LAYOUT_MIGRATED_KEY = 'proxy-surge-layout-v2'
+const LEGACY_REGION_GROUP_IDS = new Set(['grp-hk', 'grp-jp', 'grp-sg', 'grp-tw', 'grp-us'])
+
+/**
+ * 同步策略组成员与隐式地区自动组：
+ * - 顶栏保持 7 个核心组，不额外塞地区卡片；
+ * - 底层按节点实际地区动态维护 `grp-region-{CODE}`（urltest），供主组与业务组引用；
+ * - 前端切换任意地区分类时，网格首位即可呈现「当前分类 · 自动测速」。
+ */
 function syncGroupMembers(store: Store): void {
   const profile = storeApi.activeProfile(store)
   if (!profile) return
-  const nodes = storeApi.listNodes(store)
+  const nodes = storeApi.filterNodesForProfile(storeApi.listNodes(store), profile)
   const allTags = nodeTagsOf(nodes)
-  let changed = false
-  const policyGroups = profile.policyGroups.map((group) => {
+  const regionNodes = new Map<string, string[]>()
+  for (const node of nodes) {
+    const code = nodeRegionOf(node)
+    if (!code) continue
+    const list = regionNodes.get(code) ?? []
+    list.push(storeApi.nodeTag(node))
+    regionNodes.set(code, list)
+  }
+
+  const firstMigration = !store.get(SURGE_LAYOUT_MIGRATED_KEY)
+  // 剔除旧版显式地区组与不再有节点的地区自动组，保留其他自定义组
+  const baseGroups = profile.policyGroups.filter(
+    (g) => !LEGACY_REGION_GROUP_IDS.has(g.id) && !g.id.startsWith(storeApi.REGION_AUTO_ID_PREFIX),
+  )
+
+  const regionAutoGroups: typeof baseGroups = []
+  const regionAutoTags: string[] = []
+  for (const [code, members] of regionNodes.entries()) {
+    if (members.length === 0) continue
+    const tag = storeApi.regionAutoTag(code)
+    regionAutoTags.push(tag)
+    regionAutoGroups.push({
+      id: `${storeApi.REGION_AUTO_ID_PREFIX}${code}`,
+      tag,
+      icon: '⚡',
+      type: 'urltest',
+      members,
+      url: 'https://www.gstatic.com/generate_204',
+      interval: '5m',
+      tolerance: 50,
+    })
+  }
+
+  const updatedBase = baseGroups.map((group) => {
     if (group.id === 'grp-main' || group.tag === storeApi.GROUP.main) {
-      changed = true
-      // 保留策略组与 DIRECT 作为快捷项，节点放在它们前面优先显示
-      return { ...group, members: [...allTags, storeApi.GROUP.auto, storeApi.OUTBOUND_DIRECT] }
+      const members = [storeApi.GROUP.auto, ...regionAutoTags, ...allTags]
+      const selected = group.selected && members.includes(group.selected) ? group.selected : storeApi.GROUP.auto
+      return { ...group, members, selected }
     }
-    if (group.type === 'urltest' || group.tag === storeApi.GROUP.auto) {
-      changed = true
+    if (group.id === 'grp-auto' || group.tag === storeApi.GROUP.auto) {
       return { ...group, members: allTags }
+    }
+    if (group.id === 'grp-ai' || group.tag === storeApi.GROUP.ai) {
+      const members = [storeApi.GROUP.main, storeApi.GROUP.auto, ...regionAutoTags, ...allTags, storeApi.OUTBOUND_DIRECT]
+      const selected = group.selected && members.includes(group.selected) ? group.selected : storeApi.GROUP.main
+      return { ...group, members, selected }
+    }
+    if (group.id === 'grp-stream' || group.tag === storeApi.GROUP.stream) {
+      const members = [storeApi.GROUP.main, storeApi.GROUP.auto, ...regionAutoTags, ...allTags, storeApi.OUTBOUND_DIRECT]
+      const selected = group.selected && members.includes(group.selected) ? group.selected : storeApi.GROUP.main
+      return { ...group, members, selected }
+    }
+    if (group.id === 'grp-apple' || group.tag === storeApi.GROUP.apple) {
+      const members = [storeApi.OUTBOUND_DIRECT, storeApi.GROUP.main, storeApi.GROUP.auto, ...regionAutoTags, ...allTags]
+      const selected = group.selected && members.includes(group.selected) ? group.selected : storeApi.OUTBOUND_DIRECT
+      return { ...group, members, selected }
+    }
+    if (group.id === 'grp-adblock' || group.tag === storeApi.GROUP.adblock) {
+      const members = [storeApi.OUTBOUND_REJECT, storeApi.OUTBOUND_DIRECT]
+      const selected = group.selected && members.includes(group.selected) ? group.selected : storeApi.OUTBOUND_REJECT
+      return { ...group, members, selected }
+    }
+    if (group.id === 'grp-final' || group.tag === storeApi.GROUP.final) {
+      const members = [storeApi.GROUP.main, storeApi.OUTBOUND_DIRECT]
+      const selected = group.selected && members.includes(group.selected) ? group.selected : storeApi.GROUP.main
+      return { ...group, members, selected }
     }
     return group
   })
-  if (changed) storeApi.updateProfile(store, profile.id, { policyGroups })
+
+  const patch: Partial<storeApi.ProxyProfileRecord> = {
+    policyGroups: [...updatedBase, ...regionAutoGroups],
+  }
+  if (firstMigration) {
+    if (profile.customRules.length === 0) {
+      patch.customRules = structuredClone(storeApi.DEFAULT_CUSTOM_RULES)
+    }
+    store.set(SURGE_LAYOUT_MIGRATED_KEY, true)
+  }
+  storeApi.updateProfile(store, profile.id, patch)
 }
 
 /** 订阅更新后如果核心在跑，平滑重载以带上新出站 */
@@ -269,10 +407,19 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
   // 推送：状态变化统一走 pushState；渲染层不可见时不收 traffic（用 visibility 回调）
   rendererVisible = options.isRendererVisible ? options.isRendererVisible() : false
 
+  /** 核心停后补一帧「全部已关闭」的连接表：WS 断了不会再推，界面否则一直停在「活跃 6」 */
+  const pushIdleConnections = () => {
+    if (!rendererVisible) return
+    push({ type: 'connections', connections: clashApi.markAllConnectionsClosed(Date.now()) })
+  }
+
   const notifyState = () => {
     // 代理起停会改变「是否该订阅托盘速率」；每次状态变化顺手对齐一次
     syncTraySpeedSubscriber()
-    void pushState().finally(() => options.onStateChanged?.())
+    void pushState().finally(() => {
+      if (!core.isProxyRunning()) pushIdleConnections()
+      options.onStateChanged?.()
+    })
   }
 
   /** 包一层：捕获异常转成可读中文错误，同时刷新状态（busy / error 都会变） */
@@ -340,7 +487,9 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
       autoUpdateHours: input.autoUpdateHours ?? 0,
       nodeCount: 0,
     }
-    await syncSubscriptionNode(store, sub)
+    await syncSubscriptionNode(store, sub, { persistError: false })
+    syncGroupMembers(store)
+    await reloadIfRunning(store)
     return storeApi.summary(store)
   }))
   ipcMain.handle('proxy:update-subscription', wrap((id: string, patch: SubscriptionPatch) => {
@@ -367,18 +516,35 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
 
   /* ---- Profile ---- */
   ipcMain.handle('proxy:set-active-profile', wrap(async (id: string) => {
+    const previous = storeApi.activeProfile(store)?.id
     storeApi.setActiveProfile(store, String(id))
-    await reloadIfRunning(store)
+    syncGroupMembers(store)
+    try {
+      // 不走 reloadIfRunning：它会吞掉重载失败，界面就会显示新档、内核还在跑旧档
+      if (core.isProxyRunning()) await core.reloadCore(store)
+    } catch (error) {
+      if (previous) storeApi.setActiveProfile(store, previous)
+      throw error
+    }
     return storeApi.summary(store)
   }))
-  ipcMain.handle('proxy:create-profile', wrap((name: string) => {
-    storeApi.createProfile(store, String(name ?? ''))
+  ipcMain.handle('proxy:create-profile', wrap(async (name: string) => {
+    const created = storeApi.createProfile(store, String(name ?? ''))
+    // 新建后立即切为当前配置档并同步节点与地区自动组，用户无需再去下拉里手动找
+    storeApi.setActiveProfile(store, created.id)
+    syncGroupMembers(store)
+    await reloadIfRunning(store)
     return storeApi.summary(store)
   }))
   ipcMain.handle('proxy:update-profile', wrap(async (id: string, patch: Partial<import('./types').ProxyProfile>) => {
     storeApi.updateProfile(store, String(id), patch)
+    const patchKeys = Object.keys(patch ?? {})
+    // 修改订阅勾选列表时，立即同步该配置档的策略组成员与地区自动组
+    if (patch.subscriptionIds !== undefined) syncGroupMembers(store)
+    // 只改配置档名称不影响 sing-box 运行配置，不必重载内核导致断流
+    const onlyRename = patchKeys.length > 0 && patchKeys.every((key) => key === 'name')
     // 改规则 / DNS / TUN / 开关这类都要生效：运行中平滑重载（校验失败会保留旧配置）
-    if (core.isProxyRunning()) {
+    if (!onlyRename && core.isProxyRunning()) {
       try {
         await core.reloadCore(store)
       } catch (error) {
@@ -395,24 +561,45 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
 
   /* ---- 策略组 / 测速 ---- */
   ipcMain.handle('proxy:select-node', wrap(async (groupTag: string, nodeTag: string) => {
-    const ok = await clashApi.selectProxy(groupTag, nodeTag)
-    if (!ok) throw new Error('切换节点失败：Clash API 不可用（内核可能未运行）')
-    // 记录到「节点选择」组的选中项，托盘与界面高亮据此显示
-    const tag = nodeTag.startsWith('node-') ? nodeTag.slice(5) : nodeTag
-    if (tag && tag !== 'direct' && tag !== 'reject') storeApi.setActiveNodeTag(store, tag)
+    // 无论代理是否运行，先把选中项写进当前配置档的策略组（未开启时即预选，启动内核后自动按此落地）
+    const profile = storeApi.activeProfile(store)
+    if (profile) {
+      const policyGroups = profile.policyGroups.map((group) =>
+        group.tag === groupTag ? { ...group, selected: nodeTag } : group,
+      )
+      storeApi.updateProfile(store, profile.id, { policyGroups })
+    }
+    // 仅在代理运行中才调用 Clash API 热切换，未运行时不必报错拦住用户
+    if (core.isProxyRunning()) {
+      // DIRECT / REJECT 在 sing-box 配置中编译为小写的 direct / reject
+      const ok = await clashApi.selectProxy(groupTag, resolveOutboundTag(nodeTag))
+      if (!ok) throw new Error('热切换节点失败：Clash API 暂不可用')
+    }
+    // 仅当切换主组里的真实节点时更新全局 activeNodeTag，避免切业务组/直连污染主节点显示
+    const tag = nodeTag.startsWith('node-') ? nodeTag.slice(5) : ''
+    if (groupTag === storeApi.GROUP.main && tag) storeApi.setActiveNodeTag(store, tag)
     return core.getRuntimeState(store)
   }))
   ipcMain.handle('proxy:test-latency', wrap(async (target: string) => {
-    if (!core.isProxyRunning()) return { ok: false, ms: -1, error: '代理未运行，无法测试真实延迟' }
     const tag = target.startsWith('node-') ? target : `node-${target}`
-    return clashApi.testDelay(tag)
+    if (core.isProxyRunning()) return clashApi.testDelay(tag)
+    // 未开启代理时退回 TCP 握手测速，让用户在启动代理前也能先挑出低延迟节点
+    const id = tag.slice(5)
+    const node = storeApi.listNodes(store).find((item) => item.id === id)
+    if (!node) return { ok: false, ms: -1, error: '找不到该节点' }
+    return tcpPingNode(node)
   }))
   ipcMain.handle('proxy:test-latency-all', wrap(async () => {
-    if (!core.isProxyRunning()) return {}
-    const nodes = storeApi.listNodes(store)
-    return clashApi.testAllDelay(nodeTagsOf(nodes))
+    const nodes = storeApi.filterNodesForProfile(storeApi.listNodes(store), storeApi.activeProfile(store))
+    if (core.isProxyRunning()) return clashApi.testAllDelay(nodeTagsOf(nodes))
+    return tcpPingAllNodes(nodes)
   }))
   ipcMain.handle('proxy:test-rule', wrap((input: RuleTestInput) => runRuleTest(store, input)))
+  /* 断开全部活跃连接：活动连接页「长按断开全部」用，走 Clash API 的 DELETE /connections */
+  ipcMain.handle('proxy:close-all-connections', wrap(async () => {
+    if (!core.isProxyRunning()) return false
+    return clashApi.closeAllConnections()
+  }))
 
   /* ---- MITM ---- */
   ipcMain.handle('proxy:set-mitm-enabled', wrap(async (enabled: boolean) => {
@@ -546,7 +733,11 @@ async function fetchSubscriptionOnce(url: string, userAgent: string): Promise<Re
 }
 
 /** 拉取订阅：地址改写 × 客户端 UA 依次尝试，返回第一个「能解析出节点」的结果 */
-async function fetchSubscription(store: Store, sub: SubscriptionSource): Promise<{ response: Response; text: string }> {
+async function fetchSubscription(
+  store: Store,
+  sub: SubscriptionSource,
+  persistError = true,
+): Promise<{ response: Response; text: string }> {
   const userFormat = sub.format !== 'auto' ? sub.format : null
   const targets = userFormat
     ? [{ format: userFormat as SubscriptionFetchTarget['format'], rewrite: false }]
@@ -583,6 +774,10 @@ async function fetchSubscription(store: Store, sub: SubscriptionSource): Promise
         continue
       }
       const text = await response.text()
+      if (response.status === 204 || !text.trim()) {
+        lastError = `订阅获取失败：HTTP ${response.status}（机场返回空内容，请检查该订阅是否已到期、流量耗尽或链接已重置）`
+        continue
+      }
       // 用户手动指定过格式就尊重他的选择，只校验非空；auto 模式下必须能认出格式
       if (userFormat || looksLikeSubscription(text, 'clash') || looksLikeSubscription(text, 'singbox') || looksLikeSubscription(text, 'v2ray')) {
         return { response, text }
@@ -590,17 +785,22 @@ async function fetchSubscription(store: Store, sub: SubscriptionSource): Promise
       lastError = '订阅获取失败：返回内容不是可识别的订阅格式（可能是页面或 .conf 文本）'
     }
   }
-  storeApi.upsertSubscription(store, { ...sub, lastError })
+  if (persistError) storeApi.upsertSubscription(store, { ...sub, lastError })
   throw new Error(lastError || '订阅获取失败：未知错误')
 }
 
 /** 拉取订阅、解析节点与流量头，落库并更新订阅元数据 */
-async function syncSubscriptionNode(store: Store, sub: SubscriptionSource): Promise<void> {
-  const { response, text } = await fetchSubscription(store, sub)
+async function syncSubscriptionNode(
+  store: Store,
+  sub: SubscriptionSource,
+  options: { persistError?: boolean } = {},
+): Promise<void> {
+  const persistError = options.persistError ?? true
+  const { response, text } = await fetchSubscription(store, sub, persistError)
   const nodes = parseSubscription(text, sub.format === 'auto' ? 'auto' : sub.format)
   if (!nodes.length) {
     const message = '订阅内容里没有识别到节点'
-    storeApi.upsertSubscription(store, { ...sub, lastError: message })
+    if (persistError) storeApi.upsertSubscription(store, { ...sub, lastError: message })
     throw new Error(message)
   }
   const traffic = parseSubscriptionUserinfo(response.headers) ?? undefined

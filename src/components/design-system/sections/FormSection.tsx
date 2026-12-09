@@ -9,20 +9,17 @@
  * 随点随变 —— 同一个人也会照着这张卡去抄 props，控件写死的话抄出来的就是坏代码。
  */
 import { useId, useState } from 'react'
-import { CalendarDays, FileText, Type } from 'lucide-react'
+import { CalendarDays } from 'lucide-react'
 import {
   Checkbox,
   Input,
   Select,
   Switch,
   Textarea,
-  Segmented,
-  type SegmentOption,
   type SelectOption,
 } from '@/components/ui'
 import { Label } from '@/components/ui/shadcn/label'
 import { Slider } from '@/components/ui/shadcn/slider'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/shadcn/tabs'
 import { DatePicker, TimePicker } from '@/components/ui/DatePicker'
 import { DS_COMPONENTS } from '../registry'
 import { DsItem, DsRow, DsSection } from '../ShowcaseItem'
@@ -62,12 +59,6 @@ const GROUPED_OPTIONS: SelectOption[] = [
   },
 ]
 
-const VIEW_OPTIONS: readonly SegmentOption<'text' | 'file' | 'link'>[] = [
-  { value: 'text', label: '文本', icon: Type },
-  { value: 'file', label: '文件', icon: FileText },
-  { value: 'link', label: '链接' },
-]
-
 /** 主视图日期默认取今天，打开演示就是「当前可用的值」而不是示例占位 */
 function todayKey() {
   const now = new Date()
@@ -97,15 +88,9 @@ export default function FormSection() {
   const [autoSave, setAutoSave] = useState(true)
   const [telemetry, setTelemetry] = useState(false)
 
-  /* ---------------- Segmented ---------------- */
-  const [view, setView] = useState<'text' | 'file' | 'link'>('text')
-
   /* ---------------- Slider ---------------- */
   const [zoom, setZoom] = useState([100])
   const [range, setRange] = useState([20, 70])
-
-  /* ---------------- Tabs ---------------- */
-  const [tab, setTab] = useState('summary')
 
   /* ---------------- Date / Time ---------------- */
   const [date, setDate] = useState(todayKey)
@@ -242,40 +227,6 @@ export default function FormSection() {
               <Switch label="关闭且锁定" checked={false} onChange={() => {}} disabled className="w-40" />
             </DsRow>
           </>
-        )}
-      />
-
-      <DsItem
-        item={item('segmented')}
-        body={() => (
-          <DsRow label="二到四选一">
-            <Segmented value={view} options={VIEW_OPTIONS} onChange={setView} />
-          </DsRow>
-        )}
-      />
-
-      <DsItem
-        item={item('tabs')}
-        stacked
-        body={() => (
-          <DsRow label="默认">
-            <Tabs value={tab} onValueChange={setTab} className="w-full">
-              <TabsList>
-                <TabsTrigger value="summary">摘要</TabsTrigger>
-                <TabsTrigger value="detail">详情</TabsTrigger>
-                <TabsTrigger value="history">历史</TabsTrigger>
-              </TabsList>
-              <TabsContent value="summary" className="text-xs text-ink-muted">
-                摘要：当前工具的输出片段预览。
-              </TabsContent>
-              <TabsContent value="detail" className="text-xs text-ink-muted">
-                详情：完整参数与输出内容。
-              </TabsContent>
-              <TabsContent value="history" className="text-xs text-ink-muted">
-                历史：最近生成的记录列表。
-              </TabsContent>
-            </Tabs>
-          </DsRow>
         )}
       />
 

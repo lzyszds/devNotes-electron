@@ -26,8 +26,8 @@ import {
   type ShortcutBinding,
   type ShortcutMap,
 } from "../../utils/shortcutSettings";
+import { Button } from "../ui";
 import {
-  SettingButton,
   SettingGroup,
   SettingsHeaderSlot,
   SettingPill,
@@ -40,7 +40,7 @@ import {
  * 两态必须严格同宽：录制框若宽出一截，行内靠右的几个按钮会被顶开，
  * 退出录制又弹回来 —— 用户正在操作的按钮会在指针底下跑掉。
  */
-const ROW_FIELD_WIDTH = "w-[132px]";
+const ROW_FIELD_WIDTH = "w-[152px]";
 
 /**
  * 快捷键行内的图标按钮样式。
@@ -49,7 +49,34 @@ const ROW_FIELD_WIDTH = "w-[132px]";
  * 就会横向挪位，鼠标下的目标会跑掉。
  */
 const ROW_ICON_BTN =
-  "inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-[7px] text-ink-muted hover:bg-wash hover:text-ink transition-colors cursor-pointer disabled:opacity-30 disabled:pointer-events-none disabled:cursor-default";
+  "inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-[10px] text-ink-muted hover:bg-wash hover:text-ink transition-colors cursor-pointer disabled:opacity-30 disabled:pointer-events-none disabled:cursor-default";
+
+/** 把 accelerator 拆成独立的 3D 机械键帽显示数组 */
+function keycapParts(accelerator: string): string[] {
+  if (!accelerator) return [];
+  return accelerator
+    .split("+")
+    .map((part) => {
+      switch (part) {
+        case "Command":
+        case "CommandOrControl":
+          return isMac ? "⌘" : "Ctrl";
+        case "Control":
+          return isMac ? "⌃" : "Ctrl";
+        case "Alt":
+          return isMac ? "⌥" : "Alt";
+        case "Shift":
+          return isMac ? "⇧" : "Shift";
+        case "Return":
+          return "↵";
+        case "Space":
+          return "Space";
+        default:
+          return part.length === 1 ? part.toUpperCase() : part;
+      }
+    })
+    .filter(Boolean);
+}
 
 const isMac =
   typeof navigator !== "undefined" &&
@@ -235,13 +262,26 @@ export default function ShortcutSettingsPanel() {
               <button
                 type="button"
                 onClick={() => startRecording(binding.id)}
-                className={`w-full h-8 px-3 rounded-[7px] border text-[12.5px] font-semibold transition-colors tabular-nums truncate cursor-pointer ${
+                title={
                   accelerator
-                    ? "border-line bg-white text-ink hover:border-cobalt"
-                    : "border-dashed border-wash-strong bg-white text-faint hover:border-cobalt hover:text-ink"
+                    ? `点击重新录制（当前：${formatAccelerator(accelerator, isMac)}）`
+                    : "点击录制快捷键"
+                }
+                className={`sb-keycap-slot w-full ${
+                  !accelerator ? "border-dashed border-[rgba(20,21,24,0.16)]" : ""
                 }`}
               >
-                {accelerator ? formatAccelerator(accelerator, isMac) : "未设置"}
+                {accelerator ? (
+                  keycapParts(accelerator).map((cap, idx) => (
+                    <span key={`${cap}-${idx}`} className="sb-mech-key">
+                      {cap}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-[11.5px] font-medium text-faint">
+                    点击录制
+                  </span>
+                )}
               </button>
             )}
           </span>
@@ -294,30 +334,34 @@ export default function ShortcutSettingsPanel() {
   return (
     <div className="flex flex-col gap-4">
       <SettingsHeaderSlot>
-        <SettingButton onClick={resetAll}>
+        <Button variant="outline" size="sm" onClick={resetAll}>
           <RotateCcw size={13} />
           全部恢复默认
-        </SettingButton>
-        <SettingButton
-          variant="primary"
+        </Button>
+        <Button
+          variant="default"
+          size="sm"
           onClick={() => void apply()}
           disabled={!dirty}
         >
           <Check size={13} />
           保存并生效
-        </SettingButton>
+        </Button>
       </SettingsHeaderSlot>
 
       <SettingGroup
         title="全局快捷键"
-        meta="应用未聚焦时也生效，可能与系统或其他应用冲突"
+        meta={`${globalBindings.length} 项 · 应用未聚焦时也生效`}
       >
         <div data-setting-id="shortcuts-global">
           {globalBindings.map(renderRow)}
         </div>
       </SettingGroup>
 
-      <SettingGroup title="应用内快捷键" meta="仅在 devNotes 窗口聚焦时生效">
+      <SettingGroup
+        title="应用内快捷键"
+        meta={`${appBindings.length} 项 · 仅在窗口聚焦时生效`}
+      >
         <div data-setting-id="shortcuts-app">{appBindings.map(renderRow)}</div>
       </SettingGroup>
 
@@ -461,13 +505,11 @@ function RecordingField({
             )}`
           : "按下想用的组合键，Esc 取消")
       }
-      className={`inline-flex items-center justify-center w-full h-8 rounded-[7px] border text-[12.5px] font-semibold outline-none ${
-        hint
-          ? "border-ochre bg-ochre-wash text-ochre"
-          : "border-cobalt bg-wash text-ink"
+      className={`sb-keycap-slot is-rec w-full outline-none text-[12px] font-bold ${
+        hint ? "border-ochre bg-ochre-wash text-ochre" : "text-ink"
       }`}
     >
-      <span className="truncate px-2">{hint || live || "按下组合键…"}</span>
+      <span className="truncate px-1.5">{hint || live || "请按下组合键..."}</span>
     </span>
   );
 }

@@ -1,13 +1,13 @@
 /*
- * 工具 / 工作区顶部的搜索条（原代理页 ToolbarSearch）。
+ * 工具 / 工作区顶部的搜索胶囊（Tactile Search Pill）。
  *
- * 全应用同一种「带边框外壳 + 无边框 input + 前缀图标 + 右侧额外控件」的搜索条。
- * 以前 Policies / Activity / Rules 各写一份，三处外观和 key 行为都不一致。
- *
- * data-proxy-search 是 ⌘K 聚焦的锚点，代理页的快捷键逻辑依赖它，改名要同步改那边。
+ * 特点：
+ * - 全胶囊圆角 + 轻度内陷底影 + 聚焦时靛蓝光环与图标高亮；
+ * - 有内容时右侧自动浮现一键清空按钮；
+ * - data-proxy-search 是 ⌘K 聚焦的锚点，代理页的快捷键逻辑依赖它。
  */
 import type { ComponentType, ReactNode, Ref } from 'react'
-import { Search } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 export interface ToolbarSearchProps {
@@ -35,8 +35,18 @@ export default function ToolbarSearch({
   inputRef,
 }: ToolbarSearchProps) {
   return (
-    <div className={cn('flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-line bg-glass px-3', className)}>
-      <Prefix size={15} className="shrink-0 text-faint" aria-hidden />
+    <div
+      className={cn(
+        'group flex min-w-0 items-center gap-2 rounded-full border border-line bg-sheet/95 px-3 shadow-[inset_0_1px_2px_rgba(17,21,28,0.045),0_1px_0_rgba(255,255,255,0.92)] transition-all duration-200 ease-[var(--ease)] hover:border-line-strong focus-within:border-cobalt focus-within:bg-sheet focus-within:ring-2 focus-within:ring-cobalt/18',
+        extra ? 'h-9 pr-1.5' : 'h-8',
+        className,
+      )}
+    >
+      <Prefix
+        size={14}
+        className="shrink-0 text-faint transition-colors duration-150 group-focus-within:text-cobalt"
+        aria-hidden
+      />
       <input
         ref={inputRef}
         data-proxy-search
@@ -47,8 +57,19 @@ export default function ToolbarSearch({
         }}
         placeholder={placeholder}
         aria-label={ariaLabel}
-        className="w-full min-w-0 bg-transparent text-[13px] text-ink placeholder:text-faint focus:outline-none"
+        className="w-full min-w-0 bg-transparent text-xs text-ink placeholder:text-faint focus:outline-none"
       />
+      {value && (
+        <button
+          type="button"
+          data-no-ripple
+          aria-label="清空搜索"
+          onClick={() => onChange('')}
+          className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-wash-strong text-ink-muted transition-colors hover:bg-cobalt-wash hover:text-cobalt"
+        >
+          <X size={10} strokeWidth={2.5} />
+        </button>
+      )}
       {extra}
     </div>
   )

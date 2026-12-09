@@ -133,6 +133,11 @@ export const ALLOWLISTED_EXPORTS = [
   // index.ts 里对同一组件的第二个名字（与 Checkbox 同一实现，registry 里以 Checkbox 登记）
   'CheckboxPrimitiveComponent',
 
+  // ---- 业务复合件（多个基础件拼合，保留导出给业务页，不进设计系统基础组件展示页）----
+  'PolicyGroupBadge',
+  'PolicyGroupCard',
+  'PolicyNodeCard',
+
   /*
    * ---- 以下公共件导出尚未进 registry（registry 目前只有 data 等分组在补，其他分组
    * 是占位）----
@@ -486,14 +491,14 @@ export function checkSource(filename, rawSource, registryNames = []) {
     for (const match of source.matchAll(COLD_COLOR)) {
       // +1 跳过前置的边界字符（空白 / 引号），否则所有命中都报在同一列
       const index = match.index + match[1].length
-      push('cold-color', index, `冷灰 / 散乱主色类名 ${match[2]}，改用暖灰令牌（text-ink / bg-wash / border-line …）或 cobalt / jade / danger / ochre / plum`)
+      push('cold-color', index, `散乱色阶类名 ${match[2]}，改用冷白玻璃语义令牌（text-ink / bg-wash / bg-glass / border-line / cobalt / jade / danger / ochre / plum）`)
     }
     for (const hex of BANNED_HEX) {
       for (const match of source.matchAll(hex.pattern)) push('cold-color', match.index, hex.hint)
     }
   }
 
-  // 规则 4：已废弃的拼接类
+  // 规则 4：已废弃的拼接类与已收编的旧设置包装件
   for (const cls of DEPRECATED_CLASSES) {
     let from = 0
     while (true) {
@@ -501,6 +506,16 @@ export function checkSource(filename, rawSource, registryNames = []) {
       if (index === -1) break
       push('deprecated-class', index, `已废弃的样式类 ${cls}，改用 @/components/ui 的组件或 BTN 常量`)
       from = index + cls.length
+    }
+  }
+  const legacySettingRe = /\b(?:SettingButton|SettingSwitch|SettingInput)\b/g
+  for (const match of source.matchAll(legacySettingRe)) {
+    push('deprecated-class', match.index, `已收编的旧设置控件 ${match[0]}，改用 @/components/ui 的 Button / Switch / Input`)
+  }
+  if (!inDir(file, DEEP_IMPORT_SKIP_DIRS)) {
+    const legacyBtnRe = /\b(?:BTN|buttonClass)\b/g
+    for (const match of source.matchAll(legacyBtnRe)) {
+      push('deprecated-class', match.index, `已收编的旧按钮样式 ${match[0]}，改用 @/components/ui 的 Button`)
     }
   }
 

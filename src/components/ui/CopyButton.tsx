@@ -7,10 +7,10 @@ import { iconButtonClass, type IconTone } from './ToolKit'
 
 export interface CopyButtonProps {
   /**
-   * 要复制的内容。传函数可延迟取最新值（渲染期不用为了这个按钮拼一遍字符串）。
+   * 要复制的内容。传函数可延迟取最新值（支持同步或异步生成，避免渲染期预拼大串）。
    * 空字符串视为「没内容」，点了会提示而不是静默失败。
    */
-  value: string | (() => string)
+  value: string | (() => string | Promise<string>)
   /**
    * 复制成功后的 Toast 文案。默认不弹 —— 按钮自己会原地变成对勾，
    * 反馈已经落在手指按下那个位置上了，再飘一个右上角气泡是重复噪音。
@@ -65,7 +65,7 @@ export default function CopyButton({
   useEffect(() => clearTimer, [clearTimer])
 
   const handleCopy = async () => {
-    const text = typeof value === 'function' ? value() : value
+    const text = typeof value === 'function' ? await value() : value
     if (!text) {
       showToast('没有可复制的内容', 'error')
       return
@@ -168,7 +168,7 @@ export function CopyImageButton({
 }
 
 export interface CopyButtonPrimaryProps {
-  value: string | (() => string)
+  value: string | (() => string | Promise<string>)
   disabled?: boolean
   /** 按钮文案，默认「复制结果」 */
   label?: string
@@ -198,7 +198,7 @@ export function CopyButtonPrimary({
   )
 
   const handleCopy = async () => {
-    const text = typeof value === 'function' ? value() : value
+    const text = typeof value === 'function' ? await value() : value
     if (!text) {
       showToast('没有可复制的内容', 'error')
       return

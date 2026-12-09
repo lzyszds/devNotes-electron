@@ -386,7 +386,7 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
           const now = Date.now()
           const updatedCfg = { ...cfg.config, lastSyncTime: now }
           setCfConfig(updatedCfg)
-          await saveCloudflareConfig(updatedCfg, cfg.remembered)
+          await saveCloudflareConfig(updatedCfg)
           setCfSyncStatus('success')
           setCfSyncMessage(
             `启动同步完成：新增 ${addedFromRemote} 篇，更新 ${updatedFromRemote} 篇` +
@@ -441,7 +441,7 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
           if (res.success) {
             setCfConfig((prev) => {
               const next = { ...prev, lastSyncTime: Date.now(), lastBackupTime: Date.now() }
-              void saveCloudflareConfig(next, secretsInfoRef.current.remembered)
+              void saveCloudflareConfig(next)
               return next
             })
             setCfSyncMessage(res.message)
@@ -494,7 +494,7 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
           const now = Date.now()
           setCfConfig((prev) => {
             const next = { ...prev, lastSyncTime: now, lastBackupTime: now }
-            void saveCloudflareConfig(next, secretsInfoRef.current.remembered)
+            void saveCloudflareConfig(next)
             return next
           })
         } else {
@@ -863,7 +863,7 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
     }
 
     const sampleDoc = createEmptyNote({
-      title: '✨ Markdown 全特性与工具支持全景样板',
+      title: 'Markdown 全特性与工具支持全景样板',
       content: DEFAULT_CONTENT,
       bookmarked: bookmarkIt ? true : undefined,
     })
@@ -1360,7 +1360,7 @@ export function NotesProvider({ children, onFileOpenNavigate }: NotesProviderPro
     async (partial: Partial<CloudflareSyncConfig>, remember?: boolean) => {
       const next = { ...cfConfig, ...partial }
       setCfConfig(next)
-      const saved = await saveCloudflareConfig(next, remember ?? secretsInfoRef.current.remembered)
+      const saved = await saveCloudflareConfig(next, remember)
       setSyncSecretsInfo((prev) => ({ ...prev, remembered: saved.remembered, available: saved.available }))
     },
     [cfConfig]

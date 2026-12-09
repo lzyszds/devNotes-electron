@@ -58,8 +58,8 @@ export default function DragDropOverlay({
           exit={{ opacity: 0 }}
           transition={{ duration: reduced ? 0.01 : 0.18 }}
           className={cn(
-            absolute && 'absolute inset-3',
-            'pointer-events-none z-40 flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-ink/35 bg-sheet/85 backdrop-blur-xs',
+            absolute ? 'absolute inset-3' : 'h-full w-full',
+            'pointer-events-none z-40 flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-cobalt/35 bg-sheet/88 backdrop-blur-md',
             className,
           )}
         >

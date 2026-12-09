@@ -14,7 +14,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import {
-  BTN,
+  Button,
   META,
   Segmented,
   ToolActionBar,
@@ -130,7 +130,9 @@ export default function TextScratchpadTool() {
                 : '置顶小窗是桌面端能力，当前环境不支持'
             }
           >
-            <button
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => {
                 if (!scratchWindowSupported) {
                   showToast('置顶小窗仅在桌面端可用', 'error')
@@ -140,11 +142,10 @@ export default function TextScratchpadTool() {
                 showToast('草稿纸小窗已打开')
               }}
               disabled={!scratchWindowSupported}
-              className={`${BTN.secondary} ${scratchWindowSupported ? '' : 'opacity-50'}`}
             >
               <ExternalLink size={14} />
               <span>弹出置顶小窗</span>
-            </button>
+            </Button>
           </Tooltip>
         </>
       }

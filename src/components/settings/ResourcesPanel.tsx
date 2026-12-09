@@ -1,8 +1,8 @@
 import { platform } from '../../platform'
 import { useCallback, useContext, useEffect, useState } from "react";
 import { Download, Loader2, RefreshCw, RotateCcw } from "lucide-react";
+import { Button } from "../ui";
 import {
-  SettingButton,
   SettingFeedback,
   SettingGroup,
   SettingPill,
@@ -236,26 +236,29 @@ export default function ResourcesPanel() {
 
                 <div className="flex items-center gap-2">
                   {running ? (
-                    <SettingButton disabled>
+                    <Button variant="outline" size="sm" disabled>
                       <Loader2 size={13} className="animate-spin" />
                       下载中
-                    </SettingButton>
+                    </Button>
                   ) : item.state === "ready" ? (
-                    <SettingButton
+                    <Button
+                      variant="outline"
+                      size="sm"
                       disabled={Boolean(item.redownloadBlocked)}
                       onClick={() => void handleDownload(item, true)}
                     >
                       <RotateCcw size={13} />
                       重新下载
-                    </SettingButton>
+                    </Button>
                   ) : (
-                    <SettingButton
-                      variant="primary"
+                    <Button
+                      variant="default"
+                      size="sm"
                       onClick={() => void handleDownload(item, false)}
                     >
                       <Download size={13} />
                       {item.state === "error" ? "重试" : "下载"}
-                    </SettingButton>
+                    </Button>
                   )}
                 </div>
               </div>
@@ -281,10 +284,10 @@ export default function ResourcesPanel() {
           label="重新下载不会动正在使用的文件"
           description="资源正在被某个功能占用时（例如此刻代理核心正在运行），「重新下载」会保持禁用，避免把正在跑的二进制换掉。"
         >
-          <SettingButton onClick={() => void refresh()} disabled={loading}>
+          <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={loading}>
             <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
             刷新
-          </SettingButton>
+          </Button>
         </SettingRow>
       </SettingGroup>
     </div>

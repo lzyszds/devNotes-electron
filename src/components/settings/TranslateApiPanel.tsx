@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { KeyRound, Loader2, RefreshCw } from "lucide-react";
+import { Check, KeyRound, Loader2, RefreshCw } from "lucide-react";
 import {
   PROVIDER_PRESETS,
   type ThinkingParamStyle,
 } from "../../utils/translateConfig";
 import { fetchModels, type ModelInfo } from "../../utils/fetchModels";
 import { useToast } from "../ui/Toast";
-import { Select, type SelectOption } from "../ui";
+import { cn } from "../../lib/utils";
+import { Button, Input, Select, Switch, type SelectOption } from "../ui";
 import {
   getCachedTranslateConfig,
   loadTranslateConfig,
@@ -18,14 +19,11 @@ import { probeProvider } from "../../utils/translateProviders";
 import {
   SegmentedControl,
   SETTING_SELECT_CLS,
-  SettingButton,
   SettingFeedback,
   SettingsHeaderSlot,
   SettingGroup,
-  SettingInput,
   SettingPill,
   SettingRow,
-  SettingSwitch,
   SecretInput,
 } from "./SettingsPrimitives";
 
@@ -34,12 +32,19 @@ const PROVIDER_OPTIONS: { value: TranslateProvider; label: string }[] = [
   { value: "libretranslate", label: "LibreTranslate" },
 ];
 
-/** 全局设置 · 翻译接口：在线翻译引擎、服务商预设与推理延迟优化 */
+/**
+ * 全局设置 · 翻译接口：在线翻译引擎、服务商预设与推理延迟优化。
+ *
+ * 与「AI 渠道」保持一致的主从分栏结构：顶部切换接口类型，下方左侧选择服务商预设，
+ * 右侧纵向配置连接凭据与推理延迟优化，避免双栏高度不齐与多排大卡片带来的视觉割裂。
+ */
 export default function TranslateApiPanel() {
   const { showToast } = useToast();
-  // 同步直读内存缓存，首帧即展现真实配置，避免空白闪屏与二次异步拉取
   const [formConfig, setFormConfig] = useState<TranslateApiConfig>(() =>
     getCachedTranslateConfig()
+  );
+  const [savedSnapshot, setSavedSnapshot] = useState(() =>
+    JSON.stringify(getCachedTranslateConfig())
   );
   const [isTesting, setIsTesting] = useState(false);
   /** 从 /models 拉到的可选模型，空数组表示还没拉过（退回手填） */
@@ -47,7 +52,7 @@ export default function TranslateApiPanel() {
   const [isFetchingModels, setIsFetchingModels] = useState(false);
   const [fetchModelsError, setFetchModelsError] = useState("");
 
-  /** 关闭思考的参数写法。带说明是因为名字本身看不出区别 */
+  /** 关闭思考的参数写法 */
   const THINKING_PARAM_OPTIONS: SelectOption<ThinkingParamStyle>[] = [
     { value: "enable_thinking", label: "enable_thinking: false" },
     { value: "chat_template_kwargs", label: "chat_template_kwargs" },
@@ -55,18 +60,22 @@ export default function TranslateApiPanel() {
   const [testResult, setTestResult] = useState<{
     ok: boolean;
     message: string;
-    /** 总耗时（毫秒），失败时也有 */
     elapsedMs: number;
-    /** 首字延迟，仅 OpenAI 兼容接口有 */
     firstTokenMs?: number;
-    /** 测试发生的时刻，便于对比多次结果 */
     at: number;
   } | null>(null);
 
-  // 面板挂载即读盘，避免显示上一次会话的旧值
   useEffect(() => {
-    loadTranslateConfig().then(setFormConfig);
+    loadTranslateConfig().then((latest) => {
+      setFormConfig(latest);
+      setSavedSnapshot(JSON.stringify(latest));
+    });
   }, []);
+
+  const isDirty = useMemo(
+    () => JSON.stringify(formConfig) !== savedSnapshot,
+    [formConfig, savedSnapshot]
+  );
 
   const activePresetId =
     formConfig.openai.activePreset ||
@@ -106,7 +115,6 @@ export default function TranslateApiPanel() {
     const currentId = formConfig.openai.activePreset || activePresetId;
     const presets = { ...(formConfig.openai.presets || {}) };
 
-    // 先存下当前正在编辑的值
     presets[currentId] = {
       baseUrl: formConfig.openai.baseUrl.trim(),
       apiKey: formConfig.openai.apiKey.trim(),
@@ -149,15 +157,9 @@ export default function TranslateApiPanel() {
       libretranslate: { ...prev.libretranslate, ...patch },
     }));
 
-  /** 当前命中的预设，用于提示 */
   const activePreset = PROVIDER_PRESETS.find((p) => p.id === activePresetId);
+  const activePresetLabel = activePreset ? activePreset.label : "自定义";
 
-  /**
-   * 模型下拉的选项。
-   *
-   * 手填过、但这次拉取的列表里没有的模型，额外补一项 —— 否则用户切一下
-   * 下拉就把原来的值弄丢了（下拉里没有它，Select 会显示成空）。
-   */
   const modelSelectOptions = useMemo(() => {
     const options = modelOptions.map((m) => ({ value: m.id, label: m.label }));
     const current = formConfig.openai.model.trim();
@@ -177,7 +179,6 @@ export default function TranslateApiPanel() {
       return;
     }
     setModelOptions(result.models);
-    // 列表拉到了但还没选模型，顺手填第一个，省一次点击
     if (!formConfig.openai.model.trim())
       patchOpenAI({ model: result.models[0].id });
   };
@@ -206,14 +207,9 @@ export default function TranslateApiPanel() {
     setIsTesting(false);
   };
 
-  /** 毫秒转可读文本 */
   const fmtMs = (ms: number) =>
     ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(2)} s`;
 
-  /**
-   * 底栏状态里那句测试结论：首字延迟才是体感速度（决定「按下到看见字开始动」），
-   * 总耗时受译文长短影响，只作参考。失败时直接给原因。
-   */
   const testSummary = (() => {
     if (!testResult) return null;
     if (!testResult.ok) return { ok: false, text: testResult.message };
@@ -231,19 +227,13 @@ export default function TranslateApiPanel() {
 
   const handleSave = async () => {
     await saveTranslateConfig(formConfig);
+    setSavedSnapshot(JSON.stringify(formConfig));
     showToast("翻译接口配置已保存");
   };
 
   const currentLabel = PROVIDER_OPTIONS.find(
     (o) => o.value === formConfig.provider
   )?.label;
-
-  const presetChipClass = (active: boolean) =>
-    `h-7 px-2.5 rounded-[7px] border text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-      active
-        ? "bg-cobalt border-cobalt text-white"
-        : "bg-white border-line text-ink-2 hover:border-cobalt hover:text-ink"
-    }`;
 
   return (
     <div className="flex flex-col gap-4">
@@ -269,16 +259,19 @@ export default function TranslateApiPanel() {
       </SettingGroup>
 
       {formConfig.provider === "openai" ? (
-        <SettingGroup
-          title="服务商预设"
-          meta="各服务商独立保存各自 Key，切换不覆盖"
-        >
-          <SettingRow
-            stack
-            settingId="translate-credentials"
-            label="当前服务商"
+        <div className="flex flex-col lg:flex-row gap-4 items-start">
+          {/* 左侧服务商预设列表（与 AI 渠道保持同一主从视觉语言） */}
+          <section
+            data-setting-id="translate-credentials"
+            className="w-full lg:w-[232px] shrink-0 space-y-2"
           >
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <h3 className="text-[11px] font-mono font-bold text-ink-muted tracking-wider uppercase">
+                服务商预设
+              </h3>
+            </div>
+
+            <div className="sb-inner-group-box p-1.5 space-y-1">
               {PROVIDER_PRESETS.map((preset) => {
                 const active = activePresetId === preset.id;
                 const hasSavedKey = Boolean(
@@ -290,215 +283,298 @@ export default function TranslateApiPanel() {
                     type="button"
                     onClick={() => handleSelectPreset(preset.id)}
                     title={preset.note ?? preset.baseUrl}
-                    className={presetChipClass(active)}
+                    className={cn(
+                      "w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[10px] text-left transition-all cursor-pointer",
+                      active
+                        ? "bg-sheet text-ink shadow-xs ring-1 ring-cobalt/35"
+                        : "text-ink-2 hover:bg-sheet/60 hover:text-ink"
+                    )}
                   >
-                    {preset.label}
-                    {hasSavedKey && (
+                    <div className="min-w-0 flex items-center gap-2">
                       <span
-                        className="w-1.5 h-1.5 rounded-full bg-[#22C55E] shrink-0"
-                        title="已配置该服务商独立 API Key"
+                        className={cn(
+                          "w-1.5 h-1.5 rounded-full shrink-0",
+                          hasSavedKey ? "bg-jade" : "bg-line-strong"
+                        )}
+                        title={
+                          hasSavedKey
+                            ? "已配置该服务商独立 API Key"
+                            : "未配置 Key"
+                        }
                       />
+                      <span
+                        className={cn(
+                          "text-[12.5px] truncate",
+                          active ? "font-bold text-cobalt" : "font-medium"
+                        )}
+                      >
+                        {preset.label}
+                      </span>
+                    </div>
+                    {active && (
+                      <Check size={13} className="text-cobalt shrink-0" />
                     )}
                   </button>
                 );
               })}
-              <button
-                type="button"
-                onClick={() => handleSelectPreset("custom")}
-                className={presetChipClass(activePresetId === "custom")}
-              >
-                自定义
-                {Boolean(formConfig.openai.presets?.custom?.apiKey?.trim()) && (
-                  <span
-                    className="w-1.5 h-1.5 rounded-full bg-[#22C55E] shrink-0"
-                    title="已配置自定义 Key"
-                  />
-                )}
-              </button>
+
+              <div className="pt-1 mt-1 border-t border-line-soft">
+                <button
+                  type="button"
+                  onClick={() => handleSelectPreset("custom")}
+                  className={cn(
+                    "w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[10px] text-left transition-all cursor-pointer",
+                    activePresetId === "custom"
+                      ? "bg-sheet text-ink shadow-xs ring-1 ring-cobalt/35"
+                      : "text-ink-2 hover:bg-sheet/60 hover:text-ink"
+                  )}
+                >
+                  <div className="min-w-0 flex items-center gap-2">
+                    <span
+                      className={cn(
+                        "w-1.5 h-1.5 rounded-full shrink-0",
+                        formConfig.openai.presets?.custom?.apiKey?.trim()
+                          ? "bg-jade"
+                          : "bg-line-strong"
+                      )}
+                    />
+                    <span
+                      className={cn(
+                        "text-[12.5px] truncate",
+                        activePresetId === "custom"
+                          ? "font-bold text-cobalt"
+                          : "font-medium"
+                      )}
+                    >
+                      自定义
+                    </span>
+                  </div>
+                  {activePresetId === "custom" && (
+                    <Check size={13} className="text-cobalt shrink-0" />
+                  )}
+                </button>
+              </div>
             </div>
-            {activePreset?.note && (
-              <p className="text-[11.5px] leading-relaxed text-ochre">
-                {activePreset.note}
-              </p>
-            )}
-          </SettingRow>
 
-          <SettingRow
-            stack
-            label="Base URL"
-            description="请包含版本段（如 /v1）。DeepSeek、通义、硅基流动、Ollama 等兼容服务填各自的地址即可"
-          >
-            <SettingInput
-              mono
-              value={formConfig.openai.baseUrl}
-              onChange={(e) => patchOpenAI({ baseUrl: e.target.value })}
-              placeholder="https://api.openai.com/v1"
-              spellCheck={false}
-              aria-label="翻译接口 Base URL"
-            />
-          </SettingRow>
+            <p className="px-1 text-[11px] leading-relaxed text-ink-muted">
+              各服务商独立保存 Key，切换互不覆盖。
+            </p>
+          </section>
 
-          <SettingRow
-            stack
-            label="API Key"
-            badge={
-              <SettingPill>
-                {activePreset ? `${activePreset.label} 专属` : "自定义渠道专属"}
-              </SettingPill>
-            }
-          >
-            <SecretInput
-              value={formConfig.openai.apiKey}
-              onChange={(e) => patchOpenAI({ apiKey: e.target.value })}
-              placeholder="sk-..."
-              autoComplete="off"
-              spellCheck={false}
-              aria-label="翻译接口 API Key"
-            />
-          </SettingRow>
-
-          <SettingRow
-            stack
-            label="模型名"
-            description="越小越快。翻译场景不必用旗舰模型，实测小模型首字通常快数倍"
-          >
-            <div className="flex items-center gap-2">
-              {modelOptions.length > 0 ? (
-                <Select
-                  value={formConfig.openai.model}
-                  onChange={(model) => patchOpenAI({ model })}
-                  options={modelSelectOptions}
-                  placeholder={`选择模型（共 ${modelOptions.length} 个）`}
-                  title="可用模型"
-                  className={`flex-1 font-mono ${SETTING_SELECT_CLS}`}
-                  menuMinWidth={320}
-                />
-              ) : (
-                <SettingInput
-                  mono
-                  value={formConfig.openai.model}
-                  onChange={(e) => patchOpenAI({ model: e.target.value })}
-                  placeholder="Qwen/Qwen3-30B-A3B-Instruct-2507"
-                  aria-label="翻译模型名"
-                />
+          {/* 右侧凭据与延迟优化 */}
+          <div className="flex-1 min-w-0 w-full flex flex-col gap-4">
+            <SettingGroup
+              title={`连接凭据 · ${activePresetLabel}`}
+              meta={activePreset ? "预设服务商" : "自定义接口"}
+            >
+              {activePreset?.note && (
+                <div className="px-4 py-2.5 text-[11.5px] leading-relaxed text-ochre bg-sheet/40">
+                  {activePreset.note}
+                </div>
               )}
-              <SettingButton
-                className="shrink-0"
-                onClick={() => void handleFetchModels()}
-                disabled={isFetchingModels || !formConfig.openai.baseUrl.trim()}
+
+              <SettingRow
+                stack
+                label="Base URL"
+                description="请包含版本段（如 /v1），DeepSeek、通义、硅基流动、Ollama 等填写各自地址即可"
               >
-                <RefreshCw
-                  size={13}
-                  className={isFetchingModels ? "animate-spin" : ""}
+                <Input
+                  className="font-mono text-xs"
+                  value={formConfig.openai.baseUrl}
+                  onChange={(e) => patchOpenAI({ baseUrl: e.target.value })}
+                  placeholder="https://api.openai.com/v1"
+                  spellCheck={false}
+                  aria-label="翻译接口 Base URL"
                 />
-                {isFetchingModels ? "拉取中" : "拉取列表"}
-              </SettingButton>
-            </div>
-            {fetchModelsError ? (
-              <p className="text-[11.5px] text-danger">{fetchModelsError}</p>
-            ) : formConfig.openai.model ? (
-              <p className="text-[11.5px] text-ink-muted">
-                当前：
-                <span className="font-mono">{formConfig.openai.model}</span>
-              </p>
-            ) : null}
-          </SettingRow>
+              </SettingRow>
 
-          <SettingRow
-            settingId="translate-thinking"
-            label="关闭思考模式"
-            description="推理模型（Qwen3.5 系列、DeepSeek-R1 等）会先生成一大段思考再输出，翻译场景下纯属浪费 —— 实测 Qwen3.5-9B 首字要等 5.4 秒。打开此项可直接出译文。"
-          >
-            <SettingSwitch
-              ariaLabel="关闭思考模式"
-              checked={formConfig.openai.disableThinking === true}
-              onChange={(checked) => patchOpenAI({ disableThinking: checked })}
-            />
-          </SettingRow>
+              <SettingRow
+                stack
+                label="API Key"
+                badge={
+                  <SettingPill>
+                    {activePreset
+                      ? `${activePreset.label} 专属`
+                      : "自定义渠道专属"}
+                  </SettingPill>
+                }
+              >
+                <SecretInput
+                  value={formConfig.openai.apiKey}
+                  onChange={(e) => patchOpenAI({ apiKey: e.target.value })}
+                  placeholder="sk-..."
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label="翻译接口 API Key"
+                />
+              </SettingRow>
 
-          <SettingRow
-            sub
-            label="参数写法"
-            description="各家网关认的参数名不同。默认第一种；若报「未知参数」就换第二种"
-            disabled={!formConfig.openai.disableThinking}
-          >
-            <Select<ThinkingParamStyle>
-              value={formConfig.openai.thinkingParam ?? "enable_thinking"}
-              onChange={(thinkingParam) => patchOpenAI({ thinkingParam })}
-              options={THINKING_PARAM_OPTIONS}
-              title="关闭思考的参数写法"
-              className={`w-[220px] font-mono ${SETTING_SELECT_CLS}`}
-            />
-          </SettingRow>
-        </SettingGroup>
+              <SettingRow
+                stack
+                label="模型名"
+                description="翻译场景不必用旗舰模型，实测轻量指令模型首字响应通常快数倍"
+              >
+                <div className="flex items-center gap-2">
+                  {modelOptions.length > 0 ? (
+                    <Select
+                      value={formConfig.openai.model}
+                      onChange={(model) => patchOpenAI({ model })}
+                      options={modelSelectOptions}
+                      placeholder={`选择模型（共 ${modelOptions.length} 个）`}
+                      title="可用模型"
+                      className={`flex-1 font-mono ${SETTING_SELECT_CLS}`}
+                      menuMinWidth={320}
+                    />
+                  ) : (
+                    <Input
+                      className="font-mono text-xs"
+                      value={formConfig.openai.model}
+                      onChange={(e) => patchOpenAI({ model: e.target.value })}
+                      placeholder="Qwen/Qwen3-30B-A3B-Instruct-2507"
+                      aria-label="翻译模型名"
+                    />
+                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => void handleFetchModels()}
+                    disabled={
+                      isFetchingModels || !formConfig.openai.baseUrl.trim()
+                    }
+                  >
+                    <RefreshCw
+                      size={13}
+                      className={isFetchingModels ? "animate-spin" : ""}
+                    />
+                    {isFetchingModels ? "拉取中" : "拉取列表"}
+                  </Button>
+                </div>
+                {fetchModelsError ? (
+                  <p className="text-[11.5px] text-danger">{fetchModelsError}</p>
+                ) : (activePreset?.models.length ?? 0) > 0 &&
+                  modelOptions.length === 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <span className="text-[11px] text-ink-muted">推荐：</span>
+                    {activePreset!.models.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => patchOpenAI({ model: m })}
+                        className="px-2 py-0.5 rounded-full bg-sheet border border-line text-[11px] font-mono text-ink-2 hover:text-ink hover:border-line-strong transition-colors cursor-pointer"
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </SettingRow>
+            </SettingGroup>
+
+            <SettingGroup title="推理延迟优化" meta="减少等待直接出译文">
+              <SettingRow
+                settingId="translate-thinking"
+                label="关闭思考模式"
+                description="跳过 Qwen3.5 / DeepSeek-R1 等推理模型的思维链输出，打开可直接出译文。"
+              >
+                <Switch
+                  ariaLabel="关闭思考模式"
+                  checked={formConfig.openai.disableThinking === true}
+                  onChange={(checked) =>
+                    patchOpenAI({ disableThinking: checked })
+                  }
+                />
+              </SettingRow>
+
+              <SettingRow
+                sub
+                label="参数写法"
+                description="各家网关认的参数名不同；若报「未知参数」就换第二种"
+                disabled={!formConfig.openai.disableThinking}
+              >
+                <Select<ThinkingParamStyle>
+                  value={formConfig.openai.thinkingParam ?? "enable_thinking"}
+                  onChange={(thinkingParam) => patchOpenAI({ thinkingParam })}
+                  options={THINKING_PARAM_OPTIONS}
+                  title="关闭思考的参数写法"
+                  className={`w-[220px] font-mono ${SETTING_SELECT_CLS}`}
+                />
+              </SettingRow>
+            </SettingGroup>
+
+            {testSummary && (
+              <SettingFeedback tone={testSummary.ok ? "ok" : "err"}>
+                {testSummary.text}
+              </SettingFeedback>
+            )}
+          </div>
+        </div>
       ) : (
-        <SettingGroup title="LibreTranslate 服务">
-          <SettingRow
-            stack
-            label="服务地址"
-            description="自建实例示例：docker run -p 5000:5000 libretranslate/libretranslate"
-          >
-            <SettingInput
-              mono
-              value={formConfig.libretranslate.baseUrl}
-              onChange={(e) => patchLibre({ baseUrl: e.target.value })}
-              placeholder="http://127.0.0.1:5000"
-              spellCheck={false}
-              aria-label="LibreTranslate 服务地址"
-            />
-          </SettingRow>
+        <>
+          <SettingGroup title="LibreTranslate 服务">
+            <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-line-soft">
+              <SettingRow
+                stack
+                label="服务地址"
+                description="自建实例示例：docker run -p 5000:5000 libretranslate/libretranslate"
+              >
+                <Input
+                  className="font-mono text-xs"
+                  value={formConfig.libretranslate.baseUrl}
+                  onChange={(e) => patchLibre({ baseUrl: e.target.value })}
+                  placeholder="http://127.0.0.1:5000"
+                  spellCheck={false}
+                  aria-label="LibreTranslate 服务地址"
+                />
+              </SettingRow>
 
-          <SettingRow
-            stack
-            label="API Key（可选）"
-            description="公共实例通常无需填写"
-          >
-            <SecretInput
-              value={formConfig.libretranslate.apiKey}
-              onChange={(e) => patchLibre({ apiKey: e.target.value })}
-              placeholder="公共实例通常无需填写"
-              autoComplete="off"
-              spellCheck={false}
-              aria-label="LibreTranslate API Key"
-            />
-          </SettingRow>
-        </SettingGroup>
+              <SettingRow
+                stack
+                label="API Key（可选）"
+                description="公共实例通常无需填写"
+              >
+                <SecretInput
+                  value={formConfig.libretranslate.apiKey}
+                  onChange={(e) => patchLibre({ apiKey: e.target.value })}
+                  placeholder="公共实例通常无需填写"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label="LibreTranslate API Key"
+                />
+              </SettingRow>
+            </div>
+          </SettingGroup>
+
+          {testSummary && (
+            <SettingFeedback tone={testSummary.ok ? "ok" : "err"}>
+              {testSummary.text}
+            </SettingFeedback>
+          )}
+        </>
       )}
 
-      <SettingGroup title="安全与测试">
-        <SettingRow
-          label={
-            <span className="inline-flex items-center gap-2">
-              <KeyRound size={13} className="text-ochre" />
-              密钥以明文保存在本机配置文件
-            </span>
-          }
-          description="请勿在共享设备上使用，建议使用权限受限的专用 Key。"
-        />
-      </SettingGroup>
+      <div className="flex items-center gap-2 px-1 text-[11.5px] text-ink-muted">
+        <KeyRound size={13} className="text-ochre shrink-0" />
+        <span>
+          密钥以明文保存在本机配置文件中，请勿在共享设备使用，建议使用权限受限的专用 Key。
+        </span>
+      </div>
 
-      {/*
-        状态串要在窄窗口也读得到：SettingsHeaderSlot 的 status 在 <md 会整段隐藏，
-        所以测试结论单独留一行放在面板里 —— 顶栏那截只承担「当前引擎」这种
-        一眼可省的摘要，测速结果丢了才是真丢信息。
-      */}
-      {testSummary && (
-        <SettingFeedback tone={testSummary.ok ? "ok" : "err"}>
-          {testSummary.text}
-        </SettingFeedback>
-      )}
-
-      <SettingsHeaderSlot status={`当前：${currentLabel}`}>
-        <SettingButton
+      <SettingsHeaderSlot
+        status={isDirty ? "有未保存更改" : `当前：${currentLabel}`}
+      >
+        <Button
+          variant="outline"
+          size="sm"
           disabled={isTesting}
           onClick={() => void handleTest()}
         >
           {isTesting && <Loader2 size={13} className="animate-spin" />}
           测试翻译
-        </SettingButton>
-        <SettingButton variant="primary" onClick={() => void handleSave()}>
-          保存设置
-        </SettingButton>
+        </Button>
+        <Button variant="default" size="sm" onClick={() => void handleSave()}>
+          保存设置{isDirty ? " *" : ""}
+        </Button>
       </SettingsHeaderSlot>
     </div>
   );

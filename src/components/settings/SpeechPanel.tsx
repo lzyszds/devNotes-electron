@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
-import Select, { type SelectOption } from "../ui/Select";
+import { Button, Select, type SelectOption } from "../ui";
 import Tooltip from "../ui/Tooltip";
 import {
   SPEECH_DEFAULTS,
@@ -17,10 +17,10 @@ import {
 } from "../../utils/speechSettings";
 import {
   SETTING_SELECT_CLS,
-  SettingButton,
   SettingGroup,
   SettingPill,
   SettingRow,
+  TactileScrubSlider,
 } from "./SettingsPrimitives";
 
 /** 常用语种排前面，其余按标签排 —— 中文用户最先要的就是这两类 */
@@ -38,10 +38,8 @@ function langLabel(tag: string): string {
 }
 
 /**
- * 数值滑杆行。
- *
- * 用原生 range（项目里没有 Slider 组件）：轨道与滑块外观由 index.css 的
- * `.settings-range` 统一给靛蓝进度轨道 + 白芯靛蓝滑块，与开关、主按钮同色系。
+ * 触感滑块行：使用 TactileScrubSlider 替代原生 range input，
+ * 颜色与圆角自动跟随当前主题（毛玻璃 / 马卡龙）。
  */
 function SliderRow({
   label,
@@ -64,45 +62,38 @@ function SliderRow({
 }) {
   const decimals = step < 0.1 ? 2 : 1;
   return (
-    <SettingRow
-      stack
-      label={label}
-      description={hint}
-      badge={
-        <SettingPill className="font-mono tabular-nums">
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-2 text-[12.5px]">
+        <span className="font-bold text-ink truncate">
+          {label}
+          <span className="font-normal text-[11px] text-ink-muted ml-1.5 hidden sm:inline">
+            {hint}
+          </span>
+        </span>
+        <span className="font-mono font-bold text-ink tabular-nums shrink-0">
           {value.toFixed(decimals)}
           {unit}
-        </SettingPill>
-      }
-    >
-      <div className="flex items-center gap-3">
-        <span className="w-8 shrink-0 text-[11px] font-mono text-faint tabular-nums">
-          {min.toFixed(decimals)}
-        </span>
-        <input
-          type="range"
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          onChange={(e) => onChange(Number(e.target.value))}
-          aria-label={label}
-          /* 进度用 CSS 变量喂给轨道渐变：滑杆本身画不出「已滑过」段 */
-          style={
-            {
-              "--range-pct": Math.min(
-                1,
-                Math.max(0, (value - min) / (max - min))
-              ),
-            } as CSSProperties
-          }
-          className="settings-range flex-1 min-w-0"
-        />
-        <span className="w-8 shrink-0 text-right text-[11px] font-mono text-faint tabular-nums">
-          {max.toFixed(decimals)}
         </span>
       </div>
-    </SettingRow>
+      <TactileScrubSlider
+        ariaLabel={label}
+        value={value}
+        min={min}
+        max={max}
+        step={step}
+        onChange={onChange}
+      />
+      <div className="flex justify-between text-[10px] font-mono text-faint tabular-nums">
+        <span>
+          {min.toFixed(decimals)}
+          {unit}
+        </span>
+        <span>
+          {max.toFixed(decimals)}
+          {unit}
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -178,70 +169,94 @@ export default function SpeechPanel() {
     settings.volume === SPEECH_DEFAULTS.volume;
 
   return (
-    <div className="flex flex-col gap-4">
-      <SettingGroup title="朗读音色" meta={`系统提供 ${voices.length} 个音色`}>
-        <SettingRow
-          settingId="speech-voice"
-          label="音色"
-          badge={
-            voices.length === 0 ? (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+      {/* 左侧 5 列：音色选择与试听 */}
+      <div
+        data-setting-id="speech-voice"
+        className="lg:col-span-5 p-4 rounded-2xl sb-well flex flex-col justify-between gap-4"
+      >
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-[10.5px] font-mono font-bold text-ink-muted tracking-wider">
+                朗读音色
+              </div>
+              <div className="text-[13px] font-bold text-ink mt-0.5">
+                系统提供 {voices.length} 个原生音色
+              </div>
+            </div>
+            {voices.length === 0 ? (
               <SettingPill tone="amber">列表加载中</SettingPill>
             ) : settings.voiceURI ? (
               <SettingPill>{pickedVoice?.name ?? "已指定"}</SettingPill>
             ) : (
               <SettingPill tone="green">自动选择</SettingPill>
-            )
-          }
-          description="音色来自操作系统自带的语音引擎（没有任何音频文件）。不指定时浏览器会用最默认的那个，多数系统上恰好是最机械的一个 —— 挑一个自然些的通常立竿见影。"
-        >
-          <Select
-            value={settings.voiceURI}
-            onChange={(value) => saveSpeechSettings({ voiceURI: value })}
-            options={voiceOptions}
-            className={`w-[220px] ${SETTING_SELECT_CLS}`}
-            placeholder="跟随朗读语言自动选择"
-            title="朗读用的系统音色"
-            menuMinWidth={280}
-          />
-        </SettingRow>
-
-        <SettingRow
-          label="试听与恢复"
-          description={
-            voices.length === 0
-              ? "系统还没返回音色列表，稍等片刻（不少系统要等首次朗读后才填充）"
-              : "用当前音色念一句示例，试完可直接恢复出厂参数"
-          }
-        >
-          <div className="flex items-center gap-2">
-            <Tooltip content="恢复默认音色与参数">
-              <SettingButton
-                onClick={() => {
-                  stopSpeaking();
-                  setSettings(saveSpeechSettings(SPEECH_DEFAULTS));
-                }}
-                disabled={isDefault}
-              >
-                <RotateCcw size={13} />
-                恢复默认
-              </SettingButton>
-            </Tooltip>
-            <SettingButton
-              variant="primary"
-              onClick={() => speak(sampleText, speakLang)}
-            >
-              <Play size={13} />
-              试听
-            </SettingButton>
+            )}
           </div>
-        </SettingRow>
-      </SettingGroup>
 
-      <SettingGroup title="语速与音量" meta="改动即时生效，无需保存">
-        <div data-setting-id="speech-params">
+          <div>
+            <div className="text-[11.5px] font-semibold text-ink-2 mb-1.5">
+              当前音色
+            </div>
+            <Select
+              value={settings.voiceURI}
+              onChange={(value) => saveSpeechSettings({ voiceURI: value })}
+              options={voiceOptions}
+              className={`w-full ${SETTING_SELECT_CLS}`}
+              placeholder="跟随朗读语言自动选择"
+              title="朗读用的系统音色"
+              menuMinWidth={260}
+            />
+          </div>
+
+          <p className="text-[11.5px] leading-relaxed text-ink-muted">
+            音色来自操作系统自带语音引擎（无音频文件）。仅影响译文与笔记的「朗读」按钮，不改变系统音效音量。
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 pt-2 border-t border-line-soft">
+          <Button
+            variant="default"
+            size="sm"
+            className="flex-1"
+            onClick={() => speak(sampleText, speakLang)}
+          >
+            <Play size={13} />
+            试听示例
+          </Button>
+          <Tooltip content="恢复默认音色与参数">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                stopSpeaking();
+                setSettings(saveSpeechSettings(SPEECH_DEFAULTS));
+              }}
+              disabled={isDefault}
+            >
+              <RotateCcw size={13} />
+              恢复默认
+            </Button>
+          </Tooltip>
+        </div>
+      </div>
+
+      {/* 右侧 7 列：语速、音调与音量触感滑块 */}
+      <div
+        data-setting-id="speech-params"
+        className="lg:col-span-7 p-4 rounded-2xl sb-well flex flex-col justify-between gap-4"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10.5px] font-mono font-bold text-ink-muted tracking-wider">
+            语速、音调与音量（改动即时生效，无需保存）
+          </span>
+          <Volume2 size={13} className="text-ink-muted shrink-0" />
+        </div>
+
+        <div className="flex flex-col gap-4">
           <SliderRow
             label="语速"
-            hint="0.5 慢 · 2.0 快。笔记与技术文档用 1.1 左右通常更顺手"
+            hint="笔记与技术文档用 1.1× 通常更顺手"
             value={settings.rate}
             min={SPEECH_LIMITS.rate.min}
             max={SPEECH_LIMITS.rate.max}
@@ -251,7 +266,7 @@ export default function SpeechPanel() {
           />
           <SliderRow
             label="音调"
-            hint="越低越沉稳；1.0 是系统默认音高"
+            hint="越低越沉稳，1.0 为默认音高"
             value={settings.pitch}
             min={SPEECH_LIMITS.pitch.min}
             max={SPEECH_LIMITS.pitch.max}
@@ -260,7 +275,7 @@ export default function SpeechPanel() {
           />
           <SliderRow
             label="音量"
-            hint="相对系统音量，1.0 为满格"
+            hint="相对系统音量，1.00 为满格"
             value={settings.volume}
             min={SPEECH_LIMITS.volume.min}
             max={SPEECH_LIMITS.volume.max}
@@ -268,12 +283,7 @@ export default function SpeechPanel() {
             onChange={(volume) => saveSpeechSettings({ volume })}
           />
         </div>
-      </SettingGroup>
-
-      <p className="px-0.5 text-[11.5px] leading-relaxed text-ink-muted flex items-start gap-1.5">
-        <Volume2 size={13} className="mt-0.5 shrink-0" />
-        朗读只影响译文与笔记的「朗读」按钮，不改变系统音效音量；调整后建议先点一次「试听」再离开。
-      </p>
+      </div>
     </div>
   );
 }

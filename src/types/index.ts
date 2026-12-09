@@ -56,7 +56,6 @@ export const standaloneModules: Tool[] = [
   { id: 'snippets', name: '代码片段库', icon: 'FileCode2', description: '收藏常用命令与配置模板，左侧列表随时搜索复制', category: 'productivity' },
   { id: 'sys-suite', name: '电脑配置', icon: 'Cpu', description: '硬件配置检测、内存排行、网速测试、网络探测与端口占用排查，统一一个大模块', category: 'productivity' },
   { id: 'market-board', name: '合约与股票', icon: 'ChartNoAxesCombined', description: '加密永续合约与股票自选行情看板', category: 'productivity' },
-  { id: 'motion-lab', name: '微动效展示', icon: 'Sparkles', description: '代理中心设计稿里的 14 个微动效组件：双轨 Tab、思考胶囊、变形按钮、FLIP 节点行等', category: 'productivity' },
   /* 设计系统展示页：全站标准组件的唯一清单，新增组件必须先在这里对应分组登记 */
   { id: 'design-system', name: '设计系统', icon: 'Palette', description: '全部标准组件的效果与唯一导入路径，新增组件必须登记到这里', category: 'dev' },
 ]

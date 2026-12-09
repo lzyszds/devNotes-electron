@@ -2,7 +2,7 @@ import { platform } from '../../platform'
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, Eraser, FileWarning, Play, Square } from "lucide-react";
 import {
-  BTN,
+  Button,
   CopyButton,
   Input,
   META,
@@ -584,23 +584,25 @@ export default function NetProbeTool() {
             )}
 
             {running ? (
-              <button
-                type="button"
+              <Button
+                variant="destructive"
+                size="sm"
                 onClick={stop}
-                className={`${BTN.danger} w-full`}
+                className="w-full"
               >
                 <Square size={14} />
                 停止探测
-              </button>
+              </Button>
             ) : (
-              <button
-                type="button"
+              <Button
+                variant="default"
+                size="sm"
                 onClick={() => void start()}
-                className={`${BTN.primary} w-full`}
+                className="w-full"
               >
                 <Play size={14} />
                 开始探测
-              </button>
+              </Button>
             )}
 
             <p className={`${META} leading-relaxed`}>

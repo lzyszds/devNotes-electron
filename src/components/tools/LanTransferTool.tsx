@@ -8,9 +8,7 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
-  type ReactNode,
 } from 'react'
-import { createPortal } from 'react-dom'
 import QRCode from 'qrcode'
 import { useReducedMotion } from 'framer-motion'
 import {
@@ -18,7 +16,6 @@ import {
   ArrowUpFromLine,
   Bot,
   Check,
-  Copy,
   FileWarning,
   FolderOpen,
   HelpCircle,
@@ -34,7 +31,26 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
-import { DragDropOverlay, Popover, PopoverContent, PopoverTrigger, Switch, ToolNotice, ToolShell, type DragDropPhase } from '../ui'
+import {
+  Button,
+  CopyMorphButton,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DragDropOverlay,
+  InlineConfirm,
+  Input,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  SpringSegmented,
+  StatusShimmerPill,
+  Switch,
+  ToolEmpty,
+  ToolNotice,
+  ToolShell,
+  type DragDropPhase,
+} from '../ui'
 import Tooltip from '../ui/Tooltip'
 import { useToast } from '../ui/Toast'
 import { copyText } from '../../utils/clipboard'
@@ -47,116 +63,6 @@ interface UnifiedEntry {
   timestamp: number
   inbox?: LanInboxEntry
   outbox?: LanOutboxEntry
-}
-
-/** 危险操作原地二次确认：首次点击变为「确认？」红胶囊，2.2s 未确认自动复原 */
-function ArmedTextButton({
-  label,
-  confirmLabel = '确认？',
-  onConfirm,
-}: {
-  label: string
-  confirmLabel?: string
-  onConfirm: () => void
-}) {
-  const [armed, setArmed] = useState(false)
-  const timer = useRef<number | null>(null)
-  useEffect(
-    () => () => {
-      if (timer.current !== null) window.clearTimeout(timer.current)
-    },
-    [],
-  )
-
-  const handleClick = () => {
-    if (!armed) {
-      setArmed(true)
-      timer.current = window.setTimeout(() => setArmed(false), 2200)
-      return
-    }
-    if (timer.current !== null) window.clearTimeout(timer.current)
-    setArmed(false)
-    onConfirm()
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={handleClick}
-      className={`h-7 rounded-[7px] text-[11.5px] font-medium inline-flex items-center justify-center transition-all duration-150 active:scale-95 ${armed
-        ? 'px-2.5 bg-rose-600 text-white hover:bg-rose-700'
-        : 'px-2.5 text-[#64635F] dark:text-[#A1A09A] hover:bg-[#EAEAE4] dark:hover:bg-[#2E2E2B] hover:text-[#181817] dark:hover:text-[#EFEFEC]'
-        }`}
-    >
-      {armed ? confirmLabel : label}
-    </button>
-  )
-}
-
-/** 带物理滑动指示块的分段切换控件 */
-function SlidingSegmented<T extends string>({
-  value,
-  options,
-  onChange,
-}: {
-  value: T
-  options: { value: T; label: ReactNode }[]
-  onChange: (next: T) => void
-}) {
-  const trackRef = useRef<HTMLDivElement>(null)
-  const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({})
-  const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null)
-
-  const measure = useCallback(() => {
-    const activeEl = btnRefs.current[value]
-    if (!activeEl) return
-    setIndicator({ left: activeEl.offsetLeft - 3, width: activeEl.offsetWidth })
-  }, [value])
-
-  useLayoutEffect(() => {
-    measure()
-  }, [measure, options])
-
-  useEffect(() => {
-    window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
-  }, [measure])
-
-  return (
-    <div
-      ref={trackRef}
-      className="relative inline-flex p-[3px] rounded-[9px] bg-[#F2F2EE] dark:bg-[#252523] border border-[#EFEFEA] dark:border-[#242422] select-none"
-    >
-      {indicator && (
-        <span
-          className="pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] rounded-[6.5px] bg-white dark:bg-[#171716] shadow-[0_1px_3px_rgba(24,24,23,0.08)] transition-[transform,width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
-          style={{
-            width: indicator.width,
-            transform: `translateX(${indicator.left}px)`,
-          }}
-        />
-      )}
-      {options.map((opt) => {
-        const active = opt.value === value
-        return (
-          <button
-            key={opt.value}
-            ref={(el) => {
-              btnRefs.current[opt.value] = el
-            }}
-            type="button"
-            onClick={() => onChange(opt.value)}
-            className={`relative z-[1] h-[26px] px-3 rounded-[6.5px] text-[12px] whitespace-nowrap transition-colors ${active
-              ? 'font-semibold text-[#181817] dark:text-[#EFEFEC]'
-              : 'font-medium text-[#64635F] dark:text-[#A1A09A] hover:text-[#181817] dark:hover:text-[#EFEFEC]'
-              }`}
-          >
-            {opt.label}
-          </button>
-        )
-      })}
-    </div>
-  )
 }
 
 function formatSize(bytes: number) {
@@ -212,11 +118,11 @@ function getShortExt(name: string) {
 }
 
 function getThumbToneClass(ext: string) {
-  if (ext === 'PDF') return 'bg-[#FEF2F2] text-[#DC2626] dark:bg-red-950/50 dark:text-red-300'
+  if (ext === 'PDF') return 'bg-danger-wash text-danger'
   if (ext === 'ZIP' || ext === 'RAR' || ext === '7Z' || ext === 'TAR') {
-    return 'bg-[#FFFBEB] text-[#D97706] dark:bg-amber-950/50 dark:text-amber-300'
+    return 'bg-ochre-wash text-ochre'
   }
-  return 'bg-[#F3F3EF] text-[#575652] dark:bg-[#272725] dark:text-[#B8B7B2]'
+  return 'bg-cobalt-wash text-cobalt'
 }
 
 /** 单条记录缩略图：图片支持点击放大预览，其他类型以语义色徽章呈现 */
@@ -242,7 +148,7 @@ function EntryThumb({
         type="button"
         onClick={onPreview}
         title="点击放大预览"
-        className="group/thumb relative h-12 w-12 shrink-0 overflow-hidden rounded-[11px] border border-[#E5E5DF] dark:border-[#2D2D2A] bg-[#F2F2EE] dark:bg-[#252523] cursor-zoom-in transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.06] hover:shadow-[0_6px_16px_rgba(24,24,23,0.14)]"
+        className="group/thumb relative h-12 w-12 shrink-0 overflow-hidden rounded-[11px] border border-line bg-wash cursor-zoom-in transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.06] hover:shadow-tile"
       >
         <img
           src={thumb}
@@ -250,7 +156,7 @@ function EntryThumb({
           className="block h-full w-full object-cover"
           draggable={false}
         />
-        <span className="absolute inset-0 flex items-center justify-center bg-[#181817]/45 text-[10.5px] font-semibold text-white opacity-0 transition-opacity duration-150 group-hover/thumb:opacity-100">
+        <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-[10.5px] font-semibold text-white opacity-0 transition-opacity duration-150 group-hover/thumb:opacity-100">
           预览
         </span>
       </button>
@@ -260,7 +166,7 @@ function EntryThumb({
   return (
     <div
       className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-[11px] font-mono text-[11px] font-bold tracking-tight ${kind === 'text'
-        ? 'bg-[#F3F3EF] text-[#575652] dark:bg-[#272725] dark:text-[#B8B7B2]'
+        ? 'bg-wash text-ink-2 border border-line-soft'
         : getThumbToneClass(ext)
         }`}
     >
@@ -274,9 +180,9 @@ function DetailRow({ label, value, mono }: { label: string; value: string; mono?
   if (!value) return null
   return (
     <div className="flex items-start gap-3 py-1">
-      <dt className="w-[52px] shrink-0 text-[11.5px] text-[#93928D]">{label}</dt>
+      <dt className="w-[52px] shrink-0 text-[11.5px] text-ink-muted">{label}</dt>
       <dd
-        className={`min-w-0 flex-1 break-words text-[12px] leading-snug text-[#181817] dark:text-[#EFEFEC] ${mono ? 'font-mono text-[11.5px]' : ''
+        className={`min-w-0 flex-1 break-words text-[12px] leading-snug text-ink ${mono ? 'font-mono text-[11.5px]' : ''
           }`}
       >
         {value}
@@ -290,20 +196,20 @@ function PeerDetail({ peer }: { peer: LanPeer }) {
   const Icon = deviceIcon(peer.kind)
   return (
     <div className="w-[320px] p-3">
-      <div className="flex items-center gap-2.5 border-b border-[#EFEFEA] dark:border-[#242422] pb-2.5">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[#F3F3EF] text-[#181817] dark:bg-[#252523] dark:text-[#EFEFEC]">
+      <div className="flex items-center gap-2.5 border-b border-line-soft pb-2.5">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-cobalt-wash text-cobalt">
           <Icon size={16} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-semibold text-[#181817] dark:text-[#EFEFEC]">
+          <p className="truncate text-[13px] font-semibold text-ink">
             {peer.name}
           </p>
-          <p className="text-[11px] text-[#93928D]">
+          <p className="text-[11px] text-ink-muted">
             {DEVICE_LABEL[peer.kind]} · {peer.named ? '对方填写' : '自动识别'}
           </p>
         </div>
         <span
-          className={`h-2 w-2 shrink-0 rounded-full ${peer.online ? 'bg-[#16A34A]' : 'bg-[#C9C8C3]'}`}
+          className={`h-2 w-2 shrink-0 rounded-full ${peer.online ? 'bg-jade' : 'bg-line-strong'}`}
           title={peer.online ? '在线' : '离线'}
         />
       </div>
@@ -334,14 +240,14 @@ function PeerChip({ peer }: { peer: LanPeer }) {
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="inline-flex h-7 max-w-[240px] items-center gap-1.5 rounded-full border border-[#E5E5DF] bg-white px-2 text-[12px] text-[#181817] transition-colors hover:border-[#C9C8C3] dark:border-[#2D2D2A] dark:bg-[#171716] dark:text-[#EFEFEC] dark:hover:border-[#3A3A37]"
+          className="inline-flex h-7 max-w-[240px] items-center gap-1.5 rounded-full border border-line bg-sheet px-2.5 text-[12px] text-ink transition-colors hover:border-line-strong cursor-pointer"
         >
           <span
-            className={`h-1.5 w-1.5 shrink-0 rounded-full ${peer.online ? 'bg-[#16A34A]' : 'bg-[#C9C8C3]'}`}
+            className={`h-1.5 w-1.5 shrink-0 rounded-full ${peer.online ? 'bg-jade' : 'bg-line-strong'}`}
           />
-          <Icon size={12.5} className="shrink-0 text-[#64635F] dark:text-[#A1A09A]" />
+          <Icon size={12.5} className="shrink-0 text-ink-muted" />
           <span className="truncate">{peer.name}</span>
-          <span className="shrink-0 font-mono text-[11px] text-[#93928D]">{peer.ip}</span>
+          <span className="shrink-0 font-mono text-[11px] text-ink-muted">{peer.ip}</span>
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto p-0">
@@ -397,8 +303,8 @@ function TransferRow({
   return (
     <div
       className={`flex items-center gap-3.5 px-2.5 py-3 mb-1 rounded-xl border transition-colors duration-150 ${fresh
-        ? 'bg-[#ECFDF5] border-[#BBF7D0] dark:bg-emerald-950/30 dark:border-emerald-800/40'
-        : 'border-transparent hover:bg-[#F8F8F6] dark:hover:bg-[#1E1E1C] hover:border-[#EFEFEA] dark:hover:border-[#242422]'
+        ? 'bg-jade-wash border-jade/25'
+        : 'border-transparent hover:bg-sheet/80 hover:border-line-soft'
         }`}
     >
       <EntryThumb
@@ -411,21 +317,20 @@ function TransferRow({
 
       <div className="min-w-0 flex-1">
         {item.kind === 'file' ? (
-          <p className="truncate text-[13.5px] font-medium text-[#181817] dark:text-[#EFEFEC] leading-snug">
+          <p className="truncate text-[13.5px] font-medium text-ink leading-snug">
             {item.name}
           </p>
         ) : (
-          <p className="line-clamp-2 break-words text-[13.5px] font-medium text-[#181817] dark:text-[#EFEFEC] leading-[1.5]">
+          <p className="line-clamp-2 break-words text-[13.5px] font-medium text-ink leading-[1.5]">
             {item.text}
           </p>
         )}
 
-        <div className="mt-1 flex items-center gap-2 font-mono text-[11.5px] text-[#64635F] dark:text-[#A1A09A] tabular-nums">
+        <div className="mt-1 flex items-center gap-2 font-mono text-[11.5px] text-ink-muted tabular-nums">
           <span
             className={`max-w-[160px] truncate px-1.5 py-[1px] rounded-[5px] font-sans text-[10.5px] font-semibold ${entry.dir === 'in'
-              // 发送方向用强调色。dark: 变体全仓已删（切工具页永不命中），这里一并去掉，不再换成别的冷色
               ? 'bg-cobalt-wash text-cobalt-deep'
-              : 'bg-[#F2F2EE] text-[#64635F] dark:bg-[#252523] dark:text-[#A1A09A]'
+              : 'bg-wash text-ink-2'
               }`}
           >
             {entry.dir === 'in' ? `来自 ${peerName ?? '未知设备'}` : '已发出'}
@@ -448,41 +353,33 @@ function TransferRow({
 
       <div className="flex shrink-0 items-center gap-1">
         {isImage && onPreview && (
-          <button
-            type="button"
-            onClick={onPreview}
-            className="h-7 px-2.5 rounded-[7px] text-[11.5px] font-medium text-[#64635F] dark:text-[#A1A09A] hover:bg-[#EAEAE4] dark:hover:bg-[#2E2E2B] hover:text-[#181817] dark:hover:text-[#EFEFEC] transition-colors active:scale-95"
-          >
+          <Button variant="ghost" size="xs" onClick={onPreview}>
             预览
-          </button>
+          </Button>
         )}
         {entry.dir === 'in' && item.kind === 'file' && onReveal && (
           <Tooltip content="在文件夹中显示">
-            <button
-              type="button"
-              onClick={onReveal}
-              className="h-7 px-2 rounded-[7px] text-[11.5px] font-medium text-[#64635F] dark:text-[#A1A09A] hover:bg-[#EAEAE4] dark:hover:bg-[#2E2E2B] hover:text-[#181817] dark:hover:text-[#EFEFEC] inline-flex items-center gap-1 transition-colors active:scale-95"
-            >
+            <Button variant="ghost" size="xs" onClick={onReveal}>
               <FolderOpen size={13} />
               <span className="hidden sm:inline">目录</span>
-            </button>
+            </Button>
           </Tooltip>
         )}
         {onCopy && (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={() => void handleCopy()}
-            className={`h-7 px-2.5 rounded-[7px] text-[11.5px] font-medium inline-flex items-center gap-1 transition-all active:scale-95 ${copied
-              ? 'bg-[#ECFDF5] text-[#15803D] dark:bg-emerald-950/50 dark:text-emerald-400'
-              : 'text-[#64635F] dark:text-[#A1A09A] hover:bg-[#EAEAE4] dark:hover:bg-[#2E2E2B] hover:text-[#181817] dark:hover:text-[#EFEFEC]'
-              }`}
+            className={copied ? 'bg-jade-wash text-jade hover:bg-jade-wash hover:text-jade' : undefined}
           >
             {copied ? <Check size={12} strokeWidth={2.5} /> : null}
             <span>{copied ? '已复制' : '复制'}</span>
-          </button>
+          </Button>
         )}
-        <ArmedTextButton
+        <InlineConfirm
           label={entry.dir === 'in' ? '删除' : '撤回'}
+          confirmLabel={entry.dir === 'in' ? '确认删除' : '确认撤回'}
+          icon={null}
           onConfirm={onDelete}
         />
       </div>
@@ -825,7 +722,7 @@ function ImageViewer({
 
 export default function LanTransferTool({ isActive = true }: { isActive?: boolean }) {
   const api = platform.native
-  const available = !!api?.lanStart
+  const available = platform.kind === 'electron' && Boolean(api?.lanStart)
   const { showToast } = useToast()
 
   const [filter, setFilter] = useState<FilterMode>('all')
@@ -841,7 +738,6 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
   const [draft, setDraft] = useState('')
   const [dropPhase, setDropPhase] = useState<DragDropPhase>('idle')
   const [dropCount, setDropCount] = useState(0)
-  const [urlCopied, setUrlCopied] = useState(false)
   const [viewer, setViewer] = useState<ViewerState | null>(null)
   const [qrZoomOpen, setQrZoomOpen] = useState(false)
 
@@ -939,6 +835,7 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
   }, [freshId])
 
   useEffect(() => {
+    if (!available) return
     api?.lanSetAutoCopy?.(autoCopy)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoCopy, available])
@@ -969,7 +866,7 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
    * 缩略图 dataUrl 还留在 state 里常驻。
    */
   useEffect(() => {
-    if (!api?.lanInboxThumb) return
+    if (!available || !api?.lanInboxThumb) return
     const liveIds = new Set(inbox.map((entry) => entry.id))
     let cancelled = false
     setThumbs((prev) => {
@@ -1004,17 +901,7 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inbox])
 
-  // Esc 关闭放大的二维码（原图预览走原生 <dialog>，Esc 由浏览器自己处理）
-  useEffect(() => {
-    if (!qrZoomOpen) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setQrZoomOpen(false)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [qrZoomOpen])
+  // 原图预览走原生 <dialog>、放大二维码走设计系统 Dialog，Esc 均自动处理
 
   /*
    * 换配对令牌。
@@ -1039,14 +926,6 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
     } finally {
       setStarting(false)
     }
-  }
-
-  const handleCopyUrl = async () => {
-    if (!status.url) return
-    const ok = await copyText(status.url)
-    if (!ok) return
-    setUrlCopied(true)
-    window.setTimeout(() => setUrlCopied(false), 1400)
   }
 
   const copyInbox = async (entry: LanInboxEntry) => {
@@ -1088,6 +967,7 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
     setDropCount(paths.length)
     if (paths.length === 0) {
       setDropPhase('failed')
+      showToast('未能读取拖入文件的本地路径，请从文件管理器拖入文件', 'error')
       dropTimer.current = window.setTimeout(() => setDropPhase('idle'), 1200)
       return
     }
@@ -1164,11 +1044,11 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
       timestamp: item.receivedAt,
       inbox: item,
     }))
-    const outItems: UnifiedEntry[] = outbox.map((item, index) => ({
+    const outItems: UnifiedEntry[] = outbox.map((item) => ({
       key: `out:${item.id}`,
       dir: 'out',
-      // outbox 服务端列表已按最新在前排序，用递减时间保持顺序
-      timestamp: Date.now() - index,
+      // 用真实的 addedAt 参与统一时间线排序，避免旧发件条目被 Date.now() 顶到新收件上方
+      timestamp: item.addedAt,
       outbox: item,
     }))
     if (filter === 'in') return inItems
@@ -1237,7 +1117,7 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
 
   if (!available) {
     return (
-      <ToolShell icon={ArrowUpFromLine} title="局域网互传" showHeader={false}>
+      <ToolShell icon={ArrowUpFromLine} title="局域网互传">
         <div className="p-6 max-w-xl mx-auto">
           <ToolNotice tone="info" icon={FileWarning}>
             局域网互传需要运行在 devNotes 桌面版中。
@@ -1248,9 +1128,31 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
   }
 
   return (
-    <ToolShell icon={ArrowUpFromLine} title="局域网互传" scroll={false} showHeader={false}>
+    <ToolShell
+      icon={ArrowUpFromLine}
+      title="局域网互传"
+      scroll={false}
+      badge={
+        <StatusShimmerPill
+          text={status.running ? '服务在线' : starting ? '启动中' : '未开启'}
+          color={status.running ? 'var(--cf-jade)' : 'var(--cf-ochre)'}
+          busy={starting}
+        />
+      }
+      actions={
+        <Switch
+          checked={autoCopy}
+          onChange={setAutoCopy}
+          label={
+            <span className="text-[12px] font-medium text-ink-2">
+              收到自动复制
+            </span>
+          }
+        />
+      }
+    >
       <div
-        className="relative flex-1 min-h-0 flex flex-col items-center bg-white/45 dark:bg-[#17171645] overflow-hidden"
+        className="relative flex-1 min-h-0 flex flex-col items-center bg-transparent overflow-hidden"
         onDragEnter={(e) => {
           // 只认文件拖拽：拖文字 / 链接进来不该弹遮罩
           if (!e.dataTransfer?.types?.includes('Files')) return
@@ -1281,8 +1183,8 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
         {/* 全局拖拽遮罩：锁定 → 吸收 → 成功 / 失败 */}
         <DragDropOverlay phase={dropPhase} count={dropCount} />
 
-        <div className="w-full max-w-[840px] h-full flex flex-col px-5 md:px-7 pt-5 pb-5 min-h-0">
-          {/* 1. 顶部柔和暖灰扫码连接横幅 */}
+        <div className="w-full max-w-[840px] h-full flex flex-col px-5 md:px-7 pt-4 pb-5 min-h-0">
+          {/* 1. 顶部扫码连接横幅 */}
           <header className="flex flex-wrap items-center justify-between gap-4 py-2">
             <div className="flex items-center gap-3.5 min-w-0">
               <button
@@ -1290,7 +1192,7 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
                 onClick={() => qr && setQrZoomOpen(true)}
                 disabled={!qr}
                 title={qr ? '点击放大二维码' : '等待服务开启'}
-                className="h-18 w-18 p-1.5 rounded-[11px] bg-white border border-[#E2E2DC] shadow-[0_2px_6px_rgba(24,24,23,0.06)] shrink-0 flex items-center justify-center transition-transform duration-200 hover:scale-105 disabled:opacity-60 disabled:cursor-default"
+                className="h-18 w-18 p-1.5 rounded-[11px] bg-white border border-line shadow-tile shrink-0 flex items-center justify-center transition-transform duration-200 hover:scale-105 disabled:opacity-60 disabled:cursor-default cursor-pointer"
               >
                 {qr ? (
                   <img
@@ -1300,7 +1202,7 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
                     draggable={false}
                   />
                 ) : (
-                  <span className="text-[10px] text-[#93928D] text-center leading-tight">
+                  <span className="text-[10px] text-ink-muted text-center leading-tight">
                     {starting ? '启动中' : '未连接'}
                   </span>
                 )}
@@ -1308,72 +1210,45 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
 
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="text-[14.5px] font-semibold text-[#181817] dark:text-[#EFEFEC]">
+                  <span className="text-[14.5px] font-semibold text-ink">
                     扫码即传
                   </span>
-                  <span
-                    className={`inline-flex items-center gap-1.5 h-5 px-2 rounded-full text-[11px] font-semibold border ${status.running
-                      ? 'bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-emerald-950/50 dark:border-emerald-800/40 dark:text-emerald-400'
-                      : 'bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-950/40 dark:border-amber-800/40 dark:text-amber-300'
-                      }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${status.running ? 'bg-[#16A34A]' : 'bg-amber-500'
-                        }`}
-                    />
-                    <span>{status.running ? '服务在线' : '未开启'}</span>
+                  <span className="text-[11.5px] text-ink-muted">
+                    手机与电脑同局域网扫码即可互传图片、文件与文字
                   </span>
                 </div>
 
                 {status.url ? (
                   <div className="mt-1.5 flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyUrl()}
-                      className={`h-6 px-2 rounded-md border font-mono text-[11.5px] inline-flex items-center gap-1.5 transition-colors max-w-[260px] ${urlCopied
-                        ? 'bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D] dark:bg-emerald-950/50 dark:border-emerald-800/40 dark:text-emerald-400'
-                        : 'bg-white dark:bg-[#171716] border-[#E5E5DF] dark:border-[#2D2D2A] text-[#64635F] dark:text-[#A1A09A] hover:text-[#181817] dark:hover:text-[#EFEFEC]'
-                        }`}
-                    >
-                      <span className="truncate">{status.url}</span>
-                      {urlCopied ? <Check size={11} /> : <Copy size={11} className="shrink-0 opacity-70" />}
-                    </button>
+                    <CopyMorphButton
+                      value={status.url}
+                      copiedLabel="已复制配对地址"
+                      className="max-w-[280px] truncate"
+                    />
                     <Tooltip content="更换配对地址（旧地址立即失效）">
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
                         onClick={() => void regenerate()}
                         disabled={starting}
                         aria-label="更换配对地址"
-                        className="h-6 w-6 rounded-md inline-flex items-center justify-center text-[#64635F] dark:text-[#A1A09A] hover:bg-[#EAEAE4] dark:hover:bg-[#2E2E2B] hover:text-[#181817] dark:hover:text-[#EFEFEC] transition-colors"
                       >
-                        <RefreshCw size={12} className={starting ? 'animate-spin' : ''} />
-                      </button>
+                        <RefreshCw size={13} className={starting ? 'animate-spin' : ''} />
+                      </Button>
                     </Tooltip>
                   </div>
                 ) : (
-                  <p className="mt-1 text-[11.5px] text-[#93928D]">
-                    请确认电脑已连接 Wi‑Fi
+                  <p className="mt-1 text-[11.5px] text-ink-muted">
+                    请确认电脑已连接 Wi-Fi
                   </p>
                 )}
               </div>
             </div>
-
-            <div className="shrink-0">
-              <Switch
-                checked={autoCopy}
-                onChange={setAutoCopy}
-                label={
-                  <span className="text-[12.5px] font-medium text-[#64635F] dark:text-[#A1A09A]">
-                    收到自动复制
-                  </span>
-                }
-              />
-            </div>
           </header>
 
           {/* 1.5 已接入的设备：名字 / IP / 系统 / 浏览器，点胶囊看详情 */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-3 shrink-0">
-            <span className="mr-1 text-[11.5px] text-[#93928D]">
+          <div className="flex flex-wrap items-center gap-1.5 pt-2.5 shrink-0">
+            <span className="mr-1 text-[11.5px] text-ink-muted">
               {peers.length > 0 ? `已接入 ${peers.length} 台设备` : '还没有设备扫码'}
             </span>
             {peers.map((peer) => (
@@ -1382,10 +1257,13 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
           </div>
 
           {/* 2. 中间滑动分段筛选条 */}
-          <div className="flex items-center justify-between gap-3 pt-4 pb-3 border-b border-[#EFEFEA] dark:border-[#242422] shrink-0">
-            <SlidingSegmented
+          <div className="flex items-center justify-between gap-3 pt-4 pb-3 border-b border-line-soft shrink-0">
+            <SpringSegmented
               value={filter}
               options={filterOptions}
+              motion="liquid"
+              size="sm"
+              ariaLabel="筛选传输记录"
               onChange={(next) => {
                 captureRects()
                 setFilter(next)
@@ -1393,7 +1271,11 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
             />
 
             {entries.length > 0 && (
-              <ArmedTextButton label="清空记录" confirmLabel="确定清空？" onConfirm={clearCurrent} />
+              <InlineConfirm
+                label="清空记录"
+                confirmLabel="确认清空"
+                onConfirm={clearCurrent}
+              />
             )}
           </div>
 
@@ -1403,14 +1285,12 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
             className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden py-2 [scrollbar-gutter:stable]"
           >
             {entries.length === 0 ? (
-              <div className="h-full min-h-[220px] flex flex-col items-center justify-center text-center px-6 text-[#93928D]">
-                <ArrowDownToLine size={20} className="mb-2.5 opacity-60" />
-                <p className="text-[13px] font-medium text-[#64635F] dark:text-[#A1A09A]">
-                  {filter === 'out' ? '还没有发出的内容' : '还没有收到内容'}
-                </p>
-                <p className="mt-1 text-[11.5px] text-[#93928D]">
-                  对方扫码即可上传图片、文件或文字；也可以在下方直接发送
-                </p>
+              <div className="h-full min-h-[220px] flex items-center justify-center">
+                <ToolEmpty
+                  icon={ArrowDownToLine}
+                  title={filter === 'out' ? '还没有发出的内容' : '还没有收到内容'}
+                  hint="对方扫码即可上传图片、文件或文字；也可以在下方直接发送"
+                />
               </div>
             ) : (
               entries.map((entry) => (
@@ -1459,19 +1339,20 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
           </div>
 
           {/* 4. 底部扎实贴底发送栏 */}
-          <div className="mt-2.5 flex items-center gap-2 p-2 rounded-[14px] border border-[#E5E5DF] dark:border-[#2D2D2A] bg-[#F8F8F6] dark:bg-[#1E1E1C] focus-within:border-[#181817] dark:focus-within:border-[#EFEFEC] focus-within:bg-white dark:focus-within:bg-[#171716] transition-colors shrink-0">
-            <button
-              type="button"
+          <div className="mt-2.5 flex items-center gap-2 p-2 rounded-[14px] border border-line bg-sheet/85 focus-within:border-cobalt focus-within:bg-sheet transition-colors shrink-0 shadow-tile">
+            <Button
+              variant="outline"
+              size="sm"
               onClick={async () => {
                 if (!api?.lanOutboxPick) return
                 captureRects()
                 setOutbox(await api.lanOutboxPick())
               }}
-              className="h-8 px-3 rounded-lg bg-white dark:bg-[#252523] border border-[#E5E5DF] dark:border-[#2D2D2A] text-[12px] font-medium text-[#181817] dark:text-[#EFEFEC] hover:bg-[#F2F2EE] dark:hover:bg-[#2E2E2B] transition-colors active:scale-95 shrink-0"
+              className="shrink-0"
             >
               选文件
-            </button>
-            <input
+            </Button>
+            <Input
               ref={inputRef}
               type="text"
               value={draft}
@@ -1483,43 +1364,42 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
                 }
               }}
               placeholder="输入文字按回车发送，或将任意文件拖入窗口…"
-              className="flex-1 min-w-0 h-8 px-1 bg-transparent border-none outline-none text-[13.5px] text-[#181817] dark:text-[#EFEFEC] placeholder:text-[#93928D]"
+              className="flex-1 min-w-0 h-8 border-transparent bg-transparent shadow-none focus-visible:ring-0 px-1 text-[13.5px]"
             />
-            <button
-              type="button"
+            <Button
+              variant="default"
+              size="sm"
               onClick={() => void sendText()}
               disabled={!draft.trim()}
-              className="h-8 px-3.5 rounded-lg bg-gradient-to-b from-[#272725] to-[#171716] dark:from-white dark:to-[#E7E7E3] text-white dark:text-[#171716] text-[12.5px] font-medium inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(24,24,23,0.16)] transition-transform active:scale-95 disabled:opacity-35 disabled:pointer-events-none shrink-0"
+              className="shrink-0"
             >
               <Send size={12.5} />
               <span>发送</span>
-            </button>
+            </Button>
           </div>
         </div>
 
         {/* 原图预览：原生 <dialog> 进 top layer，不需要 Portal */}
         {viewer && <ImageViewer viewer={viewer} onClose={() => setViewer(null)} />}
 
-        {/* 放大扫码窗：走 Portal 挂到 body 全屏居中 */}
-        {qrZoomOpen &&
-          qr &&
-          createPortal(
-            <div
-              onClick={() => setQrZoomOpen(false)}
-              className="fixed inset-0 z-[90] flex items-center justify-center bg-[#121211]/60 backdrop-blur-sm p-8 cursor-pointer animate-in fade-in-0 duration-150"
-            >
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="p-5 rounded-2xl bg-white shadow-[0_28px_72px_rgba(0,0,0,0.35)] flex flex-col items-center gap-3 cursor-default animate-in zoom-in-95 duration-200"
-              >
-                <img src={qr} alt="局域网扫码连接" className="w-[240px] h-[240px] block" />
+        {/* 放大扫码窗：统一使用设计系统 Dialog */}
+        <Dialog open={qrZoomOpen && Boolean(qr)} onOpenChange={setQrZoomOpen}>
+          <DialogContent className="w-auto max-w-[340px] p-5 bg-glass-strong border-line">
+            <DialogTitle className="text-center text-sm font-semibold text-ink">
+              扫码连接局域网互传
+            </DialogTitle>
+            {qr && (
+              <div className="mt-2 flex flex-col items-center gap-3">
+                <div className="rounded-[11px] bg-white p-3 border border-line">
+                  <img src={qr} alt="局域网扫码连接" className="w-[240px] h-[240px] block" />
+                </div>
                 {status.url && (
-                  <span className="font-mono text-[12px] text-[#64635F]">{status.url}</span>
+                  <CopyMorphButton value={status.url} copiedLabel="已复制地址" />
                 )}
               </div>
-            </div>,
-            document.body,
-          )}
+            )}
+          </DialogContent>
+        </Dialog>
       </div>
     </ToolShell>
   )

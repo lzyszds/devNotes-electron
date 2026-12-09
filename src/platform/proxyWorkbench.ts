@@ -51,6 +51,8 @@ export interface ProxyWorkbenchApi {
   selectNode(groupTag: string, nodeTag: string): Promise<ProxyRuntimeState>
   testLatency(target: LatencyTarget): Promise<LatencyResult>
   testLatencyAll(): Promise<Record<string, LatencyResult>>
+  /** 断开全部活跃连接（活动连接页长按按钮），返回 false 表示内核没在跑 */
+  closeAllConnections(): Promise<boolean>
   testRule(input: RuleTestInput): Promise<RuleMatchResult>
   setLocalPort(port: number): Promise<ProxyRuntimeState>
   setTunEnabled(enabled: boolean): Promise<ProxyRuntimeState>
@@ -89,6 +91,7 @@ const METHOD_LABELS: Record<BridgeMethod, string> = {
   selectNode: 'proxySelectNode',
   testLatency: 'proxyTestLatency',
   testLatencyAll: 'proxyTestLatencyAll',
+  closeAllConnections: 'proxyCloseAllConnections',
   testRule: 'proxyTestRule',
   setLocalPort: 'proxySetLocalPort',
   setTunEnabled: 'proxySetTunEnabled',

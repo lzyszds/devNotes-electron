@@ -117,26 +117,31 @@ export default function SplitPane({
     : `${leftPctDisplay}% : ${rightPctDisplay}%`;
 
   const defaultLeftPct = Math.round(initialRatio * 1000) / 10;
+  // 满高分栏（调用方传了 flex-1）由内部面板自管滚动；自然流分栏（放在 ToolShell scroll=true 里）
+  // 必须按内容自然撑高且禁止 Panel 的 inline overflow:hidden 裁切底部内容，否则整页无法滚动。
+  const isFillHeight = /\bflex-1\b/.test(className);
 
   return (
     <div
       ref={containerRef}
       className={`flex flex-col ${
         resizable ? "md:flex-row" : "gap-3"
-      } min-h-0 min-w-0 ${className}`}
+      } ${isFillHeight ? "min-h-0" : "shrink-0"} min-w-0 ${className}`}
     >
       {resizable ? (
         <ResizablePanelGroup
           ref={groupRef}
           direction="horizontal"
           onLayout={handleLayout}
-          className="h-full w-full items-stretch"
+          className={`${isFillHeight ? "h-full" : "!h-auto"} w-full items-stretch`}
+          style={isFillHeight ? undefined : { overflow: "visible" }}
         >
           <ResizablePanel
             defaultSize={defaultLeftPct}
             minSize={minPct}
             maxSize={100 - minPct}
-            className="min-h-0 min-w-0 flex flex-col overflow-hidden"
+            className={`min-w-0 flex flex-col ${isFillHeight ? "min-h-0 overflow-hidden" : "!overflow-visible"}`}
+            style={isFillHeight ? undefined : { overflow: "visible" }}
           >
             {left}
           </ResizablePanel>
@@ -153,17 +158,18 @@ export default function SplitPane({
             defaultSize={100 - defaultLeftPct}
             minSize={minPct}
             maxSize={100 - minPct}
-            className="min-h-0 min-w-0 flex flex-col overflow-hidden"
+            className={`min-w-0 flex flex-col ${isFillHeight ? "min-h-0 overflow-hidden" : "!overflow-visible"}`}
+            style={isFillHeight ? undefined : { overflow: "visible" }}
           >
             {right}
           </ResizablePanel>
         </ResizablePanelGroup>
       ) : (
         <>
-          <div className="min-h-0 min-w-0 flex-1 flex flex-col overflow-hidden">
+          <div className={`min-w-0 flex-1 flex flex-col ${isFillHeight ? "min-h-0 overflow-hidden" : ""}`}>
             {left}
           </div>
-          <div className="min-h-0 min-w-0 flex-1 flex flex-col overflow-hidden">
+          <div className={`min-w-0 flex-1 flex flex-col ${isFillHeight ? "min-h-0 overflow-hidden" : ""}`}>
             {right}
           </div>
         </>

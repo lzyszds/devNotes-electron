@@ -1,35 +1,32 @@
 import {
   createContext,
   useContext,
+  useRef,
   useState,
-  type ButtonHTMLAttributes,
   type InputHTMLAttributes,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { Eye, EyeOff } from "lucide-react";
-import { Switch as ShadcnSwitch } from "../ui/shadcn/switch";
+import { Input } from "../ui";
 import Tooltip from "../ui/Tooltip";
 import { cn } from "../../lib/utils";
-import { useUiPrefsStore } from "../../store/uiPrefsStore";
-
-function useIsMacaron(): boolean {
-  return useUiPrefsStore((s) => s.appTheme === "macaron");
-}
 
 /*
  * ==========================================================================
- * 设置弹窗统一视觉原语（冷白 · 玻璃 · 靛蓝 · 分组行表体系）
+ * 设置页统一视觉原语（严格跟随项目现有双主题令牌 --cf-*）
  *
- * 所有 7 个设置面板共用这一套行容器、按钮、输入与状态胶囊，避免各面板
- * 自抄一套样式导致暖灰、冷灰（slate-*）与靛蓝互相打架。
+ * - 默认毛玻璃主题（glass）：冷白磨砂 + 靛蓝主色（--cf-accent）；
+ * - 马卡龙主题（macaron）：暖奶油纸面 + 粉彩贴纸 + 炭黑主色（--cf-accent）；
+ * - 全部使用语义变量，不硬编码单一主题颜色，切换主题即时同步。
  * ==========================================================================
  */
 
 export interface SettingsChromeContextValue {
   /** 当前所在面板是否正处于激活显示状态 */
   active: boolean;
-  /** 顶栏右侧动作区容器（由 SettingsModal 挂载） */
+  /** 面板标题行右侧动作槽位容器 */
   headerSlotEl: HTMLElement | null;
   /** 搜索跳转定位的目标 settingId（用于短暂高亮提醒） */
   highlightedSettingId: string | null;
@@ -42,15 +39,7 @@ export const SettingsChromeContext = createContext<SettingsChromeContextValue>({
 });
 
 /**
- * 把子面板的「状态说明 + 操作按钮」传送到 SettingsModal 固定顶栏右侧；
- * 仅当前面板激活时挂载，避免多面板抢占槽位。
- *
- * 为什么统一在顶栏：早期只有快捷键页这么做，云端与模型那几页把「测试 / 保存」
- * 放在弹窗底栏 —— 同一个弹窗里两套位置，用户每次都要找一遍。现在全站只有这一个
- * 槽位，按钮永远在同一个地方。
- *
- * status 在窄窗口（<md）隐藏：顶栏右侧是 shrink-0 的，状态文字再挤就会把标题
- * 压到没地方；按钮本身任何宽度都要留着。完整文案挂在 title 上，悬停可看。
+ * 把子面板的「状态说明 + 操作按钮」传送到对应卡片标题行右侧槽位。
  */
 export function SettingsHeaderSlot({
   status,
@@ -66,7 +55,7 @@ export function SettingsHeaderSlot({
       {status != null && status !== false && (
         <span
           title={typeof status === "string" ? status : undefined}
-          className="hidden md:inline-block min-w-0 max-w-[200px] truncate text-[11.5px] text-ink-muted"
+          className="hidden lg:inline-block min-w-0 max-w-[220px] truncate text-[12px] text-ink-muted mr-1"
         >
           {status}
         </span>
@@ -78,9 +67,7 @@ export function SettingsHeaderSlot({
 }
 
 /**
- * 分组块：分组标题 + 白色行表是同一张卡片。
- * 标题放进卡片内（px-4 与行内文字左缘对齐），卡片外不再漂浮一行小字——
- * 之前标题悬在卡外、行表贴边，两块各自对齐，读起来像拼接。
+ * 分组块：卡外轻标题 + 凹槽行表容器。
  */
 export function SettingGroup({
   title,
@@ -93,34 +80,21 @@ export function SettingGroup({
   children: ReactNode;
   className?: string;
 }) {
-  const isMacaron = useIsMacaron();
   return (
-    <section
-      className={cn(
-        "overflow-hidden shadow-tile",
-        isMacaron
-          ? "mac-setting-group rounded-[16px] border border-white/95 ring-1 ring-[rgba(26,25,22,0.06)] bg-white"
-          : "rounded-2xl border border-white/90 ring-1 ring-line bg-[rgba(255,255,255,0.92)]",
-        className
-      )}
-    >
-      <div
-        className={cn(
-          "flex items-center justify-between gap-3 h-9 px-4 border-b border-line-soft",
-          isMacaron ? "bg-[#FAF8F2]" : "bg-[rgba(248,250,254,0.85)]"
-        )}
-      >
-        <h3 className="text-[12px] font-semibold text-ink-2 tracking-[0.01em] flex items-center gap-2 min-w-0">
-          {isMacaron && (
-            <span aria-hidden className="mac-group-dot w-1.5 h-1.5 rounded-full shrink-0" />
-          )}
-          <span className="truncate">{title}</span>
+    <section className={cn("space-y-2", className)}>
+      <div className="flex items-baseline justify-between gap-3 px-0.5">
+        <h3 className="text-[11px] font-mono font-bold text-ink-muted tracking-wider uppercase truncate">
+          {title}
         </h3>
         {meta && (
-          <span className="text-[11.5px] text-ink-muted truncate">{meta}</span>
+          <span className="text-[11px] text-ink-muted truncate shrink-0 max-w-[65%]">
+            {meta}
+          </span>
         )}
       </div>
-      <div className="divide-y divide-line-soft">{children}</div>
+      <div className="sb-inner-group-box divide-y divide-line-soft">
+        {children}
+      </div>
     </section>
   );
 }
@@ -142,10 +116,10 @@ export function SettingRow({
   badge?: ReactNode;
   description?: ReactNode;
   children?: ReactNode;
-  /** 从属子项（如「自动保存 → 写入延迟」），使用暖灰缩进底色 + 左侧细竖线区分层级 */
+  /** 从属子项（如「自动保存 → 写入延迟」） */
   sub?: boolean;
   disabled?: boolean;
-  /** 竖排布局（适合芯片选择器、多选模型清单等占据整行宽度的控件） */
+  /** 竖排布局 */
   stack?: boolean;
   /** 供跨分区搜索点击跳转时定位并高亮 */
   settingId?: string;
@@ -153,40 +127,36 @@ export function SettingRow({
   className?: string;
 }) {
   const { highlightedSettingId } = useContext(SettingsChromeContext);
-  const isMacaron = useIsMacaron();
   const highlighted = Boolean(settingId && highlightedSettingId === settingId);
 
   return (
     <div
       data-setting-id={settingId}
       className={cn(
-        "relative px-4 py-3.5 transition-colors",
+        "relative px-4 py-3 transition-colors duration-300",
         stack
           ? "flex flex-col items-stretch gap-2.5"
           : "flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-5",
-        sub && (isMacaron ? "bg-[rgba(244,241,234,0.55)] sm:pl-[30px]" : "bg-[rgba(17,21,28,0.022)] sm:pl-[30px]"),
+        sub && "bg-sheet/45 sm:pl-7",
         disabled && "opacity-45 pointer-events-none",
-        highlighted && (isMacaron ? "bg-[rgba(243,229,188,0.48)]" : "bg-cobalt-wash/80"),
+        highlighted && "bg-cobalt-wash/80",
         className
       )}
     >
       {sub && (
         <span
           aria-hidden
-          className={cn(
-            "hidden sm:block absolute left-4 top-3 bottom-3 w-0.5 rounded-full",
-            isMacaron ? "bg-[var(--mac-butter-deep)]" : "bg-cobalt/35"
-          )}
+          className="hidden sm:block absolute left-4 top-3 bottom-3 w-[2px] rounded-full bg-line-strong"
         />
       )}
 
       <div className="min-w-0 flex-1">
-        <div className="text-[13.5px] font-medium text-ink flex items-center gap-2 flex-wrap">
+        <div className="text-[13px] font-semibold text-ink flex items-center gap-2 flex-wrap">
           <span>{label}</span>
           {badge}
         </div>
         {description && (
-          <div className="mt-0.5 text-[12px] leading-[1.5] text-ink-muted">
+          <div className="mt-0.5 text-[11.5px] leading-[1.55] text-ink-muted">
             {description}
           </div>
         )}
@@ -208,72 +178,6 @@ export function SettingRow({
   );
 }
 
-/** 统一设置按钮：h-8 (32px)，靛蓝渐变主按钮与白底细框次按钮 */
-export function SettingButton({
-  variant = "secondary",
-  className,
-  type = "button",
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "subtle" | "danger";
-}) {
-  const isMacaron = useIsMacaron();
-  const styles = isMacaron
-    ? {
-        primary:
-          "border-transparent bg-[var(--cf-accent)] text-white hover:bg-[var(--cf-accent-deep)] shadow-[0_1px_0_rgba(255,255,255,.16)_inset,0_4px_10px_-6px_rgba(28,28,28,.5)]",
-        secondary:
-          "bg-white border-line text-ink hover:bg-wash shadow-[0_1px_0_rgba(255,255,255,.9)_inset,0_1px_2px_rgba(48,44,36,.05)]",
-        subtle: "bg-wash border-transparent text-ink hover:bg-wash-strong",
-        danger:
-          "bg-white border-danger/25 text-danger hover:bg-danger-wash",
-      }[variant]
-    : {
-        primary:
-          "border-transparent bg-[linear-gradient(150deg,#5B7BF0_0%,#3B5BD9_58%,#2F49C4_100%)] text-white hover:brightness-[1.06] shadow-[0_1px_0_rgba(255,255,255,.28)_inset,0_6px_14px_-8px_rgba(59,91,217,.8)]",
-        secondary:
-          "bg-white/90 border-line text-ink hover:bg-white shadow-[0_1px_2px_rgba(17,21,28,.04)]",
-        subtle: "bg-wash border-transparent text-ink hover:bg-wash-strong",
-        danger:
-          "bg-white border-danger/25 text-danger hover:bg-danger-wash",
-      }[variant];
-
-  return (
-    <button
-      type={type}
-      className={cn(
-        "inline-flex items-center justify-center gap-1.5 h-8 px-3 border text-[12.5px] font-medium whitespace-nowrap transition-[background-color,border-color,color,box-shadow,transform] active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none cursor-pointer",
-        isMacaron ? "rounded-[10px]" : "rounded-full",
-        styles,
-        className
-      )}
-      {...props}
-    />
-  );
-}
-
-/** 统一设置输入框：h-8 (32px)，聚焦环跟随主题 */
-export function SettingInput({
-  mono = false,
-  className,
-  ...props
-}: InputHTMLAttributes<HTMLInputElement> & { mono?: boolean }) {
-  const isMacaron = useIsMacaron();
-  return (
-    <input
-      className={cn(
-        "h-8 w-full px-2.5 border border-line text-ink placeholder:text-faint outline-none transition-[background-color,border-color,box-shadow]",
-        isMacaron
-          ? "rounded-[9px] bg-white focus:border-ink-2 focus:ring-2 focus:ring-[rgba(28,28,28,0.12)]"
-          : "rounded-[10px] bg-white/88 focus:bg-white focus:border-cobalt focus:ring-2 focus:ring-cobalt/15",
-        mono ? "font-mono text-[12.5px]" : "text-[13px]",
-        className
-      )}
-      {...props}
-    />
-  );
-}
-
 /** 带显隐切换的密码 / API Key 输入框 */
 export function SecretInput({
   className,
@@ -283,10 +187,9 @@ export function SecretInput({
 
   return (
     <div className={cn("relative flex items-center w-full", className)}>
-      <SettingInput
-        mono
+      <Input
         type={visible ? "text" : "password"}
-        className="pr-9"
+        className="pr-9 font-mono text-xs"
         {...props}
       />
       <Tooltip content={visible ? "隐藏" : "显示"}>
@@ -294,7 +197,7 @@ export function SecretInput({
           type="button"
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? "隐藏内容" : "显示内容"}
-          className="absolute right-1.5 w-6 h-6 rounded-[7px] text-ink-muted hover:text-ink hover:bg-wash grid place-items-center transition-colors cursor-pointer"
+          className="absolute right-1.5 w-6 h-6 rounded-md text-ink-muted hover:text-ink hover:bg-wash grid place-items-center transition-colors cursor-pointer"
         >
           {visible ? (
             <EyeOff className="w-3.5 h-3.5" />
@@ -307,7 +210,7 @@ export function SecretInput({
   );
 }
 
-/** 分段切换控件（如 5秒 / 10秒 / 30秒，或 OpenAI 兼容 / LibreTranslate） */
+/** 分段切换控件（凹槽底 + 浮起白片） */
 export function SegmentedControl<T extends string | number>({
   value,
   options,
@@ -319,14 +222,11 @@ export function SegmentedControl<T extends string | number>({
   onChange: (value: T) => void;
   className?: string;
 }) {
-  const isMacaron = useIsMacaron();
   return (
     <div
+      role="group"
       className={cn(
-        "inline-flex items-center gap-0.5 p-0.5",
-        isMacaron
-          ? "rounded-[10px] bg-[rgba(26,25,22,0.05)]"
-          : "rounded-full bg-[rgba(17,21,28,0.045)]",
+        "inline-flex items-center gap-0.5 p-1 rounded-[10px] bg-wash shadow-[inset_0_1.5px_3px_rgba(15,23,42,0.07)]",
         className
       )}
     >
@@ -336,14 +236,12 @@ export function SegmentedControl<T extends string | number>({
           <button
             key={String(opt.value)}
             type="button"
+            aria-pressed={active}
             onClick={() => onChange(opt.value)}
             className={cn(
-              "h-[26px] px-3 text-[12.5px] transition-[background-color,color,box-shadow] whitespace-nowrap cursor-pointer",
-              isMacaron ? "rounded-[8px]" : "rounded-full",
+              "h-[26px] px-2.5 rounded-[7px] text-[12px] transition-[background-color,color,box-shadow] whitespace-nowrap cursor-pointer",
               active
-                ? isMacaron
-                  ? "bg-white text-ink font-semibold shadow-[0_1px_2px_rgba(48,44,36,.10)]"
-                  : "bg-white text-ink font-semibold shadow-[0_1px_2px_rgba(17,21,28,.08)]"
+                ? "bg-white text-ink font-semibold shadow-[0_2px_6px_-2px_rgba(15,23,42,0.16)]"
                 : "text-ink-muted hover:text-ink font-medium"
             )}
           >
@@ -355,7 +253,7 @@ export function SegmentedControl<T extends string | number>({
   );
 }
 
-/** 语义状态胶囊 */
+/** 语义状态胶囊（走主题语义色） */
 export function SettingPill({
   tone = "neutral",
   children,
@@ -366,7 +264,7 @@ export function SettingPill({
   className?: string;
 }) {
   const styles = {
-    neutral: "bg-wash border-transparent text-ink-muted",
+    neutral: "bg-wash border-line text-ink-muted",
     green: "bg-jade-wash border-transparent text-jade",
     amber: "bg-ochre-wash border-transparent text-ochre",
     red: "bg-danger-wash border-transparent text-danger",
@@ -375,7 +273,7 @@ export function SettingPill({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 h-[21px] px-2 rounded-full border text-[11.5px] font-medium whitespace-nowrap",
+        "inline-flex items-center gap-1 h-[21px] px-2.5 rounded-full border text-[11px] font-semibold whitespace-nowrap",
         styles,
         className
       )}
@@ -398,15 +296,16 @@ export function SettingFeedback({
   className?: string;
 }) {
   const styles = {
-    ok: "bg-jade-wash border-transparent text-jade",
-    err: "bg-danger-wash border-transparent text-danger",
-    warn: "bg-ochre-wash border-transparent text-ochre",
+    ok: "bg-jade-wash border-jade/15 text-jade",
+    err: "bg-danger-wash border-danger/15 text-danger",
+    warn: "bg-ochre-wash border-ochre/15 text-ochre",
   }[tone];
 
   return (
     <div
+      role="status"
       className={cn(
-        "px-3 py-2 rounded-[8px] border text-[12.5px] flex items-center justify-between gap-3",
+        "px-3.5 py-2.5 rounded-xl border text-[12px] flex items-center justify-between gap-3",
         styles,
         className
       )}
@@ -417,35 +316,93 @@ export function SettingFeedback({
   );
 }
 
-/** 设置页统一下拉触发器追加类名（把 Select.tsx 默认 h-9 收成 h-8 对齐） */
+/** 设置页统一下拉触发器追加类名（严格配合 @/components/ui/Select 使用） */
 export const SETTING_SELECT_CLS =
-  "h-8 rounded-[9px] border-line text-[13px] font-normal shadow-none";
+  "h-8 rounded-[10px] border-line bg-sheet text-[12.5px] font-medium text-ink shadow-2xs hover:border-line-strong";
 
-/** 设置页专用开关：未选中轨随主题冷/暖灰，选中轨走主题主动作色（毛玻璃靛蓝 / 马卡龙炭黑） */
-export function SettingSwitch({
-  checked,
-  onChange,
-  disabled,
+/**
+ * 触感拖动滑块（替代原生 range input，用于语音朗读语速 / 音调 / 音量）。
+ * 支持指针拖拽与键盘方向键调节，颜色跟随当前主题 --cf-accent。
+ */
+export function TactileScrubSlider({
+  value,
+  min,
+  max,
+  step = 0.1,
   ariaLabel,
+  onChange,
 }: {
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  disabled?: boolean;
-  ariaLabel?: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  ariaLabel: string;
+  onChange: (next: number) => void;
 }) {
-  const isMacaron = useIsMacaron();
+  const trackRef = useRef<HTMLDivElement>(null);
+  const draggingRef = useRef(false);
+
+  const clampAndSnap = (raw: number) => {
+    const snapped = Math.round((raw - min) / step) * step + min;
+    const clamped = Math.max(min, Math.min(max, snapped));
+    return Number(clamped.toFixed(4));
+  };
+
+  const updateFromClientX = (clientX: number) => {
+    const el = trackRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    onChange(clampAndSnap(min + ratio * (max - min)));
+  };
+
+  const pct =
+    max > min ? Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100)) : 0;
+
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    draggingRef.current = true;
+    updateFromClientX(e.clientX);
+  };
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!draggingRef.current) return;
+    updateFromClientX(e.clientX);
+  };
+
+  const handlePointerUp = () => {
+    draggingRef.current = false;
+  };
+
   return (
-    <ShadcnSwitch
-      checked={checked}
-      onCheckedChange={onChange}
-      disabled={disabled}
+    <div
+      ref={trackRef}
+      role="slider"
+      tabIndex={0}
       aria-label={ariaLabel}
-      className={cn(
-        "data-[state=checked]:bg-cobalt",
-        isMacaron
-          ? "data-[state=unchecked]:bg-[rgba(26,25,22,0.16)]"
-          : "data-[state=unchecked]:bg-[rgba(17,21,28,0.16)]"
-      )}
-    />
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+          e.preventDefault();
+          onChange(clampAndSnap(value + step));
+        } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+          e.preventDefault();
+          onChange(clampAndSnap(value - step));
+        }
+      }}
+      className="sb-scrub-track outline-none focus-visible:ring-2 focus-visible:ring-cobalt/30"
+    >
+      <div className="sb-scrub-fill" style={{ width: `${pct}%` }} />
+      <div
+        className="sb-scrub-bar"
+        style={{ left: `clamp(4px, calc(${pct}% - 2px), calc(100% - 7px))` }}
+      />
+    </div>
   );
 }

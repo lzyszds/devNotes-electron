@@ -5,9 +5,19 @@
  * 在通配符和排除规则（-example.com）混排时反而难读。
  */
 import { useEffect, useState } from 'react'
-import { Plus, Radar, ShieldCheck, Trash2 } from 'lucide-react'
-import { Button, SplitPane, Switch, Tabs, TabsContent, TabsList, TabsTrigger, Textarea, ToolCard, ToolEmpty, iconButtonClass } from '@/components/ui'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/shadcn/tabs'
+import { ChevronRight, Plus, Radar, ShieldCheck, Trash2 } from 'lucide-react'
+import {
+  Button,
+  SplitPane,
+  Switch,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Textarea,
+  ToolCard,
+  ToolEmpty,
+} from '@/components/ui'
 import { confirmAction } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import VirtualList from '@/components/ui/VirtualList'
@@ -17,7 +27,6 @@ import { activeProfileOf, useProxyStore } from '../useProxyStore'
 import RequestInspector from '../components/RequestInspector'
 import RewriteDialog from '../components/RewriteDialog'
 import SectionHeading from '../components/SectionHeading'
-import ToggleListRow from '../components/ToggleListRow'
 import { formatBytes } from '../components/proxyFormat'
 import type {
   MitmConfig,
@@ -113,9 +122,11 @@ export default function MitmView() {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-3 px-5 pt-0.5 pb-3">
         <Switch
-          checked={runtime.mitmActive}
+          checked={runtime.running && runtime.mitmActive}
           onChange={(on) => void run(() => getProxyWorkbench().setMitmEnabled(on), on ? '抓包已开启' : '抓包已关闭')}
+          disabled={runtime.busy || !runtime.running}
           label="MITM 抓包"
+          description={runtime.running ? undefined : '代理未运行，启动后才能抓包'}
         />
         <span className={cn('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium', status?.caTrusted ? 'bg-jade-wash text-jade' : 'bg-ochre-wash text-ochre')}>
           <ShieldCheck size={14} />
@@ -319,19 +330,35 @@ function RewriteList({
         新增
       </Button>
       {rows.length === 0 && <p className="px-1 py-2 text-[13px] text-ink-muted">还没有规则</p>}
+      {/* 不用 ToggleListRow：它把主文案和副文案一起塞进一个 button，
+          读屏只能听到一行规则、按钮语义却盖住「编辑 / 删除」两个动作。
+          这里让标题加箭头是编辑按钮，开关和删除各是独立控件。 */}
       {rows.map((row, index) => (
-        <ToggleListRow
+        <div
           key={index}
-          leading={<Switch checked={row.enabled} onChange={(enabled) => onToggle(index, enabled)} />}
-          title={<span className="block truncate font-mono text-[13px] text-ink">{row.primary}</span>}
-          subtitle={<span className="block truncate text-[12px] text-ink-muted">{row.secondary}</span>}
-          onClick={() => onEdit(index)}
-          trailing={
-            <button type="button" aria-label="删除" onClick={() => onRemove(index)} className={iconButtonClass('danger')}>
-              <Trash2 size={14} />
-            </button>
-          }
-        />
+          className="flex min-h-11 items-center gap-2.5 rounded-xl border border-line bg-glass px-3.5 py-2 transition-colors hover:border-line-strong/80"
+        >
+          <Switch checked={row.enabled} onChange={(enabled) => onToggle(index, enabled)} />
+          <button
+            type="button"
+            onClick={() => onEdit(index)}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-mono text-[13px] text-ink">{row.primary}</span>
+              <span className="block truncate text-[12px] text-ink-muted">{row.secondary}</span>
+            </span>
+            <ChevronRight size={14} className="shrink-0 text-faint" />
+          </button>
+          <button
+            type="button"
+            aria-label="删除"
+            onClick={() => onRemove(index)}
+            className="shrink-0 rounded-md p-1.5 text-ink-muted transition-colors hover:bg-danger-wash hover:text-danger"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
       ))}
     </div>
   )

@@ -132,15 +132,15 @@ function BentoPanelCard({
 
   return (
     <article ref={anchorRef} className={cn("sb-tile scroll-mt-6", className)}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2.5">
+        <div className="min-w-[200px] flex-1">
           <div className="flex items-center gap-2.5 flex-wrap">
             <h2 className="text-[14.5px] font-bold tracking-tight text-ink">
               {title}
             </h2>
             <span className="sb-sticker">{stamp}</span>
           </div>
-          <p className="mt-1 text-[11.5px] text-ink-muted">{subtitle}</p>
+          <p className="mt-1 text-[11.5px] leading-relaxed text-ink-muted">{subtitle}</p>
         </div>
         <div
           ref={setSlotEl}
@@ -571,7 +571,7 @@ export default function SettingsModal({
                     title="AI 渠道"
                     subtitle="为智聊与 AI 助手配置独立服务商、API Key 与可见模型"
                     stamp="AI CHANNEL"
-                    className="md:col-span-12 xl:col-span-6"
+                    className="md:col-span-12"
                     anchorRef={(el) => {
                       sectionAnchorRefs.current["ai-channel"] = el;
                     }}
@@ -587,7 +587,7 @@ export default function SettingsModal({
                     title="翻译接口"
                     subtitle="配置在线翻译引擎、服务商预设与推理延迟优化"
                     stamp="TRANSLATE"
-                    className="md:col-span-12 xl:col-span-6"
+                    className="md:col-span-12"
                     anchorRef={(el) => {
                       sectionAnchorRefs.current["translate-api"] = el;
                     }}

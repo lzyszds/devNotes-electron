@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useToolDirty } from '../../utils/toolDirtyBus'
 import {
-  Copy,
   History,
   Palette,
   Pipette,
 } from 'lucide-react'
 import {
-  BTN,
+  Button,
   CARD_BODY,
+  Checkbox,
+  CopyButton,
+  CopyMorphButton,
+  Input,
   PreviewButton,
+  Slider,
   SplitPane,
+  ToolBadge,
   ToolCard,
   ToolCardHeader,
   ToolHistoryOverlay,
@@ -19,7 +24,6 @@ import {
 import { useToast } from '../ui/Toast'
 import { useToolHistory } from '../../hooks/useToolHistory'
 import { useHistoryContextMenu } from '../../hooks/useHistoryContextMenu'
-import { copyText } from '../../utils/clipboard'
 
 /* ---------------- 颜色空间数学计算 ---------------- */
 
@@ -42,9 +46,7 @@ function rgbToHex({ r, g, b, a }: RGBA): string {
 
 function hexToRgba(hex: string): RGBA | null {
   let cleaned = hex.trim().replace(/^#/, '')
-  if (cleaned.length === 3) {
-    cleaned = cleaned.split('').map((c) => c + c).join('')
-  } else if (cleaned.length === 4) {
+  if (cleaned.length === 3 || cleaned.length === 4) {
     cleaned = cleaned.split('').map((c) => c + c).join('')
   }
 
@@ -104,16 +106,32 @@ function rgbToHsl({ r, g, b, a }: RGBA): { h: number; s: number; l: number; a: n
   }
 }
 
-/** 计算相对亮度（Relative Luminance, WCAG 2.1） */
-function getLuminance({ r, g, b }: RGBA): number {
-  const a = [r, g, b].map((v) => {
-    v /= 255
-    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
-  })
-  return a[0] * 0.2126 + a[1] * 0.7152 + a[2] * 0.0722
+/** sRGB 通道（0~255）转线性光 */
+function srgbToLinear(c: number): number {
+  const v = c / 255
+  return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
 }
 
-/** 计算两种颜色之间的对比度（Contrast Ratio: 1 到 21） */
+/** 按 Porter-Duff source-over 把半透明前景叠加到不透明底色上，供对比度计算 */
+function compositeOver(fg: RGBA, backdrop: { r: number; g: number; b: number }): RGBA {
+  const a = Math.min(1, Math.max(0, fg.a))
+  return {
+    r: Math.round(fg.r * a + backdrop.r * (1 - a)),
+    g: Math.round(fg.g * a + backdrop.g * (1 - a)),
+    b: Math.round(fg.b * a + backdrop.b * (1 - a)),
+    a: 1,
+  }
+}
+
+/** 计算相对亮度（Relative Luminance, WCAG 2.1） */
+function getLuminance({ r, g, b }: RGBA): number {
+  const rl = srgbToLinear(r)
+  const gl = srgbToLinear(g)
+  const bl = srgbToLinear(b)
+  return rl * 0.2126 + gl * 0.7152 + bl * 0.0722
+}
+
+/** 计算两种不透明颜色之间的对比度（Contrast Ratio: 1 到 21） */
 function getContrastRatio(fg: RGBA, bg: RGBA): number {
   const lum1 = getLuminance(fg)
   const lum2 = getLuminance(bg)
@@ -122,13 +140,35 @@ function getContrastRatio(fg: RGBA, bg: RGBA): number {
   return Number(((brightest + 0.05) / (darkest + 0.05)).toFixed(2))
 }
 
-/** 估算近似 OKLCH 颜色 */
-function rgbToOklch({ r, g, b }: RGBA): string {
-  const l = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
-  const lightness = Number(l.toFixed(2))
-  const chroma = Number(((Math.max(r, g, b) - Math.min(r, g, b)) / 255) * 0.35).toFixed(2)
-  const hsl = rgbToHsl({ r, g, b, a: 1 })
-  return `oklch(${lightness} ${chroma} ${hsl.h})`
+/**
+ * 标准 sRGB -> Linear RGB -> LMS -> OKLab -> OKLCH 换算（Björn Ottosson 规范矩阵）。
+ * 之前用线性亮度 + HSL 色相估算，复制到 CSS 里色差很大，现已改为精确公式。
+ */
+function rgbToOklch({ r, g, b, a }: RGBA): string {
+  const rl = srgbToLinear(r)
+  const gl = srgbToLinear(g)
+  const bl = srgbToLinear(b)
+
+  const l = 0.4122214708 * rl + 0.5363325363 * gl + 0.0514459929 * bl
+  const m = 0.2119034982 * rl + 0.6806995451 * gl + 0.1073969566 * bl
+  const s = 0.0883024619 * rl + 0.2817188376 * gl + 0.6299787005 * bl
+
+  const l_ = Math.cbrt(l)
+  const m_ = Math.cbrt(m)
+  const s_ = Math.cbrt(s)
+
+  const L = 0.2104542553 * l_ + 0.793617785 * m_ - 0.0040720468 * s_
+  const A = 1.9779984951 * l_ - 2.428592205 * m_ + 0.4505937099 * s_
+  const B = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.808675766 * s_
+
+  const C = Math.sqrt(A * A + B * B)
+  const H = C < 1e-4 ? 0 : ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360
+
+  const lStr = Number(Math.max(0, Math.min(1, L)).toFixed(3))
+  const cStr = Number(C.toFixed(3))
+  const hStr = Number(H.toFixed(1))
+
+  return a < 1 ? `oklch(${lStr} ${cStr} ${hStr} / ${a})` : `oklch(${lStr} ${cStr} ${hStr})`
 }
 
 /* ---------------- 自绘选色器用的 HSV 换算 ---------------- */
@@ -143,7 +183,7 @@ interface HSV {
 
 /**
  * rgbToHsv：SV 面板要的是「色调 × 饱和度 × 明度」坐标系，与 rgbToHsl 的
- * 明度口径不同（v=max 而 l=max+min)/2），不能混用。
+ * 明度口径不同（v=max 而 l=(max+min)/2），不能混用。
  */
 function rgbToHsv({ r, g, b }: RGBA): HSV {
   const rn = r / 255
@@ -193,10 +233,6 @@ function hsvToRgb(h: number, s: number, v: number): RGBA {
 
 /**
  * 选色控件统一的「按针拖拽解算」：pointer capture 后持续回调 x/y ∈ [0,1]。
- *
- * 用 pointer capture 而不是 mouse 事件：鼠标拖出控件边界、触屏滑动都天然
- * 继续取值，不用再各写一套 window 级 mousemove/leave 清理。三个控件
- * （SV 面板 / 色相条 / 透明度条）共用同一套交互语义。
  */
 function useAreaDrag(onUpdate: (x: number, y: number) => void) {
   const areaRef = useRef<HTMLDivElement>(null)
@@ -235,40 +271,52 @@ function useAreaDrag(onUpdate: (x: number, y: number) => void) {
   }
 }
 
+/* 明暗模式都柔和的半透明棋盘格底纹 */
+const CHECKERBOARD_STYLE = {
+  backgroundImage:
+    'linear-gradient(45deg, rgba(128,128,128,0.16) 25%, transparent 25%), linear-gradient(-45deg, rgba(128,128,128,0.16) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(128,128,128,0.16) 75%), linear-gradient(-45deg, transparent 75%, rgba(128,128,128,0.16) 75%)',
+  backgroundSize: '10px 10px',
+  backgroundPosition: '0 0, 0 5px, 5px -5px, -5px 0',
+} as const
+
 /* 预设调色板 */
 const PALETTE_PRESETS = [
+  { name: 'Cobalt', hex: '#3B5BD9' },
   { name: 'Indigo', hex: '#4F46E5' },
   { name: 'Sky Blue', hex: '#0EA5E9' },
   { name: 'Emerald', hex: '#10B981' },
   { name: 'Amber', hex: '#F59E0B' },
   { name: 'Rose', hex: '#F43F5E' },
   { name: 'Violet', hex: '#8B5CF6' },
-  { name: 'Notion Gray', hex: '#191918' },
+  { name: 'Ink Dark', hex: '#191918' },
   { name: 'Warm Paper', hex: '#F7F6F3' },
-  { name: 'Zinc Dark', hex: '#27272A' },
 ]
 
 /* 经典阴影预设 */
 const SHADOW_PRESETS = [
   { name: '极简细边', x: 0, y: 1, blur: 3, spread: 0, alpha: 0.08 },
-  { name: '暖灰卡片', x: 0, y: 4, blur: 12, spread: -2, alpha: 0.12 },
+  { name: '柔光卡片', x: 0, y: 4, blur: 12, spread: -2, alpha: 0.12 },
   { name: '浮空模态', x: 0, y: 20, blur: 25, spread: -5, alpha: 0.18 },
   { name: '立体硬阴影', x: 4, y: 4, blur: 0, spread: 0, alpha: 0.9 },
 ]
 
+const DEFAULT_COLOR: RGBA = { r: 59, g: 91, b: 217, a: 1 }
+const DEFAULT_HEX = '#3B5BD9'
+
 /**
  * CSS 颜色与设计工具：
- * 提供颜色空间全格式互转、原生吸管、WCAG 无障碍可读性校验与 Box-Shadow 阴影调节。
+ * 提供颜色空间全格式互转（含精确 OKLCH）、原生吸管、考虑 Alpha 混合的 WCAG 2.1 无障碍校验与 Box-Shadow 生成器。
  */
 export default function ColorPaletteTool() {
   const { showToast } = useToast()
-  const [color, setColor] = useState<RGBA>({ r: 79, g: 70, b: 229, a: 1 })
-  const [hexInput, setHexInput] = useState('#4F46E5')
+  const [color, setColor] = useState<RGBA>(DEFAULT_COLOR)
+  const [hexInput, setHexInput] = useState(DEFAULT_HEX)
   const [showHistory, setShowHistory] = useState(false)
-  // 调过的颜色（非默认靛蓝）或手输过的 HEX 不该在切走后被淘汰
-  useToolDirty('color-palette', hexInput !== '#4F46E5')
+  // 只有用户真正调过颜色才写入历史，避免刚打开页面就把默认色写进历史库
+  const touchedRef = useRef(false)
+  useToolDirty('color-palette', hexInput.toUpperCase() !== DEFAULT_HEX)
   /* 自绘选色器用的 HSV 坐标（SV 面板 / 色相条直接驱动它） */
-  const [hsv, setHsv] = useState<HSV>(() => rgbToHsv({ r: 79, g: 70, b: 229, a: 1 }))
+  const [hsv, setHsv] = useState<HSV>(() => rgbToHsv(DEFAULT_COLOR))
 
   // 阴影调节器状态
   const [shadowX, setShadowX] = useState(0)
@@ -277,16 +325,28 @@ export default function ColorPaletteTool() {
   const [shadowSpread, setShadowSpread] = useState(-4)
   const [shadowAlpha, setShadowAlpha] = useState(0.15)
   const [shadowInset, setShadowInset] = useState(false)
+  const [shadowUseColor, setShadowUseColor] = useState(false)
 
   // 历史记录
   const { history, saveHistory, clearHistory, removeHistoryItem } =
     useToolHistory<string>('color-palette')
+
+  // 更新颜色并同步 HSV（syncHex=false 用于手动输入 HEX 期间避免把光标弹到末尾）
+  const updateColor = useCallback((next: RGBA, syncHex = true) => {
+    touchedRef.current = true
+    setColor(next)
+    if (syncHex) setHexInput(rgbToHex(next))
+    setHsv((prev) => {
+      const nextHsv = rgbToHsv(next)
+      // 灰阶色没有色相信息（h=0），保住用户此前选的色相，面板才不会跳成红色
+      return nextHsv.s > 0 ? nextHsv : { ...nextHsv, h: prev.h }
+    })
+  }, [])
+
   const openHistoryMenu = useHistoryContextMenu<string>({
     onUse: (item) => {
       const parsed = hexToRgba(item.data)
-      if (parsed) {
-        updateColor(parsed)
-      }
+      if (parsed) updateColor(parsed)
       setShowHistory(false)
     },
     onRemove: removeHistoryItem,
@@ -305,32 +365,35 @@ export default function ColorPaletteTool() {
   }, [color])
   const oklchValue = useMemo(() => rgbToOklch(color), [color])
 
-  // 无障碍对比度
-  const whiteRatio = useMemo(() => getContrastRatio(color, { r: 255, g: 255, b: 255, a: 1 }), [color])
-  const darkRatio = useMemo(() => getContrastRatio(color, { r: 25, g: 25, b: 24, a: 1 }), [color])
+  // 无障碍对比度：半透明色分别按浅色/深色表面混合后再算，拉低透明度时数值会如实变化
+  const whiteSurfaceColor = useMemo(
+    () => compositeOver(color, { r: 255, g: 255, b: 255 }),
+    [color],
+  )
+  const darkSurfaceColor = useMemo(
+    () => compositeOver(color, { r: 25, g: 25, b: 24 }),
+    [color],
+  )
+  const whiteRatio = useMemo(
+    () => getContrastRatio({ r: 255, g: 255, b: 255, a: 1 }, whiteSurfaceColor),
+    [whiteSurfaceColor],
+  )
+  const darkRatio = useMemo(
+    () => getContrastRatio({ r: 25, g: 25, b: 24, a: 1 }, darkSurfaceColor),
+    [darkSurfaceColor],
+  )
 
   // 阴影 CSS
-  const shadowCss = useMemo(() => {
-    const insetStr = shadowInset ? 'inset ' : ''
-    return `box-shadow: ${insetStr}${shadowX}px ${shadowY}px ${shadowBlur}px ${shadowSpread}px rgba(0, 0, 0, ${shadowAlpha});`
-  }, [shadowX, shadowY, shadowBlur, shadowSpread, shadowAlpha, shadowInset])
-
-  // 更新颜色并记录历史
-  const updateColor = useCallback((next: RGBA) => {
-    setColor(next)
-    const nextHex = rgbToHex(next)
-    setHexInput(nextHex)
-    // 同步 HSV：SV 面板/色相条要能从任何入口（hex 输入/预设/吸管/历史）反向驱动
-    setHsv((prev) => {
-      const nextHsv = rgbToHsv(next)
-      // 灰阶色没有色相信息（h=0），保住用户此前选的色相，面板才不会跳成红色
-      return nextHsv.s > 0 ? nextHsv : { ...nextHsv, h: prev.h }
-    })
-  }, [])
+  const shadowColorStr = shadowUseColor
+    ? `rgba(${color.r}, ${color.g}, ${color.b}, ${shadowAlpha})`
+    : `rgba(0, 0, 0, ${shadowAlpha})`
+  const shadowValue = `${shadowInset ? 'inset ' : ''}${shadowX}px ${shadowY}px ${shadowBlur}px ${shadowSpread}px ${shadowColorStr}`
+  const shadowCss = `box-shadow: ${shadowValue};`
 
   // SV / 色相条驱动：从 HSV 反推回 RGB 与 hex 全套状态
   const applyHsv = useCallback(
     (next: HSV) => {
+      touchedRef.current = true
       setHsv(next)
       const rgb = hsvToRgb(next.h, next.s, next.v)
       const withAlpha = { ...rgb, a: color.a }
@@ -340,7 +403,6 @@ export default function ColorPaletteTool() {
     [color.a],
   )
 
-  // 三个选色控件的拖拽解算：SV 是二维（x=s, y=v 反向），色相/透明度是一维
   const svArea = useAreaDrag(
     useCallback((x: number, y: number) => applyHsv({ h: hsv.h, s: x, v: 1 - y }), [applyHsv, hsv.h]),
   )
@@ -358,8 +420,9 @@ export default function ColorPaletteTool() {
     ),
   )
 
-  // 保存到历史（防抖）
+  // 保存到历史（防抖，仅在用户操作过之后触发）
   useEffect(() => {
+    if (!touchedRef.current) return
     const timer = setTimeout(() => {
       saveHistory(hexValue, hexValue)
     }, 600)
@@ -370,7 +433,7 @@ export default function ColorPaletteTool() {
   const handleEyeDropper = async () => {
     if (typeof window !== 'undefined' && 'EyeDropper' in window) {
       try {
-        const eyeDropper = new (window as any).EyeDropper()
+        const eyeDropper = new (window as unknown as { EyeDropper: new () => { open: () => Promise<{ sRGBHex?: string }> } }).EyeDropper()
         const result = await eyeDropper.open()
         if (result?.sRGBHex) {
           const parsed = hexToRgba(result.sRGBHex)
@@ -387,27 +450,22 @@ export default function ColorPaletteTool() {
     }
   }
 
-  const handleCopy = async (text: string, label: string) => {
-    const ok = await copyText(text)
-    showToast(ok ? `已复制 ${label}` : '复制失败', ok ? 'default' : 'error')
-  }
+  const hasEyeDropper = typeof window !== 'undefined' && 'EyeDropper' in window
 
   return (
     <ToolShell
       icon={Palette}
       title="CSS 颜色与设计"
-      badge="Color & Design"
+      badge={<ToolBadge tone="brand">{hexValue}</ToolBadge>}
       actions={
-        <>
-          <button
-            type="button"
-            onClick={() => setShowHistory(true)}
-            className={`${BTN.secondary} h-8 px-3`}
-          >
-            <History size={14} />
-            <span>历史</span>
-          </button>
-        </>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setShowHistory(true)}
+        >
+          <History size={13} />
+          <span>历史</span>
+        </Button>
       }
       overlay={
         <ToolHistoryOverlay
@@ -419,16 +477,14 @@ export default function ColorPaletteTool() {
           onDelete={removeHistoryItem}
           onPick={(item) => {
             const parsed = hexToRgba(item.data)
-            if (parsed) {
-              updateColor(parsed)
-            }
+            if (parsed) updateColor(parsed)
             setShowHistory(false)
           }}
           onItemContextMenu={openHistoryMenu}
           renderItemTitle={(item) => (
             <div className="flex items-center gap-2">
               <span
-                className="w-4 h-4 rounded-md border border-notion-300 shrink-0"
+                className="w-4 h-4 rounded-md border border-line shrink-0"
                 style={{ backgroundColor: item.data }}
               />
               <span className="font-mono font-medium">{item.data}</span>
@@ -442,405 +498,422 @@ export default function ColorPaletteTool() {
         className="tool-cascade gap-4"
         paneLabels={['取色', '阴影']}
         left={
-        <div className="flex flex-col gap-4">
-          <ToolCard>
-            <ToolCardHeader
-              title="颜色调节与转换"
-              actions={
-                <div className="flex items-center gap-1.5">
-                  {/* 四种格式的转换值 + 阴影 CSS，一键全文预览 */}
-                  <PreviewButton
-                    title="颜色格式与阴影 CSS"
-                    content={() =>
-                      [
-                        `HEX    ${hexValue}`,
-                        `RGB    ${rgbValue}`,
-                        `HSL    ${hslValue}`,
-                        `OKLCH  ${oklchValue}`,
-                        '',
-                        `阴影 CSS:
-${shadowCss}`,
-                      ].join('\n')
-                    }
-                    source={hexValue}
-                  />
-                  {'EyeDropper' in (typeof window !== 'undefined' ? window : {}) && (
-                    <button
-                      type="button"
-                      onClick={handleEyeDropper}
-                      className="inline-flex items-center gap-1 text-xs text-notion-ink bg-notion-150 hover:bg-notion-200 border border-notion-300 px-2.5 py-1 rounded-md transition-colors cursor-pointer"
-                    >
-                      <Pipette size={13} />
-                      <span>屏幕吸管</span>
-                    </button>
-                  )}
-                </div>
-              }
-            />
-            <div className={CARD_BODY}>
-              {/*
-                自绘选色区：SV 面板 + 色相条 + 透明度条。
-                此前这里嵌了个隐形 <input type="color">，弹的是 macOS 原生色盘 ——
-                全屏抢焦点、远景与应用完全两套语言，就是「颜色选择器太难看」的根源。
-                现已整个拿掉，屏幕吸管（右上角）继续保留。
-              */}
-              <div className="space-y-2.5">
-                {/* SV 面板：横轴饱和度、纵轴明度（自下而上加深） */}
-                <div
-                  ref={svArea.areaRef}
-                  {...svArea.handlers}
-                  className="relative h-36 rounded-xl border border-notion-300 touch-none cursor-crosshair"
-                  style={{
-                    background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${hsv.h}, 100%, 50%))`,
-                  }}
-                >
-                  {/* 拾取指针：白圈嵌当前色，双影圈是防白面板上隐形 */}
+          <div className="flex flex-col gap-4">
+            <ToolCard>
+              <ToolCardHeader
+                title="颜色调节与转换"
+                actions={
+                  <div className="flex items-center gap-1.5">
+                    <PreviewButton
+                      title="颜色格式与阴影 CSS"
+                      content={() =>
+                        [
+                          `HEX    ${hexValue}`,
+                          `RGB    ${rgbValue}`,
+                          `HSL    ${hslValue}`,
+                          `OKLCH  ${oklchValue}`,
+                          '',
+                          `阴影 CSS:\n${shadowCss}`,
+                        ].join('\n')
+                      }
+                      source={hexValue}
+                    />
+                    {hasEyeDropper && (
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        onClick={handleEyeDropper}
+                      >
+                        <Pipette size={12} />
+                        <span>屏幕吸管</span>
+                      </Button>
+                    )}
+                  </div>
+                }
+              />
+              <div className={CARD_BODY}>
+                {/* 自绘选色区：标准三层 SV 面板 + 色相条 + 透明度条（轨道裁切与滑块分离，防止端点被切半） */}
+                <div className="space-y-3">
+                  {/* SV 面板：底色(纯色相) + 白色水平渐变 + 黑色垂直渐变，与 Figma / DevTools 口径一致 */}
                   <div
-                    className="absolute w-4 h-4 -translate-x-2 -translate-y-2 rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.25)] pointer-events-none"
-                    style={{
-                      left: `${(hsv.s * 100).toFixed(2)}%`,
-                      top: `${((1 - hsv.v) * 100).toFixed(2)}%`,
-                      backgroundColor: `rgb(${color.r}, ${color.g}, ${color.b})`,
-                    }}
-                  />
-                </div>
-
-                {/* 色相条：红-黄-绿-青-蓝-品红 环 */}
-                <div
-                  ref={hueArea.areaRef}
-                  {...hueArea.handlers}
-                  className="relative h-3.5 rounded-full touch-none cursor-pointer border border-notion-300"
-                  style={{
-                    background:
-                      'linear-gradient(to right, #ff0000 0%, #ffff00 16.6%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.6%, #ff00ff 83.3%, #ff0000 100%)',
-                  }}
-                >
-                  <div
-                    className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.25)] pointer-events-none"
-                    style={{
-                      left: `${((hsv.h / 360) * 100).toFixed(2)}%`,
-                      backgroundColor: `hsl(${hsv.h}, 100%, 50%)`,
-                    }}
-                  />
-                </div>
-
-                {/* 透明度条：棋盘底 + 到当前色的横向渐变 */}
-                <div className="flex items-center gap-2.5">
-                  <div
-                    ref={alphaArea.areaRef}
-                    {...alphaArea.handlers}
-                    className="relative flex-1 h-3.5 rounded-full touch-none cursor-pointer border border-notion-300 overflow-hidden"
+                    ref={svArea.areaRef}
+                    {...svArea.handlers}
+                    className="relative h-36 rounded-[11px] touch-none cursor-crosshair select-none"
                   >
-                    <div className="absolute inset-0 bg-[linear-gradient(45deg,#EFEFEF_25%,transparent_25%),linear-gradient(-45deg,#EFEFEF_25%,transparent_25%),linear-gradient(45deg,transparent_75%,#EFEFEF_75%),linear-gradient(-45deg,transparent_75%,#EFEFEF_75%)] bg-[size:8px_8px] bg-[position:0_0,0_4px,4px_-4px,-4px_0]" />
                     <div
-                      className="absolute inset-0"
-                      style={{ background: `linear-gradient(to right, transparent, rgb(${color.r}, ${color.g}, ${color.b}))` }}
-                    />
-                    <div
-                      className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.25)] pointer-events-none"
-                      style={{
-                        left: `${(color.a * 100).toFixed(1)}%`,
-                        backgroundColor: rgbValue,
-                      }}
-                    />
-                  </div>
-                  <span className="text-xs font-mono text-notion-muted w-10 text-right shrink-0">
-                    {Math.round(color.a * 100)}%
-                  </span>
-                </div>
-              </div>
-
-              {/* 大色块预览（含 Alpha 棋盘） + HEX 输入 */}
-              <div className="flex gap-3 items-center mt-3.5">
-                <div className="relative w-12 h-12 rounded-xl border border-notion-300 overflow-hidden shrink-0">
-                  <div className="absolute inset-0 bg-[linear-gradient(45deg,#EFEFEF_25%,transparent_25%),linear-gradient(-45deg,#EFEFEF_25%,transparent_25%),linear-gradient(45deg,transparent_75%,#EFEFEF_75%),linear-gradient(-45deg,transparent_75%,#EFEFEF_75%)] bg-[size:12px_12px] bg-[position:0_0,0_6px,6px_-6px,-6px_0]" />
-                  <div
-                    className="absolute inset-0 transition-colors"
-                    style={{ backgroundColor: rgbValue }}
-                  />
-                </div>
-
-                <div className="flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-notion-muted w-12 shrink-0">HEX</span>
-                    <input
-                      type="text"
-                      value={hexInput}
-                      onChange={(e) => {
-                        setHexInput(e.target.value)
-                        const parsed = hexToRgba(e.target.value)
-                        if (parsed) updateColor(parsed)
-                      }}
-                      className="flex-1 h-8 px-2.5 rounded-lg border border-notion-300 text-xs font-mono text-notion-ink bg-white outline-none focus:border-notion-char"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* 格式转换列表 */}
-              <div className="space-y-2 border-t border-notion-300 pt-3">
-                {[
-                  { label: 'HEX', val: hexValue },
-                  { label: 'RGB', val: rgbValue },
-                  { label: 'HSL', val: hslValue },
-                  { label: 'OKLCH', val: oklchValue },
-                  { label: 'CSS Var', val: `--color: ${hexValue};` },
-                ].map((item) => (
-                  <div
-                    key={item.label}
-                    className="flex items-center justify-between p-2 rounded-lg bg-notion-50 border border-notion-300 text-xs"
-                  >
-                    <span className="font-semibold text-notion-muted w-16">{item.label}</span>
-                    <code className="flex-1 font-mono text-notion-ink truncate px-2 select-all">
-                      {item.val}
-                    </code>
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(item.val, item.label)}
-                      className="h-6 w-6 rounded flex items-center justify-center text-notion-muted hover:text-notion-ink hover:bg-white transition-colors cursor-pointer"
-                      title="复制"
+                      className="absolute inset-0 rounded-[11px] overflow-hidden ring-1 ring-inset ring-line"
+                      style={{ backgroundColor: `hsl(${hsv.h}, 100%, 50%)` }}
                     >
-                      <Copy size={12} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              {/* 推荐预设色彩 */}
-              <div className="mt-4 pt-3 border-t border-notion-300">
-                <div className="text-[11px] font-semibold text-notion-muted mb-2">常用设计预设</div>
-                <div className="flex flex-wrap gap-2">
-                  {PALETTE_PRESETS.map((p) => (
-                    <button
-                      key={p.hex}
-                      type="button"
-                      onClick={() => {
-                        const parsed = hexToRgba(p.hex)
-                        if (parsed) updateColor(parsed)
-                      }}
-                      className="flex items-center gap-1.5 px-2 py-1 rounded-md border border-notion-300 bg-white hover:bg-notion-150 transition-all cursor-pointer text-xs"
-                    >
-                      <span
-                        className="w-3 h-3 rounded-full border border-black/10 shrink-0"
-                        style={{ backgroundColor: p.hex }}
+                      <div
+                        className="absolute inset-0"
+                        style={{ background: 'linear-gradient(to right, #ffffff 0%, rgba(255,255,255,0) 100%)' }}
                       />
-                      <span className="text-[11px] text-notion-ink">{p.name}</span>
-                    </button>
+                      <div
+                        className="absolute inset-0"
+                        style={{ background: 'linear-gradient(to top, #000000 0%, rgba(0,0,0,0) 100%)' }}
+                      />
+                    </div>
+                    <div
+                      className="absolute w-4 h-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-[0_1px_4px_rgba(0,0,0,0.38),0_0_0_1px_rgba(0,0,0,0.18)] pointer-events-none"
+                      style={{
+                        left: `clamp(8px, ${(hsv.s * 100).toFixed(2)}%, calc(100% - 8px))`,
+                        top: `clamp(8px, ${((1 - hsv.v) * 100).toFixed(2)}%, calc(100% - 8px))`,
+                        backgroundColor: `rgb(${color.r}, ${color.g}, ${color.b})`,
+                      }}
+                    />
+                  </div>
+
+                  {/* 色相条：内层裁圆角，滑块挂外层并 clamp 在两端内侧 */}
+                  <div
+                    ref={hueArea.areaRef}
+                    {...hueArea.handlers}
+                    className="relative h-4 flex items-center touch-none cursor-pointer select-none"
+                  >
+                    <div
+                      className="w-full h-3 rounded-full ring-1 ring-inset ring-line"
+                      style={{
+                        background:
+                          'linear-gradient(to right, #ff0000 0%, #ffff00 16.67%, #00ff00 33.33%, #00ffff 50%, #0000ff 66.67%, #ff00ff 83.33%, #ff0000 100%)',
+                      }}
+                    />
+                    <div
+                      className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-white shadow-[0_1px_4px_rgba(0,0,0,0.35),0_0_0_1px_rgba(0,0,0,0.15)] pointer-events-none"
+                      style={{
+                        left: `clamp(8px, ${((hsv.h / 360) * 100).toFixed(2)}%, calc(100% - 8px))`,
+                        backgroundColor: `hsl(${hsv.h}, 100%, 50%)`,
+                      }}
+                    />
+                  </div>
+
+                  {/* 透明度条：轨道独立裁切，滑块在轨道外渲染，100%/0% 时完整不被裁 */}
+                  <div className="flex items-center gap-2.5">
+                    <div
+                      ref={alphaArea.areaRef}
+                      {...alphaArea.handlers}
+                      className="relative flex-1 h-4 flex items-center touch-none cursor-pointer select-none"
+                    >
+                      <div className="relative w-full h-3 rounded-full overflow-hidden ring-1 ring-inset ring-line">
+                        <div className="absolute inset-0" style={CHECKERBOARD_STYLE} />
+                        <div
+                          className="absolute inset-0"
+                          style={{ background: `linear-gradient(to right, transparent, rgb(${color.r}, ${color.g}, ${color.b}))` }}
+                        />
+                      </div>
+                      <div
+                        className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-white shadow-[0_1px_4px_rgba(0,0,0,0.35),0_0_0_1px_rgba(0,0,0,0.15)] pointer-events-none"
+                        style={{
+                          left: `clamp(8px, ${(color.a * 100).toFixed(1)}%, calc(100% - 8px))`,
+                          backgroundColor: rgbValue,
+                        }}
+                      />
+                    </div>
+                    <span className="text-xs font-mono text-ink-muted w-10 text-right shrink-0 tabular-nums">
+                      {Math.round(color.a * 100)}%
+                    </span>
+                  </div>
+                </div>
+
+                {/* 大色块预览 + HEX 输入 */}
+                <div className="flex gap-3 items-center mt-3.5">
+                  <div className="relative w-12 h-12 rounded-[11px] border border-line overflow-hidden shrink-0">
+                    <div className="absolute inset-0" style={CHECKERBOARD_STYLE} />
+                    <div
+                      className="absolute inset-0 transition-colors"
+                      style={{ backgroundColor: rgbValue }}
+                    />
+                  </div>
+
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-ink-muted w-10 shrink-0">HEX</span>
+                      <Input
+                        type="text"
+                        value={hexInput}
+                        onChange={(e) => {
+                          const raw = e.target.value
+                          setHexInput(raw)
+                          const parsed = hexToRgba(raw)
+                          if (parsed) updateColor(parsed, false)
+                        }}
+                        onBlur={() => setHexInput(hexValue)}
+                        aria-label="HEX 颜色值"
+                        className="flex-1 h-8 px-2.5 text-xs font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* 格式转换列表 */}
+                <div className="space-y-2 border-t border-line-soft pt-3 mt-3.5">
+                  {[
+                    { label: 'HEX', val: hexValue },
+                    { label: 'RGB', val: rgbValue },
+                    { label: 'HSL', val: hslValue },
+                    { label: 'OKLCH', val: oklchValue },
+                    { label: 'CSS Var', val: `--color: ${hexValue};` },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className="flex items-center justify-between px-2.5 py-1.5 rounded-[9px] bg-wash border border-line-soft text-xs"
+                    >
+                      <span className="font-semibold text-ink-muted w-14 shrink-0">{item.label}</span>
+                      <code className="flex-1 font-mono text-ink truncate px-2 select-all">
+                        {item.val}
+                      </code>
+                      <CopyButton value={item.val} label={`复制 ${item.label}`} size={13} />
+                    </div>
                   ))}
                 </div>
-              </div>
-            </div>
-          </ToolCard>
 
-          {/* ================= 无障碍对比度卡片 ================= */}
-          <ToolCard>
-            <ToolCardHeader title="WCAG 2.1 无障碍色彩可读性评分" />
-            <div className={CARD_BODY}>
-              <div className="grid grid-cols-2 gap-3">
-                {/* 与纯白对比 */}
-                <div
-                  className="p-3.5 rounded-xl border border-notion-300 flex flex-col justify-between h-28 transition-colors"
-                  style={{ backgroundColor: rgbValue, color: '#FFFFFF' }}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold">白字预览 (White)</span>
-                    <span className="text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-black/20">
-                      {whiteRatio} : 1
-                    </span>
-                  </div>
-                  <div className="text-[11px] opacity-90">正文可读性演示文本</div>
-                  <div className="flex gap-1.5 text-[10px]">
-                    <span
-                      className={`px-1 rounded ${
-                        whiteRatio >= 4.5 ? 'bg-emerald-500/80 text-white' : 'bg-rose-500/80 text-white'
-                      }`}
-                    >
-                      AA {whiteRatio >= 4.5 ? '通过' : '未通过'}
-                    </span>
-                    <span
-                      className={`px-1 rounded ${
-                        whiteRatio >= 7 ? 'bg-emerald-500/80 text-white' : 'bg-black/30 text-white'
-                      }`}
-                    >
-                      AAA {whiteRatio >= 7 ? '通过' : '未达标'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* 与暖黑对比 */}
-                <div
-                  className="p-3.5 rounded-xl border border-notion-300 flex flex-col justify-between h-28 transition-colors"
-                  style={{ backgroundColor: rgbValue, color: '#191918' }}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold">黑字预览 (Dark)</span>
-                    <span className="text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-black/10">
-                      {darkRatio} : 1
-                    </span>
-                  </div>
-                  <div className="text-[11px] opacity-90">正文可读性演示文本</div>
-                  <div className="flex gap-1.5 text-[10px]">
-                    <span
-                      className={`px-1 rounded ${
-                        darkRatio >= 4.5 ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
-                      }`}
-                    >
-                      AA {darkRatio >= 4.5 ? '通过' : '未通过'}
-                    </span>
-                    <span
-                      className={`px-1 rounded ${
-                        darkRatio >= 7 ? 'bg-emerald-600 text-white' : 'bg-black/20 text-notion-ink'
-                      }`}
-                    >
-                      AAA {darkRatio >= 7 ? '通过' : '未达标'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </ToolCard>
-        </div>
-
-        }
-        right={
-        <div className="flex flex-col gap-4">
-          <ToolCard>
-            <ToolCardHeader
-              title="CSS Box-Shadow 阴影可视化生成器"
-              actions={
-                <button
-                  type="button"
-                  onClick={() => handleCopy(shadowCss, '阴影 CSS 代码')}
-                  className="inline-flex items-center gap-1 text-xs text-notion-ink bg-notion-150 hover:bg-notion-200 border border-notion-300 px-2.5 py-1 rounded-md transition-colors cursor-pointer"
-                >
-                  <Copy size={13} />
-                  <span>复制 CSS</span>
-                </button>
-              }
-            />
-            <div className={CARD_BODY}>
-              {/* 实时阴影预览区 */}
-              <div className="h-44 rounded-xl border border-notion-300 bg-notion-50 flex items-center justify-center p-6 mb-4">
-                <div
-                  className="w-32 h-20 rounded-xl bg-white border border-notion-300 flex items-center justify-center text-xs font-semibold text-notion-ink transition-all"
-                  style={{
-                    boxShadow: `${shadowInset ? 'inset ' : ''}${shadowX}px ${shadowY}px ${shadowBlur}px ${shadowSpread}px rgba(0, 0, 0, ${shadowAlpha})`,
-                  }}
-                >
-                  阴影卡片
-                </div>
-              </div>
-
-              {/* 滑块调节面板 */}
-              <div className="space-y-3">
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-medium text-notion-muted w-20">X 轴偏移</span>
-                  <input
-                    type="range"
-                    min={-40}
-                    max={40}
-                    value={shadowX}
-                    onChange={(e) => setShadowX(Number(e.target.value))}
-                    className="flex-1 h-1.5 accent-[#1C1C1C] cursor-pointer"
-                  />
-                  <span className="text-xs font-mono text-notion-muted w-12 text-right">{shadowX}px</span>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-medium text-notion-muted w-20">Y 轴偏移</span>
-                  <input
-                    type="range"
-                    min={-40}
-                    max={40}
-                    value={shadowY}
-                    onChange={(e) => setShadowY(Number(e.target.value))}
-                    className="flex-1 h-1.5 accent-[#1C1C1C] cursor-pointer"
-                  />
-                  <span className="text-xs font-mono text-notion-muted w-12 text-right">{shadowY}px</span>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-medium text-notion-muted w-20">模糊半径 (Blur)</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={60}
-                    value={shadowBlur}
-                    onChange={(e) => setShadowBlur(Number(e.target.value))}
-                    className="flex-1 h-1.5 accent-[#1C1C1C] cursor-pointer"
-                  />
-                  <span className="text-xs font-mono text-notion-muted w-12 text-right">{shadowBlur}px</span>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-medium text-notion-muted w-20">扩散半径 (Spread)</span>
-                  <input
-                    type="range"
-                    min={-20}
-                    max={30}
-                    value={shadowSpread}
-                    onChange={(e) => setShadowSpread(Number(e.target.value))}
-                    className="flex-1 h-1.5 accent-[#1C1C1C] cursor-pointer"
-                  />
-                  <span className="text-xs font-mono text-notion-muted w-12 text-right">{shadowSpread}px</span>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-medium text-notion-muted w-20">不透明度</span>
-                  <input
-                    type="range"
-                    min={0.01}
-                    max={1}
-                    step={0.01}
-                    value={shadowAlpha}
-                    onChange={(e) => setShadowAlpha(parseFloat(e.target.value))}
-                    className="flex-1 h-1.5 accent-[#1C1C1C] cursor-pointer"
-                  />
-                  <span className="text-xs font-mono text-notion-muted w-12 text-right">
-                    {Math.round(shadowAlpha * 100)}%
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between pt-2 border-t border-notion-300">
-                  <label className="flex items-center gap-2 text-xs font-medium text-notion-ink cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={shadowInset}
-                      onChange={(e) => setShadowInset(e.target.checked)}
-                      className="rounded accent-[#1C1C1C]"
-                    />
-                    <span>内阴影 (inset)</span>
-                  </label>
-
-                  <div className="flex gap-1.5">
-                    {SHADOW_PRESETS.map((preset) => (
-                      <button
-                        key={preset.name}
-                        type="button"
+                {/* 推荐预设色彩 */}
+                <div className="mt-4 pt-3 border-t border-line-soft">
+                  <div className="text-[11px] font-semibold text-ink-muted mb-2">常用设计预设</div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {PALETTE_PRESETS.map((p) => (
+                      <Button
+                        key={p.hex}
+                        variant="outline"
+                        size="xs"
                         onClick={() => {
-                          setShadowX(preset.x)
-                          setShadowY(preset.y)
-                          setShadowBlur(preset.blur)
-                          setShadowSpread(preset.spread)
-                          setShadowAlpha(preset.alpha)
-                          setShadowInset(false)
+                          const parsed = hexToRgba(p.hex)
+                          if (parsed) updateColor(parsed)
                         }}
-                        className="px-2 py-0.5 rounded text-[11px] bg-notion-150 hover:bg-notion-200 text-notion-ink border border-notion-300 transition-colors cursor-pointer"
+                        className="justify-start gap-1.5 px-2 min-w-0 font-normal"
                       >
-                        {preset.name}
-                      </button>
+                        <span
+                          className="w-3 h-3 rounded-full border border-line-strong shrink-0"
+                          style={{ backgroundColor: p.hex }}
+                        />
+                        <span className="text-[11px] text-ink truncate">{p.name}</span>
+                      </Button>
                     ))}
                   </div>
                 </div>
               </div>
+            </ToolCard>
+          </div>
+        }
+        right={
+          <div className="flex flex-col gap-4">
+            <ToolCard>
+              <ToolCardHeader
+                title="CSS Box-Shadow 阴影可视化生成器"
+                actions={
+                  <CopyMorphButton
+                    value={shadowCss}
+                    label="复制 CSS"
+                    copiedLabel="已复制 CSS"
+                    mono={false}
+                  />
+                }
+              />
+              <div className={CARD_BODY}>
+                {/* 实时阴影预览区 */}
+                <div className="h-36 rounded-[11px] border border-line bg-wash flex items-center justify-center p-5 mb-4">
+                  <div
+                    className="w-32 h-20 rounded-[11px] bg-sheet border border-line flex items-center justify-center text-xs font-semibold text-ink transition-all"
+                    style={{ boxShadow: shadowValue }}
+                  >
+                    阴影卡片
+                  </div>
+                </div>
 
-              {/* 生成的代码预览 */}
-              <div className="mt-4 p-2.5 rounded-lg bg-notion-ink text-white font-mono text-xs select-all">
-                <code>{shadowCss}</code>
+                {/* 滑块调节面板：统一使用设计系统 Slider */}
+                <div className="space-y-3">
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs font-medium text-ink-muted w-16 shrink-0">X 轴偏移</span>
+                    <Slider
+                      min={-40}
+                      max={40}
+                      step={1}
+                      value={[shadowX]}
+                      onValueChange={([v]) => setShadowX(v)}
+                      aria-label="X 轴偏移"
+                      className="flex-1"
+                    />
+                    <span className="text-xs font-mono text-ink-muted w-12 text-right tabular-nums">{shadowX}px</span>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs font-medium text-ink-muted w-16 shrink-0">Y 轴偏移</span>
+                    <Slider
+                      min={-40}
+                      max={40}
+                      step={1}
+                      value={[shadowY]}
+                      onValueChange={([v]) => setShadowY(v)}
+                      aria-label="Y 轴偏移"
+                      className="flex-1"
+                    />
+                    <span className="text-xs font-mono text-ink-muted w-12 text-right tabular-nums">{shadowY}px</span>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs font-medium text-ink-muted w-16 shrink-0">模糊半径</span>
+                    <Slider
+                      min={0}
+                      max={60}
+                      step={1}
+                      value={[shadowBlur]}
+                      onValueChange={([v]) => setShadowBlur(v)}
+                      aria-label="模糊半径"
+                      className="flex-1"
+                    />
+                    <span className="text-xs font-mono text-ink-muted w-12 text-right tabular-nums">{shadowBlur}px</span>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs font-medium text-ink-muted w-16 shrink-0">扩散半径</span>
+                    <Slider
+                      min={-20}
+                      max={30}
+                      step={1}
+                      value={[shadowSpread]}
+                      onValueChange={([v]) => setShadowSpread(v)}
+                      aria-label="扩散半径"
+                      className="flex-1"
+                    />
+                    <span className="text-xs font-mono text-ink-muted w-12 text-right tabular-nums">{shadowSpread}px</span>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs font-medium text-ink-muted w-16 shrink-0">不透明度</span>
+                    <Slider
+                      min={1}
+                      max={100}
+                      step={1}
+                      value={[Math.round(shadowAlpha * 100)]}
+                      onValueChange={([v]) => setShadowAlpha(Number((v / 100).toFixed(2)))}
+                      aria-label="不透明度"
+                      className="flex-1"
+                    />
+                    <span className="text-xs font-mono text-ink-muted w-12 text-right tabular-nums">
+                      {Math.round(shadowAlpha * 100)}%
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2.5 border-t border-line-soft flex-wrap gap-2">
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <Checkbox
+                        size="sm"
+                        checked={shadowInset}
+                        onChange={setShadowInset}
+                        label={<span className="text-xs font-medium text-ink">内阴影 (inset)</span>}
+                      />
+                      <Checkbox
+                        size="sm"
+                        checked={shadowUseColor}
+                        onChange={setShadowUseColor}
+                        label={<span className="text-xs font-medium text-ink">使用当前色</span>}
+                      />
+                    </div>
+
+                    <div className="flex gap-1.5 flex-wrap">
+                      {SHADOW_PRESETS.map((preset) => (
+                        <Button
+                          key={preset.name}
+                          variant="secondary"
+                          size="xs"
+                          onClick={() => {
+                            setShadowX(preset.x)
+                            setShadowY(preset.y)
+                            setShadowBlur(preset.blur)
+                            setShadowSpread(preset.spread)
+                            setShadowAlpha(preset.alpha)
+                            setShadowInset(false)
+                          }}
+                        >
+                          {preset.name}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 生成的代码预览 */}
+                <div className="mt-3.5 p-2.5 rounded-[9px] bg-wash border border-line text-ink font-mono text-xs select-all">
+                  <code>{shadowCss}</code>
+                </div>
               </div>
-            </div>
-          </ToolCard>
-        </div>
+            </ToolCard>
+
+            {/* 无障碍对比度卡片：考虑半透明混合后的实际表面颜色 */}
+            <ToolCard>
+              <ToolCardHeader
+                title="WCAG 2.1 无障碍色彩可读性评分"
+                meta={color.a < 1 ? `已按 ${Math.round(color.a * 100)}% 不透明度合成` : undefined}
+              />
+              <div className={CARD_BODY}>
+                <div className="grid grid-cols-2 gap-3">
+                  {/* 白底叠加后配白字 */}
+                  <div
+                    className="p-3.5 rounded-[11px] border border-line flex flex-col justify-between h-24 transition-colors"
+                    style={{
+                      backgroundColor: `rgb(${whiteSurfaceColor.r}, ${whiteSurfaceColor.g}, ${whiteSurfaceColor.b})`,
+                      color: '#FFFFFF',
+                    }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold">白字预览</span>
+                      <span className="text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-black/25">
+                        {whiteRatio} : 1
+                      </span>
+                    </div>
+                    <div className="text-[11px] opacity-90">正文可读性演示文本</div>
+                    <div className="flex gap-1.5 text-[10px]">
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-medium ${
+                          whiteRatio >= 4.5 ? 'bg-jade/90 text-white' : 'bg-danger/90 text-white'
+                        }`}
+                      >
+                        AA {whiteRatio >= 4.5 ? '通过' : '未通过'}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-medium ${
+                          whiteRatio >= 7 ? 'bg-jade/90 text-white' : 'bg-black/30 text-white'
+                        }`}
+                      >
+                        AAA {whiteRatio >= 7 ? '通过' : '未达标'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 深底叠加后配黑字 */}
+                  <div
+                    className="p-3.5 rounded-[11px] border border-line flex flex-col justify-between h-24 transition-colors"
+                    style={{
+                      backgroundColor: `rgb(${darkSurfaceColor.r}, ${darkSurfaceColor.g}, ${darkSurfaceColor.b})`,
+                      color: '#191918',
+                    }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold">黑字预览</span>
+                      <span className="text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-white/55">
+                        {darkRatio} : 1
+                      </span>
+                    </div>
+                    <div className="text-[11px] opacity-90">正文可读性演示文本</div>
+                    <div className="flex gap-1.5 text-[10px]">
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-medium ${
+                          darkRatio >= 4.5 ? 'bg-jade text-white' : 'bg-danger text-white'
+                        }`}
+                      >
+                        AA {darkRatio >= 4.5 ? '通过' : '未通过'}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-medium ${
+                          darkRatio >= 7 ? 'bg-jade text-white' : 'bg-black/20 text-white'
+                        }`}
+                      >
+                        AAA {darkRatio >= 7 ? '通过' : '未达标'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </ToolCard>
+          </div>
         }
       />
     </ToolShell>

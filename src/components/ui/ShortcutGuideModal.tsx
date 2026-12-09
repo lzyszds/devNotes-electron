@@ -107,8 +107,9 @@ export default function ShortcutGuideModal({
       <DialogContent
         showClose={false}
         aria-describedby={undefined}
-        className="relative w-full max-w-md h-auto rounded-3xl bg-white/95 border border-[#E6E6E3]/80 shadow-[0_25px_70px_-15px_rgba(0,0,0,0.35)] backdrop-blur-2xl p-6 sm:p-7 overflow-hidden text-center"
+        className="tray-outer w-full max-w-md h-auto overflow-hidden text-center gap-0"
       >
+        <div className="tray-inner relative overflow-hidden">
         {/* 背景氛围微光环 */}
         <div className="absolute -top-20 -left-20 w-44 h-44 bg-brand-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-20 -right-20 w-44 h-44 bg-brand-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -236,11 +237,12 @@ export default function ShortcutGuideModal({
             )}
             <DialogClose
               type="button"
-              className="px-4 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-xs shadow-brand-500/20 transition-all active:scale-95 cursor-pointer"
+              className="px-4 py-1.5 rounded-xl bg-[#1C1C1C] hover:bg-[#1C1C1C]/90 text-white text-xs font-semibold transition-all active:scale-95 cursor-pointer dark:bg-white dark:text-[#1C1C1C]"
             >
               我知道了
             </DialogClose>
           </div>
+        </div>
         </div>
       </DialogContent>
     </Dialog>

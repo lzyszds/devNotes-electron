@@ -66,34 +66,39 @@ export function FormDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       {/* 底部有「关闭」按钮，不再额外挂右上角 ×，和 ConfirmDialog 保持一致 */}
       <AlertDialogContent
-        className="max-h-[min(640px,calc(100vh-4rem))] gap-0 overflow-y-auto"
-        style={{ maxWidth: 440, width: "calc(100vw - 2rem)" }}
+        className="tray-outer max-h-[min(660px,calc(100vh-4rem))] gap-0 overflow-y-auto"
+        style={{ maxWidth: 484, width: "calc(100vw - 2rem)" }}
         onOpenAutoFocus={(event) => {
           if (!initialFocusRef?.current) return
           event.preventDefault()
           initialFocusRef.current.focus()
         }}
       >
-        <AlertDialogHeader className="space-y-1.5">
-          <div className="flex items-center gap-2">
-            {view.icon}
-            <AlertDialogTitle className="text-[13px] font-bold text-notion-ink">
-              {view.title}
-            </AlertDialogTitle>
-          </div>
-          {view.description && (
-            <AlertDialogDescription className="text-[11.5px] leading-relaxed text-notion-muted">
-              {view.description}
-            </AlertDialogDescription>
-          )}
-        </AlertDialogHeader>
+        <div className="tray-inner">
+          <AlertDialogHeader className="space-y-1">
+            <div className="flex items-center gap-2">
+              {view.icon}
+              <AlertDialogTitle className="text-[14px] font-bold tracking-tight text-notion-ink">
+                {view.title}
+              </AlertDialogTitle>
+            </div>
+            {view.description && (
+              <AlertDialogDescription className="text-[11.5px] leading-relaxed text-notion-muted">
+                {view.description}
+              </AlertDialogDescription>
+            )}
+          </AlertDialogHeader>
 
-        {view.children}
+          {view.children}
+        </div>
 
         {view.footer || cancelText !== false ? (
-          <AlertDialogFooter>
+          <AlertDialogFooter className="tray-footer pt-2.5">
             {cancelText !== false && (
-              <AlertDialogCancel onClick={() => onOpenChange(false)}>
+              <AlertDialogCancel
+                onClick={() => onOpenChange(false)}
+                className="mt-0 h-8 rounded-xl border-line bg-white/80 px-3.5 text-[12px] font-semibold text-ink-muted hover:bg-white hover:text-ink dark:bg-white/10 dark:hover:bg-white/15"
+              >
                 {cancelText}
               </AlertDialogCancel>
             )}

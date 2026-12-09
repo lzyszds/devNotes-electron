@@ -7,12 +7,8 @@ import {
   RefreshCw,
   Shield,
 } from "lucide-react";
-import {
-  SettingButton,
-  SettingGroup,
-  SettingPill,
-  SettingRow,
-} from "./SettingsPrimitives";
+import { Button } from "../ui";
+import { SettingPill } from "./SettingsPrimitives";
 
 type PermissionState = {
   accessibilitySupported: boolean;
@@ -63,12 +59,6 @@ export default function PermissionsPanel() {
   const supported = state?.accessibilitySupported ?? false;
   const granted = state?.accessibility ?? false;
 
-  /**
-   * 整组都按「注释行」处理：这几条只是承诺与说明，不是可操作项。
-   * 复用 SettingRow 的 min-h 会拖出一段空白，所以传 className 收高。
-   */
-  const noteRowClass = "min-h-0 py-2.5";
-
   const accessibilityPill = !state ? (
     <SettingPill>读取中…</SettingPill>
   ) : !supported ? (
@@ -83,97 +73,128 @@ export default function PermissionsPanel() {
   );
 
   return (
-    <div className="flex flex-col gap-4">
-      {!state ? (
-        <SettingGroup title="权限状态">
-          <div className="px-4 py-6 text-[12.5px] text-ink-muted">
-            {platform.native
-              ? "正在读取权限状态…"
-              : "浏览器环境无法读取桌面系统权限，桌面端打包运行后这里会列出实际授权情况。"}
-          </div>
-        </SettingGroup>
-      ) : (
-        <SettingGroup title="权限状态" meta={`当前平台：${state.platform}`}>
-          <SettingRow
-            settingId="perm-accessibility"
-            label="辅助功能 (Accessibility)"
-            badge={accessibilityPill}
-            description="用于把剪贴板内容自动粘贴到其他应用。拒绝授权也不影响复制与手动粘贴。"
-          >
-            {supported && !granted && (
-              <div className="flex items-center gap-2">
-                <SettingButton variant="primary" onClick={() => void request()}>
-                  请求授权
-                </SettingButton>
-                <SettingButton
-                  onClick={() =>
-                    void platform.native.clipboardOpenAccessibility()
-                  }
-                >
-                  <ExternalLink size={13} />
-                  打开系统设置
-                </SettingButton>
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+      {/* 左侧 6 列：辅助功能权限 */}
+      <div
+        data-setting-id="perm-accessibility"
+        className="lg:col-span-6 p-4 rounded-2xl sb-well flex flex-col justify-between gap-4"
+      >
+        <div className="flex flex-col gap-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-[10.5px] font-mono font-bold text-ink-muted tracking-wider">
+                {state ? `当前平台：${state.platform}` : "桌面权限状态"}
               </div>
-            )}
-            {granted && (
-              <span className="inline-flex items-center gap-1.5 text-[12.5px] text-jade">
-                <Check size={14} />
-                已可用
-              </span>
-            )}
-          </SettingRow>
+              <h3 className="text-[13.5px] font-bold text-ink mt-0.5">
+                辅助功能 (Accessibility)
+              </h3>
+            </div>
+            {state ? accessibilityPill : <SettingPill>检测中</SettingPill>}
+          </div>
 
-          <SettingRow
-            label="刷新权限状态"
-            description="在系统设置里刚改过授权时，点这里重新读取一次"
+          {!state ? (
+            <p className="text-[12px] text-ink-muted leading-relaxed">
+              {platform.native
+                ? "正在读取权限状态…"
+                : "浏览器环境无法读取桌面系统权限，桌面端打包运行后这里会列出实际授权情况。"}
+            </p>
+          ) : (
+            <p className="text-[12px] text-ink-muted leading-relaxed">
+              用于把剪贴板内容自动粘贴到其他应用。拒绝授权也不影响复制与手动粘贴；辅助功能是唯一敏感项，关掉后其余能力一切照常。
+            </p>
+          )}
+
+          <div
+            data-setting-id="perm-privacy"
+            className="p-3 rounded-xl bg-sheet/80 border border-line-soft text-[11.5px] text-ink-muted leading-relaxed flex items-start gap-2"
           >
-            <SettingButton onClick={() => void refresh()} disabled={loading}>
+            <Shield size={13} className="text-ink-muted shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-ink font-semibold">按需授权 · 只读不扫描：</strong>
+              应用不会后台扫描全盘，也不会擅自修改系统设置，用不到的权限可以不授权。
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-line-soft">
+          {state && (
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => void refresh()}
+              disabled={loading}
+            >
               <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
-              刷新
-            </SettingButton>
-          </SettingRow>
-        </SettingGroup>
-      )}
-
-      <SettingGroup title="按需授权">
-        <SettingRow
-          settingId="perm-privacy"
-          className={noteRowClass}
-          label={
-            <span className="inline-flex items-center gap-2 text-[13px] text-ink-2">
-              <Shield size={13} className="text-ink-muted" />
-              只读、不扫描、不改系统设置
+              刷新权限状态
+            </Button>
+          )}
+          {state && supported && !granted && (
+            <>
+              <Button variant="outline" size="sm" onClick={() => void request()}>
+                请求授权
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  void platform.native.clipboardOpenAccessibility()
+                }
+              >
+                <ExternalLink size={13} />
+                打开系统设置
+              </Button>
+            </>
+          )}
+          {state && granted && (
+            <span className="inline-flex items-center gap-1 text-[12px] font-medium text-jade ml-1">
+              <Check size={14} />
+              已可用
             </span>
-          }
-          description="开发环境检查只读取命令的版本与路径；应用不会后台扫描全盘，也不会擅自修改系统设置。用不到的权限可以不授权。"
-        />
-        <SettingRow
-          className={noteRowClass}
-          label={
-            <span className="inline-flex items-center gap-2 text-[13px] text-ink-2">
-              <Accessibility size={13} className="text-ink-muted" />
-              辅助功能是唯一敏感项
-            </span>
-          }
-          description="只有「自动粘贴到其他应用」需要它；关掉后其余能力一切照常。"
-        />
-      </SettingGroup>
+          )}
+        </div>
+      </div>
 
-      <SettingGroup title="系统通知">
-        <SettingRow
-          settingId="perm-notification"
-          label="系统提醒通知"
-          description={
-            "定时任务、日历事项、行情巡检、更新就绪等提醒都走系统通知。macOS 要求应用必须 code-signed，未签名的开发版不会弹出通知授权框。若收不到系统横幅，请点下方按钮打开系统设置，确认 Electron（开发模式下显示为 Electron）已允许通知，且未开启专注/勿扰模式。"
-          }
-          badge={<SettingPill>需系统开启</SettingPill>}
-        >
-          <SettingButton variant="secondary" onClick={() => void openNotificationSettings()}>
+      {/* 右侧 6 列：系统通知 */}
+      <div
+        data-setting-id="perm-notification"
+        className="lg:col-span-6 p-4 rounded-2xl sb-well flex flex-col justify-between gap-4"
+      >
+        <div className="flex flex-col gap-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-[10.5px] font-mono font-bold text-ink-muted tracking-wider">
+                系统通知
+              </div>
+              <h3 className="text-[13.5px] font-bold text-ink mt-0.5">
+                系统提醒通知
+              </h3>
+            </div>
+            <SettingPill tone="amber">需系统开启</SettingPill>
+          </div>
+
+          <p className="text-[12px] text-ink-muted leading-relaxed">
+            定时任务、日历事项、行情巡检、更新就绪等提醒均走系统通知。macOS 要求应用必须 code-signed，未签名的开发版不会弹出授权框。
+          </p>
+
+          <div className="p-3 rounded-xl bg-sheet/80 border border-line-soft text-[11.5px] text-ink-muted leading-relaxed flex items-start gap-2">
+            <Accessibility size={13} className="text-ink-muted shrink-0 mt-0.5" />
+            <span>
+              若收不到系统横幅，请点下方按钮打开系统设置，确认 Electron 已允许通知，且未开启专注 / 勿扰模式。
+            </span>
+          </div>
+        </div>
+
+        <div className="pt-2 border-t border-line-soft">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void openNotificationSettings()}
+          >
             <ExternalLink size={13} />
             打开系统通知设置
-          </SettingButton>
-        </SettingRow>
-      </SettingGroup>
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }

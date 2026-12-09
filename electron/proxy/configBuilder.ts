@@ -20,6 +20,7 @@ import {
   CLASH_API_PORT,
   CLASH_API_SECRET,
   DEFAULT_DNS,
+  filterNodesForProfile,
   getLocalPort,
   getRouteMode,
   GROUP,
@@ -95,9 +96,12 @@ export function normalizeProfile(profile: ProxyProfile | null): ProxyProfile {
 }
 
 export function currentContext(store: Store): BuildContext {
-  const nodes = listNodes(store).filter((node) => node.outbound && Object.keys(node.outbound).length > 0 && !isPseudoNode(node.name))
+  const profile = normalizeProfile(activeProfile(store))
+  const nodes = filterNodesForProfile(listNodes(store), profile).filter(
+    (node) => node.outbound && Object.keys(node.outbound).length > 0 && !isPseudoNode(node.name),
+  )
   return {
-    profile: normalizeProfile(activeProfile(store)),
+    profile,
     nodes,
     routeMode: getRouteMode(store),
     localPort: getLocalPort(store),

@@ -154,3 +154,18 @@ test('剥注释保留原行数', () => {
   const source = 'a\n/* x\ny */\nb // tail\nc\n'
   assert.equal(stripComments(source).split('\n').length, source.split('\n').length)
 })
+
+test('非公共件目录禁止使用旧 BTN / buttonClass，公共件内部放行', () => {
+  const sample = [
+    'import { BTN, buttonClass } from "../ui"',
+    'const Demo = () => <button className={BTN.primary + buttonClass("sm")} />',
+  ].join('\n')
+  assert.deepEqual(
+    rulesOf(checkSource('src/components/tools/DemoTool.tsx', sample, REGISTRY_NAMES)),
+    ['deprecated-class', 'deprecated-class', 'deprecated-class', 'deprecated-class'],
+  )
+  assert.deepEqual(
+    rulesOf(checkSource('src/components/ui/ToolKit.tsx', sample, REGISTRY_NAMES)),
+    [],
+  )
+})

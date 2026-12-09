@@ -243,6 +243,8 @@ export interface TrafficSample {
   t: number
   up: number
   down: number
+  /** 本次运行序号，见主进程 TrafficSample.run。只用于断线，不参与累计计算 */
+  run: number
 }
 
 export interface CoreLogEntry {
@@ -319,7 +321,7 @@ export type SubscriptionInput = {
   format?: SubscriptionFormat
 }
 
-export type SubscriptionPatch = Partial<Pick<SubscriptionSource, 'name' | 'autoUpdateHours' | 'format' | 'url'>>
+export type SubscriptionPatch = Partial<Pick<SubscriptionSource, 'name' | 'autoUpdateHours' | 'format' | 'url' | 'lastError'>>
 
 export type RuleTestInput = { value: string; kind?: 'domain' | 'ip' | 'process' }
 

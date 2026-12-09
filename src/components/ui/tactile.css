@@ -1,19 +1,42 @@
 /*
- * 代理页的 tactile 视觉原语（参考 proxy-center-redesign 的一比一移植）。
+ * 全站 Tactile 视觉原语（触感实体 + 冰晶冷白毛玻璃 + 弹簧物理微动效）。
  *
  * 为什么要单独一组类而不是全塞 Tailwind：
- * - 参考里的核心是「凹陷 well + 弹簧位移 + FLIP 飞入飞出」这类组合动画，
- *   用一组语义类承载更清晰，也避免每个节点卡都写一长串 shadow 任意值。
- * - 颜色全部走 --cf-* 语义变量（glass 冷白靛蓝 / macaron 暖奶油炭黑各自成立），
- *   不照搬参考里写死的 #eef0f5 / #141518。
- * - 所有阴影用 color-mix 基于 --cf-ink 派生，两套主题下明暗关系一致。
+ * - 核心是「凹陷 well + 弹簧位移 + 悬浮毛玻璃控制坞 + 零跳动 Grid 展开」这类组合交互，
+ *   用语义类承载更清晰，也避免在 JSX 里反复拼一长串 arbitrary shadow。
+ * - 颜色全部走 --cf-* 语义变量（当前默认冰晶蓝冷白玻璃），阴影用 color-mix 基于 --cf-ink 派生。
+ * - 动效曲线提升到 :root（原来只挂在 .proxy-v2 下），确保全站任何页面使用这些组件都有完整弹簧手感。
  */
+:root {
+  --px-ease: var(--ease, cubic-bezier(0.16, 1, 0.3, 1));
+  --px-spring: var(--spring, cubic-bezier(0.34, 1.48, 0.64, 1));
+  --px-flow: var(--flow, cubic-bezier(0.22, 1, 0.36, 1));
+}
 
-/* 基础缓动，和参考一致 */
-:where(.proxy-v2) {
-  --px-ease: cubic-bezier(0.16, 1, 0.3, 1);
-  --px-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --px-flow: cubic-bezier(0.22, 1, 0.36, 1);
+/* 悬浮毛玻璃控制坞（来自 tactile-ui）：仅用于悬浮坞、小面积浮层 */
+.tactile-dock {
+  background: var(--cf-glass-strong);
+  backdrop-filter: blur(var(--cf-blur)) saturate(1.45);
+  -webkit-backdrop-filter: blur(var(--cf-blur)) saturate(1.45);
+  border: 1px solid var(--cf-glass-line);
+  box-shadow:
+    var(--cf-shadow-lift),
+    0 0 0 1px var(--cf-line);
+}
+
+/* 零跳动展开容器（来自 tactile-ui：grid-template-rows 0fr -> 1fr） */
+.tactile-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.32s var(--px-ease), opacity 0.24s var(--px-ease);
+}
+.tactile-collapse[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.tactile-collapse > div {
+  overflow: hidden;
 }
 
 /* tactile 卡片：细边 + 内高光 + 柔和浮影（参考 .t-card） */
@@ -71,44 +94,55 @@
 .px-seg button.is-on {
   color: var(--cf-ink);
 }
+.px-seg.is-sm {
+  border-radius: 999px;
+}
+.px-seg.is-sm .px-seg-pill {
+  border-radius: 999px;
+}
+.px-seg.is-sm button {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 11px;
+}
 
-/* 触感大号电源开关（参考 .power-btn） */
+/* 触感实体开关（紧凑桌面尺度 44×24，保留凹陷底座 + 旋钮按压拉伸弹回手感） */
 .px-power {
   position: relative;
-  width: 58px;
-  height: 32px;
-  padding: 3px;
+  width: 44px;
+  height: 24px;
+  padding: 2px;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--cf-ink) 8%, transparent);
   cursor: pointer;
   flex: none;
-  transition: background-color 0.35s var(--px-ease), box-shadow 0.35s, opacity 0.2s;
+  transition: background-color 0.32s var(--px-ease), box-shadow 0.32s, opacity 0.2s;
 }
 .px-power.is-on {
   background: var(--cf-jade);
   border-color: color-mix(in srgb, var(--cf-jade) 70%, transparent);
   box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--cf-jade) 22%, transparent),
+    0 0 0 2.5px color-mix(in srgb, var(--cf-jade) 20%, transparent),
     inset 0 1px 2px color-mix(in srgb, #000000 12%, transparent);
 }
 .px-power-knob {
-  width: 24px;
-  height: 24px;
+  width: 18px;
+  height: 18px;
   border-radius: 999px;
   background: var(--cf-sheet);
   display: grid;
   place-items: center;
-  box-shadow: 0 4px 10px -2px color-mix(in srgb, var(--cf-ink) 22%, transparent);
-  transition: transform 0.42s var(--px-spring), width 0.18s var(--px-ease);
+  box-shadow: 0 3px 8px -2px color-mix(in srgb, var(--cf-ink) 24%, transparent);
+  transition: transform 0.38s var(--px-spring), width 0.16s var(--px-ease);
 }
 .px-power.is-on .px-power-knob {
-  transform: translateX(26px);
+  transform: translateX(20px);
 }
 .px-power:active .px-power-knob {
-  width: 30px;
+  width: 22px;
 }
 .px-power.is-on:active .px-power-knob {
-  transform: translateX(20px);
+  transform: translateX(16px);
 }
 
 /* 策略组摘要卡（参考 .pg-card） */

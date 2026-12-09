@@ -14,6 +14,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import { Input } from "../../ui";
 import { useToast } from "../../ui/Toast";
 import DevToolboxLoader from "../../ui/DevToolboxLoader";
 import ReportRenderer from "./ReportRenderer";
@@ -554,13 +555,13 @@ export default function MarketReportWorkbench({
                     打开仓库
                   </a>
                 </div>
-                <input
+                <Input
                   value={cfg.repo}
                   onChange={(e) =>
                     setCfg((p) => ({ ...p, repo: e.target.value }))
                   }
                   placeholder="owner/daily_stock_analysis"
-                  className="w-full h-9 px-3 font-mono text-xs bg-glass-fill rounded-xl border border-line focus:bg-white focus:border-line-strong focus:outline-none"
+                  className="h-9 font-mono text-xs"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -568,26 +569,26 @@ export default function MarketReportWorkbench({
                   <label className="block font-medium text-ink-2 mb-1.5">
                     报告路径
                   </label>
-                  <input
+                  <Input
                     value={cfg.reportsPath}
                     onChange={(e) =>
                       setCfg((p) => ({ ...p, reportsPath: e.target.value }))
                     }
                     placeholder=".dsa"
-                    className="w-full h-9 px-3 font-mono text-xs bg-glass-fill rounded-xl border border-line focus:bg-white focus:border-line-strong focus:outline-none"
+                    className="h-9 font-mono text-xs"
                   />
                 </div>
                 <div>
                   <label className="block font-medium text-ink-2 mb-1.5">
                     分支
                   </label>
-                  <input
+                  <Input
                     value={cfg.branch}
                     onChange={(e) =>
                       setCfg((p) => ({ ...p, branch: e.target.value }))
                     }
                     placeholder="main"
-                    className="w-full h-9 px-3 font-mono text-xs bg-glass-fill rounded-xl border border-line focus:bg-white focus:border-line-strong focus:outline-none"
+                    className="h-9 font-mono text-xs"
                   />
                 </div>
               </div>
@@ -595,14 +596,14 @@ export default function MarketReportWorkbench({
                 <label className="block font-medium text-ink-2 mb-1.5">
                   GitHub Personal Access Token
                 </label>
-                <input
+                <Input
                   type="password"
                   value={cfg.token}
                   onChange={(e) =>
                     setCfg((p) => ({ ...p, token: e.target.value }))
                   }
                   placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
-                  className="w-full h-9 px-3 font-mono text-xs bg-glass-fill rounded-xl border border-line focus:bg-white focus:border-line-strong focus:outline-none"
+                  className="h-9 font-mono text-xs"
                 />
                 <p className="text-[11px] text-faint mt-1.5 leading-relaxed">
                   用于触发{" "}

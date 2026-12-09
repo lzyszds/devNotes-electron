@@ -148,7 +148,7 @@ export function renderScratchPreview(source: string): string {
       const checked = task[1].toLowerCase() === 'x'
       out.push(
         `<li class="scratch-task-item${checked ? ' is-done' : ''}">` +
-          `<span class="scratch-check">${checked ? '✓' : ''}</span>` +
+          `<span class="scratch-check">${checked ? '': ''}</span>` +
           `<span>${formatInline(task[2])}</span></li>`,
       )
       continue

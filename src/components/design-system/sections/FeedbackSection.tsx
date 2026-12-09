@@ -89,10 +89,13 @@ export default function FeedbackSection() {
       <DsItem
         item={item('tool-empty')}
         body={() => (
-          <DsRow label="列表 / 结果区为空">
-            <div className="w-full max-w-sm rounded-md border border-line-soft bg-sheet">
-              <ToolEmpty icon={Info} title="还没有记录" hint="完成一次操作后，结果会出现在这里。" />
-            </div>
+          <DsRow label="列表 / 结果区为空" className="w-full">
+            <ToolEmpty
+              icon={Info}
+              title="还没有记录"
+              hint="完成一次操作后，结果会出现在这里。"
+              className="w-full max-w-sm"
+            />
           </DsRow>
         )}
       />
@@ -102,7 +105,7 @@ export default function FeedbackSection() {
         stacked
         body={() => (
           <DsRow label="整页级首次进入的空态" className="w-full">
-            <div className="h-56 w-full overflow-hidden rounded-md border border-line-soft bg-sheet">
+            <div className="flex min-h-[300px] w-full items-center justify-center rounded-[14px] border border-line-soft bg-sheet py-4">
               <BreathingEmptyState
                 title="这里还什么都没有"
                 hint="新建一个条目，或者从左侧拖一个文件进来。"
@@ -125,7 +128,7 @@ export default function FeedbackSection() {
           <DsRow label="value 0 - 100" className="w-full">
             {[15, 60, 100].map((value) => (
               <div key={value} className="flex w-full max-w-sm items-center gap-3">
-                <Progress value={value} className="h-1.5 bg-wash-strong [&>div]:bg-ink" aria-label={`进度 ${value}%`} />
+                <Progress value={value} aria-label={`进度 ${value}%`} />
                 <span className="w-10 shrink-0 text-right font-mono text-xs text-ink-muted tabular-nums">{value}%</span>
               </div>
             ))}

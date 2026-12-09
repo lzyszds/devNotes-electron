@@ -17,8 +17,8 @@ import {
 import { useToolHistory } from "../../hooks/useToolHistory";
 import { useHistoryContextMenu } from "../../hooks/useHistoryContextMenu";
 import {
-  BTN,
   BTN_ACTIVE,
+  Button,
   CodeEditor,
   Segmented,
   ToolBadge,
@@ -261,36 +261,40 @@ export default function JsonFormatTool() {
       badge={output ? <ToolBadge tone="brand">{output.length} 字符</ToolBadge> : undefined}
       actions={
         <>
-          <button
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => setShowHistory(!showHistory)}
-            className={`${BTN.secondary} ${showHistory ? BTN_ACTIVE : ""}`}
+            className={showHistory ? BTN_ACTIVE : undefined}
           >
             <History size={15} />
             <span>历史记录</span>
-          </button>
-          <button onClick={formatJson} className={BTN.primary}>
+          </Button>
+          <Button variant="default" size="sm" onClick={formatJson}>
             <Wand2 size={15} />
             <span>美化</span>
-          </button>
-          <button onClick={compressJson} className={BTN.secondary}>
+          </Button>
+          <Button variant="outline" size="sm" onClick={compressJson}>
             <Minimize2 size={15} />
             <span>压缩</span>
-          </button>
-          <button onClick={sortKeys} className={BTN.secondary}>
+          </Button>
+          <Button variant="outline" size="sm" onClick={sortKeys}>
             <ArrowUpDown size={15} />
             <span>排序</span>
-          </button>
+          </Button>
           <Tooltip content="清空输入与结果">
-            <button
+            <Button
+              variant="destructive"
+              size="sm"
               onClick={() => {
                 setInput("");
                 setOutput("");
                 setError("");
               }}
-              className={`${BTN.danger} w-8 px-0`}
+              className="w-8 px-0"
             >
               <Trash2 size={15} />
-            </button>
+            </Button>
           </Tooltip>
         </>
       }

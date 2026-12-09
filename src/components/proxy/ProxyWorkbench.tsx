@@ -41,7 +41,6 @@ import {
   useProxyStore,
   type NodeLatency,
 } from "./useProxyStore";
-import { formatRate } from "./components/proxyFormat";
 import LiquidTabPill from "./motion/LiquidTabPill";
 import MorphButton, { type MorphState } from "./motion/MorphButton";
 import StatusShimmerPill from "../../components/ui/StatusShimmerPill";
@@ -98,7 +97,6 @@ export default function ProxyWorkbench() {
   const startSubscription = useProxyStore((s) => s.startSubscription);
   const runtime = useProxyStore((s) => s.runtime);
   const config = useProxyStore((s) => s.config);
-  const traffic = useProxyStore((s) => s.traffic);
   const latency = useProxyStore((s) => s.latency);
   const testingAll = useProxyStore((s) => s.testingAll);
   const refresh = useProxyStore((s) => s.refresh);
@@ -183,7 +181,6 @@ export default function ProxyWorkbench() {
   const selectedRegion = selectedNode
     ? selectedNode.regionCode || regionFromFlag(selectedNode.name)
     : "";
-  const latest = proxyOn ? traffic[traffic.length - 1] : undefined;
 
   const togglePower = async () => {
     if (switching || runtime.busy) return;

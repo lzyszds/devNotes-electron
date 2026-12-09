@@ -3,9 +3,14 @@ import {
   isGtxReachable,
   parseGtxSingleResponse,
   buildGtxSingleUrl,
+  buildGtxBatchUrl,
+  parseGtxBatchResponse,
+  gtxRequestHeaders,
+  GTX_BATCH_MAX_ITEMS,
+  GTX_BATCH_MAX_URL_LENGTH,
 } from "./translateFetch";
 import { runPool } from "./concurrencyPool";
-import { translateWithProtection } from "./termProtection";
+import { protectTerms, restoreTerms, translateWithProtection } from "./termProtection";
 import {
   isProvider,
   isProviderConfigured,
@@ -47,6 +52,16 @@ const GTX_SINGLE_URLS = [
 
 export const DEFAULT_TEXT_CONCURRENCY = 12;
 export const DEFAULT_LANG_CONCURRENCY = 3;
+
+/**
+ * GTX 批量请求的并发数。
+ *
+ * 以前每个字符串各发一个 GTX 请求（12 路并发），两千多条就是两千多次往返：
+ * 又慢，又容易被 Google 限流 —— 失败的条目回落成原文，看起来就是「一半没翻译」。
+ * 批量端点一次能翻几十条，这里按 4 路并发发大块，总请求数降到原来的 1/30 左右。
+ * 批量失败时再整块退回单条通道，所以这个值偏保守也没关系。
+ */
+export const GTX_BATCH_CONCURRENCY = 4;
 
 let gtxReachableCache: boolean | null = null;
 
@@ -95,6 +110,131 @@ async function translateOneGtx(
   }
 
   return text;
+}
+
+/**
+ * 把一批文本切成能被 GTX 批量端点接受的块。
+ *
+ * 两条上限各自独立生效：转义后 URL 长度 ≤ GTX_BATCH_MAX_URL_LENGTH，
+ * 条数 ≤ GTX_BATCH_MAX_ITEMS。空的 / 纯空白条目原样跳过（不送翻译也不算失败），
+ * 返回结果里的索引始终指回原数组，方便写回。
+ */
+function chunkForGtxBatch(texts: string[]): Array<Array<{ index: number; text: string }>> {
+  const baseLength = buildGtxBatchUrl("zh-CN", "en", []).length;
+  const chunks: Array<Array<{ index: number; text: string }>> = [];
+  let current: Array<{ index: number; text: string }> = [];
+  let currentLength = baseLength;
+
+  texts.forEach((text, index) => {
+    if (!text.trim()) return;
+    // URLSearchParams 的转义规则与这里保持一致，才能准确预估长度
+    const encodedLength = new URLSearchParams({ q: text }).toString().length;
+    if (
+      current.length > 0 &&
+      (current.length >= GTX_BATCH_MAX_ITEMS ||
+        currentLength + encodedLength > GTX_BATCH_MAX_URL_LENGTH)
+    ) {
+      chunks.push(current);
+      current = [];
+      currentLength = baseLength;
+    }
+    current.push({ index, text });
+    currentLength += encodedLength;
+  });
+
+  if (current.length > 0) chunks.push(current);
+  return chunks;
+}
+
+/**
+ * 一次批量请求。返回 null 表示整请求不可用（网络 / 非 2xx / 结构对不上），
+ * 由调用方把这块拆小重试或退回单条通道。
+ */
+async function translateGtxChunk(
+  chunk: Array<{ index: number; text: string }>,
+  sl: string,
+  tl: string,
+  signal?: AbortSignal
+): Promise<string[] | null> {
+  if (signal?.aborted) return null;
+  const url = buildGtxBatchUrl(sl, tl, chunk.map((item) => item.text));
+  const result = await translateFetch(url, {
+    timeout: 15000,
+    signal,
+    headers: gtxRequestHeaders(),
+  });
+  if (signal?.aborted || result.status === 0 || result.error || !result.ok) return null;
+  return parseGtxBatchResponse(result.text, chunk.length);
+}
+
+/**
+ * GTX 批量通道：块内并发，失败块二分后重试，最小块退回单条函数。
+ *
+ * 不直接丢弃失败块的原因：批量端点偶发 400 / 截断时，单条通道往往还是通的；
+ * 而整块失败一个请求就重试二分，最多多打 log2(块大小) 次请求，代价很小。
+ */
+async function translateAllGtxBatch(
+  texts: string[],
+  sourceLang: string,
+  targetLang: string,
+  protectedTerms: string[],
+  onProgress: ((done: number, total: number) => void) | undefined,
+  shouldStop: (() => boolean) | undefined,
+  signal?: AbortSignal
+): Promise<string[]> {
+  const sl = LANG_CODE_MAP[sourceLang] || sourceLang;
+  const tl = LANG_CODE_MAP[targetLang] || targetLang;
+  const results = texts.slice();
+
+  /*
+   * 保护词先替换成占位符再切块：占位符只有几个字符，不会把块撑爆；
+   * 译文回来后再统一还原。与 translateWithProtection 走同一套 protectTerms /
+   * restoreTerms，只是把「翻译那一步」推迟到批量请求里。
+   */
+  const protections = texts.map((text) =>
+    text.trim() ? protectTerms(text, protectedTerms) : null
+  );
+  const submitTexts = texts.map((text, index) => protections[index]?.text ?? text);
+
+  let done = 0;
+  const chunks = chunkForGtxBatch(submitTexts);
+  const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+  onProgress?.(0, total);
+
+  const runChunk = async (
+    chunk: Array<{ index: number; text: string }>
+  ): Promise<void> => {
+    if (signal?.aborted || shouldStop?.()) return;
+    if (chunk.length === 0) return;
+
+    if (chunk.length === 1) {
+      const [item] = chunk;
+      results[item.index] = await translateOneGtx(item.text, sourceLang, targetLang, signal);
+    } else {
+      const translated = await translateGtxChunk(chunk, sl, tl, signal);
+      if (translated) {
+        chunk.forEach((item, i) => {
+          results[item.index] = translated[i] || item.text;
+        });
+      } else {
+        // 整块失败：对半拆开各重试一次，最小块走单条兜底
+        const mid = Math.ceil(chunk.length / 2);
+        await runChunk(chunk.slice(0, mid));
+        await runChunk(chunk.slice(mid));
+      }
+    }
+
+    done += chunk.length;
+    onProgress?.(done, total);
+  };
+
+  await runPool(chunks, runChunk, GTX_BATCH_CONCURRENCY, undefined, shouldStop, signal);
+
+  return results.map((text, index) => {
+    const protection = protections[index];
+    if (!protection || protection.slots.length === 0) return text;
+    return restoreTerms(text, protection.slots, protectedTerms);
+  });
 }
 
 async function translateOneMyMemory(
@@ -184,36 +324,73 @@ export async function translateTextBatch(
     );
   }
 
-  const translateOne = (text: string) =>
-    translateWithProtection(text, protectedTerms, (t) =>
-      translateOneGtx(t, sourceLang, targetLang, signal)
-    );
-
   const translateOneMyMemoryProtected = (text: string) =>
     translateWithProtection(text, protectedTerms, (t) =>
       translateOneMyMemory(t, sourceLang, targetLang, signal)
     );
+
+  /** 只回填「批量通道没翻出来的条目」，已拿到译文的绝不二次请求覆盖 */
+  const fillGaps = async (
+    current: string[],
+    worker: (text: string, index: number) => Promise<string>,
+    onGapProgress: (done: number, total: number) => void
+  ): Promise<string[]> => {
+    const next = current.slice();
+    const gaps = next
+      .map((text, index) => ({ index, text }))
+      .filter(({ index, text }) => !text || !text.trim() || text === texts[index]);
+    let done = 0;
+    onGapProgress(0, gaps.length);
+    await runPool(gaps, async ({ index, text }) => {
+      next[index] = await worker(text, index);
+      done++;
+      onGapProgress(done, gaps.length);
+    }, Math.min(3, textConcurrency), undefined, shouldStop, signal);
+    return next;
+  };
 
   if (api === "gtx") {
     const gtxOk = await checkGtxReachable(false, signal);
     if (signal?.aborted) return cancelled();
     if (gtxOk) {
       try {
-        const results = await runPool(
+        /*
+         * 先走批量端点：一次请求翻几十条，总请求数比逐条少两个数量级。
+         * 失败块在 translateAllGtxBatch 内部会二分重试并退回单条通道，
+         * 这里拿到的结果里仍等于原文的条目，才是真正需要 MyMemory 兜底的。
+         */
+        let results = await translateAllGtxBatch(
           texts,
-          translateOne,
-          textConcurrency,
+          sourceLang,
+          targetLang,
+          protectedTerms,
           onProgress,
           shouldStop,
           signal
         );
         if (signal?.aborted) return cancelled();
+
         const hasAny = results.some((r, i) => r && r.trim() && r !== texts[i]);
         if (hasAny) {
-          return { results, apiUsed: "GTX Single (并发)", ok: true };
+          // 批量通道仍有残漏时，用 MyMemory 逐条补，不让它们静默留成原文
+          if (results.some((r, i) => !r || !r.trim() || r === texts[i])) {
+            results = await fillGaps(
+              results,
+              (text) => translateOneMyMemoryProtected(text),
+              (done, total) => onProgress?.(Math.min(done, total), total)
+            );
+            if (signal?.aborted) return cancelled();
+          }
+          const gaps = results.filter((r, i) => !r || !r.trim() || r === texts[i]).length;
+          return {
+            results,
+            apiUsed: gaps === 0 ? "GTX 批量 (并发)" : "GTX 批量 + MyMemory",
+            ok: gaps === 0,
+            error: gaps === 0 ? undefined : `${texts.length - gaps}/${texts.length} 条翻译成功，其余保留原文`,
+          };
         }
       } catch (e) {
-        console.warn("[翻译] GTX 并发失败:", (e as Error).message);
+        console.warn("[翻译] GTX 批量失败:", (e as Error).message);
       }
     }
   }

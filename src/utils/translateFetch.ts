@@ -250,3 +250,43 @@ export function buildGtxSingleUrl(
   if (useDj) params.set("dj", "1");
   return `${baseUrl}?${params.toString()}`;
 }
+
+/** GTX 批量端点：一次 GET 里带多个 q，返回按顺序对齐的译文数组 */
+export const GTX_BATCH_URL = "https://translate.googleapis.com/translate_a/t";
+
+/**
+ * 批量端点实测限制（2026-12 对着线上接口量过）：
+ * - 整个请求 URL 超过约 16KB 直接 400，按 URLSearchParams 转义后的长度算；
+ * - 单次条数到 100 / 125 / 150 时也 400，所以条数要另设上限。
+ * 数值留了余量，命中任何一条上限的子集都会被切到下一个请求里重试。
+ */
+export const GTX_BATCH_MAX_URL_LENGTH = 15000;
+export const GTX_BATCH_MAX_ITEMS = 80;
+
+export function buildGtxBatchUrl(sl: string, tl: string, texts: string[]): string {
+  const params = new URLSearchParams({ client: "gtx", sl, tl });
+  for (const text of texts) params.append("q", text);
+  return `${GTX_BATCH_URL}?${params.toString()}`;
+}
+
+/** 解析批量响应：成功是 ["译文1","译文2",...]；单条时 Google 也可能退回 {"sentences":[...]} */
+export function parseGtxBatchResponse(raw: string, expected: number): string[] | null {
+  let text = raw.trim();
+  if (!text) return null;
+  if (text.startsWith(")]}'")) {
+    text = text.slice(text.indexOf("\n") + 1).trim();
+  }
+
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return null;
+  }
+
+  if (!Array.isArray(data)) return null;
+  if (data.length !== expected) return null;
+  // 正常形态里每一项都是字符串；混进对象说明是单条的 dj 结构，交给单条解析兜底
+  if (!data.every((item) => typeof item === "string")) return null;
+  return data as string[];
+}

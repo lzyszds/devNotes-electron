@@ -310,7 +310,7 @@ export function LiquidDropzone({
       <span aria-hidden="true" className="cf-dropzone-corner cf-dropzone-corner--br" />
 
       <div ref={ripplesRef} aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
-        {Array.from({ length: RING_COUNT }).map((_, index) => (
+        {rippleKey > 0 && Array.from({ length: RING_COUNT }).map((_, index) => (
           <span key={`${rippleKey}-${index}`} className="cf-dropzone-ring" style={{ animationDelay: `${index * 95}ms` }} />
         ))}
       </div>

@@ -129,23 +129,23 @@ export const AppDialog = forwardRef<HTMLDivElement, AppDialogProps>(function App
              * translate(-50%) 在奇数视口高度下会落到 .5px 半像素坐标上，叠加内部滚动与圆角裁切时
              * 容易让 1px 分隔线与卡片边框在滚动中发生闪动；m-auto 由布局引擎直接对齐整像素。
              */
-            "fixed inset-0 m-auto z-50 p-0 gap-0 border border-glass-line bg-[rgba(252,252,251,0.97)] rounded-[22px] overflow-hidden flex flex-col isolate settings-dialog-enter",
+            "tray-outer fixed inset-0 m-auto z-50 gap-0 overflow-hidden flex flex-col isolate settings-dialog-enter",
             className
           )}
           style={{
             width: width ? `min(${width}px, calc(100vw - 2rem))` : "min(920px, calc(100vw - 2rem))",
             height: `min(${height}px, calc(100vh - 2.5rem))`,
-            boxShadow:
-              "0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 2px 6px rgba(17, 21, 28, 0.06), 0 26px 60px -22px rgba(23, 31, 53, 0.34)",
           }}
         >
-          {/* 固定顶栏：标题 + 说明 +（可选）页签控件 + 关闭 */}
-          <header
-            className={cn(
-              "h-[60px] flex-shrink-0 px-5 md:px-7 border-b border-line-soft bg-[rgba(250,250,249,0.96)] flex items-center justify-between gap-4",
-              headerClassName
-            )}
-          >
+          {/* 内层精装卡（19px 同心圆角）：承接顶栏与主体滚动区 */}
+          <div className="tray-inner flex-1 min-h-0 flex flex-col overflow-hidden !p-0">
+            {/* 固定顶栏：标题 + 说明 +（可选）页签控件 + 关闭 */}
+            <header
+              className={cn(
+                "h-[60px] flex-shrink-0 px-5 md:px-7 border-b border-line-soft bg-[rgba(250,250,249,0.85)] dark:bg-transparent flex items-center justify-between gap-4",
+                headerClassName
+              )}
+            >
             <div className="min-w-0 flex-1 flex items-center gap-3">
               {titleIcon}
               <div className="min-w-0 flex-1">
@@ -197,19 +197,20 @@ export const AppDialog = forwardRef<HTMLDivElement, AppDialogProps>(function App
             </div>
           </header>
 
-          {/*
-           * 滚动区。窄窗（<md）去掉左右内边距外的额外压缩，正文自己决定卡片间距；
-           * 桌面端统一 20/28px，与设置页一致。
-           */}
-          <div className={cn("flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain", bodyClassName)}>
-            {children}
+            {/*
+             * 滚动区。窄窗（<md）去掉左右内边距外的额外压缩，正文自己决定卡片间距；
+             * 桌面端统一 20/28px，与设置页一致。
+             */}
+            <div className={cn("flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain", bodyClassName)}>
+              {children}
+            </div>
           </div>
 
-          {/* 统一底栏：只在传了状态或按钮时出现 */}
+          {/* 统一底栏：位于外层托盘底部，只在传了状态或按钮时出现 */}
           {hasFooter && (
             <footer
               className={cn(
-                "flex-shrink-0 px-5 md:px-7 py-3 border-t border-line-soft bg-[rgba(250,250,249,0.96)] flex items-center justify-between gap-3",
+                "tray-footer flex-shrink-0 justify-between px-3.5 pt-2.5 pb-1.5",
                 footerClassName
               )}
             >

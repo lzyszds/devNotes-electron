@@ -242,6 +242,11 @@ export interface TrafficSample {
   t: number
   up: number
   down: number
+  /**
+   * 本次运行序号。采样是「每秒速率」，环形缓冲只留 120 点，界面不能把它当会话累计；
+   * 序号变了说明代理重启过，旧曲线不能接到新会话后面（否则图上是一段断崖）。
+   */
+  run: number
 }
 
 export interface CoreLogEntry {
@@ -326,6 +331,6 @@ export type SubscriptionInput = {
   format?: SubscriptionFormat
 }
 
-export type SubscriptionPatch = Partial<Pick<SubscriptionSource, 'name' | 'autoUpdateHours' | 'format' | 'url'>>
+export type SubscriptionPatch = Partial<Pick<SubscriptionSource, 'name' | 'autoUpdateHours' | 'format' | 'url' | 'lastError'>>
 
 export type RuleTestInput = { value: string; kind?: 'domain' | 'ip' | 'process' }

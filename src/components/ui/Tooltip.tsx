@@ -15,7 +15,7 @@ export type TooltipProps = {
 export default function Tooltip({
   content,
   children,
-  delay = 400,
+  delay = 120,
   disabled = false,
   placement = 'top',
   open,
@@ -28,7 +28,7 @@ export default function Tooltip({
       (typeof content === 'string' ? content : undefined),
   })
   return (
-    <TooltipProvider delayDuration={delay}>
+    <TooltipProvider delayDuration={delay} skipDelayDuration={0}>
       <Root open={open} onOpenChange={onOpenChange}>
         <TooltipTrigger asChild>{trigger}</TooltipTrigger>
         <TooltipContent side={placement}>{content}</TooltipContent>

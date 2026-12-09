@@ -8,8 +8,8 @@ import { useHistoryContextMenu } from '../../hooks/useHistoryContextMenu'
 import {
   BODY_OUTPUT,
   BODY_TEXTAREA,
-  BTN,
   BTN_ACTIVE,
+  Button,
   META,
   SECTION_LABEL,
   Segmented,
@@ -247,13 +247,15 @@ export default function EncodeTool({
           </ToolBadge>
         }
         actions={
-          <button
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => setShowHistory(!showHistory)}
-            className={`${BTN.secondary} ${showHistory ? BTN_ACTIVE : ''}`}
+            className={showHistory ? BTN_ACTIVE : undefined}
           >
             <History size={15} />
             <span>历史记录</span>
-          </button>
+          </Button>
         }
         overlay={
           <ToolHistoryOverlay
@@ -425,22 +427,23 @@ export default function EncodeTool({
 
             {/* 底部按钮跟上面的滚动列表隔一道，免得像压在最后一格上 */}
             <div className="p-3 border-t border-notion-300 flex gap-2 shrink-0">
-              <button
-                type="button"
+              <Button
+                variant="default"
+                size="sm"
                 onClick={() => run('encode')}
                 disabled={!canRun}
-                className={`${BTN.primary} flex-1`}
+                className="flex-1"
               >
                 {running ? '处理中…' : '转换'}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={clearAll}
                 disabled={!input && !output}
-                className={BTN.secondary}
               >
                 清空
-              </button>
+              </Button>
             </div>
           </ToolCard>
 
@@ -594,11 +597,11 @@ export default function EncodeTool({
           }
         >
           {/* 按钮只执行当前选中的方向，跟左栏高亮的是同一件事 */}
-          <button
-            type="button"
+          <Button
+            variant="default"
+            size="sm"
             onClick={() => run(direction)}
             disabled={!canRun}
-            className={BTN.primary}
           >
             <span>
               {running
@@ -611,7 +614,7 @@ export default function EncodeTool({
                     ? '编码'
                     : '解码'}
             </span>
-          </button>
+          </Button>
         </ToolActionBar>
       </div>
     </div>

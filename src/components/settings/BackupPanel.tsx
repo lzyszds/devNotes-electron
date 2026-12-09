@@ -18,16 +18,14 @@ import {
 import { CLOUDFLARE_WORKER_SCRIPT } from "../../utils/cfWorkerScript";
 import { useToast } from "../ui/Toast";
 import { confirmAction } from "../ui/ConfirmDialog";
+import { Button, Input, Switch } from "../ui";
 import {
   SegmentedControl,
-  SettingButton,
   SettingFeedback,
   SettingsHeaderSlot,
   SettingGroup,
-  SettingInput,
   SettingPill,
   SettingRow,
-  SettingSwitch,
   SecretInput,
 } from "./SettingsPrimitives";
 import { loadSyncSecrets } from "../../utils/syncSecrets";
@@ -298,7 +296,9 @@ export default function BackupPanel() {
               </span>
               <span className="text-[11px] text-ink-muted">篇本地文档</span>
             </span>
-            <SettingButton
+            <Button
+              variant="outline"
+              size="sm"
               disabled={isOperating || !isConfigured}
               onClick={() => void handleBackup()}
             >
@@ -308,14 +308,16 @@ export default function BackupPanel() {
                 <CloudUpload size={13} />
               )}
               立即备份
-            </SettingButton>
-            <SettingButton
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               disabled={isOperating || !isConfigured}
               onClick={() => void handlePullMerge()}
             >
               <CloudDownload size={13} />
               拉取并合并
-            </SettingButton>
+            </Button>
           </div>
         </SettingRow>
 
@@ -328,13 +330,14 @@ export default function BackupPanel() {
           }
           description="清空本地笔记并对齐云端版本，执行前请确认云端已是最新备份；不可撤销"
         >
-          <SettingButton
-            variant="danger"
+          <Button
+            variant="destructive"
+            size="sm"
             disabled={isOperating || !isConfigured}
             onClick={handlePullOverwrite}
           >
             覆盖本地
-          </SettingButton>
+          </Button>
         </SettingRow>
 
         {cfSyncMessage && (
@@ -376,7 +379,7 @@ export default function BackupPanel() {
           label="开启云端备份"
           description="允许本机与你自己部署的 Cloudflare Worker 通信"
         >
-          <SettingSwitch
+          <Switch
             ariaLabel="开启云端备份"
             checked={Boolean(formConfig.enabled)}
             onChange={(checked) =>
@@ -390,8 +393,8 @@ export default function BackupPanel() {
           label="Worker 地址"
           description="部署在你账号下的 Worker 域名，结尾通常带 .workers.dev"
         >
-          <SettingInput
-            mono
+          <Input
+            className="font-mono text-xs"
             value={formConfig.workerUrl}
             onChange={(e) =>
               setFormConfig((prev) => ({
@@ -436,7 +439,7 @@ export default function BackupPanel() {
           description="存进系统钥匙串，明文配置文件与日志里都不出现"
           disabled={!syncSecretsInfo.available}
         >
-          <SettingSwitch
+          <Switch
             ariaLabel="在本机记住口令"
             checked={remember}
             disabled={!syncSecretsInfo.available}
@@ -452,7 +455,7 @@ export default function BackupPanel() {
           label="同步 AI / 翻译 API 密钥"
           description="默认关闭，密钥只留在本机。开启后用同一把同步口令派生密钥单独加密再上云"
         >
-          <SettingSwitch
+          <Switch
             ariaLabel="同步 AI / 翻译 API 密钥"
             checked={Boolean(formConfig.syncApiKeys)}
             onChange={(checked) =>
@@ -489,7 +492,7 @@ export default function BackupPanel() {
           label="周期性自动备份"
           description="按固定间隔把最新内容加密推送到 Cloudflare"
         >
-          <SettingSwitch
+          <Switch
             ariaLabel="周期性自动备份"
             checked={Boolean(cfConfig.autoBackupEnabled)}
             onChange={(checked) =>
@@ -515,7 +518,7 @@ export default function BackupPanel() {
           label="停止编辑后自动上传"
           description="停止编辑 3 秒后静默推送一次，避免手动忘记备份"
         >
-          <SettingSwitch
+          <Switch
             ariaLabel="停止编辑后自动上传"
             checked={Boolean(cfConfig.autoSync)}
             onChange={(checked) => void updateCfConfig({ autoSync: checked })}
@@ -526,7 +529,7 @@ export default function BackupPanel() {
           label="启动时自动拉取合并"
           description="每次打开 devNotes 先与云端合流，换机器接着用"
         >
-          <SettingSwitch
+          <Switch
             ariaLabel="启动时自动拉取合并"
             checked={Boolean(cfConfig.autoSyncOnStartup)}
             onChange={(checked) =>
@@ -598,7 +601,9 @@ export default function BackupPanel() {
                 <span className="text-[11.5px] text-ink-muted">
                   Worker 网关脚本（与仓库 cloudflare/sync-worker 同源）
                 </span>
-                <SettingButton
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={() => void handleCopyWorkerScript()}
                   className="shrink-0"
                 >
@@ -615,7 +620,7 @@ export default function BackupPanel() {
                       复制脚本
                     </>
                   )}
-                </SettingButton>
+                </Button>
               </div>
               <pre className="p-3.5 rounded-[10px] border border-line-soft bg-wash/85 text-ink-2 font-mono text-[11px] leading-5 max-h-56 overflow-y-auto overscroll-contain select-text">
                 {CLOUDFLARE_WORKER_SCRIPT}
@@ -649,16 +654,18 @@ export default function BackupPanel() {
             : "口令仅本次运行有效，重启后需重新填写"
         }
       >
-        <SettingButton
+        <Button
+          variant="outline"
+          size="sm"
           disabled={isTesting}
           onClick={() => void handleTestConnection()}
         >
           {isTesting && <Loader2 size={13} className="animate-spin" />}
           测试连接
-        </SettingButton>
-        <SettingButton variant="primary" onClick={() => void handleSaveConfig()}>
+        </Button>
+        <Button variant="default" size="sm" onClick={() => void handleSaveConfig()}>
           保存设置
-        </SettingButton>
+        </Button>
       </SettingsHeaderSlot>
     </div>
   );

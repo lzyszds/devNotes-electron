@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from 'react'
 import { buttonVariants } from './shadcn/button'
+import SpringSegmented, { type SegmentMotion } from './SpringSegmented'
 
 /*
  * 工具页的公共零件：冷白 · 玻璃 · 靛蓝（设计稿见 .oil-ui/cold-glass）。
@@ -13,17 +14,17 @@ type IconComponent = ComponentType<{ size?: number | string; className?: string 
 
 /* ---------------- 表面与文本 ---------------- */
 
-/** 卡片容器：半透明白玻璃 + 发丝线 + 柔和浮起阴影 */
+/** 卡片容器：高通透冷白玻璃 + 发丝线 + 顶部内高光浮起阴影（同心圆角 18px） */
 export const CARD =
-  'bg-glass rounded-2xl border border-line shadow-tile flex flex-col'
+  'bg-sheet/92 rounded-[18px] border border-line shadow-tile flex flex-col'
 
-/** 卡片标题条：更白一层的玻璃工作条，左侧粗体标题 + 标签，右侧操作 */
+/** 卡片标题条：冰雾浅白玻璃工作条，左侧粗体标题 + 标签，右侧操作 */
 const CARD_HEAD =
-  'relative flex items-center justify-between gap-2 px-3.5 h-[40px] rounded-t-[12px] shrink-0 border-b border-line-soft bg-glass-fill'
+  'relative flex items-center justify-between gap-2 px-3.5 h-[40px] rounded-t-[17px] shrink-0 border-b border-line-soft bg-glass-fill'
 
 /** 卡片底栏 */
 const CARD_FOOT =
-  'relative flex items-center justify-between gap-3 px-3.5 h-8 rounded-b-[12px] shrink-0 border-t border-line-soft bg-glass-fill text-[10px] font-medium text-faint tabular-nums'
+  'relative flex items-center justify-between gap-3 px-3.5 h-8 rounded-b-[17px] shrink-0 border-t border-line-soft bg-glass-fill text-[10px] font-medium text-faint tabular-nums'
 
 /** 卡片正文区的内边距 */
 export const CARD_BODY = 'flex-1 min-h-0 p-4 flex flex-col bg-white/40'
@@ -97,44 +98,29 @@ interface SegmentedProps<T extends string> {
   value: T
   options: readonly SegmentOption<T>[]
   onChange: (value: T) => void
+  motion?: SegmentMotion
   className?: string
 }
 
 /**
- * 分段控件：下沉轨道 + 白色浮起选中段。
- * 选中段不再是炭黑实心 —— 页面上的高饱和色只留给主按钮，分段切换用「白片浮起」
- * 表达状态，和顶栏导航的当前项是同一种语法。
+ * 分段控件：统一委托给 SpringSegmented（紧凑胶囊档），支持 spring 弹簧滑移与 liquid 液态粘滞。
  */
 export function Segmented<T extends string>({
   value,
   options,
   onChange,
+  motion = 'spring',
   className = '',
 }: SegmentedProps<T>) {
   return (
-    <div
-      className={`inline-flex items-center gap-0.5 p-0.5 rounded-full bg-[rgba(17,21,28,0.045)] ${className}`}
-    >
-      {options.map((option) => {
-        const active = option.value === value
-        const Icon = option.icon
-        return (
-          <button
-            key={option.value}
-            type="button"
-            onClick={() => onChange(option.value)}
-            aria-pressed={active}
-            className={`inline-flex items-center justify-center gap-1.5 h-6 px-2.5 rounded-full text-[11px] transition-all cursor-pointer ${active
-              ? 'bg-white text-ink font-semibold shadow-[0_1px_2px_rgba(17,21,28,.08),inset_0_0_0_1px_rgba(255,255,255,.7)]'
-              : 'text-ink-muted font-medium hover:text-ink'
-              }`}
-          >
-            {Icon && <Icon size={12} className={active ? 'text-cobalt' : ''} />}
-            {option.label}
-          </button>
-        )
-      })}
-    </div>
+    <SpringSegmented
+      value={value}
+      options={options}
+      onChange={onChange}
+      motion={motion}
+      size="sm"
+      className={className}
+    />
   )
 }
 
@@ -142,9 +128,9 @@ export function Segmented<T extends string>({
 
 export function pillClass(active: boolean, extra = '') {
   // 胶囊形：全站筛选类按钮统一走这一套，改圆角只改这里
-  return `inline-flex items-center gap-1 h-7 px-3 rounded-full text-[11px] transition-colors shrink-0 cursor-pointer ${active
-    ? 'font-semibold bg-white text-ink shadow-[0_1px_2px_rgba(17,21,28,.08),inset_0_0_0_1px_rgba(17,21,28,.06)]'
-    : 'font-medium text-ink-muted hover:bg-white/60 hover:text-ink'
+  return `inline-flex items-center gap-1 h-7 px-3 rounded-full text-[11px] transition-all duration-150 shrink-0 cursor-pointer ${active
+    ? 'font-semibold bg-cobalt-wash text-cobalt-deep border border-cobalt-line shadow-[0_1px_2px_rgba(59,91,217,.12),inset_0_1px_0_rgba(255,255,255,.85)]'
+    : 'font-medium text-ink-muted border border-transparent hover:bg-sheet/80 hover:text-ink'
     } ${extra}`
 }
 
@@ -189,14 +175,14 @@ interface ToolEmptyProps {
 export function ToolEmpty({ icon: Icon, title, hint, className = '' }: ToolEmptyProps) {
   return (
     <div
-      className={`flex flex-col items-center justify-center gap-3 px-6 py-10 text-center ${className}`}
+      className={`flex flex-col items-center justify-center gap-2.5 rounded-[16px] border border-dashed border-line-strong/70 bg-sheet/55 px-6 py-9 text-center ${className}`}
     >
-      <span className="w-12 h-12 rounded-full border border-dashed border-line bg-white/60 flex items-center justify-center text-faint">
-        <Icon size={20} />
+      <span className="flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-sheet text-cobalt/80 shadow-tile">
+        <Icon size={19} />
       </span>
-      <p className="text-xs font-semibold text-ink">{title}</p>
+      <p className="text-[13px] font-semibold text-ink">{title}</p>
       {hint && (
-        <p className="text-[11px] text-ink-muted max-w-[280px] break-words">
+        <p className="max-w-[280px] break-words text-xs leading-relaxed text-ink-muted">
           {hint}
         </p>
       )}
@@ -207,9 +193,9 @@ export function ToolEmpty({ icon: Icon, title, hint, className = '' }: ToolEmpty
 /* ---------------- 提示条 ---------------- */
 
 const NOTICE_TONES = {
-  error: 'border-danger/20 bg-danger-wash text-danger',
-  warn: 'border-ochre/20 bg-ochre-wash text-ochre',
-  info: 'border-line bg-wash text-ink',
+  error: 'border-danger/25 bg-danger-wash/85 text-danger',
+  warn: 'border-ochre/25 bg-ochre-wash/85 text-ochre',
+  info: 'border-cobalt-line bg-cobalt-wash/75 text-cobalt-deep',
 } as const
 
 export type NoticeTone = keyof typeof NOTICE_TONES
@@ -224,10 +210,10 @@ interface ToolNoticeProps {
 export function ToolNotice({ tone = 'info', icon: Icon, children, className = '' }: ToolNoticeProps) {
   return (
     <div
-      className={`flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed shrink-0 ${NOTICE_TONES[tone]} ${className}`}
+      className={`flex shrink-0 items-start gap-2.5 rounded-[14px] border px-3.5 py-2.5 text-xs leading-relaxed shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_2px_8px_-4px_rgba(17,21,28,0.08)] ${NOTICE_TONES[tone]} ${className}`}
     >
-      {Icon && <Icon size={14} className="mt-px shrink-0 opacity-80" />}
-      <div className="min-w-0 flex-1">{children}</div>
+      {Icon && <Icon size={14} className="mt-0.5 shrink-0" />}
+      <div className="min-w-0 flex-1 font-medium">{children}</div>
     </div>
   )
 }

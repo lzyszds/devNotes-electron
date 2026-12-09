@@ -622,7 +622,7 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
                       title={`立即清理文件缓存（purge），可回收约 ${formatBytes(cachedBytes)}`}
                       className="text-[11px] font-medium px-2.5 py-0.5 rounded-md bg-[#181715] text-white hover:bg-[#2A2926] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      ⚡ 释放
+                       释放
                     </button>
                   )}
                 </div>
@@ -967,7 +967,7 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
                               disabled={releasing}
                               className="px-3 py-1.5 rounded-xl bg-[#181715] hover:bg-[#2A2926] text-white text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-60 shrink-0"
                             >
-                              ✨ 释放可回收内存
+                               释放可回收内存
                             </button>
                           )}
                         </div>

@@ -20,6 +20,7 @@ import {
   TrendingUp,
   Wallet,
 } from "lucide-react";
+import { Button, Input } from "../../ui";
 import ToolShell from "../../ui/ToolShell";
 import { useToast } from "../../ui/Toast";
 import Select from "../../ui/Select";
@@ -1727,7 +1728,7 @@ export default function MarketBoard({
                         <span className="text-[11px] font-medium text-ink-muted">
                           API Key
                         </span>
-                        <input
+                        <Input
                           value={credentialKey}
                           onChange={(event) =>
                             setCredentialKey(event.target.value)
@@ -1735,7 +1736,7 @@ export default function MarketBoard({
                           type="password"
                           autoComplete="off"
                           spellCheck={false}
-                          className="mt-1.5 w-full h-10 px-3 rounded-xl border border-line bg-glass-fill text-xs font-mono outline-none focus:border-line-strong focus:bg-white"
+                          className="mt-1.5 h-10 font-mono text-xs"
                           placeholder="输入只读 API Key"
                         />
                       </label>
@@ -1743,7 +1744,7 @@ export default function MarketBoard({
                         <span className="text-[11px] font-medium text-ink-muted">
                           API Secret
                         </span>
-                        <input
+                        <Input
                           value={credentialSecret}
                           onChange={(event) =>
                             setCredentialSecret(event.target.value)
@@ -1751,7 +1752,7 @@ export default function MarketBoard({
                           type="password"
                           autoComplete="new-password"
                           spellCheck={false}
-                          className="mt-1.5 w-full h-10 px-3 rounded-xl border border-line bg-glass-fill text-xs font-mono outline-none focus:border-line-strong focus:bg-white"
+                          className="mt-1.5 h-10 font-mono text-xs"
                           placeholder="输入 API Secret"
                         />
                       </label>
@@ -2516,7 +2517,7 @@ export default function MarketBoard({
                         { value: "below", label: "低于 ≤" },
                       ]}
                     />
-                    <input
+                    <Input
                       value={alertPrice}
                       onChange={(e) => setAlertPrice(e.target.value)}
                       type="number"
@@ -2524,14 +2525,16 @@ export default function MarketBoard({
                       placeholder={
                         activeQuote ? fmt(activeQuote.price) : "目标价格"
                       }
-                      className="w-full min-w-0 bg-wash rounded-lg px-2.5 py-1.5 text-xs font-mono text-ink outline-none"
+                      className="min-w-0 h-8 font-mono text-xs"
                     />
-                    <button
+                    <Button
+                      variant="default"
+                      size="sm"
                       onClick={addAlert}
-                      className="px-2.5 py-1.5 rounded-lg bg-cobalt text-white text-xs font-medium shrink-0"
+                      className="shrink-0"
                     >
                       添加
-                    </button>
+                    </Button>
                   </div>
                   <div className="space-y-1 max-h-24 overflow-y-auto">
                     {alerts

@@ -12,15 +12,17 @@ import {
   Upload,
 } from "lucide-react";
 import {
-  BTN,
+  Button,
+  Input,
   META,
+  TagInput,
+  Textarea,
   ToolActionBar,
   ToolCard,
   ToolCardHeader,
   ToolEmpty,
   ToolShell,
   ToolTag,
-  buttonClass,
   confirmAction,
   iconButtonClass,
   pillClass,
@@ -200,16 +202,16 @@ export default function SnippetsTool() {
       actions={
         <>
           <Tooltip content="从 JSON 导入">
-            <button onClick={() => void importAll()} className={BTN.secondary}>
+            <Button variant="outline" size="sm" onClick={() => void importAll()}>
               <Upload size={14} />
               <span className="hidden sm:inline">导入</span>
-            </button>
+            </Button>
           </Tooltip>
           <Tooltip content="导出全部为 JSON">
-            <button onClick={() => void exportAll()} className={BTN.secondary}>
+            <Button variant="outline" size="sm" onClick={() => void exportAll()}>
               <Download size={14} />
               <span className="hidden sm:inline">导出</span>
-            </button>
+            </Button>
           </Tooltip>
         </>
       }
@@ -339,18 +341,6 @@ function SnippetEditor({
   onCancel: () => void;
   onSubmit: () => void;
 }) {
-  const [tagInput, setTagInput] = useState("");
-
-  const addTag = () => {
-    const value = tagInput.trim().replace(/^#/, "");
-    if (!value || draft.tags.includes(value)) {
-      setTagInput("");
-      return;
-    }
-    onChange({ ...draft, tags: [...draft.tags, value] });
-    setTagInput("");
-  };
-
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <ToolCard fill={false} className="m-4 flex-1 min-h-0">
@@ -367,11 +357,10 @@ function SnippetEditor({
             <span className="text-[11px] font-semibold text-ink-muted ">
               标题
             </span>
-            <input
+            <Input
               value={draft.title}
               onChange={(e) => onChange({ ...draft, title: e.target.value })}
               placeholder="例如：Docker 全量清理"
-              className="h-9 px-3 rounded-[10px] border border-line  bg-white  text-[13px] outline-none focus:border-cobalt  transition-colors text-ink "
             />
           </label>
 
@@ -379,41 +368,11 @@ function SnippetEditor({
             <span className="text-[11px] font-semibold text-ink-muted ">
               标签
             </span>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {draft.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="inline-flex items-center gap-1 h-6 px-2 rounded-[8px] bg-wash  text-[11px] text-ink-muted "
-                >
-                  {tag}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onChange({
-                        ...draft,
-                        tags: draft.tags.filter((t) => t !== tag),
-                      })
-                    }
-                    className="text-faint hover:text-danger"
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
-              <input
-                value={tagInput}
-                onChange={(e) => setTagInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === ",") {
-                    e.preventDefault();
-                    addTag();
-                  }
-                }}
-                onBlur={addTag}
-                placeholder="回车添加"
-                className="h-6 w-24 px-2 rounded-[8px] border border-line  bg-transparent text-[11px] outline-none focus:border-cobalt text-ink-2 "
-              />
-            </div>
+            <TagInput
+              value={draft.tags}
+              onChange={(tags) => onChange({ ...draft, tags })}
+              placeholder="回车或逗号添加标签…"
+            />
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -445,7 +404,7 @@ function SnippetEditor({
             <span className="text-[11px] font-semibold text-ink-muted ">
               内容
             </span>
-            <textarea
+            <Textarea
               value={draft.code}
               onChange={(e) => onChange({ ...draft, code: e.target.value })}
               onKeyDown={(e) => {
@@ -464,19 +423,19 @@ function SnippetEditor({
                 "docker system prune -a -f\n\n# {{端口}} 之类的位置用占位符标出来"
               }
               /* 原生 resize-y：写多行命令时往下长比横向挤更顺手 */
-              className="flex-1 min-h-[200px] w-full resize-y rounded-[12px] border border-line  bg-glass-fill  px-3.5 py-3 font-mono text-[13px] leading-6 outline-none focus:border-cobalt  transition-colors text-ink "
+              className="flex-1 min-h-[200px] resize-y px-3.5 py-3 font-mono leading-6 bg-glass-fill"
             />
           </label>
         </div>
       </ToolCard>
 
       <ToolActionBar info="按 ⌘/Ctrl + Enter 也可以直接保存">
-        <button onClick={onCancel} className={buttonClass("secondary")}>
+        <Button variant="outline" size="sm" onClick={onCancel}>
           取消
-        </button>
-        <button onClick={onSubmit} className={BTN.primary}>
+        </Button>
+        <Button variant="default" size="sm" onClick={onSubmit}>
           保存片段
-        </button>
+        </Button>
       </ToolActionBar>
     </div>
   );

@@ -10,13 +10,23 @@ export interface SwitchProps {
   size?: 'sm' | 'md'
   label?: ReactNode
   description?: ReactNode
+  ariaLabel?: string
   className?: string
   id?: string
 }
-export default function Switch({ checked, onChange, disabled, label, description, className, id }: SwitchProps) {
+export default function Switch({ checked, onChange, disabled, label, description, ariaLabel, className, id }: SwitchProps) {
   const generated = useId()
   const switchId = id ?? generated
-  const control = <ShadcnSwitch id={switchId} checked={checked} onCheckedChange={onChange} disabled={disabled} aria-describedby={description ? `${switchId}-description` : undefined} />
+  const control = (
+    <ShadcnSwitch
+      id={switchId}
+      checked={checked}
+      onCheckedChange={onChange}
+      disabled={disabled}
+      aria-label={ariaLabel}
+      aria-describedby={description ? `${switchId}-description` : undefined}
+    />
+  )
   if (!label && !description) return <span className={cn('inline-flex items-center', className)}>{control}</span>
   return (
     <div className={cn('flex items-center justify-between gap-4', className)}>

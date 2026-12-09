@@ -132,16 +132,14 @@ function DataTableDemo({ item }: { item: DsComponent }) {
       item={item}
       stacked
       body={() => (
-        <DsRow label="maxHeight 240px，六行示例数据">
-          <div className="w-full overflow-hidden rounded-md border border-line-soft bg-sheet">
-            <DataTable
-              columns={columns}
-              data={DATA_TABLE_ROWS}
-              getRowId={(row) => row.id}
-              maxHeight={240}
-              estimateRowHeight={36}
-            />
-          </div>
+        <DsRow label={`maxHeight 240px，${DATA_TABLE_ROWS.length} 行虚拟滚动示例`} className="w-full">
+          <DataTable
+            columns={columns}
+            data={DATA_TABLE_ROWS}
+            getRowId={(row) => row.id}
+            maxHeight={240}
+            estimateRowHeight={36}
+          />
         </DsRow>
       )}
     />

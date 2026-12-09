@@ -110,6 +110,9 @@ let onInbox: ((event: InboxEvent) => void) | null = null
 /* ---------------- 配对令牌（持久化） ---------------- */
 
 const pairingFile = () => path.join(dataDir(), 'pairing.json')
+/** 固定默认端口：避开常见开发端口与系统高位随机端口，重启电脑后不易撞车 */
+const DEFAULT_LAN_PORT = 48620
+const PORT_FALLBACK_ATTEMPTS = 10
 
 interface Pairing {
   token: string
@@ -120,17 +123,16 @@ interface Pairing {
 let pairing: Pairing | null = null
 
 /**
- * 令牌和端口落盘。
+ * 令牌和端口同步落盘。
  *
- * 以前每次 startLanTransfer() 都随机一个新令牌，而工具被 LRU 淘汰、托盘回收、
- * 应用重启之后都会重新挂载并重开服务 —— 于是地址里的哈希每次进页面都变，
- * 对方收藏的地址也立刻失效。现在令牌连同端口写进 pairing.json，
- * 只有 rotateLanToken()（用户点「更换」）才会换。
+ * 只有用户显式调用 rotateLanToken()（点「更换」）才会更换令牌；
+ * 首次生成或修复损坏文件时立刻同步写入 pairing.json，避免异步写入未完成就退出导致重启换哈希。
  */
 function loadPairing(): Pairing {
   if (pairing) return pairing
   let token = ''
   let port = 0
+  let dirty = false
   try {
     const parsed = JSON.parse(fs.readFileSync(pairingFile(), 'utf8')) as Partial<Pairing>
     if (typeof parsed?.token === 'string' && /^[a-f0-9]{32}$/.test(parsed.token)) token = parsed.token
@@ -138,20 +140,30 @@ function loadPairing(): Pairing {
       port = parsed.port as number
     }
   } catch {
-    // 首次使用 / 文件损坏：下面重新生成
+    // 首次使用 / 文件损坏：下面重新生成并落盘
+    dirty = true
   }
-  if (!token) token = crypto.randomBytes(16).toString('hex')
+  if (!token) {
+    token = crypto.randomBytes(16).toString('hex')
+    dirty = true
+  }
+  if (!port) {
+    port = DEFAULT_LAN_PORT
+    dirty = true
+  }
   pairing = { token, port }
+  if (dirty) savePairing()
   return pairing
 }
 
 function savePairing() {
   if (!pairing) return
-  const payload = JSON.stringify(pairing)
-  void fs.promises
-    .mkdir(dataDir(), { recursive: true })
-    .then(() => fs.promises.writeFile(pairingFile(), payload))
-    .catch(() => {})
+  try {
+    fs.mkdirSync(dataDir(), { recursive: true })
+    fs.writeFileSync(pairingFile(), JSON.stringify(pairing), 'utf8')
+  } catch {
+    // 磁盘只读等极端情况不阻塞服务启动
+  }
 }
 
 /**
@@ -693,20 +705,32 @@ function listen(preferred: number): Promise<http.Server> {
   })
 }
 
-/** 开启服务。令牌与端口都来自 pairing.json —— 进页面、重启应用都不会换 */
+/** 开启服务。优先复用 pairing.json 记住的端口与令牌；仅在端口被占时顺延，最后再退回随机端口 */
 export async function startLanTransfer(): Promise<LanStatus> {
   loadInbox()
   if (server) return status()
   const pair = loadPairing()
   token = pair.token
-  let next: http.Server
-  try {
-    next = await listen(pair.port)
-  } catch (err) {
-    // 记住的端口被别的东西占了（上次没退干净 / 别的应用）：退回随机端口，令牌不变
-    if (!pair.port) throw err
+
+  const candidates = [pair.port]
+  for (let i = 0; i <= PORT_FALLBACK_ATTEMPTS; i++) {
+    const p = DEFAULT_LAN_PORT + i
+    if (!candidates.includes(p)) candidates.push(p)
+  }
+
+  let next: http.Server | null = null
+  for (const candidate of candidates) {
+    try {
+      next = await listen(candidate)
+      break
+    } catch {
+      // 该端口被占用，顺延尝试下一个固定端口
+    }
+  }
+  if (!next) {
     next = await listen(0)
   }
+
   // 运行期的 socket 错误不该把主进程带崩（没有监听者时 Node 会直接抛）
   next.on('error', () => {})
   server = next

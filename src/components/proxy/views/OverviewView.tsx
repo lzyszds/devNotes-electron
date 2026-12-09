@@ -28,12 +28,16 @@ export default function OverviewView() {
   const [probe, setProbe] = useState<IpProbe>({ direct: null, proxy: null, probing: false })
 
   const latest = traffic[traffic.length - 1]
-  const startedAt = traffic[0]?.t ?? 0
+  // 代理已停时整组数据一起归零：采样和连接都是停之前的残值，留着会被当成还在跑
+  const online = runtime.running
+  const startedAt = online ? (traffic[0]?.t ?? 0) : 0
+  // 缓冲里只有 60 个「每秒速率」采样，不能叫会话累计；改成这段窗口的净流量并标出时长
+  const windowSeconds = traffic.length > 1 ? Math.max(1, Math.round((latest.t - traffic[0].t) / 1000)) : 0
   const totals = traffic.reduce(
     (sum, sample) => ({ up: sum.up + sample.up, down: sum.down + sample.down }),
     { up: 0, down: 0 },
   )
-  const activeCount = connections.filter((item) => !item.closedAt).length
+  const activeCount = online ? connections.filter((item) => !item.closedAt).length : 0
 
   const toggle = async (action: () => Promise<unknown>, success: string) => {
     try {
@@ -94,18 +98,19 @@ export default function OverviewView() {
       key: 'tun',
       icon: Shield,
       title: 'TUN 增强',
-      hint: '接管终端与不走系统代理的应用',
-      on: runtime.tunActive,
-      disabled: runtime.busy,
+      // 代理没跑时开关点不动，副标题要说清原因，而不是让人以为是坏了
+      hint: online ? '接管终端与不走系统代理的应用' : '先启动代理才能切换',
+      on: online && runtime.tunActive,
+      disabled: runtime.busy || !online,
       onChange: (on) => void toggle(() => getProxyWorkbench().setTunEnabled(on), on ? 'TUN 已开启' : 'TUN 已关闭'),
     },
     {
       key: 'mitm',
       icon: Radar,
       title: 'MITM 抓包',
-      hint: '仅解密白名单内的 HTTPS',
-      on: runtime.mitmActive,
-      disabled: runtime.busy,
+      hint: online ? '仅解密白名单内的 HTTPS' : '先启动代理才能切换',
+      on: online && runtime.mitmActive,
+      disabled: runtime.busy || !online,
       onChange: (on) => void toggle(() => getProxyWorkbench().setMitmEnabled(on), on ? '抓包已开启' : '抓包已关闭'),
     },
   ]
@@ -135,15 +140,15 @@ export default function OverviewView() {
       </ToolCard>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="上行速率" value={formatRate(latest?.up ?? 0)} />
-        <StatTile label="下行速率" value={formatRate(latest?.down ?? 0)} />
-        <StatTile label="活跃连接" value={`${activeCount} / ${connections.length}`} />
+        <StatTile label="上行速率" value={formatRate(online ? (latest?.up ?? 0) : 0)} />
+        <StatTile label="下行速率" value={formatRate(online ? (latest?.down ?? 0) : 0)} />
+        <StatTile label="活跃连接" value={`${activeCount} / ${online ? connections.length : 0}`} />
         <StatTile
-          label="运行时长"
+          label="采集窗口"
           value={
             <span className="inline-flex items-center gap-1.5">
               <Timer size={16} className="text-ink-muted" />
-              {runtime.running && startedAt ? formatDuration(Date.now() - startedAt) : '—'}
+              {online && startedAt ? formatDuration(Date.now() - startedAt) : '—'}
             </span>
           }
         />
@@ -151,7 +156,7 @@ export default function OverviewView() {
 
       <div className="grid grid-cols-1 gap-3 text-[13px] text-ink-muted sm:grid-cols-2">
         <p className="rounded-xl border border-line bg-glass px-4 py-3 tabular-nums">
-          会话累计 ↑ {formatBytes(totals.up)} · ↓ {formatBytes(totals.down)}
+          {online && windowSeconds > 0 ? `近 ${windowSeconds} 秒` : '本次窗口'} ↑ {formatBytes(totals.up)} · ↓ {formatBytes(totals.down)}
         </p>
         <p className="rounded-xl border border-line bg-glass px-4 py-3 font-mono tabular-nums">
           <span className="mr-2 font-sans text-faint">本地端口</span>
@@ -177,38 +182,40 @@ export default function OverviewView() {
         ))}
       </div>
 
-      <ToolCard fill={false}>
-        <ToolCardHeader
-          title="出口连通性"
-          icon={Globe}
-          actions={
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8"
-              onClick={() => void probeIp()}
-              disabled={probe.probing}
+      {/* 出口连通性：收紧为单行信息条，不再单占一张大卡片 */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-glass px-4 py-2.5 text-[12.5px]">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-ink">
+            <Globe size={14} className="text-cobalt" />
+            出口 IP
+          </span>
+          <span className="inline-flex items-center gap-1.5 tabular-nums">
+            <span className="text-faint">直连</span>
+            <span className="font-mono font-medium text-ink">{probe.direct ?? '未检测'}</span>
+          </span>
+          <span className="text-line-strong">·</span>
+          <span className="inline-flex items-center gap-1.5 tabular-nums">
+            <span className="text-faint">代理</span>
+            <span
+              className={cn(
+                'font-mono font-medium',
+                probe.proxy && probe.proxy !== probe.direct ? 'text-jade' : 'text-ink',
+              )}
             >
-              {probe.probing ? '检测中…' : '检测出口 IP'}
-            </Button>
-          }
-        />
-        <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2">
-          <IpCell label="直连出口" ip={probe.direct} />
-          <IpCell label="代理出口" ip={probe.proxy} highlight={Boolean(probe.proxy && probe.proxy !== probe.direct)} />
+              {probe.proxy ?? '未检测'}
+            </span>
+          </span>
         </div>
-      </ToolCard>
-    </div>
-  )
-}
-
-function IpCell({ label, ip, highlight = false }: { label: string; ip: string | null; highlight?: boolean }) {
-  return (
-    <div className="rounded-lg border border-line bg-wash/60 px-3.5 py-2.5">
-      <p className="text-[12.5px] text-ink-muted">{label}</p>
-      <p className={cn('mt-1 font-mono text-[15px] font-semibold tabular-nums', highlight ? 'text-jade' : 'text-ink')}>
-        {ip ?? '未检测'}
-      </p>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7 shrink-0 px-2.5 text-[12px]"
+          onClick={() => void probeIp()}
+          disabled={probe.probing}
+        >
+          {probe.probing ? '检测中…' : '检测出口'}
+        </Button>
+      </div>
     </div>
   )
 }

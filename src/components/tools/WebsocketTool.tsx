@@ -17,8 +17,8 @@ import { useToolHistory } from "../../hooks/useToolHistory";
 import { useHistoryContextMenu } from "../../hooks/useHistoryContextMenu";
 import {
   BODY_TEXTAREA,
-  BTN,
   BTN_ACTIVE,
+  Button,
   Input,
   ToolBadge,
   ToolCard,
@@ -27,7 +27,6 @@ import {
   ToolEmpty,
   ToolHistoryOverlay,
   ToolShell,
-  buttonClass,
   CopyButton,
   PreviewButton,
   iconButtonClass,
@@ -191,26 +190,29 @@ export default function WebsocketTool() {
       }
       actions={
         <>
-          <button
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => setShowHistory(!showHistory)}
-            className={`${BTN.secondary} ${showHistory ? BTN_ACTIVE : ""}`}
+            className={showHistory ? BTN_ACTIVE : undefined}
           >
             <History size={15} />
             <span>服务器历史</span>
-          </button>
+          </Button>
           {status === WebSocket.CLOSED ? (
-            <button onClick={connect} className={BTN.primary}>
+            <Button variant="default" size="sm" onClick={connect}>
               <Play size={15} />
               <span>建立连接</span>
-            </button>
+            </Button>
           ) : (
-            <button
+            <Button
+              variant="destructive"
+              size="sm"
               onClick={disconnect}
-              className={BTN.danger}
             >
               <Square size={15} />
               <span>断开连接</span>
-            </button>
+            </Button>
           )}
         </>
       }
@@ -280,14 +282,16 @@ export default function WebsocketTool() {
 
             <ToolCardFooter>
               <span className="font-mono">{message.length} 字符</span>
-              <button
+              <Button
+                variant="default"
+                size="xs"
                 onClick={sendMessage}
                 disabled={!connected || !message.trim()}
-                className={buttonClass("primary",'!h-6')}
+                className="h-6"
               >
                 <span>发送数据</span>
                 <ArrowUpRight size={14} />
-              </button>
+              </Button>
             </ToolCardFooter>
           </ToolCard>
         </div>

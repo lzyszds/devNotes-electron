@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, type FC, type RefObject } from 'react'
-import { Check, FileText, Search, X } from 'lucide-react'
+import { Check, FileText, X } from 'lucide-react'
 import {
+  Button,
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from '../../ui/shadcn/popover'
-import { Button } from '../../ui/shadcn/button'
+  ToolbarSearch,
+} from '../../ui'
 import { ComposerTextButton } from './ChatThreadView'
 
 /** 弹层只用到笔记的这几个字段，不往 NotesContext 的完整类型上绑 */
@@ -103,26 +104,15 @@ export const RefNotesPicker: FC<RefNotesPickerProps> = ({
           </button>
         </div>
 
-        <div className="flex items-center gap-2 border-b border-line px-3 py-2">
-          <Search size={12} className="shrink-0 text-faint" />
-          <input
-            ref={searchRef}
-            type="text"
+        <div className="border-b border-line p-2">
+          <ToolbarSearch
+            inputRef={searchRef}
             value={search}
-            onChange={(e) => onSearchChange(e.target.value)}
+            onChange={onSearchChange}
             placeholder="搜索文章标题或关键词…"
-            className="w-full bg-transparent text-xs text-ink outline-none placeholder:text-faint"
+            ariaLabel="搜索文章标题或关键词"
+            className="h-7 w-full"
           />
-          {search ? (
-            <button
-              type="button"
-              onClick={() => onSearchChange('')}
-              className="cursor-pointer text-faint transition-colors hover:text-ink"
-              aria-label="清空搜索"
-            >
-              <X size={12} />
-            </button>
-          ) : null}
         </div>
 
         <div className="no-scrollbar max-h-64 min-h-24 flex-1 overflow-y-auto p-1.5">

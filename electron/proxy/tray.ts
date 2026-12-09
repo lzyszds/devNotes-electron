@@ -164,19 +164,18 @@ export function buildProxyTrayItems(options: BuildProxyTrayOptions): MenuItemCon
   const summary = deps.getConfigSummary()
   const profile = summary.profiles.find((item) => item.id === summary.activeProfileId) ?? summary.profiles[0]
 
-  /* 1. 标题行：一眼看出「开没开 / 什么模式 / TUN」 */
+  /* 1. 标题行：点击直接进代理工作台，省去底部重复的「打开代理工作台…」 */
   const headerParts: string[] = [
-    state.running ? `代理：运行中 · ${MODE_LABEL[state.routeMode]}` : '代理：已停止',
+    state.running ? `网络代理 · ${MODE_LABEL[state.routeMode]}` : '网络代理 · 已停止',
   ]
-  if (state.tunActive) headerParts.push('TUN 已开启')
-  else if (profile?.tun.enabled) headerParts.push('TUN 待生效')
+  if (state.tunActive) headerParts.push('TUN')
+  else if (state.running && profile?.tun.enabled) headerParts.push('TUN 待生效')
   if (state.systemProxy) headerParts.push('系统代理')
-  const header = headerParts.join(' · ')
 
-  // 标题行本身可点：点到就是打开工作台，一眼看状态、顺手进详情
-  const items: MenuItemConstructorOptions[] = [{ label: header, click: () => deps.openWorkbench() }]
+  const items: MenuItemConstructorOptions[] = [
+    { label: headerParts.join(' · '), click: () => deps.openWorkbench() },
+  ]
 
-  // 状态行下方挂一行网速（菜单栏标题模式用不上时由主进程决定是否传 speed）
   if (speed && state.running) {
     items.push({ label: `↑ ${bytesToSpeed(speed.up)}/s  ↓ ${bytesToSpeed(speed.down)}/s`, enabled: false })
   }
@@ -184,18 +183,16 @@ export function buildProxyTrayItems(options: BuildProxyTrayOptions): MenuItemCon
   if (state.busy) {
     items.push({ label: `处理中：${state.busyText || '请稍候…'}`, enabled: false })
   } else if (state.error) {
-    // 错误只在菜单顶部露一行，完整日志交给代理工作台
-    items.push({ label: `⚠️ ${state.error.slice(0, 80)}`, enabled: false })
+    items.push({ label: `错误：${state.error.slice(0, 80)}`, enabled: false })
   }
 
-  /* 2. 一键开关：busy 时禁用防连点（内核重启期间再点会叠加操作） */
+  /* 2. 一键开关与出站模式 */
   items.push({
     label: state.running ? '关闭代理' : '开启代理',
     enabled: !state.busy && (state.running || state.coreReady),
     click: () => fire(state.running ? deps.stop() : deps.start()),
   })
 
-  /* 3. 出站模式 */
   const makeMode = (mode: ProxyRouteMode): MenuItemConstructorOptions => ({
     label: MODE_LABEL[mode],
     type: 'radio',
@@ -204,87 +201,74 @@ export function buildProxyTrayItems(options: BuildProxyTrayOptions): MenuItemCon
   })
   items.push({ label: '出站模式', submenu: [makeMode('rule'), makeMode('global'), makeMode('direct')] })
 
-  items.push({ type: 'separator' })
-
-  /* 4. 接管方式开关 */
-  items.push({
-    label: '系统代理',
-    type: 'checkbox',
-    // 系统代理的开关在代理页里还有 MITM / Bypass 等参数，托盘里只跟随不直接改
-    checked: state.systemProxy,
-    enabled: false,
-  })
-  items.push({
-    label: 'TUN 增强模式',
-    type: 'checkbox',
-    checked: Boolean(state.tunActive || profile?.tun.enabled),
-    enabled: !state.busy && (state.running || state.coreReady),
-    click: () => {
-      // 以配置里的开关为准取反：tunActive 是内核回显，可能因为启动失败滞后
-      const next = !(profile?.tun.enabled ?? state.tunActive)
-      fire(deps.setTunEnabled(next))
-    },
-  })
-  items.push({
-    label: 'MITM 抓包',
-    type: 'checkbox',
-    checked: Boolean(state.mitmActive || profile?.mitm.enabled),
-    enabled: !state.busy,
-    click: () => {
-      const next = !(profile?.mitm.enabled ?? state.mitmActive)
-      fire(deps.setMitmEnabled(next))
-    },
-  })
-
-  /* 5. 复制终端代理命令：端口取 localPort（与 mixed 入站一致） */
-  items.push({
-    label: '复制终端代理命令',
-    enabled: state.running,
-    click: () => {
-      const handled = deps.copyTerminalCommand(state.localPort)
-      if (handled === false) return
-      try {
-        clipboard.writeText(terminalCommand(state.localPort))
-        options.onMenuDirty?.()
-      } catch {
-        /* 剪贴板被占用时静默，下一次点击会再试 */
-      }
-    },
-  })
-
-  /*
-   * 6. 策略组快捷切换：只列 selector（urltest / fallback 是自动的，托盘里不给手选）。
-   * 内核没跑时 Clash API 连不上，切换必然失败 —— 直接把整组禁用并提示，
-   * 而不是让用户点下去再弹一个 "Clash API 不可用" 的报错。
-   */
-  const selectors = (profile?.policyGroups ?? []).filter((group) => group.type === 'selector')
-  if (selectors.length > 0) {
-    items.push({ type: 'separator' })
-    const canSwitch = state.running && !state.busy
-    const groupItems = selectors.map((group) => {
-      const members = memberItems(group, profile!, summary, group.selected, (groupTag, tag) => {
-        if (!canSwitch) return
-        fire(deps.selectNode(groupTag, tag))
+  /* 3. 运行中才展开策略组与接管开关，未运行时不铺一排灰掉的无效菜单项 */
+  if (state.running) {
+    const selectors = (profile?.policyGroups ?? []).filter((group) => group.type === 'selector')
+    if (selectors.length > 0) {
+      const canSwitch = !state.busy
+      const groupItems = selectors.map((group) => {
+        const members = memberItems(group, profile!, summary, group.selected, (groupTag, tag) => {
+          if (!canSwitch) return
+          fire(deps.selectNode(groupTag, tag))
+        })
+        const submenu =
+          members.length > 0
+            ? members.map((m) => ({ ...m, enabled: canSwitch && m.enabled !== false }))
+            : [{ label: '（暂无可用节点）', enabled: false }]
+        return {
+          label: groupDisplayName(group),
+          submenu,
+        } satisfies MenuItemConstructorOptions
       })
-      const submenu = members.length > 0
-        ? members.map((m) => ({ ...m, enabled: canSwitch && m.enabled !== false }))
-        : [{ label: '（暂无可用节点）', enabled: false }]
-      return {
-        label: groupDisplayName(group),
-        submenu,
-      } satisfies MenuItemConstructorOptions
-    })
+      items.push({ label: '策略组', submenu: groupItems })
+    }
+
     items.push({
-      label: canSwitch ? '策略组' : '策略组（代理未运行）',
-      submenu: groupItems,
+      label: '接管与工具',
+      submenu: [
+        {
+          label: '系统代理',
+          type: 'checkbox',
+          checked: state.systemProxy,
+          enabled: false,
+        },
+        {
+          label: 'TUN 增强模式',
+          type: 'checkbox',
+          checked: Boolean(state.tunActive || profile?.tun.enabled),
+          enabled: !state.busy,
+          click: () => {
+            const next = !(profile?.tun.enabled ?? state.tunActive)
+            fire(deps.setTunEnabled(next))
+          },
+        },
+        {
+          label: 'MITM 抓包',
+          type: 'checkbox',
+          checked: Boolean(state.mitmActive || profile?.mitm.enabled),
+          enabled: !state.busy,
+          click: () => {
+            const next = !(profile?.mitm.enabled ?? state.mitmActive)
+            fire(deps.setMitmEnabled(next))
+          },
+        },
+        { type: 'separator' },
+        {
+          label: '复制终端代理命令',
+          click: () => {
+            const handled = deps.copyTerminalCommand(state.localPort)
+            if (handled === false) return
+            try {
+              clipboard.writeText(terminalCommand(state.localPort))
+              options.onMenuDirty?.()
+            } catch {
+              /* 剪贴板被占用时静默，下一次点击会再试 */
+            }
+          },
+        },
+      ],
     })
   }
-
-  /* 7. 打开工作台：订阅 / 规则 / DNS / 抓包 / 日志这些复杂配置不在托盘里铺 */
-  items.push({ type: 'separator' }, {
-    label: '打开代理工作台…',
-    click: () => deps.openWorkbench(),
-  })
 
   return items
 }

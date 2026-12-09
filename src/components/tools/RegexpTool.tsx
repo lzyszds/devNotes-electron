@@ -6,8 +6,8 @@ import { useHistoryContextMenu } from '../../hooks/useHistoryContextMenu'
 import { useToolDirty } from '../../utils/toolDirtyBus'
 import {
   BODY_TEXTAREA,
-  BTN,
   BTN_ACTIVE,
+  Button,
   Input,
   META,
   SECTION_LABEL,
@@ -21,7 +21,6 @@ import {
   ToolNotice,
   SplitPane,
   ToolShell,
-  buttonClass,
   CopyButton,
   PreviewButton,
   iconButtonClass,
@@ -211,21 +210,24 @@ export default function RegexpTool() {
       }
       actions={
         <>
-          <button
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => setShowHistory(!showHistory)}
-            className={`${BTN.secondary} ${showHistory ? BTN_ACTIVE : ''}`}
+            className={showHistory ? BTN_ACTIVE : undefined}
           >
             <History size={15} />
             <span>匹配历史</span>
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="default"
+            size="sm"
             onClick={testRegex}
             disabled={!pattern || !testText}
-            className={BTN.primary}
           >
             <Search size={15} />
             <span>运行测试</span>
-          </button>
+          </Button>
         </>
       }
       overlay={
@@ -550,14 +552,14 @@ export default function RegexpTool() {
           icon={ArrowRight}
           meta="支持 $1 / $<name> 引用捕获组"
           actions={
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="xs"
               onClick={testReplace}
               disabled={!pattern || !testText}
-              className={buttonClass('secondary', 'h-7 px-3 text-[11px]')}
             >
               执行替换
-            </button>
+            </Button>
           }
         />
         <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-3">

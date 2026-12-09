@@ -48,7 +48,7 @@ const loadProxyPanel = () => import("../settings/ProxyPanel");
 const loadComputerSuite = () => import("../modules/computer-suite/ComputerSuite");
 const loadMarketBoard = () => import("../modules/market-board/MarketBoard");
 const loadWorkspaceOverview = () => import("../modules/workspace/WorkspaceOverview");
-// 设计系统展示页：只读的组件样板间，点进去那一刻才取 chunk
+// 设计系统展示页：只读的组件样板间，同样只在点进去那一刻才取 chunk
 const loadDesignSystemLab = () => import("../design-system/DesignSystemLab");
 
 const ProxyPanel = lazy(loadProxyPanel);
@@ -386,13 +386,35 @@ export default function DashboardLayout({
     setFolderTreeOpen(!isFolderTreeOpen);
   };
 
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] =
     useState<SettingsSection>("general");
+  const prevTabBeforeSettingsRef = useRef<string>("overview");
+  const prevSidebarBeforeSettingsRef = useRef<boolean>(false);
+
   const openSettings = (section: SettingsSection = "general") => {
+    if (activeTabId !== "settings") {
+      prevTabBeforeSettingsRef.current = activeTabId;
+      prevSidebarBeforeSettingsRef.current = isSidebarOpen;
+    }
     setSettingsSection(section);
-    setIsSettingsOpen(true);
+    onOpenTool("settings");
+    startTransition(() => {
+      setIsSidebarOpen(false);
+    });
   };
+
+  const closeSettings = useCallback(() => {
+    const target =
+      prevTabBeforeSettingsRef.current && prevTabBeforeSettingsRef.current !== "settings"
+        ? prevTabBeforeSettingsRef.current
+        : "overview";
+    onOpenTool(target);
+    if (prevSidebarBeforeSettingsRef.current) {
+      startTransition(() => {
+        setIsSidebarOpen(true);
+      });
+    }
+  }, [onOpenTool]);
 
   useEffect(() => {
     return subscribeAppSettings((topic) => {
@@ -416,7 +438,7 @@ export default function DashboardLayout({
       if (s.state === "downloaded") {
         setUpdateReadyVersion(s.version);
         showToast(
-          `🎉 新版本 v${s.version} 差量下载完毕，点击设置即可立即重启安装！`,
+          `新版本 v${s.version} 差量下载完毕，点击设置即可立即重启安装`,
           "default",
         );
       }
@@ -479,6 +501,7 @@ export default function DashboardLayout({
   const isSysSuiteActive = activeTabId === computerSuiteId;
   const isMarketBoardActive = activeTabId === "market-board";
   const isDesignSystemActive = activeTabId === "design-system";
+  const isSettingsActive = activeTabId === "settings";
   // 路由 id → 是否激活。窄导航按 RAIL_ITEMS 循环时靠它取高亮，省掉每个入口一份布尔量
   const activeRouteId = useMemo(() => {
     const flags: Record<string, boolean> = {
@@ -492,6 +515,7 @@ export default function DashboardLayout({
       [computerSuiteId]: isSysSuiteActive,
       "market-board": isMarketBoardActive,
       "design-system": isDesignSystemActive,
+      settings: isSettingsActive,
     };
     // 工具集合：当 activeTabId 不是独立模块时，即属于小工具集合。
     // 写在这里而不是再存一个变量：两者共用一个「当前路由」，不可能出现两处不一致
@@ -510,6 +534,7 @@ export default function DashboardLayout({
     isSysSuiteActive,
     isMarketBoardActive,
     isDesignSystemActive,
+    isSettingsActive,
   ]);
 
   const isToolCollectionActive = activeRouteId === "tool-collection";
@@ -574,7 +599,8 @@ export default function DashboardLayout({
     !isCalendarActive &&
     !isMarketBoardActive &&
     !isProxyActive &&
-    !isDesignSystemActive;
+    !isDesignSystemActive &&
+    !isSettingsActive;
   const hasFolderTree =
     isMarkdownActive || isSnippetsActive || isToolCollectionActive;
 
@@ -611,14 +637,9 @@ export default function DashboardLayout({
   }, [isSysSuiteActive]);
 
   const [marketBoardVisited, setMarketBoardVisited] = useState(false);
-  const [designSystemVisited, setDesignSystemVisited] = useState(false);
   useEffect(() => {
     if (isMarketBoardActive) setMarketBoardVisited(true);
   }, [isMarketBoardActive]);
-
-  useEffect(() => {
-    if (isDesignSystemActive) setDesignSystemVisited(true);
-  }, [isDesignSystemActive]);
 
   /*
    * 三套二级侧栏（笔记 / 智聊 / 代码）首次激活才挂载，挂载后保活。
@@ -648,6 +669,16 @@ export default function DashboardLayout({
   useEffect(() => {
     if (isProxyActive) setProxyVisited(true);
   }, [isProxyActive]);
+
+  const [designSystemVisited, setDesignSystemVisited] = useState(false);
+  useEffect(() => {
+    if (isDesignSystemActive) setDesignSystemVisited(true);
+  }, [isDesignSystemActive]);
+
+  const [settingsVisited, setSettingsVisited] = useState(() => isSettingsActive);
+  useEffect(() => {
+    if (isSettingsActive) setSettingsVisited(true);
+  }, [isSettingsActive]);
 
   // 胶囊 Tab 内已打开的工具标签页列表（持久化到 uiPrefsStore）
   const openedToolTabsRaw = useUiPrefsStore((s) => s.openedToolTabs);
@@ -741,7 +772,7 @@ export default function DashboardLayout({
             id !== "calendar" &&
             id !== "market-board" &&
             id !== "network-proxy" &&
-            // 设计系统页没有外层侧栏，点进去时收起
+            // 与 RAIL_ITEMS 的 keepSidebar: false 保持一致：无外层侧栏的独立页点进去时收起侧栏
             id !== "design-system",
         );
       });
@@ -1040,7 +1071,7 @@ export default function DashboardLayout({
             id !== "calendar" &&
             id !== "market-board" &&
             id !== "network-proxy" &&
-            // 设计系统页没有外层侧栏，点进去时收起
+            // 与 RAIL_ITEMS 的 keepSidebar: false 保持一致：无外层侧栏的独立页点进去时收起侧栏
             id !== "design-system",
         );
       });
@@ -1338,6 +1369,12 @@ export default function DashboardLayout({
     }
     if (isMarketBoardActive) return "行情看板";
     if (isDesignSystemActive) return "设计系统";
+    if (isSettingsActive) {
+      return (
+        SETTINGS_SECTIONS.find((s) => s.id === settingsSection)?.label ??
+        "通用与保存"
+      );
+    }
     return currentTool?.name || "工具箱";
   }, [
     isOverviewActive,
@@ -1350,6 +1387,8 @@ export default function DashboardLayout({
     isSysSuiteActive,
     isMarketBoardActive,
     isDesignSystemActive,
+    isSettingsActive,
+    settingsSection,
     suiteSubTool,
     scope,
     folders,
@@ -1483,7 +1522,9 @@ export default function DashboardLayout({
                                   ? "行情"
                                   : isDesignSystemActive
                                     ? "设计系统"
-                                    : "工具箱"}
+                                    : isSettingsActive
+                                      ? "系统设置"
+                                      : "工具箱"}
               </span>
               <span>/</span>
               <span className="text-notion-ink font-medium">
@@ -1625,52 +1666,7 @@ export default function DashboardLayout({
             })}
           </nav>
 
-          {/* 底部：云同步 / 设置（flex-shrink-0：路由区再挤也永远显示） */}
-          <div className="flex flex-col w-full pt-2 gap-0.5 border-t border-line-soft flex-shrink-0">
-            {/* 底部固定入口：云同步 / 设置。都不参与路由高亮，差异只有运行时角标
-                （同步绿点常亮、设置的脉冲点跟更新状态走），逐个写比塞进表里加分支更直白。
-                原「统计」入口已移除：统计页下线，使用轨迹改为后台记录并可云同步。 */}
-            <Tooltip placement="right" content="云端同步设置">
-              <button
-                type="button"
-                onClick={() => openSettings("backup")}
-                aria-label="云端同步设置"
-                className="relative w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs text-ink-muted hover:text-ink hover:bg-white/60 transition-colors cursor-pointer"
-              >
-                <Cloud className="w-3.5 h-3.5" />
-                <span>同步</span>
-                <span className="absolute right-2 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-[#22C55E]" />
-              </button>
-            </Tooltip>
-
-            {/*
-             * 全局设置：更新就绪时 tooltip 换成「立即安装」并挂一颗脉冲点 ——
-             * 这是唯一带运行时状态的入口，单独写，不塞进循环
-             */}
-            <Tooltip
-              placement="right"
-              content={
-                isUpdateReady
-                  ? "新版本已就绪！点击设置立即安装"
-                  : "系统设置 (⌘,)"
-              }
-            >
-              <button
-                type="button"
-                onClick={() => openSettings("general")}
-                onMouseEnter={() => void import("../modals/SettingsModal")}
-                onFocus={() => void import("../modals/SettingsModal")}
-                aria-label="设置"
-                className="relative w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs text-ink-muted hover:text-ink hover:bg-white/60 transition-colors cursor-pointer"
-              >
-                <Settings className="w-3.5 h-3.5" />
-                <span>设置</span>
-                {isUpdateReady && (
-                  <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white animate-pulse" />
-                )}
-              </button>
-            </Tooltip>
-          </div>
+          {/* 底部固定入口已移除（云同步 / 设置）：设置走顶栏与 ⌘,，同步入口在设置弹窗里 */}
         </aside>
 
         {/* 画布是一张浮起的大玻璃瓷片：顶部两团径向光晕 + 玻璃白底，圆角 22px 与悬浮顶栏同一套浮层语法 */}
@@ -1901,7 +1897,7 @@ export default function DashboardLayout({
                       className="h-full w-full"
                       style={{
                         display:
-                          isSysSuiteActive || isMarketBoardActive || isProxyActive || isDesignSystemActive
+                          isSysSuiteActive || isMarketBoardActive || isProxyActive || isDesignSystemActive || isSettingsActive
                             ? "none"
                             : "block",
                       }}
@@ -1970,6 +1966,24 @@ export default function DashboardLayout({
                       >
                         <Suspense fallback={<LazyModuleFallback />}>
                           <DesignSystemLab />
+                        </Suspense>
+                      </div>
+                    )}
+
+                    {/* 系统设置独立路由页：首次进入才挂载，挂载后常驻保活 */}
+                    {settingsVisited && (
+                      <div
+                        className="absolute inset-0"
+                        style={{ display: isSettingsActive ? "block" : "none" }}
+                      >
+                        <Suspense fallback={<LazyModuleFallback />}>
+                          <SettingsModal
+                            open={isSettingsActive}
+                            section={settingsSection}
+                            onSectionChange={setSettingsSection}
+                            onClose={closeSettings}
+                            onResetSidebarWidth={handleResetSidebarWidth}
+                          />
                         </Suspense>
                       </div>
                     )}
@@ -2120,17 +2134,6 @@ export default function DashboardLayout({
           </div>
         </div>
       )}
-
-      {/* ================= 全局设置弹窗 ================= */}
-      <Suspense fallback={null}>
-        <SettingsModal
-          open={isSettingsOpen}
-          section={settingsSection}
-          onSectionChange={setSettingsSection}
-          onClose={() => setIsSettingsOpen(false)}
-          onResetSidebarWidth={handleResetSidebarWidth}
-        />
-      </Suspense>
     </div>
   );
 }

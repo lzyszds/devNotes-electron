@@ -42,7 +42,8 @@ import {
 } from '../../utils/ipGeoClient'
 import { copyText } from '../../utils/clipboard'
 import {
-  BTN,
+  Button,
+  Input,
   META,
   SplitPane,
   ToolBadge,
@@ -276,38 +277,38 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
           <ToolCardHeader title="查询" meta="支持 IPv4 / IPv6，留空检测当前公网 IP" />
           <div className="p-4 space-y-3">
             <div className="flex flex-wrap gap-2">
-              <input
+              <Input
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void runLookup(input)
                 }}
                 placeholder="输入 IP，或留空查本机公网…"
-                className="flex-1 min-w-[200px] h-9 px-3 rounded-lg border border-notion-300 bg-white text-[13px] outline-none focus:border-notion-char font-mono"
+                className="flex-1 min-w-[200px] font-mono"
               />
-              <button
-                type="button"
+              <Button
+                variant="default"
+                size="sm"
                 disabled={loading}
                 onClick={() => void runLookup(input)}
-                className={BTN.primary}
               >
                 {loading ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
                 检测
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
                 disabled={loading}
                 onClick={() => void runLookup('')}
-                className={BTN.secondary}
               >
                 <RefreshCw size={14} />
                 查本机
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 disabled={backupTesting}
                 onClick={() => void testBackup()}
-                className={BTN.ghost}
               >
                 {backupTesting ? (
                   <Loader2 size={14} className="animate-spin" />
@@ -315,25 +316,25 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
                   <Radio size={14} />
                 )}
                 测试备用来源
-              </button>
+              </Button>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <span className={META}>快捷目标</span>
               {QUICK_TARGETS.map((t) => (
-                <button
+                <Button
                   key={t.ip}
-                  type="button"
+                  variant="outline"
+                  size="sm"
                   disabled={loading}
                   onClick={() => {
                     setInput(t.ip)
                     void runLookup(t.ip)
                   }}
-                  className={BTN.secondary}
                 >
                   {t.label}
-                  <span className="font-mono text-[11px] text-notion-muted">{t.ip}</span>
-                </button>
+                  <span className="font-mono text-[11px] text-ink-muted">{t.ip}</span>
+                </Button>
               ))}
             </div>
 
@@ -363,16 +364,16 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
               actions={
                 <div className="flex items-center gap-1.5">
                   <Tooltip content="复制全部字段">
-                    <button type="button" onClick={() => void copyAll()} className={BTN.ghost}>
+                    <Button variant="ghost" size="sm" onClick={() => void copyAll()}>
                       <Copy size={13} />
                       复制全部
-                    </button>
+                    </Button>
                   </Tooltip>
                   {result.latitude != null && result.longitude != null && (
-                    <button type="button" onClick={openMaps} className={BTN.secondary}>
+                    <Button variant="outline" size="sm" onClick={openMaps}>
                       <MapPin size={13} />
                       在地图中打开
-                    </button>
+                    </Button>
                   )}
                   <CopyButton value={result.ip} label="复制 IP" />
                   {result.rawJson ? (
@@ -618,10 +619,10 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
             meta={`最多 8 条`}
             actions={
               history.length > 0 ? (
-                <button type="button" onClick={() => void clearHistory()} className={BTN.ghost}>
+                <Button variant="ghost" size="sm" onClick={() => void clearHistory()}>
                   <Trash2 size={13} />
                   清空
-                </button>
+                </Button>
               ) : null
             }
           />
@@ -654,14 +655,14 @@ export default function IpGeoTool({ isActive = true }: { isActive?: boolean }) {
                         {new Date(item.timestamp).toLocaleString('zh-CN')}
                       </div>
                     </button>
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
                       onClick={() => void removeHistoryItem(item.id)}
-                      className={BTN.ghost}
                       title="删除"
                     >
                       <Trash2 size={13} />
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>

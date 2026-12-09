@@ -136,7 +136,7 @@ function parseCryptoMeta(item: ReportCrypto): {
   const scoreMatch = md.match(/评分[：:]\s*(\d+)/);
   const score = scoreMatch ? Number(scoreMatch[1]) : null;
 
-  const oneLineMatch = md.match(/###\s*💭\s*一句话结论\s*\n+([^\n#]+)/);
+  const oneLineMatch = md.match(/###\s*\s*一句话结论\s*\n+([^\n#]+)/);
   const oneLine = oneLineMatch?.[1]?.trim() || displayName;
 
   return {

@@ -4,7 +4,7 @@ import { CheckCircle2, FileWarning, Fingerprint, Loader2, X, XCircle } from 'luc
 import { useToolDirty } from '../../utils/toolDirtyBus'
 import { setToolBusy } from '../../utils/toolTabs'
 import {
-  BTN,
+  Button,
   CopyButton,
   Input,
   META,
@@ -210,15 +210,16 @@ export default function FileHashTool() {
                   )
                 })}
               </div>
-              <button
-                type="button"
+              <Button
+                variant="default"
+                size="sm"
                 onClick={() => void compute()}
                 disabled={busy || files.length === 0 || algos.length === 0}
-                className={`${BTN.primary} w-full`}
+                className="w-full"
               >
                 {busy ? <Loader2 size={14} className="animate-spin" /> : <Fingerprint size={14} />}
                 {busy ? '计算中…' : '计算哈希'}
-              </button>
+              </Button>
               {progress && (
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center justify-between text-[10.5px] text-notion-muted">

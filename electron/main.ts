@@ -91,11 +91,13 @@ import {
 } from './systemInfo'
 import {
   renderTrayDual,
+  renderTrayIcon,
   renderTrayStack,
   formatTrayMoney,
   disposeTrayPainter,
   type TrayCell,
   type TrayColumn,
+  type TrayProxyBadge,
 } from './trayDisplay'
 import {
   sampleSystemLive,
@@ -1486,6 +1488,15 @@ function createMainWindow() {
   }
 
   mainWindow.once('ready-to-show', () => {
+    // 开启了「开机自启 + 静默启动到后台托盘」时，仅首次登录拉起跳过弹出主窗口，
+    // 仍保持托盘常驻与全局快捷键可用，避免每次开机打断桌面工作。
+    // macOS 13+ 已废弃 openAsHidden，改用 wasOpenedAtLogin 结合本地持久化偏好判定。
+    const openedHidden =
+      process.argv.includes('--hidden') ||
+      (process.platform === 'darwin' &&
+        Boolean(app.getLoginItemSettings().wasOpenedAtLogin) &&
+        Boolean(store.get('autoLaunchOpenAsHidden', false)))
+    if (openedHidden) return
     mainWindow?.show()
   })
 
@@ -1567,14 +1578,17 @@ const TRAY_STATUS_KEY = 'tray-status'
  * 单独的「仅内存」「行情」和旧 pnl_mem 都已下线，读旧配置时归到最近的模式。
  */
 export type TrayTitleMode = 'dual' | 'mem_cpu' | 'net' | 'equity' | 'pnl' | 'none'
+export type TrayMetricKey = 'market' | 'mem_cpu' | 'net'
 
 export interface TrayStatusConfig {
   /** 是否在托盘显示状态 */
   enabled: boolean
   /** 自动刷新间隔，秒 */
   intervalSec: 5 | 10 | 30
-  /** 状态栏标题挂字模式 */
+  /** 兼容旧版单选模式 */
   titleMode: TrayTitleMode
+  /** 新版多选指标列表：可同时勾选内存/CPU + 实时网速 + 账户净值 */
+  metrics: TrayMetricKey[]
   /** 是否在右键菜单中显示行情与收益 */
   showMarketInMenu: boolean
 }
@@ -1583,7 +1597,27 @@ const DEFAULT_TRAY_STATUS: TrayStatusConfig = {
   enabled: true,
   intervalSec: 5,
   titleMode: 'dual',
+  metrics: ['mem_cpu', 'net'],
   showMarketInMenu: true,
+}
+
+const VALID_METRICS: TrayMetricKey[] = ['market', 'mem_cpu', 'net']
+
+function metricsFromTitleMode(mode: TrayTitleMode): TrayMetricKey[] {
+  if (mode === 'dual') return ['market', 'mem_cpu']
+  if (mode === 'mem_cpu') return ['mem_cpu']
+  if (mode === 'net') return ['net']
+  if (mode === 'equity' || mode === 'pnl') return ['market']
+  return []
+}
+
+function normalizeTrayMetrics(raw: unknown, fallbackMode: TrayTitleMode): TrayMetricKey[] {
+  if (!Array.isArray(raw)) return metricsFromTitleMode(fallbackMode)
+  const set = new Set<TrayMetricKey>()
+  for (const item of raw) {
+    if (VALID_METRICS.includes(item as TrayMetricKey)) set.add(item as TrayMetricKey)
+  }
+  return VALID_METRICS.filter((k) => set.has(k))
 }
 
 let trayStatusTimer: ReturnType<typeof setInterval> | null = null
@@ -1609,11 +1643,13 @@ const normalizeTrayTitleMode = (mode: unknown): TrayTitleMode => {
 /** 从 electron-store 读托盘配置，脏数据一律归位默认值，不往上抛 */
 function readTrayStatusConfig(): TrayStatusConfig {
   const raw = store.get(TRAY_STATUS_KEY) as Partial<TrayStatusConfig> | undefined
-  if (!raw || typeof raw !== 'object') return { ...DEFAULT_TRAY_STATUS }
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_TRAY_STATUS, metrics: [...DEFAULT_TRAY_STATUS.metrics] }
+  const titleMode = normalizeTrayTitleMode(raw.titleMode)
   return {
     enabled: raw.enabled !== false,
     intervalSec: raw.intervalSec === 10 || raw.intervalSec === 30 ? raw.intervalSec : 5,
-    titleMode: normalizeTrayTitleMode(raw.titleMode),
+    titleMode,
+    metrics: normalizeTrayMetrics(raw.metrics, titleMode),
     showMarketInMenu: raw.showMarketInMenu !== false,
   }
 }
@@ -1649,15 +1685,24 @@ function navigateToMarketBoard(symbol?: string) {
   mainWindow?.webContents.send('tool:open-request', 'market-board')
 }
 
-/** 托盘右键菜单模板生成：系统内存换行显示，丰富行情与持仓收益，支持快速配置 */
-function buildTrayMenuTemplate(cfg: TrayStatusConfig, memStat?: MemoryQuickStat | null): Electron.MenuItemConstructorOptions[] {
-  const items: Electron.MenuItemConstructorOptions[] = []
+function toggleTrayMetric(key: TrayMetricKey) {
+  const current = readTrayStatusConfig()
+  const has = current.metrics.includes(key)
+  const nextMetrics = has
+    ? current.metrics.filter((k) => k !== key)
+    : VALID_METRICS.filter((k) => k === key || current.metrics.includes(k))
+  saveAndApplyTrayConfig({ metrics: nextMetrics })
+}
 
-  /*
-   * 0. 代理快捷控制：状态行 + 开关 + 出站模式 + TUN/MITM + 策略组节点切换。
-   * 用同步快照构建（菜单渲染不能 await），动作全部转给 electron/proxy 的编排函数。
-   * 失败不弹窗：结果会经状态推送回到界面与托盘标题。
-   */
+/** 托盘右键菜单模板：窗口入口置顶，代理与工具分区分层，避免未运行时铺满灰色禁用项 */
+function buildTrayMenuTemplate(cfg: TrayStatusConfig, memStat?: MemoryQuickStat | null): Electron.MenuItemConstructorOptions[] {
+  const items: Electron.MenuItemConstructorOptions[] = [
+    { label: '显示主窗口', click: () => mainWindow?.show() },
+    { label: '打开草稿纸', click: () => openScratchWindow() },
+    { type: 'separator' },
+  ]
+
+  /* 1. 代理快捷控制：运行中才展开策略组与接管工具，未运行时保持精简 */
   try {
     const snapshot = getTraySnapshot(store)
     items.push(
@@ -1680,36 +1725,31 @@ function buildTrayMenuTemplate(cfg: TrayStatusConfig, memStat?: MemoryQuickStat 
       { type: 'separator' },
     )
   } catch (error) {
-    // 构建失败也不能让整块代理项凭空消失：至少留一行状态 + 打开工作台，
-    // 否则用户只会看到菜单里根本没有代理，不知道发生了什么
     console.error('[tray] proxy menu build failed', error)
     items.push(
-      { label: '代理：状态不可用', enabled: false },
-      { label: '打开代理工作台…', click: () => openToolFromTray('network-proxy') },
+      { label: '网络代理 · 状态不可用', click: () => openToolFromTray('network-proxy') },
       { type: 'separator' },
     )
   }
 
-  /*
-   * 1. 常用工具直达：托盘里点一下直接切到工具页，不用先开主窗口再找。
-   * 这些都是高频入口（用户点名要的）；电脑配置检测带上子工具参数，
-   * 渲染层收到后直接把 sys-suite 定位到「电脑配置检测」再挂载。
-   */
+  /* 2. 常用工具直达：高频 3 项平铺，其余收进「更多工具」子菜单 */
   items.push(
     { label: '笔记', click: () => openToolFromTray('markdown-notes') },
     { label: '智聊', click: () => openToolFromTray('ai-chat') },
     { label: '代码片段', click: () => openToolFromTray('snippets') },
-    { label: '日历', click: () => openToolFromTray('calendar') },
-    { label: '局域网互传', click: () => openToolFromTray('lan-transfer') },
-    // 'sys-suite' 是电脑配置大模块的 id（见 src/types/index.ts 的 computerSuiteId），子工具 sys-inspector
-    { label: '电脑配置检测', click: () => openToolFromTray('sys-suite', 'sys-inspector') },
+    {
+      label: '更多工具',
+      submenu: [
+        { label: '日历', click: () => openToolFromTray('calendar') },
+        { label: '局域网互传', click: () => openToolFromTray('lan-transfer') },
+        { label: '电脑配置检测', click: () => openToolFromTray('sys-suite', 'sys-inspector') },
+        { label: '行情看板', click: () => navigateToMarketBoard() },
+      ],
+    },
     { type: 'separator' },
   )
 
-  /*
-   * 2. 系统概览：压成一行，读得到 CPU / 内存 / 交换就够了。
-   * 以前拆成三行（CPU+内存 / 已用 / Swap）把常用工具全挤到下面，扫一眼都费劲。
-   */
+  /* 3. 系统概览与行情摘要 */
   if (memStat) {
     const usedGB = (memStat.usedBytes / 1024 ** 3).toFixed(1)
     const totalGB = (memStat.totalBytes / 1024 ** 3).toFixed(1)
@@ -1719,49 +1759,47 @@ function buildTrayMenuTemplate(cfg: TrayStatusConfig, memStat?: MemoryQuickStat 
         : ''
     items.push(
       {
-        label: `CPU ${Math.round(memStat.cpuPercent)}% · 内存 ${Math.round(memStat.percent)}%（${usedGB}/${totalGB}G）${swap}`,
+        label: `CPU ${Math.round(memStat.cpuPercent)}%`,
         enabled: false,
       },
-      { type: 'separator' },
+      {
+        label: `内存 ${Math.round(memStat.percent)}%（${usedGB}/${totalGB}G${swap}）`,
+        enabled: false,
+      },
     )
   }
 
-  // 2. 账户资产净值与持仓浮动盈亏（若开启）。只有 ready 的快照才敢写数字，其余写 --。
   if (cfg.showMarketInMenu && trayAccountState !== 'unconfigured') {
     const acc = cachedTrayAccount
     const status = trayAccountStatusText()
     if (status) {
       items.push({ label: `账户: ${status}`, enabled: false })
     }
-
     if (acc) {
       const pnlSign = (acc.unrealisedPnl ?? 0) >= 0 ? '+' : '-'
       const pnlStr = acc.unrealisedPnl == null ? '--' : `${pnlSign}$${Math.abs(acc.unrealisedPnl).toFixed(2)}`
       const equityStr = acc.total == null ? '--' : `$${acc.total.toFixed(2)} USDT`
-
       items.push(
-        { label: `合约资产净值: ${equityStr}`, enabled: false },
-        { label: `持仓浮动盈亏: ${pnlStr} (${trayCloseRate()})`, enabled: false },
+        { label: `合约净值: ${equityStr} · 浮盈: ${pnlStr} (${trayCloseRate()})`, enabled: false },
       )
     }
-
-    // 持仓标的快速入口（如美光、微软、SpaceX）
     if (acc?.openPositions && acc.openPositions.length > 0) {
-      acc.openPositions.slice(0, 5).forEach((pos) => {
-        const sideZh = pos.side === 'short' ? '空' : '多'
-        const posSign = pos.unrealisedPnl >= 0 ? '+' : '-'
-        const posPnlStr = `${posSign}$${Math.abs(pos.unrealisedPnl).toFixed(2)}`
-        const stockName = SYMBOL_NAMES[pos.symbol] || pos.symbol
-        items.push({
-          label: `  ${stockName} (${sideZh}${pos.leverage}x): ${posPnlStr}`,
-          click: () => navigateToMarketBoard(pos.contract),
-        })
+      items.push({
+        label: `当前持仓 (${acc.openPositions.length})`,
+        submenu: acc.openPositions.slice(0, 6).map((pos) => {
+          const sideZh = pos.side === 'short' ? '空' : '多'
+          const posSign = pos.unrealisedPnl >= 0 ? '+' : '-'
+          const posPnlStr = `${posSign}$${Math.abs(pos.unrealisedPnl).toFixed(2)}`
+          const stockName = SYMBOL_NAMES[pos.symbol] || pos.symbol
+          return {
+            label: `${stockName} (${sideZh}${pos.leverage}x): ${posPnlStr}`,
+            click: () => navigateToMarketBoard(pos.contract),
+          }
+        }),
       })
     }
-    items.push({ type: 'separator' })
   }
 
-  // 3. 实时行情速览子菜单
   if (cfg.showMarketInMenu && cachedTrayQuotes.length > 0) {
     const quoteSubmenu: Electron.MenuItemConstructorOptions[] = cachedTrayQuotes.slice(0, 6).map((q) => {
       const up = q.changePercent >= 0
@@ -1772,92 +1810,61 @@ function buildTrayMenuTemplate(cfg: TrayStatusConfig, memStat?: MemoryQuickStat 
       }
     })
     quoteSubmenu.push({ type: 'separator' }, {
-      label: '打开行情看板查看全部...',
+      label: '打开行情看板查看全部…',
       click: () => navigateToMarketBoard(),
     })
-    items.push({
-      label: '实时行情速览',
-      submenu: quoteSubmenu,
-    })
-    items.push({ type: 'separator' })
+    items.push({ label: '实时行情速览', submenu: quoteSubmenu })
   }
 
-  /*
-   * 4. 窗口与其它：常用工具已经直达，这里只留窗口级动作。
-   * 行情看板偶尔看一眼，不必占一行常驻，收进「更多」里。
-   */
-  items.push(
-    { label: '显示 devNotes', click: () => mainWindow?.show() },
-    { label: '打开草稿纸', click: () => openScratchWindow() },
-    {
-      label: '更多',
-      submenu: [{ label: '打开行情看板', click: () => navigateToMarketBoard() }],
-    },
-  )
-
-  // 5. 托盘显示可配置快捷子菜单
+  /* 4. 托盘状态栏显示配置（支持多选组合：内存/CPU + 实时网速 + 账户净值） */
   items.push(
     { type: 'separator' },
     {
-      label: '托盘显示配置',
+      label: '状态栏显示',
       submenu: [
         {
-          label: '状态栏: 两行仪表 (净值 / 浮盈 + 内存 / CPU)',
-          type: 'radio',
-          checked: cfg.titleMode === 'dual',
-          click: () => saveAndApplyTrayConfig({ titleMode: 'dual' }),
+          label: '内存与 CPU',
+          type: 'checkbox',
+          checked: cfg.enabled && cfg.metrics.includes('mem_cpu'),
+          click: () => toggleTrayMetric('mem_cpu'),
         },
         {
-          label: '状态栏: 内存 + CPU (RAM / CPU 上下两行)',
-          type: 'radio',
-          checked: cfg.titleMode === 'mem_cpu',
-          click: () => saveAndApplyTrayConfig({ titleMode: 'mem_cpu' }),
+          label: '实时网速',
+          type: 'checkbox',
+          checked: cfg.enabled && cfg.metrics.includes('net'),
+          click: () => toggleTrayMetric('net'),
         },
         {
-          label: '状态栏: 实时网速 (↑ 上传 / ↓ 下载)',
-          type: 'radio',
-          checked: cfg.titleMode === 'net',
-          click: () => saveAndApplyTrayConfig({ titleMode: 'net' }),
-        },
-        {
-          label: '状态栏: 仅账户总净值 (如 $674)',
-          type: 'radio',
-          checked: cfg.titleMode === 'equity',
-          click: () => saveAndApplyTrayConfig({ titleMode: 'equity' }),
-        },
-        {
-          label: '状态栏: 仅持仓浮盈 (如 -$106)',
-          type: 'radio',
-          checked: cfg.titleMode === 'pnl',
-          click: () => saveAndApplyTrayConfig({ titleMode: 'pnl' }),
-        },
-        {
-          label: '状态栏: 仅显示图标 (不挂文字)',
-          type: 'radio',
-          checked: cfg.titleMode === 'none',
-          click: () => saveAndApplyTrayConfig({ titleMode: 'none' }),
+          label: '账户净值',
+          type: 'checkbox',
+          checked: cfg.enabled && cfg.metrics.includes('market'),
+          click: () => toggleTrayMetric('market'),
         },
         { type: 'separator' },
         {
-          label: '在右键菜单中显示行情与收益',
+          label: '仅显示图标',
+          type: 'checkbox',
+          checked: !cfg.enabled || cfg.metrics.length === 0,
+          click: () => saveAndApplyTrayConfig({ enabled: true, metrics: [] }),
+        },
+        {
+          label: '菜单内显示行情',
           type: 'checkbox',
           checked: cfg.showMarketInMenu,
           click: (menuItem) => saveAndApplyTrayConfig({ showMarketInMenu: menuItem.checked }),
         },
-        { type: 'separator' },
         {
-          // 间隔收成二级：三个 radio 平铺会把菜单撑太长，平时也不常改
-          label: `刷新间隔（当前 ${cfg.intervalSec} 秒）`,
+          label: '刷新频率',
           submenu: [
-            { label: '每 5 秒', type: 'radio', checked: cfg.intervalSec === 5, click: () => saveAndApplyTrayConfig({ intervalSec: 5 }) },
-            { label: '每 10 秒', type: 'radio', checked: cfg.intervalSec === 10, click: () => saveAndApplyTrayConfig({ intervalSec: 10 }) },
-            { label: '每 30 秒', type: 'radio', checked: cfg.intervalSec === 30, click: () => saveAndApplyTrayConfig({ intervalSec: 30 }) },
+            { label: '5 秒', type: 'radio', checked: cfg.intervalSec === 5, click: () => saveAndApplyTrayConfig({ intervalSec: 5 }) },
+            { label: '10 秒', type: 'radio', checked: cfg.intervalSec === 10, click: () => saveAndApplyTrayConfig({ intervalSec: 10 }) },
+            { label: '30 秒', type: 'radio', checked: cfg.intervalSec === 30, click: () => saveAndApplyTrayConfig({ intervalSec: 30 }) },
           ],
         },
       ],
     },
     { type: 'separator' },
-    { label: '退出', click: () => app.quit() },
+    { label: '退出 devNotes', click: () => app.quit() },
   )
 
   return items
@@ -1901,77 +1908,71 @@ let lastTrayBitmapKey = ''
  *   浮盈 +12 │ CPU 35%
  * 账户没配置时只剩 RAM / CPU 一列；加载中/失败保留账户列并挂 --，位置不跳。
  */
-function buildDualColumns(stat?: MemoryQuickStat | null): TrayColumn[] | null {
-  const columns: TrayColumn[] = []
-  /*
-   * 账户列：上「净值」= totalAsset + unrealisedPnl（与看板卡片同一口径），下「浮盈」。
-   * 别用合约 total —— 那是「资产」763，不是估值 658。
-   * 列内必须带标签：之前账户列没 label、排在 RAM 前面，菜单栏上成了「+0 RAM 80%」，
-   * 净值那行的数字还单独挂在图标左侧，读起来像两个模式叠在一起。
-   */
-  if (trayAccountState === 'ready' && cachedTrayAccount) {
-    const acc = cachedTrayAccount
-    const valuation =
-      acc.totalAsset != null && acc.unrealisedPnl != null
-        ? acc.totalAsset + acc.unrealisedPnl
-        : null
-    columns.push([
-      { label: '净值', value: valuation == null ? '--' : formatTrayMoney(valuation, false) },
-      { label: '浮盈', value: acc.unrealisedPnl == null ? '--' : formatTrayMoney(acc.unrealisedPnl, true) },
-    ])
-  } else if (trayAccountState === 'loading' || trayAccountState === 'error') {
-    columns.push([
-      { label: '净值', value: '--' },
-      { label: '浮盈', value: '--' },
-    ])
+function formatTraySpeed(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB/s'
+  const kb = bytes / 1024
+  if (kb < 1024) return `${Math.round(kb)} KB/s`
+  if (kb < 1024 * 1024) {
+    const mb = kb / 1024
+    return `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} MB/s`
   }
-  if (stat) {
+  const gb = kb / (1024 * 1024)
+  return `${gb.toFixed(1)} GB/s`
+}
+
+function getTrayProxyBadge(): TrayProxyBadge {
+  try {
+    const st = getTraySnapshot(store).state
+    if (!st.running) return 'off'
+    if (st.routeMode === 'global') return 'G'
+    if (st.routeMode === 'direct') return 'D'
+    return 'R'
+  } catch {
+    return 'off'
+  }
+}
+
+/** 按用户勾选的 metrics 列表组装多列仪表：可同时包含 净值/浮盈 + RAM/CPU + ↑/↓ 网速 */
+function buildTrayColumns(cfg: TrayStatusConfig, stat?: MemoryQuickStat | null): TrayColumn[] {
+  if (!cfg.enabled) return []
+  const columns: TrayColumn[] = []
+
+  if (cfg.metrics.includes('market')) {
+    if (trayAccountState === 'ready' && cachedTrayAccount) {
+      const acc = cachedTrayAccount
+      const valuation =
+        acc.totalAsset != null && acc.unrealisedPnl != null
+          ? acc.totalAsset + acc.unrealisedPnl
+          : null
+      columns.push([
+        { label: '净值', value: valuation == null ? '--' : formatTrayMoney(valuation, false) },
+        { label: '浮盈', value: acc.unrealisedPnl == null ? '--' : formatTrayMoney(acc.unrealisedPnl, true) },
+      ])
+    } else if (trayAccountState === 'loading' || trayAccountState === 'error') {
+      columns.push([
+        { label: '净值', value: '--' },
+        { label: '浮盈', value: '--' },
+      ])
+    }
+  }
+
+  if (cfg.metrics.includes('mem_cpu') && stat) {
     columns.push([
       { label: 'RAM', value: `${Math.round(stat.percent)}%` },
       { label: 'CPU', value: `${Math.round(stat.cpuPercent)}%` },
     ])
   }
-  return columns.length > 0 ? columns : null
-}
 
-/**
- * 内存 + CPU 的上下两行读数。
- * 不走 setTitle：菜单栏文字只能单行，横排一长串会把相邻菜单项挤走，
- * 用户要的是 RAM 在上、CPU 在下，只能画成位图图标（同仪表模式）。
- */
-function buildMemCpuCells(stat?: MemoryQuickStat | null): TrayCell[] | null {
-  if (!stat) return null
-  return [
-    { label: 'RAM', value: `${Math.round(stat.percent)}%` },
-    { label: 'CPU', value: `${Math.round(stat.cpuPercent)}%` },
-  ]
-}
-
-/** 速率格式：最多两位有效数 + 单位，保证菜单栏位宽稳定（0 也显示，表示代理没流量） */
-function formatTraySpeed(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0'
-  const units = ['B', 'K', 'M', 'G']
-  let value = bytes
-  let i = 0
-  while (value >= 1024 && i < units.length - 1) {
-    value /= 1024
-    i += 1
+  if (cfg.metrics.includes('net')) {
+    const running = getTraySnapshot(store).state.running
+    const speed = running ? getTraySpeed() : { up: 0, down: 0 }
+    columns.push([
+      { label: '', value: formatTraySpeed(speed.up) },
+      { label: '', value: formatTraySpeed(speed.down) },
+    ])
   }
-  return `${i === 0 ? Math.round(value) : value >= 100 ? Math.round(value) : value.toFixed(1)}${units[i]}`
-}
 
-/**
- * 实时网速两行：上「↑ 上传」、下「↓ 下载」。
- * 代理没运行时没有速率可读，返回 null 让托盘回到普通图标（而不是显示 0 误导用户）。
- */
-function buildNetCells(): TrayCell[] | null {
-  const state = getTraySnapshot(store).state
-  if (!state.running) return null
-  const speed = getTraySpeed()
-  return [
-    { label: '↑', value: `${formatTraySpeed(speed.up)}/s` },
-    { label: '↓', value: `${formatTraySpeed(speed.down)}/s` },
-  ]
+  return columns
 }
 
 /** 位图模式一次绘制失败：连续失败到阈值就销毁离屏画布并冷却，冷却后重新尝试 */
@@ -1979,7 +1980,6 @@ function noteTrayBitmapFailure() {
   trayBitmapFailStreak += 1
   if (trayBitmapFailStreak < 6) return
   trayBitmapFailStreak = 0
-  // 冷却 5 分钟：期间每轮都命中上面的分支、不再拉起 painter；之后重新给一次机会
   trayPainterCooldownUntil = Date.now() + 5 * 60_000
   disposeTrayPainter()
 }
@@ -1987,79 +1987,42 @@ function noteTrayBitmapFailure() {
 function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | null) {
   if (!tray) return
 
-  // 1. 托盘文字
+  // 1. macOS 托盘单色模板图标 + 多列指标渲染（即使仅图标模式也走模板图标 + 代理角标 G/R/D）
   if (process.platform === 'darwin') {
-    let title = ''
-    /*
-     * 两行仪表模式 / 内存+CPU 模式：整块文字画成一张模板位图当托盘图标（见 trayDisplay.ts），
-     * 此时不再用 setTitle。切回其他模式要把原图标换回来，否则会卡在文字位图上。
-     */
-    const dualColumns = cfg.enabled && cfg.titleMode === 'dual' ? buildDualColumns(stat) : null
-    const memCpuCells =
-      cfg.enabled && !dualColumns && cfg.titleMode === 'mem_cpu' ? buildMemCpuCells(stat) : null
-    const netCells = cfg.enabled && !dualColumns && !memCpuCells && cfg.titleMode === 'net' ? buildNetCells() : null
-    // 网速模式要主进程常驻一条 /traffic 订阅；其它模式一律关掉，避免后台空转
-    setTraySpeedWanted(cfg.enabled && cfg.titleMode === 'net')
-    /*
-     * 模式一变就把托盘还原成基础图标 + 空标题，下面再按新模式重新画。
-     * 不能只靠「标题变了才 setTitle('')」：切到仅图标/仅净值时标题没变，
-     * 上一层的仪表位图会一直挂着。
-     */
-    if (cfg.titleMode !== lastTrayRenderedMode) {
-      const prevMode = lastTrayRenderedMode
-      lastTrayRenderedMode = cfg.titleMode
+    const proxyBadge = getTrayProxyBadge()
+    const wantsNet = cfg.enabled && cfg.metrics.includes('net')
+    setTraySpeedWanted(wantsNet)
+
+    const columns = buildTrayColumns(cfg, stat)
+    const renderedKey = `${cfg.enabled ? cfg.metrics.join(',') : 'off'}`
+    if (renderedKey !== lastTrayRenderedMode) {
+      lastTrayRenderedMode = renderedKey as TrayTitleMode
       lastTrayTitle = ''
       lastTrayBitmapKey = ''
       trayImagePainted = false
-      // 模式切换是新的开始：失败计数与冷却一并清零，切回位图模式立刻重试
       trayBitmapFailStreak = 0
       trayPainterCooldownUntil = 0
-      if (trayShowsDualImage && trayBaseIcon) {
-        tray.setImage(trayBaseIcon)
-        trayShowsDualImage = false
-      }
       tray.setTitle('')
-      /*
-       * 切离位图模式时把离屏画布窗口销毁：它常驻着一个 Chromium 渲染进程
-       * （40~80MB），只在模式变化这一时刻释放一次，不会每轮刷新销毁重建。
-       */
-      const wasBitmap = prevMode === 'dual' || prevMode === 'mem_cpu' || prevMode === 'net'
-      const isBitmap = cfg.titleMode === 'dual' || cfg.titleMode === 'mem_cpu' || cfg.titleMode === 'net'
-      if (wasBitmap && !isBitmap && cfg.enabled) disposeTrayPainter()
     }
-    /*
-     * 位图模式：数值任何变化都要重画；画失败（离屏合成偶发）也不能记下 key，
-     * 否则同一组读数永远不再尝试，托盘就一直空着。
-     */
-    // 没有可画内容也算一次失败（见 trayBitmapFailStreak 的说明）
-    if (cfg.enabled && (cfg.titleMode === 'dual' || cfg.titleMode === 'mem_cpu') && !dualColumns && !memCpuCells) {
-      noteTrayBitmapFailure()
-    }
-    // net 模式下没有 cells 只代表代理未运行（应显示普通图标），不当作绘制失败
-    const bitmapKey = dualColumns
-      ? `dual:${JSON.stringify(dualColumns)}`
-      : memCpuCells
-        ? `memcpu:${JSON.stringify(memCpuCells)}`
-        : netCells
-          ? `net:${JSON.stringify(netCells)}`
-          : null
-    // 冷却期内不为位图拉起离屏画布：没有读数时叫醒它只会白占内存
-    if (bitmapKey && trayPainterCooldownUntil > Date.now()) {
+
+    const bitmapKey = columns.length > 0
+      ? `cols:${proxyBadge}:${JSON.stringify(columns)}`
+      : `icon:${proxyBadge}`
+
+    if (trayPainterCooldownUntil > Date.now()) {
       lastTrayBitmapKey = ''
-    } else if (bitmapKey && (bitmapKey !== lastTrayBitmapKey || !trayImagePainted)) {
+    } else if (bitmapKey !== lastTrayBitmapKey || !trayImagePainted) {
       const pendingKey = bitmapKey
-      // 离屏栅格化是异步的；用 key 防抖，过期结果丢弃，避免数字跳变时旧图盖新图
       const pendingMode = lastTrayRenderedMode
       lastTrayBitmapKey = pendingKey
-      const render = dualColumns
-        ? renderTrayDual(dualColumns, traySourceIcon ?? trayBaseIcon)
-        : renderTrayStack((memCpuCells ?? netCells)!, traySourceIcon ?? trayBaseIcon)
+      const baseIcon = traySourceIcon ?? trayBaseIcon
+      const render = columns.length > 0
+        ? renderTrayDual(columns, proxyBadge, baseIcon)
+        : renderTrayIcon(proxyBadge, baseIcon)
       void render.then((img) => {
-        // 模式已切走（可能连画布都销毁了）：这张图作废，且不要把旧模式的 key 留在原位
         if (pendingMode !== lastTrayRenderedMode) return
         if (!tray) return
         if (!img) {
-          // 画失败清 key：同一组读数下一轮还要重试，否则托盘一直空着
           if (lastTrayBitmapKey === pendingKey) lastTrayBitmapKey = ''
           noteTrayBitmapFailure()
           return
@@ -2071,50 +2034,10 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
         trayImagePainted = true
       })
     }
-    /*
-     * 只有仪表模式和内存+CPU模式会自己画位图，其它模式的标题在这里生成。
-     * 别用 !dualColumns 兜底：读数没拿到时 dualColumns/memCpuCells 都是 null，
-     * 兜底分支会再 setTitle('85%')，和位图叠成「图标 + 85%」。
-     */
-    if (cfg.enabled && !dualColumns && !memCpuCells) {
-      if (cfg.titleMode === 'pnl' || cfg.titleMode === 'equity') {
-        // 账户模式：未配置不挂字，加载中/失败挂 --，只有真实快照才挂数字
-        const acc = trayAccountState === 'ready' ? cachedTrayAccount : null
-        let accountStr = ''
-        if (trayAccountState === 'loading' || trayAccountState === 'error') {
-          accountStr = '--'
-        } else if (trayAccountState === 'ready') {
-          if (cfg.titleMode === 'equity') {
-            accountStr = acc?.total == null ? '--' : `$${Math.round(acc.total)}`
-          } else if (acc?.unrealisedPnl == null) {
-            accountStr = '--'
-          } else {
-            const p = acc.unrealisedPnl
-            accountStr = `${p >= 0 ? '+' : '-'}$${Math.abs(Math.round(p))}`
-          }
-        }
-        title = accountStr
-      }
-    }
 
-    /*
-     * 位图模式下标题必须为空（tray.setTitle 只挂不带图标的部分，会并排出现）。
-     * net 模式代理未运行时画不出位图（netCells 为 null），此时也归到非位图分支把标题清干净。
-     */
-    const isBitmapMode =
-      cfg.titleMode === 'dual' || cfg.titleMode === 'mem_cpu' || (cfg.titleMode === 'net' && Boolean(netCells))
-    if (cfg.enabled && isBitmapMode) {
-      if (lastTrayTitle !== '') {
-        lastTrayTitle = ''
-        tray.setTitle('')
-      }
-    } else {
-      // 非位图模式：清掉位图 key，切回位图模式时要重新画，不能沿用切走前那张
-      lastTrayBitmapKey = ''
-      if (title !== lastTrayTitle) {
-        lastTrayTitle = title
-        tray.setTitle(title)
-      }
+    if (lastTrayTitle !== '') {
+      lastTrayTitle = ''
+      tray.setTitle('')
     }
   }
 
@@ -2142,7 +2065,7 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
   // 代理状态也进签名：开关代理 / 切模式 / 切节点后菜单必须重绘
   const proxySnap = getTraySnapshot(store)
   const proxySig = `${proxySnap.state.running}_${proxySnap.state.routeMode}_${proxySnap.state.tunActive}_${proxySnap.state.mitmActive}_${proxySnap.state.activeNodeId ?? ''}_${proxySnap.summary.nodes.length}_${proxySnap.summary.profiles.length}`
-  const menuSig = `${Math.round(stat?.percent ?? 0)}_${Math.round(stat?.cpuPercent ?? 0)}_${trayAccountState}_${trayAccountError}_${cachedTrayAccount?.updatedAt ?? 0}_${cachedTrayAccount?.unrealisedPnl ?? '-'}_${cachedTrayAccount?.total ?? '-'}_${cachedTrayAccount?.openPositions?.length ?? '-'}_${cachedTrayQuotes.length}_${cfg.titleMode}_${cfg.showMarketInMenu}_${proxySig}`
+  const menuSig = `${Math.round(stat?.percent ?? 0)}_${Math.round(stat?.cpuPercent ?? 0)}_${trayAccountState}_${trayAccountError}_${cachedTrayAccount?.updatedAt ?? 0}_${cachedTrayAccount?.unrealisedPnl ?? '-'}_${cachedTrayAccount?.total ?? '-'}_${cachedTrayAccount?.openPositions?.length ?? '-'}_${cachedTrayQuotes.length}_${cfg.enabled}_${cfg.metrics.join(',')}_${cfg.showMarketInMenu}_${proxySig}`
   if (menuSig !== lastTrayMenuSignature) {
     lastTrayMenuSignature = menuSig
     tray.setContextMenu(Menu.buildFromTemplate(buildTrayMenuTemplate(cfg, stat)))
@@ -2187,7 +2110,7 @@ function applyTrayStatusPolling() {
    * 主进程的 /traffic 推送约每 1 秒一次，这里固定 1 秒重绘一次即可跟上；
    * 其它模式仍按用户选择的 intervalSec 轮询（内存/账户不需要那么勤）。
    */
-  const periodMs = cfg.titleMode === 'net' ? 1000 : cfg.intervalSec * 1000
+  const periodMs = cfg.metrics.includes('net') ? 1000 : cfg.intervalSec * 1000
   trayStatusTimer = setInterval(() => {
     void updateTrayStatus(cfg)
   }, periodMs)
@@ -2282,14 +2205,17 @@ function refreshTrayAccount(force = false) {
   })
 }
 
+let lastMemSampleAt = 0
+
 async function updateTrayStatus(cfg: TrayStatusConfig) {
   if (!tray) return
+  const now = Date.now()
+  const needsMemRefresh = !lastMemStat || now - lastMemSampleAt >= cfg.intervalSec * 1000
   /*
-   * 网速模式每秒重绘一次，只关心上下行：内存快照（getMemoryQuickStat 要读系统进程表）
-   * 和行情拉取都跟它无关，每秒跑一遍纯属浪费。直接用上一次的内存快照重绘即可，
-   * 内存/账户照旧按 intervalSec 轮询时更新。
+   * 开启实时网速时每秒重绘一次，但内存/CPU 与行情仍按 intervalSec 节流采样，
+   * 避免「内存+CPU + 实时网速」同开时每秒读取一次系统进程表。
    */
-  if (cfg.titleMode === 'net') {
+  if (!needsMemRefresh) {
     renderTrayTitleAndMenu(cfg, lastMemStat)
     return
   }
@@ -2298,9 +2224,10 @@ async function updateTrayStatus(cfg: TrayStatusConfig) {
     const stat = await getMemoryQuickStat()
     if (generation !== trayStatusGeneration) return
     lastMemStat = stat
+    lastMemSampleAt = Date.now()
 
     // 后台定期获取账户收益与行情（每 10 秒至多拉取一次，防止请求过密）
-    if (cfg.showMarketInMenu || cfg.titleMode !== 'mem_cpu') {
+    if (cfg.showMarketInMenu || cfg.metrics.includes('market')) {
       refreshTrayAccount()
       const now = Date.now()
       if (now - lastMarketFetchTime > 10_000) {
@@ -2325,7 +2252,10 @@ async function updateTrayStatus(cfg: TrayStatusConfig) {
 function createTray() {
   const iconDir = path.join(__dirname, '../assets')
   // 只认带透明通道的格式:jpg 无 alpha,会把透明背景渲成不透明
-  const iconFiles = ['icon.png', 'icon.ico']
+  // macOS 优先加载单色透明底模板图，启动瞬间即呈现正确反色，不闪彩色 icon
+  const iconFiles = process.platform === 'darwin'
+    ? ['tray-iconTemplate.png', 'icon.png', 'icon.ico']
+    : ['icon.png', 'icon.ico']
   let icon: Electron.NativeImage | null = null
   
   for (const file of [...iconFiles]) {
@@ -2346,6 +2276,9 @@ function createTray() {
     const trayIcon = process.platform === 'darwin'
       ? icon.resize({ width: 22, height: 22, quality: 'best' })
       : icon.resize({ width: 16, height: 16, quality: 'best' })
+    if (process.platform === 'darwin') {
+      trayIcon.setTemplateImage(true)
+    }
     tray = new Tray(trayIcon)
     trayBaseIcon = trayIcon
   } catch (e) {
@@ -2956,6 +2889,83 @@ function setupIpc() {
   })
 
   /**
+   * 开机自启（Login Item）状态读写。
+   *
+   * 仅 macOS / Windows 支持 Electron 原生 setLoginItemSettings：
+   * - openAtLogin 直接读操作系统真实登录项状态，避免本地存储与「系统设置 → 登录项」脱节；
+   * - openAsHidden 在 store 里留一份镜像，因为部分系统版本 getLoginItemSettings 不回传该位；
+   * - 开发模式下（!app.isPackaged）仍透出 isPackaged 标志，界面据此提醒用户打包安装后生效。
+   */
+  const AUTO_LAUNCH_HIDDEN_KEY = 'autoLaunchOpenAsHidden'
+  const readAutoLaunchStatus = () => {
+    const supported = process.platform === 'darwin' || process.platform === 'win32'
+    if (!supported) {
+      return {
+        supported: false,
+        openAtLogin: false,
+        openAsHidden: false,
+        isPackaged: app.isPackaged,
+      }
+    }
+    try {
+      const settings = app.getLoginItemSettings()
+      return {
+        supported: true,
+        openAtLogin: Boolean(settings.openAtLogin),
+        openAsHidden: Boolean(store.get(AUTO_LAUNCH_HIDDEN_KEY, false)),
+        isPackaged: app.isPackaged,
+      }
+    } catch (err) {
+      return {
+        supported: true,
+        openAtLogin: false,
+        openAsHidden: false,
+        isPackaged: app.isPackaged,
+        error: err instanceof Error ? err.message : String(err),
+      }
+    }
+  }
+
+  ipcMain.handle('auto-launch-get', () => readAutoLaunchStatus())
+
+  ipcMain.handle(
+    'auto-launch-set',
+    (_, payload: { openAtLogin: boolean; openAsHidden?: boolean } | null) => {
+      const supported = process.platform === 'darwin' || process.platform === 'win32'
+      if (!supported) {
+        return {
+          ok: false,
+          ...readAutoLaunchStatus(),
+          error: '当前操作系统暂不支持系统级开机自启',
+        }
+      }
+      const openAtLogin = Boolean(payload?.openAtLogin)
+      const openAsHidden =
+        payload?.openAsHidden !== undefined
+          ? Boolean(payload.openAsHidden)
+          : Boolean(store.get(AUTO_LAUNCH_HIDDEN_KEY, false))
+
+      try {
+        store.set(AUTO_LAUNCH_HIDDEN_KEY, openAsHidden)
+        app.setLoginItemSettings({
+          openAtLogin,
+          ...(process.platform === 'win32'
+            ? { args: openAtLogin && openAsHidden ? ['--hidden'] : [] }
+            : {}),
+        })
+        const next = readAutoLaunchStatus()
+        return { ok: true, ...next }
+      } catch (err) {
+        return {
+          ok: false,
+          ...readAutoLaunchStatus(),
+          error: err instanceof Error ? err.message : String(err),
+        }
+      }
+    }
+  )
+
+  /**
    * 保存快捷键配置并立刻生效。
    *
    * 返回 failed：注册失败的 id 列表。调用方要把这个回显到界面上 ——
@@ -3155,10 +3165,17 @@ function setupIpc() {
   ipcMain.handle('tray-status-get', () => readTrayStatusConfig())
   ipcMain.handle('tray-status-set', (_, cfg: Partial<TrayStatusConfig> | null) => {
     const current = readTrayStatusConfig()
+    const nextTitleMode = cfg?.titleMode ? normalizeTrayTitleMode(cfg.titleMode) : current.titleMode
+    const nextMetrics = Array.isArray(cfg?.metrics)
+      ? normalizeTrayMetrics(cfg.metrics, nextTitleMode)
+      : cfg?.titleMode
+        ? metricsFromTitleMode(nextTitleMode)
+        : current.metrics
     const next: TrayStatusConfig = {
       enabled: cfg?.enabled !== false,
       intervalSec: cfg?.intervalSec === 10 || cfg?.intervalSec === 30 ? cfg.intervalSec : 5,
-      titleMode: cfg?.titleMode ? normalizeTrayTitleMode(cfg.titleMode) : current.titleMode,
+      titleMode: nextTitleMode,
+      metrics: nextMetrics,
       showMarketInMenu: cfg?.showMarketInMenu !== false,
     }
     store.set(TRAY_STATUS_KEY, next)

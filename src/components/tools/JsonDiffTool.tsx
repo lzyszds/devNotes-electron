@@ -16,8 +16,8 @@ import {
 import { useToolHistory } from "../../hooks/useToolHistory";
 import { useHistoryContextMenu } from "../../hooks/useHistoryContextMenu";
 import {
-  BTN,
   BTN_ACTIVE,
+  Button,
   CodeEditor,
   CopyButton,
   Segmented,
@@ -451,34 +451,38 @@ export default function JsonDiffTool() {
       }
       actions={
         <>
-          <button
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => setShowHistory(!showHistory)}
-            className={`${BTN.secondary} ${showHistory ? BTN_ACTIVE : ""}`}
+            className={showHistory ? BTN_ACTIVE : undefined}
           >
             <History size={15} />
             <span>比对历史</span>
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => {
               setLeftInput(rightInput);
               setRightInput(leftInput);
             }}
             disabled={!leftInput && !rightInput}
-            className={BTN.secondary}
           >
             <ArrowLeftRight size={15} />
             <span>交换左右</span>
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="destructive"
+            size="sm"
             onClick={() => {
               setLeftInput("");
               setRightInput("");
             }}
-            className={BTN.danger}
           >
             <Trash2 size={15} />
             <span>清空</span>
-          </button>
+          </Button>
         </>
       }
       scroll={false}

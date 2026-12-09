@@ -157,10 +157,7 @@ export default function StatusShimmerPill({
       onKeyDown={interactive ? onKeyDown : undefined}
     >
       <span className="px-shimmer-in">
-        <span
-          className="px-shimmer-dot"
-          style={{ background: color, boxShadow: busy ? `0 0 8px ${color}88` : 'none' }}
-        />
+        <span className="px-shimmer-dot" />
         <span ref={vpRef} className={cn('px-shimmer-vp', revealed && 'is-revealed')} aria-hidden>
           {layers.map((layer) => (
             <span key={layer.key} className="px-shimmer-tx" data-phase={layer.phase}>

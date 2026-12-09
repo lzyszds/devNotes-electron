@@ -266,13 +266,14 @@ html[data-app-theme="macaron"] .settings-bento-stage .sb-sticker {
   box-shadow: 0 0.5px 0 #d1cfc7;
 }
 
-/* 圆角模型 / 渠道触感芯片（跟随当前主题主色） */
+/* 圆角模型 / 渠道触感芯片（抬升在凹槽底板上，确保边界清晰可辨） */
 .settings-bento-stage .sb-mod-chip {
   height: 30px;
   padding: 0 12px;
   border-radius: 999px;
-  background: var(--sb-well);
-  border: 1.5px solid transparent;
+  background: var(--sb-card);
+  border: 1px solid var(--sb-line);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   font-size: 12px;
   font-weight: 600;
   color: var(--sb-ink-2);
@@ -291,6 +292,18 @@ html[data-app-theme="macaron"] .settings-bento-stage .sb-sticker {
 .settings-bento-stage .sb-mod-chip:hover {
   color: var(--sb-ink);
   border-color: var(--sb-line-strong);
+  box-shadow: 0 2px 6px -2px rgba(15, 23, 42, 0.1);
+}
+
+.settings-bento-stage .sb-mod-chip.border-dashed {
+  border-style: dashed;
+  border-color: var(--sb-line-strong);
+  background: transparent;
+  box-shadow: none;
+}
+
+.settings-bento-stage .sb-mod-chip.border-dashed:hover {
+  background: var(--sb-card);
 }
 
 .settings-bento-stage .sb-mod-chip.is-on {

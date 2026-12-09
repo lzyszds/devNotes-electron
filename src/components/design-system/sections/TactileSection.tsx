@@ -8,24 +8,46 @@
  * 延迟 / 策略卡用的是本地假数据（LatencyState 与代理 store 的形状一致），
  * 不接主进程，也不会因为展示页被打开就去测速。
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Globe, Waypoints } from 'lucide-react'
+import appLogo from '@/assets/logo.png'
 import {
+  AnimatedBreadcrumb,
+  BellAlertButton,
   Button,
+  CharRing,
+  CopyMorphButton,
   CountryFlag,
   DragDropOverlay,
+  DualRangeSlider,
+  ExpandablePanel,
+  FileTransferCard,
+  FilterChips,
+  FloatingDock,
+  FluidCombobox,
+  HoldDestructButton,
+  InertiaWheel,
+  InlineConfirm,
+  InlineEdit,
+  IntentHoverCard,
   LatencyChip,
+  MorphSubmitButton,
+  OdometerStepper,
   PasteField,
-  PolicyGroupBadge,
-  PolicyGroupCard,
-  PolicyNodeCard,
   RegionBadge,
   RollingValue,
+  SegmentedProgress,
+  SkeletonCrossfade,
   SpringSegmented,
+  StarRating,
   StatusShimmerPill,
+  Switch,
+  TactileOtpInput,
   TactileSwitch,
+  TagInput,
   TagLabel,
   ToolbarSearch,
+  UndoToast,
   stripEmoji,
   type DragDropPhase,
   type LatencyState,
@@ -41,12 +63,33 @@ const ITEMS = {
   seg: byKey('spring-segmented'),
   search: byKey('toolbar-search'),
   paste: byKey('paste-field'),
-  group: byKey('policy-group-card'),
-  node: byKey('policy-node-card'),
   latency: byKey('latency-chip'),
   roll: byKey('rolling-value'),
   drop: byKey('drag-drop-overlay'),
   tag: byKey('tag-label'),
+  inlineConfirm: byKey('inline-confirm'),
+  floatingDock: byKey('floating-dock'),
+  expandablePanel: byKey('expandable-panel'),
+  morphSubmit: byKey('morph-submit-button'),
+  undoToast: byKey('undo-toast'),
+  copyMorph: byKey('copy-morph-button'),
+  holdDestruct: byKey('hold-destruct-button'),
+  odometerStepper: byKey('odometer-stepper'),
+  inlineEdit: byKey('inline-edit'),
+  filterChips: byKey('filter-chips'),
+  segmentedProgress: byKey('segmented-progress'),
+  charRing: byKey('char-ring'),
+  animatedBreadcrumb: byKey('animated-breadcrumb'),
+  tagInput: byKey('tag-input'),
+  tactileOtp: byKey('tactile-otp-input'),
+  starRating: byKey('star-rating'),
+  bellAlert: byKey('bell-alert-button'),
+  skeletonCrossfade: byKey('skeleton-crossfade'),
+  intentHoverCard: byKey('intent-hover-card'),
+  inertiaWheel: byKey('inertia-wheel'),
+  dualRangeSlider: byKey('dual-range-slider'),
+  fluidCombobox: byKey('fluid-combobox'),
+  fileTransferCard: byKey('file-transfer-card'),
 }
 
 export default function TactileSection() {
@@ -54,15 +97,36 @@ export default function TactileSection() {
     <DsSection
       id="tactile"
       title="质感控件"
-      hint="弹簧、流光、滚翻手感的控件。页面里用的就是这张卡片里的同一份，不要照样子重写一个。"
+      hint="弹簧、流光、悬浮毛玻璃、粒子微闪与零跳动展开的旗舰原子控件。"
     >
-      <ShimmerDemo item={ITEMS.shimmer} />
+      <MorphSubmitDemo item={ITEMS.morphSubmit} />
+      <CopyMorphDemo item={ITEMS.copyMorph} />
+      <UndoToastDemo item={ITEMS.undoToast} />
+      <HoldDestructDemo item={ITEMS.holdDestruct} />
+      <InlineConfirmDemo item={ITEMS.inlineConfirm} />
+      <OdometerStepperDemo item={ITEMS.odometerStepper} />
+      <InlineEditDemo item={ITEMS.inlineEdit} />
+      <FilterChipsDemo item={ITEMS.filterChips} />
+      <SegmentedProgressDemo item={ITEMS.segmentedProgress} />
+      <CharRingDemo item={ITEMS.charRing} />
+      <AnimatedBreadcrumbDemo item={ITEMS.animatedBreadcrumb} />
+      <TagInputDemo item={ITEMS.tagInput} />
+      <TactileOtpDemo item={ITEMS.tactileOtp} />
+      <StarRatingDemo item={ITEMS.starRating} />
+      <BellAlertDemo item={ITEMS.bellAlert} />
+      <SkeletonCrossfadeDemo item={ITEMS.skeletonCrossfade} />
+      <IntentHoverCardDemo item={ITEMS.intentHoverCard} />
+      <InertiaWheelDemo item={ITEMS.inertiaWheel} />
+      <DualRangeSliderDemo item={ITEMS.dualRangeSlider} />
+      <FluidComboboxDemo item={ITEMS.fluidCombobox} />
+      <FileTransferCardDemo item={ITEMS.fileTransferCard} />
       <PowerDemo item={ITEMS.power} />
+      <FloatingDockDemo item={ITEMS.floatingDock} />
       <SegmentedDemo item={ITEMS.seg} />
+      <ExpandablePanelDemo item={ITEMS.expandablePanel} />
+      <ShimmerDemo item={ITEMS.shimmer} />
       <SearchDemo item={ITEMS.search} />
       <PasteDemo item={ITEMS.paste} />
-      <PolicyGroupDemo item={ITEMS.group} />
-      <PolicyNodeDemo item={ITEMS.node} />
       <LatencyDemo item={ITEMS.latency} />
       <RollDemo item={ITEMS.roll} />
       <DropDemo item={ITEMS.drop} />
@@ -122,32 +186,68 @@ function PowerDemo({ item }: { item: DsComponent }) {
 }
 
 function SegmentedDemo({ item }: { item: DsComponent }) {
-  const [tab, setTab] = useState<'sub' | 'manual'>('sub')
+  const [springTab, setSpringTab] = useState<'summary' | 'detail' | 'history' | 'logs'>('summary')
+  const [liquidTab, setLiquidTab] = useState<'summary' | 'detail' | 'history' | 'logs'>('summary')
   const [view, setView] = useState<'card' | 'row'>('card')
+  const panelText: Record<'summary' | 'detail' | 'history' | 'logs', string> = {
+    summary: '摘要：当前模块的实时状态与核心指标预览。',
+    detail: '详情：完整配置参数与字段说明。',
+    history: '历史：最近 20 次变更与执行记录。',
+    logs: '日志：实时输出流与诊断信息。',
+  }
   return (
     <DsItem
       item={item}
+      stacked
       body={() => (
-        <DsRow label="点击切换，滑块带弹簧过冲">
-          <SpringSegmented
-            ariaLabel="导入模式"
-            value={tab}
-            onChange={setTab}
-            options={[
-              { value: 'sub', label: '订阅链接' },
-              { value: 'manual', label: '配置文本' },
-            ]}
-          />
-          <SpringSegmented
-            ariaLabel="视图"
-            value={view}
-            onChange={setView}
-            options={[
-              { value: 'card', label: '卡片', icon: Waypoints },
-              { value: 'row', label: '列表', icon: Globe },
-            ]}
-          />
-        </DsRow>
+        <div className="flex w-full flex-col gap-4">
+          <DsRow label="1. 弹簧滑移（motion='spring'，默认）">
+            <SpringSegmented
+              ariaLabel="弹簧滑移演示"
+              motion="spring"
+              value={springTab}
+              onChange={setSpringTab}
+              options={[
+                { value: 'summary', label: '摘要' },
+                { value: 'detail', label: '详情' },
+                { value: 'history', label: '历史' },
+                { value: 'logs', label: '日志' },
+              ]}
+            />
+            <SpringSegmented
+              ariaLabel="带图标视图切换"
+              motion="spring"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: 'card', label: '卡片', icon: Waypoints },
+                { value: 'row', label: '列表', icon: Globe },
+              ]}
+            />
+          </DsRow>
+
+          <DsRow label="2. 液态粘滞（motion='liquid'，跨项点击感受液滴拉长收束）" className="w-full">
+            <div className="flex w-full flex-col gap-2.5">
+              <div>
+                <SpringSegmented
+                  ariaLabel="液态粘滞演示"
+                  motion="liquid"
+                  value={liquidTab}
+                  onChange={setLiquidTab}
+                  options={[
+                    { value: 'summary', label: '摘要' },
+                    { value: 'detail', label: '详情' },
+                    { value: 'history', label: '历史' },
+                    { value: 'logs', label: '日志' },
+                  ]}
+                />
+              </div>
+              <div className="rounded-[12px] border border-line-soft bg-sheet/90 px-3.5 py-2.5 text-xs text-ink-2">
+                {panelText[liquidTab]}
+              </div>
+            </div>
+          </DsRow>
+        </div>
       )}
     />
   )
@@ -160,22 +260,29 @@ function SearchDemo({ item }: { item: DsComponent }) {
     <DsItem
       item={item}
       body={() => (
-        <DsRow label="右侧 extra 可塞开关、计数">
-          <ToolbarSearch
-            value={value}
-            onChange={setValue}
-            placeholder="搜索节点名、地区或服务器…"
-            ariaLabel="搜索节点"
-            className="max-w-md"
-          />
-          <ToolbarSearch
-            value={value}
-            onChange={setValue}
-            placeholder="仅看活跃"
-            ariaLabel="仅看活跃"
-            className="max-w-[220px]"
-            extra={<TactileSwitch checked={activeOnly} onChange={setActiveOnly} label="仅看活跃" />}
-          />
+        <DsRow label="标准搜索与右侧 extra（开关 / 计数）" className="w-full">
+          <div className="flex w-full flex-col gap-2.5">
+            <ToolbarSearch
+              value={value}
+              onChange={setValue}
+              placeholder="搜索节点名、地区或服务器…"
+              ariaLabel="搜索节点"
+              className="w-full"
+            />
+            <ToolbarSearch
+              value={value}
+              onChange={setValue}
+              placeholder="仅看活跃节点…"
+              ariaLabel="仅看活跃"
+              className="w-full"
+              extra={
+                <span className="inline-flex shrink-0 items-center gap-1.5 pl-1 text-[11px] text-ink-muted">
+                  <span>仅看活跃</span>
+                  <Switch checked={activeOnly} onChange={setActiveOnly} />
+                </span>
+              }
+            />
+          </div>
         </DsRow>
       )}
     />
@@ -207,120 +314,6 @@ function PasteDemo({ item }: { item: DsComponent }) {
               ariaLabel="配置文本"
               placeholder="粘贴分享链接或配置片段…"
             />
-          </div>
-        </DsRow>
-      )}
-    />
-  )
-}
-
-const GROUP_SAMPLE = [
-  {
-    name: '节点选择',
-    type: '手动选择',
-    selection: '香港 01',
-    latency: { state: 'ok', ms: 42 } as LatencyState,
-    code: 'HK' as const,
-  },
-  {
-    name: '自动测速',
-    type: '自动测速',
-    selection: '日本 03',
-    latency: { state: 'ok', ms: 168 } as LatencyState,
-    code: 'JP' as const,
-  },
-  { name: '流媒体', type: '故障转移', selection: '未选择', latency: { state: 'testing' } as LatencyState },
-]
-
-function PolicyGroupDemo({ item }: { item: DsComponent }) {
-  const [active, setActive] = useState(0)
-  return (
-    <DsItem
-      item={item}
-      body={() => (
-        <DsRow label="点一张切换选中；最后一张是无国旗、走图标" className="w-full">
-          <div className="flex w-full flex-wrap gap-2.5">
-            {GROUP_SAMPLE.map((g, i) => (
-              <PolicyGroupCard
-                key={g.name}
-                name={g.name}
-                typeLabel={g.type}
-                selection={g.selection}
-                latency={g.latency}
-                regionCode={g.code}
-                selected={i === active}
-                onClick={() => setActive(i)}
-              />
-            ))}
-            <PolicyGroupCard
-              name="兜底"
-              typeLabel="回退"
-              selection="自动择优"
-              latency={{ state: 'fail' }}
-              icon={Waypoints}
-              selected={active === 3}
-              onClick={() => setActive(3)}
-            />
-          </div>
-          <span className="flex items-center gap-1.5 text-xs text-ink-muted">
-            <PolicyGroupBadge>AUTO</PolicyGroupBadge>
-            组类型 / 自动择优标记
-          </span>
-        </DsRow>
-      )}
-    />
-  )
-}
-
-const NODE_SAMPLE = [
-  {
-    name: '香港 01 · 专线',
-    protocol: 'hysteria2',
-    server: 'hk01.example.com',
-    port: 443,
-    latency: { state: 'ok', ms: 38 } as LatencyState,
-    code: 'HK',
-  },
-  {
-    name: '新加坡 02',
-    protocol: 'trojan',
-    server: 'sg02.example.com',
-    port: 8443,
-    latency: { state: 'ok', ms: 312 } as LatencyState,
-    code: 'SG',
-  },
-  {
-    name: '美国 05',
-    protocol: 'ss',
-    server: 'us05.example.com',
-    port: 8388,
-    latency: { state: 'fail' } as LatencyState,
-    code: 'US',
-  },
-]
-
-function PolicyNodeDemo({ item }: { item: DsComponent }) {
-  const [active, setActive] = useState(0)
-  return (
-    <DsItem
-      item={item}
-      body={() => (
-        <DsRow label="点卡片选中，点闪电测速（不会顺带选中）" className="w-full">
-          <div className="grid w-full grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
-            {NODE_SAMPLE.map((n, i) => (
-              <PolicyNodeCard
-                key={n.name}
-                name={n.name}
-                protocol={n.protocol}
-                server={n.server}
-                port={n.port}
-                latency={n.latency}
-                regionCode={n.code}
-                selected={i === active}
-                onClick={() => setActive(i)}
-                onTest={() => {}}
-              />
-            ))}
           </div>
         </DsRow>
       )}
@@ -385,6 +378,7 @@ function DropDemo({ item }: { item: DsComponent }) {
   return (
     <DsItem
       item={item}
+      stacked
       body={() => (
         <>
           <DsRow label={`当前：${phase}。真实拖拽时由 DragDropPhase 驱动，这里用按钮切`}>
@@ -418,6 +412,494 @@ function TagDemo({ item }: { item: DsComponent }) {
           <RegionBadge code="JP" />
           <RegionBadge code="US" />
           <span className="font-mono text-xs text-ink-muted">stripEmoji → {stripEmoji(raw)}</span>
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function InlineConfirmDemo({ item }: { item: DsComponent }) {
+  const [count, setCount] = useState(0)
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="点击展开确认药丸，4 秒不操作自动收起">
+          <InlineConfirm label="清空缓存" confirmLabel="确认清空" onConfirm={() => setCount((n) => n + 1)} />
+          <span className="text-xs text-ink-muted">已确认次数：{count}</span>
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function FloatingDockDemo({ item }: { item: DsComponent }) {
+  const [mode, setMode] = useState<'rule' | 'global'>('rule')
+  const [on, setOn] = useState(true)
+  return (
+    <DsItem
+      item={item}
+      stacked
+      body={() => (
+        <DsRow label="底部悬浮毛玻璃控制坞（这里用 inline 形态预览）" className="w-full">
+          <div className="flex w-full items-center justify-center rounded-[16px] border border-line-soft bg-desk/80 px-4 py-6">
+            <FloatingDock placement="inline">
+              <TactileSwitch checked={on} onChange={setOn} label="主开关" />
+              <SpringSegmented
+                ariaLabel="控制坞模式"
+                value={mode}
+                onChange={setMode}
+                options={[
+                  { value: 'rule', label: '规则模式' },
+                  { value: 'global', label: '全局模式' },
+                ]}
+              />
+              <Button size="sm" variant="default">保存改动</Button>
+            </FloatingDock>
+          </div>
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function ExpandablePanelDemo({ item }: { item: DsComponent }) {
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <div className="w-full">
+          <ExpandablePanel title="高级网络参数" meta="DNS · 分流 · 代理端口" defaultOpen>
+            使用 CSS Grid 0fr 到 1fr 的零跳动展开过渡，替代硬切显示隐藏。适合设置页分组、日志详情和渐进披露面板。
+          </ExpandablePanel>
+        </div>
+      )}
+    />
+  )
+}
+
+function MorphSubmitDemo({ item }: { item: DsComponent }) {
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="点击体验：胶囊 -> 圆形加载 -> 翡翠绿勾号">
+          <MorphSubmitButton idleLabel="保存更改" doneLabel="已保存" />
+          <MorphSubmitButton idleLabel="发布版本" doneLabel="已发布" />
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function CopyMorphDemo({ item }: { item: DsComponent }) {
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="点击复制并迸发 6 颗翡翠微闪粒子">
+          <CopyMorphButton value="bun add motion" />
+          <CopyMorphButton value="https://devnotes.local/share/42" label="复制分享链接" mono={false} />
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function UndoToastDemo({ item }: { item: DsComponent }) {
+  const [open, setOpen] = useState(false)
+  const [log, setLog] = useState('尚未触发')
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label={`点击归档后把鼠标移到提示条上可暂停倒计时（${log}）`}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setOpen(false)
+              window.requestAnimationFrame(() => {
+                setOpen(true)
+                setLog('已归档，倒计时中')
+              })
+            }}
+          >
+            归档任务
+          </Button>
+          <UndoToast
+            open={open}
+            message="已归档（悬停暂停）"
+            onUndo={() => setLog('已撤销归档')}
+            onClose={() => setOpen(false)}
+          />
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function HoldDestructDemo({ item }: { item: DsComponent }) {
+  const [count, setCount] = useState(0)
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="按住不放完成充能，提前松手自动回弹">
+          <HoldDestructButton onConfirm={() => setCount((n) => n + 1)} />
+          <span className="text-xs text-ink-muted">已触发：{count} 次</span>
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function OdometerStepperDemo({ item }: { item: DsComponent }) {
+  const [val, setVal] = useState(2)
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="范围 0–9，点到边界会轻微水平抖动">
+          <OdometerStepper value={val} onChange={setVal} min={0} max={9} />
+          <span className="font-mono text-xs text-ink-muted">当前：{val}</span>
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function InlineEditDemo({ item }: { item: DsComponent }) {
+  const [title, setTitle] = useState('devNotes 2.0')
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="点击文字原地编辑，Enter 保存 / Esc 取消">
+          <InlineEdit value={title} onChange={setTitle} />
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function FilterChipsDemo({ item }: { item: DsComponent }) {
+  const [selected, setSelected] = useState<string[]>(['react', 'motion'])
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="多选切换，勾选图标弹簧展开">
+          <FilterChips
+            value={selected}
+            onChange={setSelected}
+            options={[
+              { value: 'react', label: 'React' },
+              { value: 'electron', label: 'Electron' },
+              { value: 'tailwind', label: 'Tailwind' },
+              { value: 'motion', label: 'Motion' },
+            ]}
+          />
+        </DsRow>
+      )}
+    />
+  )
+}
+
+const STEP_LABELS = ['准备依赖', '编译资源', '打包校验', '全部完成']
+
+function SegmentedProgressDemo({ item }: { item: DsComponent }) {
+  const [step, setStep] = useState(2)
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="点击分段或按钮推进阶段" className="w-full">
+          <div className="flex w-full max-w-xs flex-col gap-2.5">
+            <SegmentedProgress
+              total={4}
+              current={step}
+              label={`步骤 ${step}/4 · ${STEP_LABELS[step - 1]}`}
+              onStepClick={setStep}
+            />
+            <div>
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() => setStep((s) => (s >= 4 ? 1 : s + 1))}
+              >
+                推进下一阶段
+              </Button>
+            </div>
+          </div>
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function CharRingDemo({ item }: { item: DsComponent }) {
+  const [text, setText] = useState('冷白毛玻璃')
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="上限 16 字，进度环与余数嵌在框内右端；打满继续按键触发抖动" className="w-full">
+          <CharRing
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            max={16}
+            placeholder="最多输入 16 字…"
+          />
+        </DsRow>
+      )}
+    />
+  )
+}
+
+const CRUMB_POOL = [
+  { id: 'root', label: '工作区' },
+  { id: 'design', label: '组件库' },
+  { id: 'tactile', label: '质感控件' },
+  { id: 'detail', label: '参数面板' },
+]
+
+function AnimatedBreadcrumbDemo({ item }: { item: DsComponent }) {
+  const [depth, setDepth] = useState(3)
+  const items = CRUMB_POOL.slice(0, depth)
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="点上级回退，点按钮进入下一级" className="w-full">
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
+            <AnimatedBreadcrumb items={items} onSelect={(idx) => setDepth(idx + 1)} />
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={depth >= CRUMB_POOL.length}
+              onClick={() => setDepth((d) => Math.min(CRUMB_POOL.length, d + 1))}
+            >
+              进入下级
+            </Button>
+          </div>
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function TagInputDemo({ item }: { item: DsComponent }) {
+  const [tags, setTags] = useState(['Tactile', 'Glass'])
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="回车或逗号添加，退格或点 × 删除" className="w-full">
+          <TagInput value={tags} onChange={setTags} className="max-w-md" />
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function TactileOtpDemo({ item }: { item: DsComponent }) {
+  const [code, setCode] = useState('482')
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label={`支持输入弹跳、粘贴与退格回跳（当前：${code || '空'}）`}>
+          <TactileOtpInput length={6} value={code} onChange={setCode} />
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function StarRatingDemo({ item }: { item: DsComponent }) {
+  const [score, setScore] = useState(4)
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="悬停预览弹簧微倾，点击打分">
+          <StarRating value={score} onChange={setScore} />
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function BellAlertDemo({ item }: { item: DsComponent }) {
+  const [count, setCount] = useState(3)
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="来新消息时钟摆摇铃，点铃铛或已读清空角标">
+          <BellAlertButton count={count} onClick={() => setCount(0)} />
+          <Button variant="outline" size="xs" onClick={() => setCount((c) => c + 1)}>
+            + 来新消息
+          </Button>
+          <Button variant="ghost" size="xs" onClick={() => setCount(0)}>
+            全部已读
+          </Button>
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function SkeletonCrossfadeDemo({ item }: { item: DsComponent }) {
+  const [loaded, setLoaded] = useState(false)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLoaded(true), 1000)
+    return () => window.clearTimeout(timer)
+  }, [])
+
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="点击卡片或按钮重播零偏移模糊交叉淡入">
+          <SkeletonCrossfade loaded={loaded} onToggle={() => setLoaded((v) => !v)}>
+            <img
+              src={appLogo}
+              alt="devNotes"
+              className="h-9 w-9 shrink-0 rounded-full object-cover shadow-xs"
+            />
+            <div className="min-w-0">
+              <div className="truncate text-xs font-semibold text-ink">devNotes Studio</div>
+              <div className="text-[10.5px] text-ink-muted">点击切换加载态</div>
+            </div>
+          </SkeletonCrossfade>
+          <Button variant="outline" size="xs" onClick={() => setLoaded((v) => !v)}>
+            {loaded ? '重播骨架' : '立即完成'}
+          </Button>
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function IntentHoverCardDemo({ item }: { item: DsComponent }) {
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="悬停 180ms 后触发预览浮卡，快速掠过不误触" className="pt-8">
+          <IntentHoverCard
+            trigger={
+              <span className="inline-flex cursor-pointer items-center rounded-lg border border-line bg-sheet px-2.5 py-1 text-xs font-semibold text-ink transition hover:border-line-strong">
+                @devNotes
+              </span>
+            }
+          >
+            <div className="flex items-center gap-2">
+              <img
+                src={appLogo}
+                alt="devNotes"
+                className="h-7 w-7 shrink-0 rounded-lg object-cover shadow-xs"
+              />
+              <div>
+                <div className="text-xs font-semibold text-ink">devNotes</div>
+                <div className="text-[10px] text-ink-muted">Electron · React</div>
+              </div>
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-ink-muted">
+              悬停 180ms 防误触展开，支持端到端加密同步。
+            </p>
+          </IntentHoverCard>
+        </DsRow>
+      )}
+    />
+  )
+}
+
+const WHEEL_FPS = ['30 fps', '60 fps', '90 fps', '120 fps', '144 fps', '240 fps', 'Auto']
+
+function InertiaWheelDemo({ item }: { item: DsComponent }) {
+  const [fps, setFps] = useState('120 fps')
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label={`上下拖拽或滚轮滚动，松手弹簧吸附（当前：${fps}）`}>
+          <InertiaWheel options={WHEEL_FPS} value={fps} onChange={setFps} />
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function DualRangeSliderDemo({ item }: { item: DsComponent }) {
+  const [range, setRange] = useState<[number, number]>([20, 75])
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="拖拽左右手柄弹出实时数值浮标">
+          <DualRangeSlider
+            min={0}
+            max={100}
+            minGap={10}
+            value={range}
+            onChange={setRange}
+            formatLabel={(v) => `¥${v}`}
+          />
+        </DsRow>
+      )}
+    />
+  )
+}
+
+const MODEL_OPTIONS = ['Claude Sonnet', 'DeepSeek V4', 'Gemini Pro', 'GPT-5']
+
+function FluidComboboxDemo({ item }: { item: DsComponent }) {
+  const [model, setModel] = useState('Claude Sonnet')
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label={`聚焦展开模糊浮层并实时过滤（当前：${model}）`} className="pb-16">
+          <FluidCombobox
+            options={MODEL_OPTIONS}
+            value={model}
+            onChange={setModel}
+            placeholder="选择或搜索模型…"
+          />
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function FileTransferCardDemo({ item }: { item: DsComponent }) {
+  const [progress, setProgress] = useState(42)
+  const [paused, setPaused] = useState(false)
+
+  useEffect(() => {
+    if (paused) return
+    const timer = window.setInterval(() => {
+      setProgress((p) => (p >= 100 ? 0 : p + 2))
+    }, 240)
+    return () => window.clearInterval(timer)
+  }, [paused])
+
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="点击右侧按钮可随时暂停或继续传输">
+          <FileTransferCard
+            fileName="devNotes-arm64.dmg"
+            progress={progress}
+            speedText={`${(16 + (progress % 5) * 0.7).toFixed(1)} MB/s`}
+            paused={paused}
+            onTogglePause={() => setPaused((v) => !v)}
+          />
         </DsRow>
       )}
     />

@@ -71,28 +71,28 @@ const DEFAULT_PROFILE: ProxyProfile = {
   policyGroups: [
     {
       id: 'grp-main',
-      tag: '🚀 节点选择',
+      tag: '节点选择',
       type: 'selector',
       members: ALL_NODE_TAGS,
       selected: 'node-jp-01',
     },
     {
       id: 'grp-ai',
-      tag: '🤖 AI 服务',
+      tag: 'AI 服务',
       type: 'selector',
       members: ['node-jp-01', 'node-sg-02', 'node-us-01', 'node-us-02', 'node-uk-01'],
       selected: 'node-us-02',
     },
     {
       id: 'grp-media',
-      tag: '🎬 国际媒体',
+      tag: '国际媒体',
       type: 'selector',
       members: ['node-hk-03', 'node-tw-01', 'node-jp-01', 'node-sg-01', 'node-us-01'],
       selected: 'node-hk-03',
     },
     {
       id: 'grp-auto',
-      tag: '⚡ 自动测速',
+      tag: '自动测速',
       type: 'urltest',
       members: ['node-hk-01', 'node-hk-02', 'node-jp-01', 'node-sg-01'],
       selected: 'node-hk-01',
@@ -102,9 +102,9 @@ const DEFAULT_PROFILE: ProxyProfile = {
     },
   ],
   customRules: [
-    { id: 'r-1', enabled: true, type: 'DOMAIN-SUFFIX', value: 'openai.com', target: '🤖 AI 服务', comment: 'ChatGPT / API' },
-    { id: 'r-2', enabled: true, type: 'DOMAIN-SUFFIX', value: 'anthropic.com', target: '🤖 AI 服务', comment: 'Claude' },
-    { id: 'r-3', enabled: true, type: 'DOMAIN-SUFFIX', value: 'github.com', target: '🚀 节点选择', comment: '代码仓库' },
+    { id: 'r-1', enabled: true, type: 'DOMAIN-SUFFIX', value: 'openai.com', target: 'AI 服务', comment: 'ChatGPT / API' },
+    { id: 'r-2', enabled: true, type: 'DOMAIN-SUFFIX', value: 'anthropic.com', target: 'AI 服务', comment: 'Claude' },
+    { id: 'r-3', enabled: true, type: 'DOMAIN-SUFFIX', value: 'github.com', target: '节点选择', comment: '代码仓库' },
     { id: 'r-4', enabled: true, type: 'PROCESS-NAME', value: 'WeChat', target: 'DIRECT', comment: '微信直连' },
     { id: 'r-5', enabled: false, type: 'DOMAIN-KEYWORD', value: 'doubleclick', target: 'REJECT', comment: '拦截广告追踪' },
   ],
@@ -150,13 +150,13 @@ const WORK_PROFILE: ProxyProfile = {
 }
 
 const INITIAL_CONNECTIONS: ProxyConnection[] = [
-  { id: 'c-1', start: now - 140_000, destination: 'api.anthropic.com:443', host: 'api.anthropic.com', port: 443, network: 'tcp', process: 'Cursor', rule: 'DOMAIN-SUFFIX', rulePayload: 'anthropic.com', chains: ['🤖 AI 服务', '🇺🇸 美国 02 · 圣何塞原生 IP'], upload: 184_320, download: 2_650_112 },
-  { id: 'c-2', start: now - 95_000, destination: 'github.com:443', host: 'github.com', port: 443, network: 'tcp', process: 'git-remote-https', rule: 'DOMAIN-SUFFIX', rulePayload: 'github.com', chains: ['🚀 节点选择', '🇯🇵 日本 01 · 东京 CN2 GIA'], upload: 512_000, download: 4_820_992 },
-  { id: 'c-3', start: now - 62_000, destination: 'rr3---sn-ogueln7s.googlevideo.com:443', host: 'rr3---sn-ogueln7s.googlevideo.com', port: 443, network: 'udp', process: 'Google Chrome', rule: 'RULE-SET', rulePayload: 'geosite-youtube', chains: ['🎬 国际媒体', '🇭🇰 香港 03 · 商宽流媒体'], upload: 98_304, download: 28_412_928 },
-  { id: 'c-4', start: now - 48_000, destination: 'api.openai.com:443', host: 'api.openai.com', port: 443, network: 'tcp', process: 'devNotes', rule: 'DOMAIN-SUFFIX', rulePayload: 'openai.com', chains: ['🤖 AI 服务', '🇺🇸 美国 02 · 圣何塞原生 IP'], upload: 46_080, download: 924_160 },
-  { id: 'c-5', start: now - 30_000, destination: 'registry.npmjs.org:443', host: 'registry.npmjs.org', port: 443, network: 'tcp', process: 'node', rule: 'FINAL', rulePayload: '', chains: ['🚀 节点选择', '🇯🇵 日本 01 · 东京 CN2 GIA'], upload: 14_336, download: 6_144_000 },
+  { id: 'c-1', start: now - 140_000, destination: 'api.anthropic.com:443', host: 'api.anthropic.com', port: 443, network: 'tcp', process: 'Cursor', rule: 'DOMAIN-SUFFIX', rulePayload: 'anthropic.com', chains: ['AI 服务', '🇺🇸 美国 02 · 圣何塞原生 IP'], upload: 184_320, download: 2_650_112 },
+  { id: 'c-2', start: now - 95_000, destination: 'github.com:443', host: 'github.com', port: 443, network: 'tcp', process: 'git-remote-https', rule: 'DOMAIN-SUFFIX', rulePayload: 'github.com', chains: ['节点选择', '🇯🇵 日本 01 · 东京 CN2 GIA'], upload: 512_000, download: 4_820_992 },
+  { id: 'c-3', start: now - 62_000, destination: 'rr3---sn-ogueln7s.googlevideo.com:443', host: 'rr3---sn-ogueln7s.googlevideo.com', port: 443, network: 'udp', process: 'Google Chrome', rule: 'RULE-SET', rulePayload: 'geosite-youtube', chains: ['国际媒体', '🇭🇰 香港 03 · 商宽流媒体'], upload: 98_304, download: 28_412_928 },
+  { id: 'c-4', start: now - 48_000, destination: 'api.openai.com:443', host: 'api.openai.com', port: 443, network: 'tcp', process: 'devNotes', rule: 'DOMAIN-SUFFIX', rulePayload: 'openai.com', chains: ['AI 服务', '🇺🇸 美国 02 · 圣何塞原生 IP'], upload: 46_080, download: 924_160 },
+  { id: 'c-5', start: now - 30_000, destination: 'registry.npmjs.org:443', host: 'registry.npmjs.org', port: 443, network: 'tcp', process: 'node', rule: 'FINAL', rulePayload: '', chains: ['节点选择', '🇯🇵 日本 01 · 东京 CN2 GIA'], upload: 14_336, download: 6_144_000 },
   { id: 'c-6', start: now - 18_000, destination: 'szshort.weixin.qq.com:443', host: 'szshort.weixin.qq.com', port: 443, network: 'tcp', process: 'WeChat', rule: 'PROCESS-NAME', rulePayload: 'WeChat', chains: ['DIRECT'], upload: 24_576, download: 86_016 },
-  { id: 'c-7', start: now - 210_000, destination: 'fonts.gstatic.com:443', host: 'fonts.gstatic.com', port: 443, network: 'tcp', process: 'Google Chrome', rule: 'FINAL', rulePayload: '', chains: ['🚀 节点选择', '🇯🇵 日本 01 · 东京 CN2 GIA'], upload: 4_096, download: 312_320, closedAt: now - 190_000 },
+  { id: 'c-7', start: now - 210_000, destination: 'fonts.gstatic.com:443', host: 'fonts.gstatic.com', port: 443, network: 'tcp', process: 'Google Chrome', rule: 'FINAL', rulePayload: '', chains: ['节点选择', '🇯🇵 日本 01 · 东京 CN2 GIA'], upload: 4_096, download: 312_320, closedAt: now - 190_000 },
 ]
 
 const INITIAL_MITM_SESSIONS: MitmSessionSummary[] = [
@@ -223,7 +223,7 @@ const MITM_DETAILS: Record<string, MitmSessionDetail> = {
 
 const INITIAL_LOGS: CoreLogEntry[] = [
   { t: now - 180_000, level: 'info', message: 'sing-box 1.11.4 started on 127.0.0.1:7891 (mixed)' },
-  { t: now - 178_000, level: 'info', message: 'outbound/selector[🚀 节点选择]: selected 🇯🇵 日本 01 · 东京 CN2 GIA' },
+  { t: now - 178_000, level: 'info', message: 'outbound/selector[ 节点选择]: selected 🇯🇵 日本 01 · 东京 CN2 GIA' },
   { t: now - 150_000, level: 'info', message: 'system proxy enabled: HTTP/SOCKS5 -> 127.0.0.1:7891' },
   { t: now - 120_000, level: 'debug', message: 'dns: resolved api.anthropic.com via foreign DoH in 31ms' },
   { t: now - 60_000, level: 'warn', message: 'outbound/hysteria2[🇭🇰 香港 03]: packet loss 1.2%, pacing adjusted' },
@@ -301,12 +301,15 @@ function activeProfile(): ProxyProfile | undefined {
   return config.profiles.find((p) => p.id === config.activeProfileId) ?? config.profiles[0]
 }
 
+/** 每次订阅建立记一次运行序号，和真机一致：换序号界面就把旧曲线丢掉 */
+let mockRun = 0
+
 function makeSample(t: number, phase: number): TrafficSample {
-  if (!runtime.running) return { t, up: 0, down: 0 }
+  if (!runtime.running) return { t, up: 0, down: 0, run: mockRun }
   const wave = (Math.sin(phase) + 1) * 0.5
   const down = Math.round((320 + wave * 2_400 + Math.random() * 680) * 1024)
   const up = Math.round((48 + wave * 340 + Math.random() * 110) * 1024)
-  return { t, up, down }
+  return { t, up, down, run: mockRun }
 }
 
 function ensureTicker() {
@@ -326,6 +329,7 @@ export function onMockProxyEvent(cb: (event: ProxyPushEvent) => void): () => voi
 
   // 订阅建立后补发一帧历史采样、活跃连接、抓包与日志；用 seededInitialData 防止 StrictMode 双挂载重复追加日志
   const seedTimer = window.setTimeout(() => {
+    mockRun += 1
     const base = Date.now()
     for (let i = 28; i >= 0; i--) {
       cb({ type: 'traffic', sample: makeSample(base - i * 1200, i * 0.35) })
@@ -485,6 +489,10 @@ export function createMockProxyWorkbench(): ProxyWorkbenchApi {
       }
       return results
     },
+    async closeAllConnections() {
+      await delay(180)
+      return true
+    },
     async testRule(input): Promise<RuleMatchResult> {
       await delay(120)
       const profile = activeProfile()
@@ -500,9 +508,9 @@ export function createMockProxyWorkbench(): ProxyWorkbenchApi {
       }
       return {
         rule: 'FINAL',
-        target: '🚀 节点选择',
+        target: '节点选择',
         resolved: '🇯🇵 日本 01 · 东京 CN2 GIA',
-        chain: ['🚀 节点选择', '🇯🇵 日本 01 · 东京 CN2 GIA'],
+        chain: ['节点选择', '🇯🇵 日本 01 · 东京 CN2 GIA'],
       }
     },
     async setLocalPort(port) {

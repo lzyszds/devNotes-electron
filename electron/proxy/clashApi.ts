@@ -30,7 +30,6 @@ const AUTH = { Authorization: `Bearer ${CLASH_API_SECRET}` }
 /** 连接表最多留多少条：和渲染层虚拟列表一致，避免长时间运行内存膨胀 */
 const CONNECTION_RING = 500
 const LOG_RING = 500
-const TRAFFIC_RING = 120
 
 /* ---------------- HTTP ---------------- */
 
@@ -221,6 +220,15 @@ export function getConnections(): ProxyConnection[] {
   return connections.size ? [...connections.values()] : lastSnapshot
 }
 
+/** 核心停了就收尾：全部标 closedAt 并入历史快照，否则下次起来「活跃数」还带着上一次的残留 */
+export function markAllConnectionsClosed(closedAt: number): ProxyConnection[] {
+  for (const [id, item] of connections) {
+    if (!item.closedAt) connections.set(id, { ...item, closedAt })
+  }
+  if (!connections.size) lastSnapshot = lastSnapshot.map((item) => (item.closedAt ? item : { ...item, closedAt }))
+  return getConnections()
+}
+
 export async function closeConnection(id: string): Promise<boolean> {
   const result = await request(`/connections/${encodeURIComponent(id)}`, { method: 'DELETE' })
   if (result !== null) {
@@ -245,11 +253,13 @@ export function clearConnectionHistory(): void {
 
 /* ---------------- 流量 / 日志 ---------------- */
 
-const trafficSamples: TrafficSample[] = []
 const logRing: CoreLogEntry[] = []
 
-export function getTrafficSamples(): TrafficSample[] {
-  return [...trafficSamples]
+/** 每次 startRealtime 加一：界面据此知道两次采样属于不同运行，曲线不能直接连起来 */
+let trafficRun = 0
+
+export function resetTrafficRun(): void {
+  trafficRun += 1
 }
 
 export function getRecentClashLogs(limit = 200): CoreLogEntry[] {
@@ -375,15 +385,13 @@ export function subscribeTraffic(cb: (sample: TrafficSample) => void): Unsubscri
         return undefined
       }
       const seconds = Math.max(0.2, (now - prevAt) / 1000)
-      const up = Math.max(0, Math.round((upTotal - prevUp) / seconds))
-      const down = Math.max(0, Math.round((downTotal - prevDown) / seconds))
+      // 累计量变小只可能是核心重启；截成 0 会把「重启后第一次推送」算成一段假的高速
+      const up = upTotal >= prevUp ? Math.round((upTotal - prevUp) / seconds) : 0
+      const down = downTotal >= prevDown ? Math.round((downTotal - prevDown) / seconds) : 0
       prevUp = upTotal
       prevDown = downTotal
       prevAt = now
-      const sample: TrafficSample = { t: now, up, down }
-      trafficSamples.push(sample)
-      if (trafficSamples.length > TRAFFIC_RING) trafficSamples.splice(0, trafficSamples.length - TRAFFIC_RING)
-      return sample
+      return { t: now, up, down, run: trafficRun } satisfies TrafficSample
     },
     cb,
   )

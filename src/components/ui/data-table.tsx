@@ -127,7 +127,10 @@ export function DataTable<TData>({
   return (
     <div
       ref={scrollRef}
-      className={cn("relative w-full overflow-scroll", className)}
+      className={cn(
+        "relative w-full overflow-auto rounded-[14px] border border-line bg-sheet/95 shadow-tile",
+        className
+      )}
       style={heightStyle}
     >
       <Table
@@ -142,18 +145,18 @@ export function DataTable<TData>({
             : undefined
         }
       >
-        <TableHeader className="sticky top-0 z-10 grid backdrop-blur-3xl [&_tr]:border-b-0">
+        <TableHeader className="sticky top-0 z-10 grid bg-glass-strong/95 backdrop-blur-md [&_tr]:border-b-0">
           {table.getHeaderGroups().map((headerGroup) => (
             <TableRow
               key={headerGroup.id}
-              className="flex w-full border-0 border-b border-border/60 bg-muted/30 hover:bg-muted/30"
+              className="flex w-full border-0 border-b border-line-soft bg-wash/70 hover:bg-wash/70"
             >
               {headerGroup.headers.map((header) => {
                 const size = header.getSize()
                 return (
                   <TableHead
                     key={header.id}
-                    className="flex h-9 items-center border-0 bg-transparent px-2 text-[11px]"
+                    className="flex h-9 items-center border-0 bg-transparent px-3 text-[11px] font-semibold text-ink-muted"
                     style={{
                       width: size,
                       minWidth: size,

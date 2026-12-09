@@ -9,11 +9,17 @@ import {
 } from 'lucide-react'
 import { useToolDirty } from '../../utils/toolDirtyBus'
 import {
-  BTN,
+  Button,
   CopyButton,
-  Segmented,
+  CopyMorphButton,
+  ExpandablePanel,
+  InlineConfirm,
+  Input,
+  OdometerStepper,
+  SpringSegmented,
+  StatTile,
+  StatusShimmerPill,
   ToolActionBar,
-  ToolBadge,
   ToolCard,
   ToolCardHeader,
   ToolEmpty,
@@ -26,13 +32,6 @@ import { useToast } from '../ui/Toast'
 
 /* ==================== 数值模型 ==================== */
 
-/**
- * 一律用 BigInt 存值。
- *
- * JS 的 number 只有 53 位精度，做位运算时又被强制截成 32 位有符号整数 ——
- * 查一个 64 位的寄存器掩码（0xFFFF_FFFF_0000_0000）会被它算成负数。
- * BigInt 没有这两个毛病，而且各大进制之间可以无损互转。
- */
 type IntSize = 8 | 16 | 32 | 64
 
 const SIZE_OPTIONS: { value: string; label: string }[] = [
@@ -50,32 +49,24 @@ const BASES = [
 ] as const
 
 type BaseKey = (typeof BASES)[number]['key']
+type BitOp = 'and' | 'or' | 'xor' | 'not' | 'shl' | 'shr' | 'sar'
 
-/** 各进制的数字字符（大写在输入时归一，展示时也统一大写） */
 const DIGITS = '0123456789abcdef'
 
 function digitsFor(radix: number): string {
   return DIGITS.slice(0, radix)
 }
 
-/** 按位掩码：size 位全 1 */
 function maskOf(size: number): bigint {
   return (1n << BigInt(size)) - 1n
 }
 
-/**
- * 把「用户敲的绝对值 + 符号」折成 size 位的补码表示。
- *
- * 先取模再按有符号解释，所以 0xFF 在 8 位下就是 -1。这样溢出、负号、
- * 超范围输入都有了确定行为，不用在界面上到处弹「数值过大」。
- */
 function toBits(magnitude: bigint, negative: boolean, size: number): bigint {
   const mask = maskOf(size)
   const value = negative ? -magnitude : magnitude
   return value & mask
 }
 
-/** 把补码位模式解释成有符号值 */
 function fromBits(bits: bigint, size: number): bigint {
   const mask = maskOf(size)
   const value = bits & mask
@@ -83,16 +74,12 @@ function fromBits(bits: bigint, size: number): bigint {
   return value >= signBit ? value - mask - 1n : value
 }
 
-/** 按进制渲染，位数不足时左侧补零到整数个字节 */
 function formatValue(value: bigint, radix: number, size: number, group: boolean): string {
   const text = value.toString(radix).toUpperCase()
   const width = size / (radix === 2 ? 1 : radix === 8 ? 3 : radix === 16 ? 4 : 1)
   const padded = radix === 10 ? text : text.padStart(Math.ceil(width), '0')
   if (!group) return padded
-
-  // 十六进制四位一组、二进制四位一组，长位模式靠肉眼数不清
-  if (radix === 16) return padded.replace(/(.{4})(?=.)/g, '$1 ')
-  if (radix === 2) return padded.replace(/(.{4})(?=.)/g, '$1 ')
+  if (radix === 16 || radix === 2) return padded.replace(/(.{4})(?=.)/g, '$1 ')
   return padded
 }
 
@@ -103,14 +90,8 @@ export default function BitwiseTool() {
 
   const [size, setSize] = useState<IntSize>(32)
   const [bits, setBits] = useState<bigint>(() => toBits(255n, false, 32))
-  // 四个进制的输入草稿全是本地 state，切走即丢；动过（不是初始 255）就别让 LRU 淘汰
   useToolDirty('bitwise', bits !== toBits(255n, false, 32))
-  /*
-   * 每个进制各存一份「用户正在敲的字符串」。
-   *
-   * 不能只存一个值再反推出四个输入框的内容 —— 那样输到一半的 "0x" 或 "-"
-   * 会被立刻格式化掉，光标也跟着跳。让输入框保留原文，只在能解析时才更新值。
-   */
+
   const [drafts, setDrafts] = useState<Record<BaseKey, string>>(() => ({
     bin: '11111111',
     oct: '377',
@@ -120,25 +101,23 @@ export default function BitwiseTool() {
 
   const signed = useMemo(() => fromBits(bits, size), [bits, size])
   const isNegative = signed < 0n
-
-  /** 位模式变了，四个输入框一起跟着刷新 */
-  const syncDrafts = useCallback(
-    (nextBits: bigint, nextSize: number) => {
-      const unsigned = nextBits & maskOf(nextSize)
-      setDrafts({
-        bin: formatValue(unsigned, 2, nextSize, true),
-        oct: formatValue(unsigned, 8, nextSize, false),
-        dec: formatValue(unsigned, 10, nextSize, false),
-        hex: formatValue(unsigned, 16, nextSize, true),
-      })
-    },
-    [],
+  const hexCompact = useMemo(
+    () => `0x${(bits & maskOf(size)).toString(16).toUpperCase()}`,
+    [bits, size],
   )
 
-  /** 从某个进制输入框写入新值 */
+  const syncDrafts = useCallback((nextBits: bigint, nextSize: number) => {
+    const unsigned = nextBits & maskOf(nextSize)
+    setDrafts({
+      bin: formatValue(unsigned, 2, nextSize, true),
+      oct: formatValue(unsigned, 8, nextSize, false),
+      dec: formatValue(unsigned, 10, nextSize, false),
+      hex: formatValue(unsigned, 16, nextSize, true),
+    })
+  }, [])
+
   const applyInput = (key: BaseKey, raw: string) => {
     const radix = BASES.find((base) => base.key === key)!.radix
-    // 只留下这一进制认得的字符，顺手兼容用户粘进来的 0x / 0b 前缀和分隔符
     const cleaned = raw
       .replace(/^[-+]/, (m) => m)
       .replace(/^0[xXbBoO]/, '')
@@ -151,7 +130,6 @@ export default function BitwiseTool() {
       cleaned === '+' ||
       !new RegExp(`^[-+]?[${digitsFor(radix).toUpperCase()}]+$`).test(cleaned)
     ) {
-      // 打到一半（只有个负号）或打进了本进制没有的字符：原文留着让用户自己改，不硬吞
       setDrafts((prev) => ({ ...prev, [key]: raw }))
       return
     }
@@ -163,7 +141,6 @@ export default function BitwiseTool() {
     )
     const nextBits = toBits(magnitude, negative, size)
     setBits(nextBits)
-    // 输入框保留用户原文，光标不跳；其余三个框重算
     setDrafts(() => {
       const unsigned = nextBits & maskOf(size)
       return {
@@ -175,45 +152,39 @@ export default function BitwiseTool() {
     })
   }
 
-  /** 切换位宽：位模式按新宽度重新截取，避免 64 位值切到 8 位后还显示原样 */
   const changeSize = (next: IntSize) => {
     setSize(next)
     const narrowed = bits & maskOf(next)
     setBits(narrowed)
     syncDrafts(narrowed, next)
+    setShiftAmount((prev) => Math.min(prev, next))
   }
 
   useEffect(() => {
     syncDrafts(bits, size)
-    // 只在挂载时同步一次；后续同步都由改动方主动调用，免得把用户正在敲的原文盖掉
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   /* ---------------- 位运算 ---------------- */
   const [operand, setOperand] = useState('FF')
-  const [op, setOp] = useState<'and' | 'or' | 'xor' | 'shl' | 'shr' | 'sar'>('and')
+  const [shiftAmount, setShiftAmount] = useState(1)
+  const [op, setOp] = useState<BitOp>('and')
+  const isShift = op === 'shl' || op === 'shr' || op === 'sar'
 
   const applyOp = () => {
-    const isShift = op === 'shl' || op === 'shr' || op === 'sar'
     const mask = maskOf(size)
-    // 位移与按位两个分支各解一个操作数，先各自算好再统一做运算，
-    // 省得在 switch 里再判一次是移位还是位运算
-    let shift = 0n
     let other = 0n
 
-    try {
-      if (isShift) {
-        shift = BigInt(Math.abs(Number(operand.replace(/\D/g, '') || '0')))
-        // 移超过位宽没有意义（结果必然是 0 或全是符号位），夹住免得算出天文数字
-        if (shift > BigInt(size)) shift = BigInt(size)
-      } else {
+    if (!isShift && op !== 'not') {
+      try {
         other = toBits(BigInt(`0x${operand.replace(/[^0-9a-fA-F]/g, '') || '0'}`), false, size)
+      } catch {
+        showToast('十六进制操作数格式不对', 'error')
+        return
       }
-    } catch {
-      showToast('运算数格式不对', 'error')
-      return
     }
 
+    const shift = BigInt(Math.min(size, Math.max(0, shiftAmount)))
     let result: bigint
     switch (op) {
       case 'and':
@@ -225,15 +196,16 @@ export default function BitwiseTool() {
       case 'xor':
         result = bits ^ other
         break
+      case 'not':
+        result = ~bits
+        break
       case 'shl':
         result = (bits << shift) & mask
         break
       case 'shr':
-        // 逻辑右移：空出的高位补 0，先当成无符号数再移
         result = (bits & mask) >> shift
         break
       case 'sar':
-        // 算术右移：保留符号位。BigInt 的 >> 对负数天然就是算术右移
         result = fromBits(bits, size) >> shift
         break
     }
@@ -256,7 +228,7 @@ export default function BitwiseTool() {
     const result = swapped & mask
     setBits(result)
     syncDrafts(result, size)
-    showToast('已按字节翻转', 'default')
+    showToast('已按字节翻转大小端', 'default')
   }
 
   const setPreset = (value: bigint, label: string) => {
@@ -266,53 +238,69 @@ export default function BitwiseTool() {
     showToast(`已载入 ${label}`, 'default')
   }
 
-  /* ---------------- 位标记 ---------------- */
-  const setBit = (index: number) => {
+  /* ---------------- 按字节分组的位标记 ---------------- */
+  const toggleBit = (index: number) => {
     const next = (bits ^ (1n << BigInt(index))) & maskOf(size)
     setBits(next)
     syncDrafts(next, size)
   }
 
-  const bitIndexes = Array.from({ length: size }, (_, i) => size - 1 - i)
+  // 每 8 位（1 字节）编一组，64 位时自动折行排布，绝不溢出撑爆卡片
+  const byteGroups = useMemo(() => {
+    const byteCount = size / 8
+    return Array.from({ length: byteCount }, (_, g) => {
+      const byteIdx = byteCount - 1 - g
+      const startBit = byteIdx * 8 + 7
+      const indices = Array.from({ length: 8 }, (_, k) => startBit - k)
+      return { byteIdx, indices }
+    })
+  }, [size])
 
   return (
     <ToolShell
       icon={Binary}
-      title="进制转换与位运算沙箱"
-      subtitle="2 / 8 / 10 / 16 进制同步换算，位掩码、位移、大小端与 IEEE 754 解析"
+      title="进制转换与位运算"
       badge={
-        <ToolBadge tone={isNegative ? 'amber' : 'emerald'}>
-          {size} 位 · {isNegative ? `有符号 ${signed}` : '正值'}
-        </ToolBadge>
+        <StatusShimmerPill
+          text={`${size} 位 · ${isNegative ? `有符号 ${signed}` : `无符号 ${bits & maskOf(size)}`}`}
+          color={isNegative ? 'var(--cf-ochre)' : 'var(--cf-jade)'}
+        />
       }
       actions={
         <>
           <Tooltip content="按字节翻转大小端">
-            <button onClick={swapEndianness} className={BTN.secondary}>
-              <ArrowLeftRight size={14} />
+            <Button variant="outline" size="sm" onClick={swapEndianness}>
+              <ArrowLeftRight size={13} />
               <span>大小端翻转</span>
-            </button>
+            </Button>
           </Tooltip>
-          <CopyButton value={() => formatValue(bits & maskOf(size), 16, size, false)} label="复制 HEX" />
+          <CopyMorphButton
+            value={hexCompact}
+            label={hexCompact}
+            copiedLabel="已复制 HEX"
+          />
         </>
+      }
+      rail={
+        <div className="flex items-center justify-between gap-3 w-full flex-wrap">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className="text-[11.5px] font-semibold text-ink-muted">数据位宽</span>
+            <SpringSegmented
+              value={String(size)}
+              options={SIZE_OPTIONS}
+              onChange={(value) => changeSize(Number(value) as IntSize)}
+              motion="liquid"
+              size="sm"
+              ariaLabel="选择整数位宽"
+            />
+          </div>
+          <span className="text-[11px] text-ink-muted">
+            超出位宽自动截断，负数按二进制补码表示
+          </span>
+        </div>
       }
     >
       <div className="tool-cascade flex flex-col gap-3.5">
-        {/* 位宽选择 */}
-        <div className="flex items-center gap-3 flex-wrap">
-          <span className="text-[11px] font-semibold text-notion-muted ">
-            数据位宽
-          </span>
-          <Segmented
-            value={String(size)}
-            options={SIZE_OPTIONS}
-            onChange={(value) => changeSize(Number(value) as IntSize)}
-          />
-          <span className="text-[11px] text-notion-faint ">
-            超出位宽的位会被截断，负数按补码表示
-          </span>
-        </div>
-
         {/* 四个进制同步输入 */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {BASES.map((base) => (
@@ -329,90 +317,121 @@ export default function BitwiseTool() {
                 }
               />
               <div className="p-3.5">
-                <input
+                <Input
                   value={drafts[base.key]}
                   onChange={(e) => applyInput(base.key, e.target.value)}
                   spellCheck={false}
-                  className="w-full bg-transparent outline-none font-mono text-[15px] tracking-wide text-notion-ink  placeholder:text-notion-faint "
+                  className="font-mono text-[14.5px] tracking-wide"
                   placeholder={`输入${base.label}`}
+                  aria-label={`${base.label}输入`}
                 />
               </div>
             </ToolCard>
           ))}
         </div>
 
-        {/* 位标记图：点一下翻转该位 */}
+        {/* 位标记图：按字节（8 位）分组，点任意一位即可翻转 */}
         <ToolCard fill={false}>
           <ToolCardHeader
-            title="位标记"
+            title="位标记面板"
             icon={Binary}
-            sublabel="点任意一位即可翻转（从低位到高位，右起第 0 位）"
-            actions={
-              <ToolTag tone="slate">
-                0x{(bits & maskOf(size)).toString(16).toUpperCase()}
-              </ToolTag>
-            }
+            sublabel="点击任意一位翻转 0 / 1（右起第 0 位）"
+            actions={<ToolTag tone="brand">{hexCompact}</ToolTag>}
           />
-          <div className="p-3.5 flex flex-nowrap justify-around">
-            {bitIndexes.map((index) => {
-              const on = ((bits >> BigInt(index)) & 1n) === 1n
-              return (
-                <button
-                  key={index}
-                  type="button"
-                  onClick={() => setBit(index)}
-                  title={`第 ${index} 位`}
-                  className={`group flex shrink-0 flex-col items-center gap-0.5 px-1.5 py-1 rounded-md border transition-colors ${
-                    on
-                      ? 'border-brand-300 bg-brand-50 text-brand-700   '
-                      : 'border-notion-300  text-notion-faint hover:bg-notion-50 '
-                  }`}
-                >
-                  <span className="font-mono text-[11px] font-bold tabular-nums leading-none">
-                    {on ? 1 : 0}
-                  </span>
-                  <span className="text-[9px] tabular-nums leading-none opacity-70">
-                    {index}
-                  </span>
-                </button>
-              )
-            })}
+          <div className="p-3.5 flex flex-wrap gap-3">
+            {byteGroups.map(({ byteIdx, indices }) => (
+              <div
+                key={byteIdx}
+                className="flex flex-col gap-1.5 rounded-[11px] border border-line-soft bg-wash/70 p-2"
+              >
+                <span className="text-[10px] font-mono font-semibold text-ink-muted px-0.5">
+                  Byte {byteIdx}（bit {byteIdx * 8 + 7}..{byteIdx * 8}）
+                </span>
+                <div className="grid grid-cols-8 gap-1">
+                  {indices.map((index) => {
+                    const on = ((bits >> BigInt(index)) & 1n) === 1n
+                    return (
+                      <button
+                        key={index}
+                        type="button"
+                        onClick={() => toggleBit(index)}
+                        title={`第 ${index} 位（当前 ${on ? 1 : 0}）`}
+                        className={`flex flex-col items-center justify-center w-7 h-9 rounded-[7px] border transition-all duration-150 active:scale-90 cursor-pointer ${
+                          on
+                            ? 'border-cobalt bg-cobalt text-white shadow-xs'
+                            : 'border-line bg-sheet text-ink-muted hover:border-cobalt/50 hover:text-ink'
+                        }`}
+                      >
+                        <span className="font-mono text-[12px] font-bold tabular-nums leading-none">
+                          {on ? 1 : 0}
+                        </span>
+                        <span className="text-[8.5px] font-mono tabular-nums leading-none mt-1 opacity-75">
+                          {index}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </ToolCard>
 
-        {/* 位运算 */}
+        {/* 位运算沙箱 */}
         <ToolCard fill={false}>
-          <ToolCardHeader title="位运算沙箱" icon={Calculator} sublabel="在当前值上继续运算" />
+          <ToolCardHeader title="位运算沙箱" icon={Calculator} sublabel="在当前值上执行按位与移位运算" />
           <div className="p-3.5 flex flex-col gap-3">
-            <div className="flex items-center gap-2 flex-wrap">
-              <Segmented
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <SpringSegmented
                 value={op}
+                motion="liquid"
+                size="sm"
+                ariaLabel="选择位运算符"
                 options={[
                   { value: 'and', label: 'AND' },
                   { value: 'or', label: 'OR' },
                   { value: 'xor', label: 'XOR' },
+                  { value: 'not', label: 'NOT ~' },
                   { value: 'shl', label: '<<' },
                   { value: 'shr', label: '>>' },
                   { value: 'sar', label: '算术 >>' },
                 ]}
-                onChange={(value) => setOp(value as typeof op)}
+                onChange={(value) => setOp(value as BitOp)}
               />
-              <input
-                value={operand}
-                onChange={(e) => setOperand(e.target.value)}
-                spellCheck={false}
-                placeholder={op === 'shl' || op === 'shr' || op === 'sar' ? '位移位数' : '十六进制操作数'}
-                className="flex-1 min-w-[160px] h-8 px-3 rounded-[10px] border border-notion-300  bg-white  font-mono text-xs outline-none focus:border-brand-400  transition-colors text-notion-ink "
-              />
-              <button onClick={applyOp} className={BTN.primary}>
-                <Zap size={14} />
+
+              {isShift ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-ink-muted">移位</span>
+                  <OdometerStepper
+                    value={shiftAmount}
+                    onChange={setShiftAmount}
+                    min={0}
+                    max={size}
+                    ariaLabel="位移位数"
+                  />
+                  <span className="text-xs text-ink-muted">位</span>
+                </div>
+              ) : op === 'not' ? (
+                <span className="text-xs text-ink-muted">按位取反无需操作数</span>
+              ) : (
+                <Input
+                  value={operand}
+                  onChange={(e) => setOperand(e.target.value)}
+                  spellCheck={false}
+                  placeholder="十六进制操作数（如 FF）"
+                  aria-label="十六进制操作数"
+                  className="flex-1 min-w-[160px] max-w-[260px] font-mono text-xs"
+                />
+              )}
+
+              <Button variant="default" size="sm" onClick={applyOp}>
+                <Zap size={13} />
                 <span>执行</span>
-              </button>
+              </Button>
             </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[11px] font-semibold text-notion-faint ">
-                常用掩码
-              </span>
+
+            <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-line-soft">
+              <span className="text-[11px] font-semibold text-ink-muted mr-1">常用掩码</span>
               {[
                 { label: '全 1', value: maskOf(size) },
                 { label: '0x0F', value: 0x0fn },
@@ -422,33 +441,33 @@ export default function BitwiseTool() {
                 { label: '0xAAAA', value: 0xaaaan },
                 { label: '1 << 31', value: 1n << 31n },
               ].map((preset) => (
-                <button
+                <Button
                   key={preset.label}
-                  type="button"
+                  variant="secondary"
+                  size="xs"
                   onClick={() => setPreset(preset.value, preset.label)}
-                  className="h-6 px-2 rounded-md border border-notion-300  text-[11px] font-mono text-notion-muted  hover:border-brand-300 hover:text-brand-600  transition-colors"
+                  className="font-mono"
                 >
                   {preset.label}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
         </ToolCard>
 
-        {/* IEEE 754 */}
+        {/* IEEE 754 浮点数解析（零跳动折叠面板，默认展开） */}
         <Ieee754Panel />
 
-        <ToolActionBar info="所有换算都在本机完成：位模式用 BigInt 表示，不受 JS 双精度 53 位限制">
-          <button
-            onClick={() => {
+        <ToolActionBar info="所有换算都在本机完成：位模式用 BigInt 表示，不受 JS 53 位双精度限制">
+          <InlineConfirm
+            label="清零"
+            confirmLabel="确认清零"
+            onConfirm={() => {
               const next = 0n
               setBits(next)
               syncDrafts(next, size)
             }}
-            className={BTN.secondary}
-          >
-            清零
-          </button>
+          />
         </ToolActionBar>
       </div>
     </ToolShell>
@@ -459,15 +478,10 @@ export default function BitwiseTool() {
 
 type FloatPrecision = '32' | '64'
 
-/**
- * 手工按位拆解 IEEE 754。
- *
- * 不用 DataView 代劳：这里要的正是「符号位 / 阶码 / 尾数各是什么」，
- * DataView 只能给出数值本身，拆位还得自己来。而且拆位后能把每一段
- * 单独高亮出来，比一串二进制串好读得多。
- */
 function decodeFloat(text: string, precision: FloatPrecision) {
-  const value = Number(text)
+  const trimmed = text.trim()
+  if (!trimmed) return null
+  const value = Number(trimmed)
   if (!Number.isFinite(value)) return null
 
   const totalBits = precision === '32' ? 32 : 64
@@ -480,8 +494,6 @@ function decodeFloat(text: string, precision: FloatPrecision) {
   if (precision === '32') view.setFloat32(0, value, false)
   else view.setFloat64(0, value, false)
 
-  // 取成二进制串，再按 1 / 8 / 23（或 1 / 11 / 52）切开。
-  // setFloat32 只写前 4 字节，所以按精度读对应的字节数即可
   const byteCount = totalBits / 8
   const raw = Array.from({ length: byteCount }, (_, i) =>
     view.getUint8(i).toString(2).padStart(8, '0'),
@@ -506,7 +518,6 @@ function decodeFloat(text: string, precision: FloatPrecision) {
     mantissa,
     raw,
     exponentValue,
-    /** 实际参与计算的阶：规格化数是 阶码 - 偏移量，非规格化数固定为 1 - 偏移量 */
     unbiased: isSubnormal ? 1 - bias : exponentValue - bias,
     isSubnormal,
     isSpecial,
@@ -519,56 +530,64 @@ function Ieee754Panel() {
   const [precision, setPrecision] = useState<FloatPrecision>('32')
 
   const decoded = useMemo(() => decodeFloat(text, precision), [text, precision])
+  const formattedRaw = decoded ? (decoded.raw.match(/.{8}/g)?.join(' ') ?? decoded.raw) : ''
+  const hexValue = decoded ? `0x${BigInt(`0b${decoded.raw}`).toString(16).toUpperCase()}` : ''
 
   return (
-    <ToolCard fill={false}>
-      <ToolCardHeader
-        title="IEEE 754 浮点数解析"
-        icon={Sigma}
-        sublabel="调音视频、抠二进制协议时的照妖镜"
-        actions={
-          <Segmented
+    <ExpandablePanel
+      title="IEEE 754 浮点数二进制解析"
+      meta={precision === '32' ? 'float32' : 'float64'}
+      defaultOpen
+    >
+      <div className="flex flex-col gap-3 pt-1">
+        <div className="flex items-center justify-between gap-2.5 flex-wrap">
+          <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+            <Input
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              spellCheck={false}
+              placeholder="输入一个浮点数，如 0.1 / -3.14 / 1e-40"
+              aria-label="IEEE 754 浮点输入"
+              className="flex-1 font-mono text-[13px]"
+            />
+            {decoded && (
+              <ToolTag tone="brand">存储值 {String(decoded.value)}</ToolTag>
+            )}
+          </div>
+
+          <SpringSegmented
             value={precision}
+            motion="liquid"
+            size="sm"
+            ariaLabel="浮点精度选择"
             options={[
               { value: '32', label: '单精度 float' },
               { value: '64', label: '双精度 double' },
             ]}
             onChange={(value) => setPrecision(value as FloatPrecision)}
           />
-        }
-      />
-
-      <div className="p-3.5 flex flex-col gap-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            spellCheck={false}
-            placeholder="输入一个浮点数，如 0.1 / -3.14 / 1e-40"
-            className="flex-1 min-w-[200px] h-9 px-3 rounded-[10px] border border-notion-300  bg-white  font-mono text-[13px] outline-none focus:border-brand-400  transition-colors text-notion-ink "
-          />
-          {decoded && (
-            <ToolTag tone="brand">
-              实际存储值 {String(decoded.value)}
-            </ToolTag>
-          )}
         </div>
 
         {!decoded ? (
           <ToolEmpty
             icon={Sigma}
-            title="还看不出结果"
-            hint="请输入一个有限浮点数；NaN 与 Infinity 也可以试着输进来看看"
+            title="等待输入有限浮点数"
+            hint="输入如 0.1、-3.14 或 1e-40，立即拆解符号位、阶码与尾数"
           />
         ) : (
           <>
-            {/* 符号位 / 阶码 / 尾数三段分色 */}
+            {/* 符号位 / 阶码 / 尾数三段语义分色 */}
             <div className="flex flex-wrap gap-2">
-              <FieldBlock label="符号位 S" bits={decoded.sign} tone="rose" hint={decoded.sign === '1' ? '负数' : '正数'} />
+              <FieldBlock
+                label="符号位 S"
+                bits={decoded.sign}
+                tone="danger"
+                hint={decoded.sign === '1' ? '负数' : '正数'}
+              />
               <FieldBlock
                 label={`阶码 E（${decoded.exponentBits} 位）`}
                 bits={decoded.exponent}
-                tone="amber"
+                tone="ochre"
                 hint={
                   decoded.isSpecial
                     ? '全 1：NaN / Infinity'
@@ -578,44 +597,44 @@ function Ieee754Panel() {
               <FieldBlock
                 label={`尾数 M（${decoded.mantissaBits} 位）`}
                 bits={decoded.mantissa}
-                tone="brand"
+                tone="cobalt"
                 hint={decoded.isSubnormal ? '阶码为 0：非规格化数' : '隐含整数位 1'}
               />
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <span className="text-[11px] font-semibold text-notion-faint ">
-                完整位模式（{decoded.totalBits} 位）
-              </span>
-              <div className="font-mono text-[12px] leading-6 break-all select-text text-[#2F2F2E]  bg-notion-50  rounded-lg px-3 py-2 border border-[#E6E6E3]/70 ">
-                {/*
-                  split/join 而不是 replace：替换串里的 $1 是反向引用的占位符，
-                  用 '$1 ' 当替换串会把分组匹配结果替换成字面量 "$1"。
-                */}
-                {decoded.raw.match(/.{8}/g)?.join(' ') ?? decoded.raw}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-ink-muted">
+                  完整位模式（{decoded.totalBits} 位）
+                </span>
+                <CopyMorphButton
+                  value={formattedRaw}
+                  label="复制位串"
+                  copiedLabel="已复制"
+                  mono={false}
+                />
+              </div>
+              <div className="font-mono text-[12px] leading-6 break-all select-text text-ink bg-wash rounded-[9px] px-3 py-2 border border-line">
+                {formattedRaw}
               </div>
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-              <MiniStat label="十六进制" value={`0x${BigInt(`0b${decoded.raw}`).toString(16).toUpperCase()}`} />
-              <MiniStat label="偏移量 Bias" value={String(decoded.bias)} />
-              <MiniStat label="精度" value={precision === '32' ? '约 7 位十进制有效数字' : '约 15~17 位'} />
-              <MiniStat
-                label="最小非零"
-                value={precision === '32' ? '≈1.4e-45' : '≈4.9e-324'}
-              />
+              <StatTile label="十六进制" value={hexValue} tone="brand" />
+              <StatTile label="偏移量 Bias" value={String(decoded.bias)} />
+              <StatTile label="有效精度" value={precision === '32' ? '约 7 位' : '约 15~17 位'} />
+              <StatTile label="最小非零" value={precision === '32' ? '≈1.4e-45' : '≈4.9e-324'} />
             </div>
 
             {decoded.isSubnormal && !decoded.isZero && (
               <ToolNotice tone="warn" icon={Sigma}>
-                这是非规格化（subnormal）数：阶码全 0，尾数不再隐含整数位 1，
-                精度会明显下降。0.1 这类值的舍入误差正是从这儿来的。
+                这是非规格化（subnormal）数：阶码全 0，尾数不再隐含整数位 1，精度会明显下降。
               </ToolNotice>
             )}
           </>
         )}
       </div>
-    </ToolCard>
+    </ExpandablePanel>
   )
 }
 
@@ -628,33 +647,22 @@ function FieldBlock({
 }: {
   label: string
   bits: string
-  tone: 'rose' | 'amber' | 'brand'
+  tone: 'danger' | 'ochre' | 'cobalt'
   hint: string
 }) {
   const tones = {
-    rose: 'border-rose-200/70 bg-rose-50/60  ',
-    amber: 'border-amber-200/70 bg-amber-50/60  ',
-    brand: 'border-brand-200/70 bg-brand-50/60  ',
+    danger: 'border-danger/25 bg-danger-wash',
+    ochre: 'border-ochre/25 bg-ochre-wash',
+    cobalt: 'border-cobalt/25 bg-cobalt-wash',
   } as const
 
   return (
-    <div className={`flex-1 min-w-[180px] rounded-xl border px-3 py-2 ${tones[tone]}`}>
-      <p className="text-[11px] font-semibold text-notion-muted ">{label}</p>
-      <p className="font-mono text-[13px] font-bold break-all mt-0.5 text-notion-ink ">
+    <div className={`flex-1 min-w-[180px] rounded-[11px] border px-3 py-2 ${tones[tone]}`}>
+      <p className="text-[11px] font-semibold text-ink-muted">{label}</p>
+      <p className="font-mono text-[13px] font-bold break-all mt-0.5 text-ink">
         {bits}
       </p>
-      <p className="text-[10px] mt-1 text-notion-muted ">{hint}</p>
-    </div>
-  )
-}
-
-function MiniStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg border border-[#E6E6E3]/70  px-2.5 py-2">
-      <p className="text-[10px] text-notion-faint ">{label}</p>
-      <p className="font-mono text-[12px] font-semibold text-notion-ink  break-all mt-0.5">
-        {value}
-      </p>
+      <p className="text-[10.5px] mt-1 text-ink-muted">{hint}</p>
     </div>
   )
 }

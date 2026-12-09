@@ -12,8 +12,9 @@ import {
   Terminal,
 } from 'lucide-react'
 import {
-  BTN,
+  Button,
   CopyButton,
+  Input,
   META,
   ToolActionBar,
   ToolBadge,
@@ -188,14 +189,15 @@ export default function PortKillerTool() {
       actions={
         <div className="flex items-center gap-1.5">
           <Tooltip content="重新扫描全部端口">
-            <button
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => void scan(ports)}
               disabled={isScanning}
-              className={BTN.secondary}
             >
               <RefreshCw size={14} className={isScanning ? 'animate-spin' : ''} />
               <span>重新扫描</span>
-            </button>
+            </Button>
           </Tooltip>
         </div>
       }
@@ -212,18 +214,18 @@ export default function PortKillerTool() {
             sublabel="点一下直接查；带点的端口正在被占用"
             actions={
               <div className="flex items-center gap-1.5">
-                <input
+                <Input
                   value={customPort}
                   onChange={(e) => setCustomPort(e.target.value.replace(/\D/g, ''))}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') addCustomPort()
                   }}
                   placeholder="自定义端口"
-                  className="w-24 h-7 px-2 rounded-lg border border-notion-300  bg-white  font-mono text-[11px] outline-none focus:border-brand-400  transition-colors text-notion-ink "
+                  className="w-24 h-7 px-2 font-mono text-[11px]"
                 />
-                <button onClick={addCustomPort} className={BTN.secondary}>
+                <Button variant="outline" size="xs" onClick={addCustomPort}>
                   添加
-                </button>
+                </Button>
               </div>
             }
           />
@@ -331,15 +333,15 @@ export default function PortKillerTool() {
                           />
                         </span>
                       </Tooltip>
-                      <button
-                        type="button"
+                      <Button
+                        variant="destructive"
+                        size="sm"
                         disabled={listener.self || busy}
                         onClick={() => setPendingKill(listener)}
-                        className={BTN.danger}
                       >
                         <Skull size={13} />
                         <span>{busy ? '终止中…' : '强杀'}</span>
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 )
@@ -359,10 +361,10 @@ export default function PortKillerTool() {
             </>
           }
         >
-          <button onClick={() => void scan(ports)} disabled={isScanning} className={BTN.secondary}>
+          <Button variant="outline" size="sm" onClick={() => void scan(ports)} disabled={isScanning}>
             <Play size={14} />
             <span>全部重扫</span>
-          </button>
+          </Button>
         </ToolActionBar>
       </div>
 
@@ -396,9 +398,9 @@ export default function PortKillerTool() {
             </div>
 
             <div className="flex items-center justify-end gap-2 px-5 py-4">
-              <button onClick={() => setPendingKill(null)} className={BTN.secondary}>
+              <Button variant="outline" size="sm" onClick={() => setPendingKill(null)}>
                 取消
-              </button>
+              </Button>
               <button
                 onClick={() => void kill(pendingKill)}
                 className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-[10px] bg-rose-600 text-xs font-semibold text-white transition-all duration-150 hover:bg-rose-700 active:scale-[0.98]"

@@ -8,12 +8,13 @@
  */
 
 import { useEffect, useMemo, useState, type FC } from 'react'
-import { Check, ChevronDown, Search } from 'lucide-react'
+import { Check, ChevronDown } from 'lucide-react'
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from '../../ui/shadcn/popover'
+  ToolbarSearch,
+} from '../../ui'
 import {
   aiPickerChannels,
   getCachedAiChannel,
@@ -89,14 +90,13 @@ export const ModelPicker: FC = () => {
         sideOffset={8}
         className="flex w-72 flex-col overflow-hidden p-0"
       >
-        <div className="flex items-center gap-2 border-b border-line bg-glass-fill px-3 py-2">
-          <Search size={12} className="shrink-0 text-faint" />
-          <input
-            autoFocus
+        <div className="border-b border-line bg-glass-fill p-2">
+          <ToolbarSearch
             value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
+            onChange={setKeyword}
             placeholder="搜索模型或渠道…"
-            className="w-full bg-transparent text-xs text-ink outline-none placeholder:text-faint"
+            ariaLabel="搜索模型或渠道"
+            className="h-7 w-full"
           />
         </div>
 

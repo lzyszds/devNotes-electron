@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { Plus, Search, X } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { Input } from "../ui"
 
 /*
  * 全站统一二级/三级侧栏骨架（WorkspaceSidebar）：
@@ -139,12 +140,12 @@ export function WorkspaceSearchInput({
   return (
     <div className={cn("relative flex-1 flex items-center min-w-0", className)}>
       <Search className="w-3 h-3 text-faint absolute left-2 pointer-events-none" />
-      <input
+      <Input
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full pl-6 pr-5 h-7 text-xs bg-white/70 hover:bg-white rounded-full outline-none text-ink placeholder-faint focus:ring-2 focus:ring-cobalt/20 border border-line transition-all"
+        className="w-full pl-6 pr-5 h-7 text-xs bg-white/70 hover:bg-white rounded-full"
       />
       {value && (
         <button

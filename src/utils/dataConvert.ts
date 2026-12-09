@@ -108,7 +108,17 @@ function parseEnv(text: string): Value {
     const match = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(.*)$/.exec(line)
     if (!match) throw new Error(`无法解析这一行：${line}`)
     let value = match[2]
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+    if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
+      // 与 stringifyEnv 的双引号转义对称，避免往返一次多出一层反斜杠
+      value = value
+        .slice(1, -1)
+        .replace(/\\(["\\nrt])/g, (_, ch: string) => {
+          if (ch === 'n') return '\n'
+          if (ch === 'r') return '\r'
+          if (ch === 't') return '\t'
+          return ch
+        })
+    } else if (value.startsWith("'") && value.endsWith("'") && value.length >= 2) {
       value = value.slice(1, -1)
     } else {
       // 未加引号时去掉行尾注释（前面有空格的 #）
@@ -213,10 +223,59 @@ export function guessFormat(text: string): DataFormat | null {
       // 不是合法 JSON，继续往下猜
     }
   }
-  if (/^[\w.-]+=[^\n&]*(&[\w.-]+=[^\n&]*)+$/.test(t)) return 'query'
-  if (/^[A-Za-z_][A-Za-z0-9_.-]*=/m.test(t) && !/[{:]\s/.test(t.split('\n')[0] ?? '')) return 'env'
-  if (/^\s*\[[^\]]+\]\s*$/m.test(t) || /^[\w.-]+\s*=\s*.+$/m.test(t)) return 'toml'
-  if (/^[\w-]+\s*:\s*/m.test(t)) return 'yaml'
-  if (t.includes(',') && t.split('\n').length > 1) return 'csv'
+  // 单行且带 & 的 k=v 串优先判为 URL Query
+  if (!t.includes('\n') && /^[\w.%+-]+=[^&\n]*(&[\w.%+-]+=[^&\n]*)+$/.test(t)) return 'query'
+
+  const lines = t
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('#'))
+
+  // TOML 特征：包含 [section] 节头，或等号两侧带空格 / 右侧是数组/布尔/带引号字符串且能被 TOML 解析
+  if (
+    /^\s*\[[^\]]+\]\s*$/m.test(t) ||
+    lines.some((l) => /^[A-Za-z0-9_.-]+\s+=\s+/.test(l))
+  ) {
+    try {
+      parseToml(t)
+      return 'toml'
+    } catch {
+      // 解析失败则回落到其他格式
+    }
+  }
+
+  // .env 特征：每一条有效行都是 KEY=VALUE（无空格等号，键多为大写字母或带 export 前缀）
+  if (
+    lines.length > 0 &&
+    lines.every((l) => /^(?:export\s+)?[A-Za-z_][A-Za-z0-9_.-]*=/.test(l))
+  ) {
+    // 单行纯小写 k=v 更可能是单参数 query，其余按 .env 处理
+    if (lines.length === 1 && !lines[0].startsWith('export ') && /^[a-z0-9_.-]+=/.test(lines[0]) && !/[A-Z]/.test(lines[0].split('=')[0])) {
+      return 'query'
+    }
+    return 'env'
+  }
+
+  if (/^[\w.-]+\s*:\s*/m.test(t)) return 'yaml'
+  if (t.includes(',') && lines.length > 1) return 'csv'
   return null
+}
+
+/** 各格式的最小可运行示例，方便空白打开时一键试用 */
+export const DATA_SAMPLES: Record<DataFormat, string> = {
+  json: JSON.stringify(
+    {
+      name: 'devNotes',
+      port: 3000,
+      debug: false,
+      tags: ['local', 'desktop'],
+    },
+    null,
+    2,
+  ),
+  yaml: 'name: devNotes\nport: 3000\ndebug: false\ntags:\n  - local\n  - desktop\n',
+  toml: 'name = "devNotes"\nport = 3000\ndebug = false\ntags = ["local", "desktop"]\n',
+  csv: 'id,name,role\n1,Alice,Frontend\n2,Bob,Backend\n',
+  env: 'APP_NAME=devNotes\nPORT=3000\nDEBUG=false\nAPI_BASE="https://api.example.com"\n',
+  query: 'https://example.com/search?q=devNotes&page=1&tag=ui&tag=tools',
 }

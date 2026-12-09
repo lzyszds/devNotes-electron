@@ -50,6 +50,14 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     keywords: "主题 皮肤 外观 毛玻璃 玻璃 马卡龙 触感 奶油 配色 换肤",
   },
   {
+    id: "auto-launch",
+    section: "general",
+    sectionLabel: "通用与保存",
+    label: "开机自动启动",
+    description: "登录系统时自动启动 devNotes，可选静默隐藏到后台托盘",
+    keywords: "开机 自启 启动 登录项 后台 静默 startup login item autolaunch",
+  },
+  {
     id: "reset-sidebar",
     section: "general",
     sectionLabel: "通用与保存",

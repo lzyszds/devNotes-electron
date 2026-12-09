@@ -121,7 +121,7 @@ const LEGACY_LOCAL_KEY = 'fehelper-markdown-notes'
 /** 永久保留的默认样板笔记 id —— 绝不允许从列表删除，固定排在最底下 */
 export const PERMANENT_SAMPLE_NOTE_ID = 'note_permanent_sample'
 
-export const DEFAULT_CONTENT = `# ✨ Markdown 全特性与工具支持全景样板
+export const DEFAULT_CONTENT = `#  Markdown 全特性与工具支持全景样板
 
 欢迎使用现代 Markdown 工作台！本文档汇总了当前编辑器原生支持的**所有排版元素、快捷指令、格式化语法与开发工具特性**，方便您随时查阅与对照渲染效果。
 
@@ -246,10 +246,10 @@ graph TD
 \`\`\`mermaid
 sequenceDiagram
     autonumber
-    actor 开发者 as 💻 开发者
-    participant 侧栏 as 📂 智能侧栏
-    participant 编辑器 as 📝 工作台
-    participant 云端 as ☁️ Cloudflare
+    actor 开发者 as  开发者
+    participant 侧栏 as  智能侧栏
+    participant 编辑器 as  工作台
+    participant 云端 as ️ Cloudflare
 
     开发者->>侧栏: 选中知识库文档
     侧栏->>编辑器: 加载文档并挂载 ProseMirror
@@ -287,7 +287,7 @@ interface WorkspaceConfig {
 }
 
 export function initializeDevNotes(): Promise<boolean> {
-  console.log('⚡ devNotes 2.0 就绪，享受沉浸式编码与写作');
+  console.log('devNotes 2.0 就绪，享受沉浸式编码与写作');
   return Promise.resolve(true);
 }
 \`\`\`
@@ -306,11 +306,11 @@ export function initializeDevNotes(): Promise<boolean> {
 
 | 功能特性模块 | 所属分类 | 支持引擎 | 实时状态 |
 | :--- | :---: | :---: | ---: |
-| 所见即所得编辑 | 核心能力 | Milkdown | 🟢 完全支持 |
-| 双栏源码对比 | 核心能力 | Cherry | 🟢 完全支持 |
-| 语法高亮引擎 | 开发辅助 | Shiki Core | 🟢 50+ 语言 |
-| 矢量图表与时间线 | 扩展渲染 | Mermaid | 🟢 流程图/时序图/时间线 |
-| 多端云端备份 | 效率工具 | Cloudflare | 🟢 毫秒级增量 |
+| 所见即所得编辑 | 核心能力 | Milkdown |  完全支持 |
+| 双栏源码对比 | 核心能力 | Cherry |  完全支持 |
+| 语法高亮引擎 | 开发辅助 | Shiki Core |  50+ 语言 |
+| 矢量图表与时间线 | 扩展渲染 | Mermaid |  流程图/时序图/时间线 |
+| 多端云端备份 | 效率工具 | Cloudflare |  毫秒级增量 |
 
 ---
 
@@ -474,11 +474,11 @@ export function normalizeState(raw: unknown): NotesState {
           // 若为旧版简陋初始欢迎词，或未包含时间线/面板/TOC的早期样板，平滑升级为最新完整样板
           if (
             content.startsWith('### 欢迎使用 Markdown 笔记\n\n这是一款基于现代设计语言') ||
-            (content.startsWith('# ✨ Markdown 全特性与工具支持全景样板') &&
+            (content.startsWith('#  Markdown 全特性与工具支持全景样板') &&
               !content.includes('<kbd>'))
           ) {
             content = DEFAULT_CONTENT
-            title = '✨ Markdown 全特性与工具支持全景样板'
+            title = 'Markdown 全特性与工具支持全景样板'
           }
           // 校验并夹取一次，下面复用 —— 连写两遍会白算一次，且第二个还要靠断言压类型
           const readingBookmarks = normalizeReadingBookmarks(item.readingBookmarks)
@@ -608,7 +608,7 @@ function ensurePermanentSample(state: NotesState): NotesState {
   if (hasPermanent) return state
   const sample = createEmptyNote({
     id: PERMANENT_SAMPLE_NOTE_ID,
-    title: '✨ Markdown 全特性与工具支持全景样板',
+    title: 'Markdown 全特性与工具支持全景样板',
     content: DEFAULT_CONTENT,
     createdAt: Date.now(),
     updatedAt: Date.now(),

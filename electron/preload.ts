@@ -15,14 +15,26 @@ import type { SystemHardwareInfo, AppProcessMemory, DeveloperToolStatus } from '
 import type { TrafficRange, TrafficStatsSnapshot } from './proxy/trafficStats'
 import type { ResourceProgress, ResourceStatus } from './resources'
 
-export type TrayTitleMode = 'dual' | 'mem_cpu' | 'equity' | 'pnl' | 'none'
+export type TrayTitleMode = 'dual' | 'mem_cpu' | 'net' | 'equity' | 'pnl' | 'none'
+export type TrayMetricKey = 'market' | 'mem_cpu' | 'net'
 
 /** 托盘状态显示配置（与 main.ts 里的 TrayStatusConfig 保持一致，仅类型搬运） */
 interface TrayStatusConfig {
   enabled: boolean
   intervalSec: 5 | 10 | 30
   titleMode?: TrayTitleMode
+  metrics?: TrayMetricKey[]
   showMarketInMenu?: boolean
+}
+
+/** 开机自启（Login Item）状态，由主进程从系统登录项实时读回 */
+export interface AutoLaunchStatus {
+  supported: boolean
+  openAtLogin: boolean
+  openAsHidden: boolean
+  isPackaged: boolean
+  ok?: boolean
+  error?: string
 }
 
 /*
@@ -325,6 +337,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // App info
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
 
+  // 开机自启（macOS / Windows 登录项）
+  autoLaunchGet: (): Promise<AutoLaunchStatus> => ipcRenderer.invoke('auto-launch-get'),
+  autoLaunchSet: (payload: {
+    openAtLogin: boolean
+    openAsHidden?: boolean
+  }): Promise<AutoLaunchStatus> => ipcRenderer.invoke('auto-launch-set', payload),
+
   // 自动更新：手动检查、立即重启安装，获取当前状态及订阅状态推送
   checkForUpdates: () => ipcRenderer.invoke('update-check'),
   installUpdate: () => ipcRenderer.invoke('update-install'),
@@ -385,6 +404,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   proxySelectNode: (groupTag: string, nodeTag: string) => ipcRenderer.invoke('proxy:select-node', groupTag, nodeTag),
   proxyTestLatency: (target: string) => ipcRenderer.invoke('proxy:test-latency', target),
   proxyTestLatencyAll: () => ipcRenderer.invoke('proxy:test-latency-all'),
+  proxyCloseAllConnections: () => ipcRenderer.invoke('proxy:close-all-connections'),
   proxyTestRule: (input: unknown) => ipcRenderer.invoke('proxy:test-rule', input),
   proxySetLocalPort: (port: number) => ipcRenderer.invoke('proxy:set-local-port', port),
   proxySetTunEnabled: (enabled: boolean) => ipcRenderer.invoke('proxy:set-tun-enabled', enabled),
@@ -730,6 +750,11 @@ declare global {
       ) => Promise<{ ok: boolean; reason?: string }>
       codesignElectronApp: () => Promise<{ ok: boolean; reason?: string }>
       getAppVersion: () => Promise<string>
+      autoLaunchGet: () => Promise<AutoLaunchStatus>
+      autoLaunchSet: (payload: {
+        openAtLogin: boolean
+        openAsHidden?: boolean
+      }) => Promise<AutoLaunchStatus>
       checkForUpdates: () => Promise<unknown>
       installUpdate: () => Promise<void>
       getUpdateStatus: () => Promise<UpdateStatus | null>
@@ -801,6 +826,7 @@ declare global {
       proxySelectNode: (groupTag: string, nodeTag: string) => Promise<unknown>
       proxyTestLatency: (target: string) => Promise<unknown>
       proxyTestLatencyAll: () => Promise<unknown>
+      proxyCloseAllConnections: () => Promise<unknown>
       proxyTestRule: (input: unknown) => Promise<unknown>
       proxySetLocalPort: (port: number) => Promise<unknown>
       proxySetTunEnabled: (enabled: boolean) => Promise<unknown>

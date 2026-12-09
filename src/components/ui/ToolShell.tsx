@@ -148,8 +148,8 @@ export interface ToolShellProps {
   /** 追加到顶部标题栏的类名（如代理页给它铺一层与内容一致的底色） */
   headerClassName?: string;
   /**
-   * 关闭操作区右侧为窗口控制按钮预留的 200px。默认保留（交通灯/控制按钮在右上角）；
-   * 满铺工作台这类希望操作按钮贴右的页面传 true。
+   * 顶部操作区右侧预留空间（已废弃的 200px 窗口按钮避让，默认关闭）。
+   * 仅保留入参以兼容旧调用处。
    */
   noActionsReserve?: boolean;
   /** 浮层（历史记录等）。必须挂在根节点下 —— .history-overlay 靠 absolute 定位 */
@@ -174,7 +174,7 @@ export default function ToolShell({
   showHeader = true,
   contentClassName = "",
   headerClassName = "",
-  noActionsReserve = false,
+  noActionsReserve = true,
   overlay,
   children,
 }: ToolShellProps) {
@@ -226,14 +226,21 @@ export default function ToolShell({
             className={`flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-4 [scrollbar-gutter:stable] ${contentClassName}`}
           >
             {rail && (
-              <div className="bg-white/55 border border-line rounded-2xl px-3 py-1.5 flex items-center justify-between gap-3 flex-wrap shadow-tile">
+              <div className="bg-white/55 border border-line rounded-2xl px-3 py-1.5 flex items-center justify-between gap-3 flex-wrap shadow-tile shrink-0">
                 {rail}
               </div>
             )}
             {children}
           </div>
         ) : (
-          children
+          <div className={`flex-1 min-h-0 flex flex-col overflow-hidden ${contentClassName}`}>
+            {rail && (
+              <div className="mx-4 mt-3 bg-white/55 border border-line rounded-2xl px-3 py-1.5 flex items-center justify-between gap-3 flex-wrap shadow-tile shrink-0">
+                {rail}
+              </div>
+            )}
+            {children}
+          </div>
         )}
       </div>
 

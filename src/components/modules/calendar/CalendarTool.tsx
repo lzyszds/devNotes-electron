@@ -679,7 +679,7 @@ export default function CalendarTool({ isActive = true }: { isActive?: boolean }
           setCityMode('auto')
           await refreshWeather(nextCity)
           if (!silent) {
-            showToast(`📍 已通过 ${geo.via} 定位到：${geo.city}${geo.ip ? ` (${geo.ip})` : ''}`, 'default')
+            showToast(` 已通过 ${geo.via} 定位到：${geo.city}${geo.ip ? ` (${geo.ip})` : ''}`, 'default')
           }
         } else {
           await refreshWeather(city)

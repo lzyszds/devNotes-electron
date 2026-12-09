@@ -32,7 +32,6 @@ import {
   CalendarDays,
   Globe2,
   LayoutDashboard,
-  Sparkles,
   type LucideProps,
 } from 'lucide-react'
 
@@ -74,7 +73,6 @@ const ICON_MAP: Record<string, React.ComponentType<LucideProps>> = {
   'network-proxy': Globe2,
   'color-palette': Palette,
   'ip-geo': Globe2,
-  'motion-lab': Sparkles,
   'design-system': Palette,
   "tool": PenTool
 }

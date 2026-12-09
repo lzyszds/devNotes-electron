@@ -1,21 +1,19 @@
 /*
- * 横向滚动条带：给「一排放不下的分类」一个真正滚得动、也看得出的容器。
+ * 横向滚动条带：给「一排放不下的策略组 / 分类」提供自然的多端交互。
  *
- * 为什么需要它：地区筛选这类分类项数量随订阅变（几十个地区），窗口一窄右边
- * 就被裁掉。原来那行只写了 overflow-x-auto + 隐藏滚动条 —— 滚是能滚，但没有
- * 滚动条也没有任何边缘提示，鼠标用户根本不知道右边还有东西，等于「滚不了」。
+ * 支持三种翻动方式：
+ * 1. 鼠标滚轮：指针悬停在条带内上下滚动时自动转成横向滚动（不抢外层页面滚动）；
+ * 2. 鼠标拖拽：左键按住拖移 > 5px 即进入平移态，松手自动屏蔽误触的点击事件；
+ * 3. 左右按钮 & 键盘（← → Home End）：作为显式提示与无障碍兜底，只在确实有溢出时出现。
  *
- * 这里补三件事：
- * 1. 左右滚动按钮：只在真的还有内容时出现，鼠标用户不必靠触控板横滑；
- * 2. 边缘渐隐：用 mask 而不是盖一层渐变 —— 条带底下是半透明玻璃，叠一层
- *    白色渐变会露出色差，mask 与背景无关；
- * 3. 键盘：← → Home End 在项之间移动焦点，焦点项自己滚进可视区。
+ * 边缘渐隐用 mask 而不是盖一层白底渐变 —— 条带底下是半透明玻璃，mask 与背景无关。
  */
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const FADE = 32
+const DRAG_THRESHOLD = 5
 
 interface EdgeState {
   start: boolean
@@ -35,11 +33,17 @@ export default function ScrollRow({
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [edges, setEdges] = useState<EdgeState>({ start: false, end: false })
+  const [dragging, setDragging] = useState(false)
 
-  /*
-   * 可滚范围要在三处更新：滚动时、容器尺寸变化时、内容增减时（筛选项会随订阅
-   * 变化）。返回同一个对象当状态没变，否则每次测量都会触发一次重渲染。
-   */
+  // 拖拽状态放在 ref 里，避免每个 pointermove 触发重渲染
+  const dragRef = useRef<{
+    active: boolean
+    moved: boolean
+    pointerId: number
+    startX: number
+    startScrollLeft: number
+  }>({ active: false, moved: false, pointerId: -1, startX: 0, startScrollLeft: 0 })
+
   const measure = useCallback(() => {
     const el = scrollerRef.current
     if (!el) return
@@ -49,7 +53,7 @@ export default function ScrollRow({
     setEdges((current) => (current.start === start && current.end === end ? current : { start, end }))
   }, [])
 
-  // 不带依赖数组：子节点一变（新增 / 删除分类）就重新量一次，量出来没变化不会重渲染
+  // 子节点一变（新增 / 删除分类）就重新量一次，状态未变时不重渲染
   useEffect(measure)
 
   useEffect(() => {
@@ -58,18 +62,78 @@ export default function ScrollRow({
     const observer = new ResizeObserver(measure)
     observer.observe(el)
     el.addEventListener('scroll', measure, { passive: true })
+
+    // 鼠标纵向滚轮转横向滚动：只有容器真的存在横向溢出时才接管，避免干扰普通页面滚动
+    const onWheel = (event: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth + 1) return
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+      const next = el.scrollLeft + event.deltaY
+      const atStart = el.scrollLeft <= 0 && event.deltaY < 0
+      const atEnd = el.scrollLeft >= el.scrollWidth - el.clientWidth - 1 && event.deltaY > 0
+      if (atStart || atEnd) return
+      event.preventDefault()
+      el.scrollLeft = next
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+
     return () => {
       observer.disconnect()
       el.removeEventListener('scroll', measure)
+      el.removeEventListener('wheel', onWheel)
     }
   }, [measure])
+
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || event.pointerType === 'touch') return
+    const el = scrollerRef.current
+    if (!el || el.scrollWidth <= el.clientWidth + 1) return
+    dragRef.current = {
+      active: true,
+      moved: false,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startScrollLeft: el.scrollLeft,
+    }
+  }
+
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const state = dragRef.current
+    const el = scrollerRef.current
+    if (!state.active || !el) return
+    const dx = event.clientX - state.startX
+    if (!state.moved && Math.abs(dx) > DRAG_THRESHOLD) {
+      state.moved = true
+      setDragging(true)
+      try {
+        el.setPointerCapture(state.pointerId)
+      } catch {
+        // 某些合成事件下 capture 可能失败，不影响继续平移
+      }
+    }
+    if (state.moved) {
+      el.scrollLeft = state.startScrollLeft - dx
+    }
+  }
+
+  const endDrag = () => {
+    const state = dragRef.current
+    if (!state.active) return
+    state.active = false
+    if (state.moved) {
+      setDragging(false)
+      // 保留 moved 标记到本轮 click 事件结束后再清，用于拦截拖拽松手产生的误点击
+      window.setTimeout(() => {
+        dragRef.current.moved = false
+      }, 0)
+    }
+  }
 
   const scrollBy = (direction: -1 | 1) => {
     const el = scrollerRef.current
     if (!el) return
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
     el.scrollBy({
-      left: direction * Math.max(200, el.clientWidth * 0.7),
+      left: direction * Math.max(220, el.clientWidth * 0.7),
       behavior: reduced ? 'auto' : 'smooth',
     })
   }
@@ -82,7 +146,6 @@ export default function ScrollRow({
     if (!el) return
     const items = [...el.querySelectorAll<HTMLElement>('[data-scroll-item]')]
     if (!items.length) return
-    // 只在焦点已经落在这条带里时才接管方向键，否则会抢走页面其它地方的按键
     const current = items.indexOf(document.activeElement as HTMLElement)
     if (current < 0) return
     event.preventDefault()
@@ -91,7 +154,7 @@ export default function ScrollRow({
     items[next]?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
 
-  // 只在真的还有内容的那一侧渐隐；两侧都到头就完全不遮
+  const hasOverflow = edges.start || edges.end
   const mask =
     edges.start && edges.end
       ? `linear-gradient(to right, transparent 0, #000 ${FADE}px, #000 calc(100% - ${FADE}px), transparent 100%)`
@@ -108,7 +171,7 @@ export default function ScrollRow({
           type="button"
           onClick={() => scrollBy(-1)}
           aria-label={`${ariaLabel}：向左滚动`}
-          className="absolute left-0 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-sheet/95 text-ink-muted shadow-sm transition-colors hover:text-ink"
+          className="absolute left-0 z-10 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-line bg-sheet/95 text-ink-muted shadow-sm transition-colors hover:text-ink"
         >
           <ChevronLeft size={14} />
         </button>
@@ -118,10 +181,22 @@ export default function ScrollRow({
         role="group"
         aria-label={ariaLabel}
         onKeyDown={onKeyDown}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onClickCapture={(event) => {
+          if (dragRef.current.moved) {
+            event.preventDefault()
+            event.stopPropagation()
+            dragRef.current.moved = false
+          }
+        }}
         style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
         className={cn(
-          // scroll-px：让对齐 / 聚焦的项停在渐隐带之外，不会被遮掉半截
-          'scrollbar-hide flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overscroll-x-contain py-1 snap-x snap-proximity scroll-px-8',
+          'scrollbar-hide flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-x-contain py-1 scroll-px-8',
+          hasOverflow && !dragging && 'cursor-grab',
+          dragging ? 'cursor-grabbing select-none' : 'snap-x snap-proximity',
           scrollerClassName,
         )}
       >
@@ -132,7 +207,7 @@ export default function ScrollRow({
           type="button"
           onClick={() => scrollBy(1)}
           aria-label={`${ariaLabel}：向右滚动`}
-          className="absolute right-0 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-sheet/95 text-ink-muted shadow-sm transition-colors hover:text-ink"
+          className="absolute right-0 z-10 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-line bg-sheet/95 text-ink-muted shadow-sm transition-colors hover:text-ink"
         >
           <ChevronRight size={14} />
         </button>
