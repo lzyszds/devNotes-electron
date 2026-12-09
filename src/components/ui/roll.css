@@ -1,0 +1,118 @@
+/*
+ * 滚翻数字 / 文案（原代理页的 Odometer）。
+ *
+ * 旧的层朝离开方向滑出 + 淡出，新的层从 dir 方向滑入。连续触发时把上一轮
+ * 还在退场的层直接扔掉，否则同一个视口里会叠出三四层文字互相穿帮。
+ * 只在「值真的变了」时才动画：延迟按帧推送，每帧都重建层数字会一直抖。
+ *
+ * 抽成公共件后不再挂 .proxy-v2：展示页和代理页里的延迟胶囊 / 节点数字共用这一份。
+ */
+:where(.px-odo) {
+  --px-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --px-mono: 'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace;
+}
+
+/* ================= 里程表滚翻（状态文案 / 延迟数字共用） ================= */
+.px-roll {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.px-roll.is-left {
+  justify-content: flex-start;
+}
+.px-roll.is-center {
+  justify-content: center;
+}
+.px-roll[data-state='in'] {
+  animation: px-roll-in 0.4s var(--px-spring) both;
+}
+.px-roll[data-state='out'] {
+  animation: px-roll-out 0.4s var(--px-spring) both;
+}
+.px-roll[data-state='in'] .px-roll-tx {
+  animation: px-roll-fade-in 0.24s ease both;
+}
+.px-roll[data-state='out'] .px-roll-tx {
+  animation: px-roll-fade-out 0.24s ease both;
+}
+@keyframes px-roll-in {
+  from {
+    transform: translateY(var(--px-roll-from, 16px));
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes px-roll-out {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(var(--px-roll-to, -16px));
+  }
+}
+/* 透明度/模糊放内层：外层弹簧缓动会让 opacity 过冲闪烁 */
+@keyframes px-roll-fade-in {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+@keyframes px-roll-fade-out {
+  from {
+    opacity: 1;
+    filter: blur(0);
+  }
+  to {
+    opacity: 0;
+    filter: blur(3px);
+  }
+}
+.px-odo {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  overflow: hidden;
+  height: 18px;
+  min-width: 68px;
+}
+.px-odo .px-roll {
+  font-family: var(--px-mono);
+  font-weight: 700;
+}
+
+
+/* ================= 当前节点延迟（被复制 / 测速结果驱动时才滚） ================= */
+.px-lat-odo {
+  height: 22px;
+  min-width: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.px-lat-odo .px-roll {
+  font-family: var(--px-mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+/* 卡片胶囊内的翻转数字：居中且贴合 .px-lat 尺寸 */
+.px-lat-pill-odo {
+  height: 22px;
+  min-width: 40px;
+}
+.px-lat-pill-odo .px-roll {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+}

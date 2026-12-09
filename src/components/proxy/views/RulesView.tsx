@@ -16,7 +16,7 @@ import { TagLabel, stripEmoji } from '../components/TagLabel'
 import RuleEditorDialog from '../components/RuleEditorDialog'
 import SectionHeading from '../components/SectionHeading'
 import ToggleListRow from '../components/ToggleListRow'
-import ToolbarSearch from '../components/ToolbarSearch'
+import { ToolbarSearch } from '@/components/ui'
 import type { ProxyRule, RuleMatchResult, RuleSetConfig } from '../proxyTypes'
 
 const BUILTIN_TARGETS = ['DIRECT', 'REJECT']

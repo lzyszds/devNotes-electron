@@ -1,0 +1,246 @@
+/*
+ * 代理页的 tactile 视觉原语（参考 proxy-center-redesign 的一比一移植）。
+ *
+ * 为什么要单独一组类而不是全塞 Tailwind：
+ * - 参考里的核心是「凹陷 well + 弹簧位移 + FLIP 飞入飞出」这类组合动画，
+ *   用一组语义类承载更清晰，也避免每个节点卡都写一长串 shadow 任意值。
+ * - 颜色全部走 --cf-* 语义变量（glass 冷白靛蓝 / macaron 暖奶油炭黑各自成立），
+ *   不照搬参考里写死的 #eef0f5 / #141518。
+ * - 所有阴影用 color-mix 基于 --cf-ink 派生，两套主题下明暗关系一致。
+ */
+
+/* 基础缓动，和参考一致 */
+:where(.proxy-v2) {
+  --px-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --px-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --px-flow: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* tactile 卡片：细边 + 内高光 + 柔和浮影（参考 .t-card） */
+.px-card {
+  background: var(--cf-sheet);
+  border: 1px solid var(--cf-line);
+  box-shadow:
+    0 6px 20px -12px color-mix(in srgb, var(--cf-ink) 12%, transparent),
+    0 1px 2px color-mix(in srgb, var(--cf-ink) 4%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #ffffff 95%, transparent);
+}
+
+/* 凹陷 well：内阴影 + 底部高光（参考 .t-well），用于分段器轨道、电源开关底座 */
+.px-well {
+  background: var(--cf-wash);
+  box-shadow:
+    inset 0 1.5px 4px color-mix(in srgb, var(--cf-ink) 9%, transparent),
+    0 1px 0 color-mix(in srgb, #ffffff 85%, transparent);
+}
+
+/* 弹簧分段器：轨道 + 绝对定位滑块（参考 .seg-bar / .seg-pill） */
+.px-seg {
+  position: relative;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 12px;
+}
+.px-seg-pill {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  border-radius: 9px;
+  background: var(--cf-sheet);
+  box-shadow:
+    0 3px 10px -3px color-mix(in srgb, var(--cf-ink) 16%, transparent),
+    0 1px 2px color-mix(in srgb, var(--cf-ink) 6%, transparent);
+  pointer-events: none;
+  transition: transform 0.42s var(--px-spring), width 0.42s var(--px-spring);
+}
+.px-seg button {
+  position: relative;
+  z-index: 1;
+  height: 28px;
+  padding: 0 13px;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cf-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.2s;
+}
+.px-seg button.is-on {
+  color: var(--cf-ink);
+}
+
+/* 触感大号电源开关（参考 .power-btn） */
+.px-power {
+  position: relative;
+  width: 58px;
+  height: 32px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--cf-ink) 8%, transparent);
+  cursor: pointer;
+  flex: none;
+  transition: background-color 0.35s var(--px-ease), box-shadow 0.35s, opacity 0.2s;
+}
+.px-power.is-on {
+  background: var(--cf-jade);
+  border-color: color-mix(in srgb, var(--cf-jade) 70%, transparent);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--cf-jade) 22%, transparent),
+    inset 0 1px 2px color-mix(in srgb, #000000 12%, transparent);
+}
+.px-power-knob {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--cf-sheet);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 10px -2px color-mix(in srgb, var(--cf-ink) 22%, transparent);
+  transition: transform 0.42s var(--px-spring), width 0.18s var(--px-ease);
+}
+.px-power.is-on .px-power-knob {
+  transform: translateX(26px);
+}
+.px-power:active .px-power-knob {
+  width: 30px;
+}
+.px-power.is-on:active .px-power-knob {
+  transform: translateX(20px);
+}
+
+/* 策略组摘要卡（参考 .pg-card） */
+.px-pg {
+  position: relative;
+  min-width: 172px;
+  flex: 1;
+  padding: 11px 13px;
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--cf-sheet) 72%, transparent);
+  border: 1.5px solid var(--cf-line);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.28s var(--px-spring), border-color 0.28s var(--px-spring),
+    transform 0.28s var(--px-spring), box-shadow 0.28s var(--px-spring);
+}
+.px-pg:hover {
+  background: var(--cf-sheet);
+  border-color: var(--cf-line-strong);
+  transform: translateY(-1px);
+}
+.px-pg.is-on {
+  background: var(--cf-sheet);
+  border-color: var(--cf-accent);
+  box-shadow:
+    0 10px 24px -14px color-mix(in srgb, var(--cf-ink) 28%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--cf-accent) 8%, transparent);
+}
+.px-pg:active {
+  transform: scale(0.98);
+}
+
+/* 原型节点卡（设计参考 proxy-center-redesign 的 .node-card），保留给代理页已迁移到的动效组件复用 */
+.px-node {
+  position: relative;
+  padding: 12px 13px;
+  border-radius: 15px;
+  background: var(--cf-sheet);
+  border: 1.5px solid var(--cf-line);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  transition: border-color 0.22s var(--px-ease), box-shadow 0.24s var(--px-ease), background-color 0.22s;
+}
+.px-node:hover {
+  border-color: var(--cf-line-strong);
+  box-shadow: 0 12px 26px -16px color-mix(in srgb, var(--cf-ink) 20%, transparent);
+}
+.px-node.is-sel {
+  border-color: var(--cf-accent);
+  background: linear-gradient(180deg, var(--cf-sheet) 0%, color-mix(in srgb, var(--cf-wash) 60%, var(--cf-sheet)) 100%);
+  box-shadow:
+    0 12px 24px -14px color-mix(in srgb, var(--cf-ink) 24%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--cf-accent) 6%, transparent);
+}
+.px-node:active {
+  transform: scale(0.985);
+}
+
+/* 原生 FLIP 离场克隆标记（具体动画由 WAAPI 驱动，避免 CSS !important 覆盖动画帧） */
+.px-flip-leaving {
+  position: absolute;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* 延迟 pill（参考 .lat-pill），三档走语义色 */
+.px-lat {
+  height: 22px;
+  min-width: 52px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.28s var(--px-spring), color 0.28s var(--px-spring), transform 0.18s var(--px-spring);
+  flex: none;
+}
+.px-lat.fast { background: var(--cf-jade-wash); color: var(--cf-jade); }
+.px-lat.mid { background: var(--cf-ochre-wash); color: var(--cf-ochre); }
+.px-lat.slow { background: var(--cf-danger-wash); color: var(--cf-danger); }
+.px-lat.idle { background: var(--cf-wash); color: var(--cf-muted); }
+
+/* 地区 pill（参考 .reg-pill）；flex: none 防止地区数量多时被 flex 容器挤压成单字圆点 */
+.px-reg {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cf-sheet) 78%, transparent);
+  border: 1px solid var(--cf-line);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--cf-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.22s var(--px-spring);
+}
+.px-reg:hover {
+  background: var(--cf-sheet);
+  color: var(--cf-ink);
+}
+.px-reg.is-on {
+  background: var(--cf-accent);
+  color: var(--cf-sheet);
+  border-color: var(--cf-accent);
+}
+
+/* 延迟刷新时的小弹跳 */
+@keyframes px-lat-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+.px-lat.pop {
+  animation: px-lat-pop 0.3s var(--px-spring);
+}
+
+/* FLIP 进出场交给 framer-motion，这里只保留 reduced-motion 兜底 */
+@media (prefers-reduced-motion: reduce) {
+  .px-pg,
+  .px-node,
+  .px-seg-pill,
+  .px-power-knob,
+  .px-lat {
+    transition-duration: 0.001ms !important;
+  }
+}

@@ -16,7 +16,7 @@ import type { LucideIcon } from 'lucide-react'
 import { Projector } from 'lucide-react'
 
 /** 展示页的分组；与 sections/ 下七个分组文件一一对应 */
-export type DsGroupId = 'foundations' | 'form' | 'action' | 'overlay' | 'layout' | 'feedback' | 'data'
+export type DsGroupId = 'foundations' | 'form' | 'action' | 'overlay' | 'layout' | 'feedback' | 'data' | 'tactile'
 
 export interface DsComponent {
   /** 稳定 slug（kebab），供展示页查找与校验脚本引用，改了就等于换组件 */
@@ -47,6 +47,7 @@ export const DS_GROUPS: {
   { id: 'layout', label: '容器与布局', hint: '卡片、工具外壳、分栏、表格骨架', icon: Projector },
   { id: 'feedback', label: '反馈', hint: '通知、状态、空态、确认：告诉用户发生了什么', icon: Projector },
   { id: 'data', label: '数据展示', hint: '数字、图表、历史与记录类展示件', icon: Projector },
+  { id: 'tactile', label: '质感控件', hint: '代理页与工具页里那些有弹簧、流光、滚翻手感的控件：状态胶囊、电源开关、策略卡、拖拽遮罩', icon: Projector },
 ]
 
 /* ------------------------------------------------------------------ */
@@ -517,7 +518,109 @@ export const DS_COMPONENTS: DsComponent[] = [
     variants: ['默认'],
     source: 'src/components/ui/VirtualList.tsx',
   },
+
+  /* ---------------- 质感控件：从代理页 / 工具页收编的公共件 ---------------- */
+  {
+    key: 'status-shimmer-pill',
+    name: 'StatusShimmerPill',
+    group: 'tactile',
+    importPath: '@/components/ui  ·  StatusShimmerPill',
+    summary: '代理页左上角那颗开关代理用的状态胶囊：锥形流光描边 + 滚翻文案。任何「开关 / 运行状态」控件都用它，不要自拼。',
+    variants: ['静态', '可点击', 'busy 流光', 'disabled'],
+    source: 'src/components/ui/StatusShimmerPill.tsx',
+  },
+  {
+    key: 'tactile-switch',
+    name: 'TactileSwitch',
+    group: 'tactile',
+    importPath: '@/components/ui  ·  TactileSwitch',
+    summary: '凹陷底座 + 可拉长旋钮的实体开关，用于「开 / 关某个大功能」。普通表单项仍用 Switch。',
+    variants: ['off', 'on', 'disabled'],
+    source: 'src/components/ui/TactileSwitch.tsx',
+  },
+  {
+    key: 'spring-segmented',
+    name: 'SpringSegmented',
+    group: 'tactile',
+    importPath: '@/components/ui  ·  SpringSegmented',
+    summary: '带弹簧滑块的胶囊分段器，切换有弹感。导入弹窗顶部、代理顶栏的开关型 tab 用它；只是普通分段用 Segmented。',
+    variants: ['2 项', '带图标'],
+    source: 'src/components/ui/SpringSegmented.tsx',
+  },
+  {
+    key: 'toolbar-search',
+    name: 'ToolbarSearch',
+    group: 'tactile',
+    importPath: '@/components/ui  ·  ToolbarSearch',
+    summary: '工具页 / 工作区顶部统一的搜索条：边框外壳 + 前缀图标 + 右侧额外控件。',
+    variants: ['默认', '带 extra'],
+    source: 'src/components/ui/ToolbarSearch.tsx',
+  },
+  {
+    key: 'paste-field',
+    name: 'PasteField',
+    group: 'tactile',
+    importPath: '@/components/ui  ·  PasteField',
+    summary: '右端内置「粘贴」钮的输入框 / 文本域，用于 Token、分享链接、配置片段这类粘贴高频的输入。',
+    variants: ['单行', '多行', 'disabled'],
+    source: 'src/components/ui/PasteField.tsx',
+  },
+  {
+    key: 'policy-group-card',
+    name: 'PolicyGroupCard / PolicyGroupBadge',
+    group: 'tactile',
+    importPath: '@/components/ui  ·  PolicyGroupCard / PolicyGroupBadge',
+    summary: '「从一组里选一个」的摘要小卡：组名 + 类型徽章 + 当前选项 + 延迟胶囊，悬停上浮、选中描边。',
+    variants: ['默认', '选中', '带国旗', '带图标'],
+    source: 'src/components/ui/PolicyGroupCard.tsx',
+  },
+  {
+    key: 'policy-node-card',
+    name: 'PolicyNodeCard',
+    group: 'tactile',
+    importPath: '@/components/ui  ·  PolicyNodeCard',
+    summary: '组内单个节点卡：地区徽章 + 协议 + 地址 + 延迟胶囊 + 测速按钮，支持选中态。',
+    variants: ['默认', '选中', '测速中'],
+    source: 'src/components/ui/PolicyNodeCard.tsx',
+  },
+  {
+    key: 'latency-chip',
+    name: 'LatencyChip / latencyClass / latencyText',
+    group: 'tactile',
+    importPath: '@/components/ui  ·  LatencyChip',
+    summary: '三档语义色的延迟胶囊 + 滚翻数字，未测 / 测试中 / 超时都收在这一颗里。',
+    variants: ['fast', 'mid', 'slow', 'idle', 'testing'],
+    source: 'src/components/ui/LatencyChip.tsx',
+  },
+  {
+    key: 'rolling-value',
+    name: 'RollingValue / NumericRoll',
+    group: 'tactile',
+    importPath: '@/components/ui  ·  RollingValue / NumericRoll',
+    summary: '数字或文案变化时的滚翻切换（里程表手感），用按钮触发一次变化就能看到。',
+    variants: ['文案', '数字'],
+    source: 'src/components/ui/RollingValue.tsx',
+  },
+  {
+    key: 'drag-drop-overlay',
+    name: 'DragDropOverlay',
+    group: 'tactile',
+    importPath: '@/components/ui  ·  DragDropOverlay',
+    summary: '全窗口拖拽遮罩：锁定蓄力环 → 吸收中 → 成功 / 失败。局域网互传页用的就是它。',
+    variants: ['armed', 'sending', 'done', 'failed'],
+    source: 'src/components/ui/DragDropOverlay.tsx',
+  },
+  {
+    key: 'tag-label',
+    name: 'TagLabel / CountryFlag / RegionBadge / REGION_LABEL / stripEmoji',
+    group: 'tactile',
+    importPath: '@/components/ui  ·  TagLabel / CountryFlag / RegionBadge / stripEmoji / REGION_LABEL',
+    summary: '把配置里的 tag / 节点名画成人能读的样子：摘 emoji、旗子换地区徽章、补中文地区名。',
+    variants: ['TagLabel', 'CountryFlag', 'RegionBadge', 'stripEmoji'],
+    source: 'src/components/ui/TagLabel.tsx',
+  },
 ]
+
 
 /* ------------------------------------------------------------------ */
 /* 禁用写法：校验脚本按此扫源码                                        */

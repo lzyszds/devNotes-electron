@@ -9,7 +9,7 @@
  * 注意滚动容器是这块 div 而不是 window —— 外层侧栏收起 / 展开时 window 本身
  * 不滚动，吸顶导航和 scrollIntoView 都必须以这个容器为参照系。
  */
-import { useEffect, useRef, useState, type ComponentType } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react'
 import { cn } from '@/lib/utils'
 import { DS_GROUPS, DS_COMPONENTS, type DsGroupId } from './registry'
 import FoundationsSection from './sections/FoundationsSection'
@@ -20,6 +20,10 @@ import LayoutSection from './sections/LayoutSection'
 import FeedbackSection from './sections/FeedbackSection'
 import DataSection from './sections/DataSection'
 
+/* 质感控件单独拆成懒加载 chunk：它引入 framer-motion（拖拽遮罩），
+ * 静态 import 会把这份动画库塞进展示页主包；只有滚到这一组才值得付这份体积。 */
+const LazyTactileSection = lazy(() => import('./sections/TactileSection'))
+
 /** 按 DS_GROUPS 的顺序渲染，和吸顶导航同一份来源，增删分组只改 registry */
 const SECTION_BY_GROUP: Record<DsGroupId, ComponentType> = {
   foundations: FoundationsSection,
@@ -29,6 +33,7 @@ const SECTION_BY_GROUP: Record<DsGroupId, ComponentType> = {
   layout: LayoutSection,
   feedback: FeedbackSection,
   data: DataSection,
+  tactile: LazyTactileSection,
 }
 
 export default function DesignSystemLab() {
@@ -109,7 +114,12 @@ export default function DesignSystemLab() {
         <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-7">
           {DS_GROUPS.map((group) => {
             const Section = SECTION_BY_GROUP[group.id]
-            return <Section key={group.id} />
+            /* 懒加载的分组先占住同高占位，避免切 chunk 时下方内容跳一下 */
+            return (
+              <Suspense key={group.id} fallback={<div className="h-24 animate-pulse rounded-lg bg-wash" />}>
+                <Section />
+              </Suspense>
+            )
           })}
           <FooterNote />
         </div>

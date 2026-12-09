@@ -1,0 +1,787 @@
+/*
+ * 代理页的微动效基础件样式（从设计稿 code_artifact (7) 的 14 个组件提炼）。
+ *
+ * 与 proxy-v2.css 的分工：那边是 tactile 卡片 / 凹陷 well 这类**外观**原语，
+ * 这里只放**动效机制**（弹簧拉伸、锥形流光、滑高亮、滚翻、长按自毁、火花），
+ * 外观仍由组件里的 Tailwind 类决定。颜色全部走 --cf-* 语义令牌，两套主题各自成立。
+ *
+ * 规则不再挂 .proxy-v2：状态胶囊已经抽成 @/components/ui 的 StatusShimmerPill，
+ * 任何页面（含设计系统展示页）都能直接用；其它 px-* 动效件仍是代理页内部件，
+ * 保留在 proxy-v2 作用域下，不向外泄漏。
+ */
+
+:where(.px-shimmer) {
+  --px-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --px-flow: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ================= 状态胶囊：锥形流光描边 ================= */
+.px-shimmer {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  margin: 1.5px;
+  padding: 1.5px;
+  border-radius: 999px;
+  /* 不写 overflow: hidden —— 流光层本身是超大的，裁给它会把「聚焦环」一起裁掉；
+     描边按 border-box 进圆角，等价于裁切 */
+  background:
+    linear-gradient(var(--cf-sheet), var(--cf-sheet)) padding-box,
+    color-mix(in srgb, var(--cf-ink) 10%, transparent) border-box;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+  outline: none;
+  transition: transform 0.24s var(--px-spring);
+  overflow: hidden;
+}
+.px-shimmer:active {
+  transform: scale(0.95);
+}
+.px-shimmer:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--px-shim-c, var(--cf-jade)) 26%, transparent);
+}
+/* 纯展示态（嵌在别的按钮里 / 没有 onClick）：不装作可点 */
+.px-shimmer.is-static,
+.px-shimmer.is-disabled {
+  cursor: inherit;
+}
+.px-shimmer.is-disabled {
+  opacity: 0.55;
+}
+.px-shimmer.is-disabled:active {
+  transform: none;
+}
+/* 流光塞进左侧伪元素：宽 200px、像素级对齐，纯 transform 旋转，每帧只走合成器 */
+.px-shimmer::before {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  width: 200px;
+  aspect-ratio: 1;
+  margin: -100px 0 0 -55px;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 250deg,
+    var(--px-shim-c, var(--cf-jade)) 315deg,
+    transparent 360deg
+  );
+  animation: px-spin 2.8s linear infinite;
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+}
+.px-shimmer.is-live::before {
+  opacity: 1;
+}
+.px-shimmer.is-live {
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--px-shim-c, var(--cf-jade)) 35%, transparent);
+}
+.px-shimmer-in {
+  position: relative;
+  z-index: 1;
+  height: 26px;
+  padding: 0 10px 0 11px;
+  border-radius: 999px;
+  background: var(--cf-sheet);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.px-shimmer-dot {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  transition:
+    background-color 0.28s,
+    box-shadow 0.28s;
+}
+/* 动作中：圆点外面一圈呼吸晕，和流光一起表达「在处理」 */
+.px-shimmer.is-live .px-shimmer-dot::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  animation: px-shim-ping 1.9s var(--px-flow) infinite;
+  pointer-events: none;
+}
+@keyframes px-shim-ping {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.7;
+  }
+  70%,
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+/* 文案视口：宽度由 JS 实测写进 min-width，换文案时宽度走同一根弹簧 */
+.px-shimmer-vp {
+  position: relative;
+  display: block;
+  /* 高度是换行的关键：块级 span 在 flex 行里没有内容撑高，文字会从 0 高的视口里被裁光 */
+  height: 16px;
+  min-width: 4ch;
+  overflow: hidden;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.01em;
+  color: var(--cf-ink-2);
+  white-space: nowrap;
+}
+.px-shimmer-vp.is-revealed {
+  transition: min-width 0.42s var(--px-spring);
+}
+/* 离屏量板：继承视口的字号字重，只占位不显示 */
+.px-shimmer-probe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+/* 两层原地交叉：旧字向上淡出模糊，新字从下方弹入；同一水平位置，不按列切分 */
+.px-shimmer-tx {
+  position: absolute;
+  left: 0;
+  top: 0;
+  line-height: 16px;
+  white-space: nowrap;
+  transform: translateY(0);
+  opacity: 1;
+  filter: blur(0);
+  transition:
+    transform 0.32s var(--px-spring),
+    opacity 0.2s var(--px-ease),
+    filter 0.2s;
+}
+.px-shimmer-tx[data-phase='in'] {
+  animation: px-shim-tx-in 0.34s var(--px-spring) both;
+}
+.px-shimmer-tx[data-phase='out'] {
+  animation: px-shim-tx-out 0.24s var(--px-flow) both;
+  pointer-events: none;
+}
+@keyframes px-shim-tx-in {
+  from {
+    transform: translateY(10px);
+    opacity: 0;
+    filter: blur(3px);
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+@keyframes px-shim-tx-out {
+  from {
+    transform: translateY(0);
+    opacity: 1;
+    filter: blur(0);
+  }
+  to {
+    transform: translateY(-10px);
+    opacity: 0;
+    filter: blur(3px);
+  }
+}
+
+/* ================= 变形搜索胶囊 ================= */
+.proxy-v2 .px-search {
+  position: relative;
+  height: 32px;
+  width: 32px;
+  border-radius: 999px;
+  background: var(--cf-wash);
+  border: 1px solid transparent;
+  display: flex;
+  align-items: center;
+  padding: 0 8.5px;
+  overflow: hidden;
+  cursor: pointer;
+  transition:
+    width 0.46s var(--px-spring),
+    background-color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+/* 常驻：铺满外层给的宽度，不再按胶囊宽度伸缩 */
+.proxy-v2 .px-search.is-pinned {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  cursor: text;
+}
+.proxy-v2 .px-search.is-open {
+  width: 196px;
+  background: var(--cf-sheet);
+  border-color: var(--cf-line-strong);
+  box-shadow: 0 6px 18px -10px color-mix(in srgb, var(--cf-ink) 16%, transparent);
+}
+.proxy-v2 .px-search input {
+  width: 100%;
+  margin-left: 7px;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font-size: 12px;
+  color: var(--cf-ink);
+  opacity: 0;
+  transition: opacity 0.22s 0.06s;
+}
+.proxy-v2 .px-search.is-open input {
+  opacity: 1;
+}
+.proxy-v2 .px-search-clr {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--cf-wash-strong);
+  color: var(--cf-ink-2);
+  border: 0;
+  display: grid;
+  place-items: center;
+  flex: none;
+  cursor: pointer;
+  transform: scale(0);
+  opacity: 0;
+  transition:
+    transform 0.28s var(--px-spring),
+    opacity 0.18s;
+}
+.proxy-v2 .px-search-clr.is-on {
+  transform: scale(1);
+  opacity: 1;
+}
+
+/* ================= 浮层菜单：弹簧 + 模糊进出场（原点是 Radix 算好的） ================= */
+.proxy-v2 .px-pop {
+  transform-origin: var(--radix-popover-content-transform-origin, top right);
+}
+.proxy-v2 .px-pop[data-state='open'] {
+  animation: px-pop-in 0.36s var(--px-spring) both;
+}
+.proxy-v2 .px-pop[data-state='closed'] {
+  animation: px-pop-out 0.18s var(--px-ease) both;
+}
+@keyframes px-pop-in {
+  from {
+    transform: translateY(-8px) scale(0.92);
+    opacity: 0;
+    filter: blur(5px);
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+@keyframes px-pop-out {
+  from {
+    opacity: 1;
+    filter: blur(0);
+  }
+  to {
+    opacity: 0;
+    filter: blur(5px);
+  }
+}
+/* 菜单项滑动高亮：底板随悬停项滑走，菜单本身不动 */
+.proxy-v2 .px-pop-list {
+  position: relative;
+}
+.proxy-v2 .px-pop-hl {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 42px;
+  border-radius: 9px;
+  background: var(--cf-wash);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 0.24s var(--px-ease),
+    opacity 0.15s;
+}
+
+/* ================= 变形三态按钮（测速 / 临时启停） ================= */
+.proxy-v2 .px-morph {
+  position: relative;
+  height: 32px;
+  border-radius: 999px;
+  border: 0;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--cf-ink) 45%, transparent);
+  transition:
+    width 0.46s var(--px-spring),
+    background-color 0.32s var(--px-ease),
+    transform 0.24s var(--px-spring),
+    opacity 0.2s;
+}
+.proxy-v2 .px-morph:active {
+  transform: scale(0.93);
+}
+.proxy-v2 .px-morph-ly {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 12px;
+  transition:
+    transform 0.4s var(--px-spring),
+    opacity 0.24s,
+    filter 0.24s;
+}
+.proxy-v2 .px-morph-ly.hide-up {
+  transform: translateY(-14px) scale(0.88);
+  opacity: 0;
+  filter: blur(3px);
+  pointer-events: none;
+}
+.proxy-v2 .px-morph-ly.hide-dn {
+  transform: translateY(14px) scale(0.88);
+  opacity: 0;
+  filter: blur(3px);
+  pointer-events: none;
+}
+
+/* ================= 液态 Tab 药丸（橡皮筋拉伸） ================= */
+.proxy-v2 .px-liq {
+  position: relative;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cf-ink) 5.5%, transparent);
+}
+.proxy-v2 .px-liq-pill {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  border-radius: 999px;
+  background: var(--cf-sheet);
+  box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--cf-ink) 14%, transparent);
+  pointer-events: none;
+  transition:
+    transform 0.44s var(--px-spring),
+    width 0.44s var(--px-spring);
+}
+.proxy-v2 .px-liq button {
+  position: relative;
+  z-index: 1;
+  min-height: 26px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cf-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: color 0.2s;
+}
+.proxy-v2 .px-liq button.is-on {
+  color: var(--cf-ink);
+}
+
+/* ================= 弹簧筛选芯片（对勾展开） ================= */
+.proxy-v2 .px-chip {
+  height: 27px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--cf-sheet);
+  border: 1px solid var(--cf-line);
+  color: var(--cf-muted);
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 550;
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+  transition:
+    background-color 0.22s,
+    color 0.22s,
+    border-color 0.22s,
+    transform 0.26s var(--px-spring);
+}
+.proxy-v2 .px-chip:hover {
+  border-color: var(--cf-line-strong);
+  color: var(--cf-ink);
+}
+.proxy-v2 .px-chip:active {
+  transform: scale(0.92);
+}
+.proxy-v2 .px-chip.is-on {
+  background: var(--cf-ink);
+  color: var(--cf-sheet);
+  border-color: var(--cf-ink);
+  font-weight: 600;
+}
+.proxy-v2 .px-chip-ck {
+  display: inline-flex;
+  width: 0;
+  margin-right: 0;
+  opacity: 0;
+  transform: scale(0.4);
+  overflow: hidden;
+  transition:
+    width 0.3s var(--px-spring),
+    margin-right 0.3s var(--px-spring),
+    opacity 0.2s,
+    transform 0.3s var(--px-spring);
+}
+.proxy-v2 .px-chip.is-on .px-chip-ck {
+  width: 12px;
+  margin-right: 4px;
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* ================= 无卡片节点行（FLIP 由 JS 驱动） ================= */
+.proxy-v2 .px-row {
+  position: relative;
+  height: 48px;
+  padding: 0 14px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  will-change: transform, opacity;
+  transition: background-color 0.16s var(--px-ease);
+}
+.proxy-v2 .px-row::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 1px;
+  background: var(--cf-line);
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+.proxy-v2 .px-row:hover {
+  background: color-mix(in srgb, var(--cf-wash) 78%, transparent);
+}
+.proxy-v2 .px-row:hover::after,
+.proxy-v2 .px-row.is-sel::after {
+  opacity: 0;
+}
+.proxy-v2 .px-row.is-sel {
+  background: color-mix(in srgb, var(--cf-accent-wash) 82%, transparent);
+}
+/* 离场克隆：绝对定位摆回原位，再由这个类推下去；!important 压掉行本身的颜色过渡 */
+.proxy-v2 .px-row.is-leaving {
+  position: absolute;
+  pointer-events: none;
+  z-index: 0;
+  transition:
+    transform 0.38s var(--px-flow),
+    opacity 0.25s ease,
+    filter 0.25s ease !important;
+  transform: translateY(8px) scale(0.95);
+  opacity: 0;
+  filter: blur(4px);
+}
+.proxy-v2 .px-row-acts {
+  opacity: 0;
+  transition: opacity 0.16s var(--px-ease);
+}
+.proxy-v2 .px-row:hover .px-row-acts,
+.proxy-v2 .px-row:focus-within .px-row-acts {
+  opacity: 1;
+}
+.proxy-v2 .px-row-btn {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--cf-faint);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    transform 0.22s var(--px-spring);
+}
+.proxy-v2 .px-row-btn:hover {
+  background: color-mix(in srgb, var(--cf-ink) 7%, transparent);
+  color: var(--cf-ink);
+}
+.proxy-v2 .px-row-btn:active {
+  transform: scale(0.86);
+}
+/* 复制成功：两枚图标交叉弹簧切换（对勾转进来、复制转出去） */
+.proxy-v2 .px-cp-ic {
+  position: relative;
+  width: 14px;
+  height: 14px;
+}
+.proxy-v2 .px-cp-ic svg {
+  position: absolute;
+  inset: 0;
+  transition:
+    transform 0.34s var(--px-spring),
+    opacity 0.2s;
+}
+.proxy-v2 .px-row-btn.is-ok {
+  color: var(--cf-jade);
+}
+.proxy-v2 .px-row-btn.is-ok .px-ic-copy {
+  transform: scale(0.4) rotate(-25deg);
+  opacity: 0;
+}
+.proxy-v2 .px-row-btn:not(.is-ok) .px-ic-ok {
+  transform: scale(0.4) rotate(25deg);
+  opacity: 0;
+}
+
+/* ================= 触感弹簧开关 ================= */
+.proxy-v2 .px-sw {
+  width: 48px;
+  height: 28px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--cf-ink) 8%, transparent);
+  background: var(--cf-wash-strong);
+  cursor: pointer;
+  flex: none;
+  box-shadow: inset 0 1.5px 4px color-mix(in srgb, var(--cf-ink) 10%, transparent);
+  transition:
+    background-color 0.32s var(--px-ease),
+    box-shadow 0.32s;
+}
+.proxy-v2 .px-sw.is-on {
+  background: var(--cf-jade);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--cf-jade) 20%, transparent),
+    inset 0 1px 2px color-mix(in srgb, #000000 10%, transparent);
+}
+.proxy-v2 .px-sw-knob {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--cf-sheet);
+  box-shadow: 0 3px 8px -2px color-mix(in srgb, var(--cf-ink) 28%, transparent);
+  transition:
+    transform 0.4s var(--px-spring),
+    width 0.18s var(--px-ease);
+}
+.proxy-v2 .px-sw.is-on .px-sw-knob {
+  transform: translateX(20px);
+}
+.proxy-v2 .px-sw:active .px-sw-knob {
+  width: 26px;
+}
+.proxy-v2 .px-sw.is-on:active .px-sw-knob {
+  transform: translateX(14px);
+}
+.proxy-v2 .px-sw:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* ================= 行内确认变形（删除按钮原地长成 确认 / 取消） ================= */
+.proxy-v2 .px-ic {
+  position: relative;
+  height: 28px;
+  width: 52px;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid transparent;
+  overflow: hidden;
+  transition:
+    width 0.42s var(--px-spring),
+    background-color 0.24s,
+    border-color 0.24s;
+}
+.proxy-v2 .px-ic.is-open {
+  width: 128px;
+  background: var(--cf-danger-wash);
+  border-color: color-mix(in srgb, var(--cf-danger) 28%, transparent);
+}
+.proxy-v2 .px-ic-init {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: none;
+  color: var(--cf-faint);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    transform 0.34s var(--px-spring),
+    opacity 0.2s;
+}
+.proxy-v2 .px-ic-init:hover {
+  color: var(--cf-danger);
+}
+.proxy-v2 .px-ic.is-open .px-ic-init {
+  transform: translateX(-18px);
+  opacity: 0;
+  pointer-events: none;
+}
+.proxy-v2 .px-ic-acts {
+  position: absolute;
+  inset: 0;
+  padding: 3px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  transform: translateX(18px);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 0.36s var(--px-spring),
+    opacity 0.22s;
+}
+.proxy-v2 .px-ic.is-open .px-ic-acts {
+  transform: translateX(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* ================= 长按药丸（断开全部连接这类不可撤销动作） ================= */
+.proxy-v2 .px-hold {
+  position: relative;
+  height: 30px;
+  width: 124px;
+  border-radius: 999px;
+  background: var(--cf-danger-wash);
+  border: 1px solid color-mix(in srgb, var(--cf-danger) 28%, transparent);
+  color: var(--cf-danger);
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+  font-size: 11.5px;
+  font-weight: 650;
+  transition:
+    transform 0.24s var(--px-spring),
+    width 0.38s var(--px-spring),
+    background-color 0.24s,
+    color 0.24s,
+    opacity 0.24s;
+}
+.proxy-v2 .px-hold.is-hold {
+  transform: scale(0.95);
+}
+.proxy-v2 .px-hold.is-done {
+  width: 96px;
+  background: var(--cf-danger);
+  color: #ffffff;
+}
+.proxy-v2 .px-hold.is-empty {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: var(--cf-wash);
+  border-color: color-mix(in srgb, var(--cf-ink) 8%, transparent);
+  color: var(--cf-faint);
+}
+.proxy-v2 .px-hold-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--cf-danger);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.proxy-v2 .px-hold.is-hold .px-hold-tx {
+  color: #ffffff;
+}
+
+/* ================= 存储占比色段 ================= */
+.proxy-v2 .px-st-seg {
+  height: 100%;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: transform 0.26s var(--px-spring);
+}
+.proxy-v2 .px-st-seg:hover,
+.proxy-v2 .px-st-seg:focus-visible {
+  transform: scaleY(1.45);
+}
+
+.proxy-v2 .px-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+@keyframes px-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.proxy-v2 .px-spin {
+  animation: px-spin 0.72s linear infinite;
+}
+
+/*
+ * 减少动态：逐条把位移/缩放/旋转类过渡压到瞬时，颜色过渡保留。
+ * 不写全局 animation-duration: 0.01ms —— 那会让「等动画结束再移除节点」的逻辑
+ * 永远等不到事件，也让主题色切换变得生硬。
+ */
+@media (prefers-reduced-motion: reduce) {
+  .px-shimmer,
+  .proxy-v2 .px-search,
+  .proxy-v2 .px-search-clr,
+  .proxy-v2 .px-morph,
+  .proxy-v2 .px-morph-ly,
+  .proxy-v2 .px-liq-pill,
+  .proxy-v2 .px-chip,
+  .proxy-v2 .px-chip-ck,
+  .proxy-v2 .px-row,
+  .proxy-v2 .px-row-btn,
+  .proxy-v2 .px-cp-ic svg,
+  .proxy-v2 .px-sw,
+  .proxy-v2 .px-sw-knob,
+  .proxy-v2 .px-ic,
+  .proxy-v2 .px-ic-init,
+  .proxy-v2 .px-ic-acts,
+  .proxy-v2 .px-hold,
+  .proxy-v2 .px-st-seg,
+  .proxy-v2 .px-pop-hl {
+    transition-duration: 0.001ms !important;
+  }
+  .px-shimmer::before,
+  .proxy-v2 .px-spin {
+    animation: none;
+  }
+  .proxy-v2 .px-roll[data-state='in'],
+  .proxy-v2 .px-roll[data-state='out'],
+  .proxy-v2 .px-pop[data-state='open'],
+  .proxy-v2 .px-pop[data-state='closed'] {
+    animation-duration: 0.001ms;
+  }
+}
+
+/* 药丸里带两行小字（组名 + 已选节点）时：按钮更高、滑块上下边距跟着让 */
+.proxy-v2 .px-liq.has-hint button {
+  padding-top: 4px;
+  padding-bottom: 3px;
+}
+.proxy-v2 .px-liq.has-hint .px-liq-pill {
+  top: 3px;
+  bottom: 3px;
+}

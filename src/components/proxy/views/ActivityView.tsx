@@ -19,8 +19,10 @@ import { cn } from '@/lib/utils'
 import { getProxyWorkbench } from '@/platform/proxyWorkbench'
 import { activeProfileOf, useProxyStore } from '../useProxyStore'
 import { TagLabel, isBuiltinTag, stripEmoji } from '../components/TagLabel'
-import ToolbarSearch from '../components/ToolbarSearch'
+import { ToolbarSearch } from '@/components/ui'
 import { formatBytes, formatTime } from '../components/proxyFormat'
+import HoldPill from '../motion/HoldPill'
+import { pushProxyToast } from '../motion/toastBridge'
 import type { ProxyConnection, ProxyRule, RuleType } from '../proxyTypes'
 
 const ROW_HEIGHT = 40
@@ -28,7 +30,7 @@ const ROW_HEIGHT = 40
 /** target 是要写进规则的出站 tag，必须与配置里的字符串一字不差；label 只是给人看的 */
 const QUICK_TARGETS: Array<{ label: string; target: string }> = [
   { label: '直连', target: 'DIRECT' },
-  { label: '代理', target: '🚀 节点选择' },
+  { label: '代理', target: '节点选择' },
   { label: '拒绝', target: 'REJECT' },
 ]
 
@@ -71,6 +73,35 @@ export default function ActivityView() {
     })
   }, [connections, query, activeOnly])
 
+  /* 活跃连接与上下行合计：关闭的连接会在表里留一会儿，统计只算未关闭的 */
+  const stats = useMemo(() => {
+    let active = 0
+    let up = 0
+    let down = 0
+    for (const item of connections) {
+      if (item.closedAt) continue
+      active += 1
+      up += item.upload
+      down += item.download
+    }
+    return { active, up, down }
+  }, [connections])
+
+  /*
+   * 断开全部：DELETE /connections 不可逆，正在跑的下载会被打断，
+   * 所以用「按住 0.6 秒」代替一下点击。
+   */
+  const disconnectAll = async () => {
+    const count = connections.filter((item) => !item.closedAt).length
+    if (count === 0) return
+    try {
+      const ok = await getProxyWorkbench().closeAllConnections()
+      pushProxyToast(ok ? `已断开 ${count} 条活跃连接` : '断开失败：代理未运行', ok ? 'success' : 'error')
+    } catch (error) {
+      showErrorToast(error)
+    }
+  }
+
   const addRule = async (connection: ProxyConnection, target: string, byProcess: boolean) => {
     const profile = activeProfileOf(config)
     if (!profile) {
@@ -111,6 +142,15 @@ export default function ActivityView() {
           extra={<span className="shrink-0 text-[12px] text-ink-muted tabular-nums">{filtered.length} 条</span>}
         />
         <Switch checked={activeOnly} onChange={setActiveOnly} label="仅看活跃" />
+      </div>
+
+      <div className="flex shrink-0 items-center gap-5 text-[11.5px] text-ink-muted">
+        <span>活跃连接<span className="ml-1.5 font-mono text-sm font-bold text-ink tabular-nums">{stats.active}</span></span>
+        <span>下载<span className="ml-1.5 font-mono text-sm font-bold text-ink tabular-nums">{formatBytes(stats.down)}</span></span>
+        <span>上传<span className="ml-1.5 font-mono text-sm font-bold text-ink tabular-nums">{formatBytes(stats.up)}</span></span>
+        <div className="ml-auto">
+          <HoldPill empty={stats.active === 0} onComplete={() => void disconnectAll()} />
+        </div>
       </div>
 
       {filtered.length === 0 ? (

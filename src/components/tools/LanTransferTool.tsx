@@ -12,9 +12,8 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import QRCode from 'qrcode'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { useReducedMotion } from 'framer-motion'
 import {
-  AlertCircle,
   ArrowDownToLine,
   ArrowUpFromLine,
   Bot,
@@ -31,12 +30,11 @@ import {
   Send,
   Smartphone,
   Tablet,
-  UploadCloud,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
-import { Popover, PopoverContent, PopoverTrigger, Switch, ToolNotice, ToolShell } from '../ui'
+import { DragDropOverlay, Popover, PopoverContent, PopoverTrigger, Switch, ToolNotice, ToolShell, type DragDropPhase } from '../ui'
 import Tooltip from '../ui/Tooltip'
 import { useToast } from '../ui/Toast'
 import { copyText } from '../../utils/clipboard'
@@ -350,133 +348,6 @@ function PeerChip({ peer }: { peer: LanPeer }) {
         <PeerDetail peer={peer} />
       </PopoverContent>
     </Popover>
-  )
-}
-
-/* ------------------------------------------------------------------ *
- * 拖拽遮罩：armed（已锁定 / 蓄力）→ sending（吸收中）→ done / failed
- * ------------------------------------------------------------------ */
-
-type DropPhase = 'idle' | 'armed' | 'sending' | 'done' | 'failed'
-
-const DROP_TEXT: Record<Exclude<DropPhase, 'idle'>, { title: string; hint: string }> = {
-  armed: { title: '松手即可发送', hint: '文件会出现在对方的「从电脑获取」里' },
-  sending: { title: '正在发送…', hint: '加入发送列表' },
-  done: { title: '已加入发送列表', hint: '对方刷新页面即可看到' },
-  failed: { title: '发送失败', hint: '文件可能已被移动或删除' },
-}
-
-const DROP_RING_R = 30
-const DROP_RING_C = 2 * Math.PI * DROP_RING_R
-
-/**
- * 全窗口拖拽遮罩。
- *
- * 以前只有一块静态半透明板，拖进来和松手之间没有任何状态变化。这里把一次拖拽
- * 拆成四拍：进场淡入 + 蓄力环走满（暗示「已锁定，可以松手」）→ 松手后圆心「按下去」
- * 再弹开、图标换成转圈 → 成功打勾 / 失败红叉 + 左右抖一下 → 淡出。
- * 全部走 transform / opacity，弹簧用 framer-motion（尊重 prefers-reduced-motion）。
- */
-function DropOverlay({ phase, count }: { phase: DropPhase; count: number }) {
-  const reduced = useReducedMotion()
-  const text = phase === 'idle' ? null : DROP_TEXT[phase]
-  const spring = reduced ? { duration: 0.01 } : { type: 'spring' as const, stiffness: 320, damping: 24 }
-  const quick = { duration: reduced ? 0.01 : 0.14 }
-
-  return (
-    <AnimatePresence>
-      {phase !== 'idle' && text && (
-        <motion.div
-          key="lan-drop-overlay"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: reduced ? 0.01 : 0.18 }}
-          className="pointer-events-none absolute inset-3 z-40 flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-[#181817]/35 bg-white/85 backdrop-blur-xs dark:border-white/35 dark:bg-[#171716]/85"
-        >
-          <motion.div
-            initial={{ scale: 0.9, y: 6 }}
-            animate={{
-              scale: 1,
-              y: 0,
-              x: phase === 'failed' && !reduced ? [0, -9, 9, -5, 5, 0] : 0,
-            }}
-            exit={{ scale: 0.96, y: 4 }}
-            transition={spring}
-            className="relative flex h-[76px] w-[76px] items-center justify-center"
-          >
-            {/* 蓄力环：从 0 走到满，之后一直保持「锁定」 */}
-            <svg
-              viewBox="0 0 76 76"
-              aria-hidden="true"
-              className="absolute inset-0 h-full w-full -rotate-90 text-[#181817] dark:text-[#EFEFEC]"
-            >
-              <circle
-                cx="38"
-                cy="38"
-                r={DROP_RING_R}
-                fill="none"
-                stroke="currentColor"
-                strokeOpacity="0.14"
-                strokeWidth="3"
-              />
-              <motion.circle
-                cx="38"
-                cy="38"
-                r={DROP_RING_R}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeDasharray={DROP_RING_C}
-                initial={{ strokeDashoffset: DROP_RING_C }}
-                animate={{ strokeDashoffset: 0 }}
-                transition={{ duration: reduced ? 0.01 : 0.55, ease: [0.22, 1, 0.36, 1] }}
-              />
-            </svg>
-            {/* 圆心：锁定时往里收（按压感），松手后弹回原尺寸 */}
-            <motion.span
-              animate={{ scale: phase === 'armed' ? 0.92 : 1 }}
-              transition={spring}
-              className={`flex h-12 w-12 items-center justify-center rounded-full ${phase === 'failed'
-                ? 'bg-rose-600 text-white'
-                : phase === 'done'
-                  ? 'bg-[#15803D] text-white'
-                  : 'bg-[#181817] text-white dark:bg-[#EFEFEC] dark:text-[#171716]'
-                }`}
-            >
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.span
-                  key={phase}
-                  initial={{ opacity: 0, scale: 0.6 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.6 }}
-                  transition={quick}
-                >
-                  {phase === 'sending' ? (
-                    <Loader2 size={20} className="animate-spin" />
-                  ) : phase === 'done' ? (
-                    <Check size={20} strokeWidth={2.5} />
-                  ) : phase === 'failed' ? (
-                    <AlertCircle size={20} />
-                  ) : (
-                    <UploadCloud size={20} />
-                  )}
-                </motion.span>
-              </AnimatePresence>
-            </motion.span>
-          </motion.div>
-
-          <div className="text-center">
-            <p className="text-[14px] font-semibold text-[#181817] dark:text-[#EFEFEC]">
-              {text.title}
-              {phase === 'armed' && count > 1 ? `（${count} 个文件）` : ''}
-            </p>
-            <p className="mt-0.5 text-[12px] text-[#64635F] dark:text-[#A1A09A]">{text.hint}</p>
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
   )
 }
 
@@ -968,7 +839,7 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
   const [outbox, setOutbox] = useState<LanOutboxEntry[]>([])
   const [peers, setPeers] = useState<LanPeer[]>([])
   const [draft, setDraft] = useState('')
-  const [dropPhase, setDropPhase] = useState<DropPhase>('idle')
+  const [dropPhase, setDropPhase] = useState<DragDropPhase>('idle')
   const [dropCount, setDropCount] = useState(0)
   const [urlCopied, setUrlCopied] = useState(false)
   const [viewer, setViewer] = useState<ViewerState | null>(null)
@@ -1408,7 +1279,7 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
         }}
       >
         {/* 全局拖拽遮罩：锁定 → 吸收 → 成功 / 失败 */}
-        <DropOverlay phase={dropPhase} count={dropCount} />
+        <DragDropOverlay phase={dropPhase} count={dropCount} />
 
         <div className="w-full max-w-[840px] h-full flex flex-col px-5 md:px-7 pt-5 pb-5 min-h-0">
           {/* 1. 顶部柔和暖灰扫码连接横幅 */}
