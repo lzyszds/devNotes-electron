@@ -48,11 +48,14 @@ const loadProxyPanel = () => import("../settings/ProxyPanel");
 const loadComputerSuite = () => import("../modules/computer-suite/ComputerSuite");
 const loadMarketBoard = () => import("../modules/market-board/MarketBoard");
 const loadWorkspaceOverview = () => import("../modules/workspace/WorkspaceOverview");
+// 设计系统展示页：只读的组件样板间，点进去那一刻才取 chunk
+const loadDesignSystemLab = () => import("../design-system/DesignSystemLab");
 
 const ProxyPanel = lazy(loadProxyPanel);
 const ComputerSuite = lazy(loadComputerSuite);
 const MarketBoard = lazy(loadMarketBoard);
 const WorkspaceOverview = lazy(loadWorkspaceOverview);
+const DesignSystemLab = lazy(loadDesignSystemLab);
 
 /*
  * 路由 → lazy chunk 加载器（只收「大模块」，小工具在 ToolPage 的 toolLoaders 里）。
@@ -65,6 +68,7 @@ const moduleChunkLoaders: Record<string, () => Promise<unknown>> = {
   [computerSuiteId]: loadComputerSuite,
   "market-board": loadMarketBoard,
   overview: loadWorkspaceOverview,
+  "design-system": loadDesignSystemLab,
 };
 
 /** 左栏入口的预取入口：大模块与普通工具各走各的映射，未知 id 静默忽略 */
@@ -196,7 +200,8 @@ type RouteMenuId =
   | "text-translate"
   | "snippets"
   | "tool-collection"
-  | "sys-suite";
+  | "sys-suite"
+  | "design-system";
 
 type RailItem =
   | {
@@ -288,6 +293,13 @@ const RAIL_ITEMS: RailItem[] = [
     id: "calendar",
     label: "日历",
     tooltip: "日程提醒、天气",
+    keepSidebar: false,
+  },
+  {
+    kind: "route",
+    id: "design-system",
+    label: "设计",
+    tooltip: "组件设计系统展示",
     keepSidebar: false,
   },
 ];
@@ -466,6 +478,7 @@ export default function DashboardLayout({
   // 电脑配置：一级大模块（和笔记/代码并列），主画布渲染 ComputerSuite 而不是 ToolPage
   const isSysSuiteActive = activeTabId === computerSuiteId;
   const isMarketBoardActive = activeTabId === "market-board";
+  const isDesignSystemActive = activeTabId === "design-system";
   // 路由 id → 是否激活。窄导航按 RAIL_ITEMS 循环时靠它取高亮，省掉每个入口一份布尔量
   const activeRouteId = useMemo(() => {
     const flags: Record<string, boolean> = {
@@ -478,6 +491,7 @@ export default function DashboardLayout({
       snippets: isSnippetsActive,
       [computerSuiteId]: isSysSuiteActive,
       "market-board": isMarketBoardActive,
+      "design-system": isDesignSystemActive,
     };
     // 工具集合：当 activeTabId 不是独立模块时，即属于小工具集合。
     // 写在这里而不是再存一个变量：两者共用一个「当前路由」，不可能出现两处不一致
@@ -495,6 +509,7 @@ export default function DashboardLayout({
     isSnippetsActive,
     isSysSuiteActive,
     isMarketBoardActive,
+    isDesignSystemActive,
   ]);
 
   const isToolCollectionActive = activeRouteId === "tool-collection";
@@ -558,7 +573,8 @@ export default function DashboardLayout({
     !isTranslateActive &&
     !isCalendarActive &&
     !isMarketBoardActive &&
-    !isProxyActive;
+    !isProxyActive &&
+    !isDesignSystemActive;
   const hasFolderTree =
     isMarkdownActive || isSnippetsActive || isToolCollectionActive;
 
@@ -595,9 +611,14 @@ export default function DashboardLayout({
   }, [isSysSuiteActive]);
 
   const [marketBoardVisited, setMarketBoardVisited] = useState(false);
+  const [designSystemVisited, setDesignSystemVisited] = useState(false);
   useEffect(() => {
     if (isMarketBoardActive) setMarketBoardVisited(true);
   }, [isMarketBoardActive]);
+
+  useEffect(() => {
+    if (isDesignSystemActive) setDesignSystemVisited(true);
+  }, [isDesignSystemActive]);
 
   /*
    * 三套二级侧栏（笔记 / 智聊 / 代码）首次激活才挂载，挂载后保活。
@@ -719,7 +740,9 @@ export default function DashboardLayout({
             id !== "text-translate" &&
             id !== "calendar" &&
             id !== "market-board" &&
-            id !== "network-proxy",
+            id !== "network-proxy" &&
+            // 设计系统页没有外层侧栏，点进去时收起
+            id !== "design-system",
         );
       });
     };
@@ -1016,7 +1039,9 @@ export default function DashboardLayout({
             id !== "text-translate" &&
             id !== "calendar" &&
             id !== "market-board" &&
-            id !== "network-proxy",
+            id !== "network-proxy" &&
+            // 设计系统页没有外层侧栏，点进去时收起
+            id !== "design-system",
         );
       });
     };
@@ -1312,6 +1337,7 @@ export default function DashboardLayout({
       );
     }
     if (isMarketBoardActive) return "行情看板";
+    if (isDesignSystemActive) return "设计系统";
     return currentTool?.name || "工具箱";
   }, [
     isOverviewActive,
@@ -1323,6 +1349,7 @@ export default function DashboardLayout({
     isAiChatActive,
     isSysSuiteActive,
     isMarketBoardActive,
+    isDesignSystemActive,
     suiteSubTool,
     scope,
     folders,
@@ -1454,7 +1481,9 @@ export default function DashboardLayout({
                                 ? "电脑配置"
                                 : isMarketBoardActive
                                   ? "行情"
-                                  : "工具箱"}
+                                  : isDesignSystemActive
+                                    ? "设计系统"
+                                    : "工具箱"}
               </span>
               <span>/</span>
               <span className="text-notion-ink font-medium">
@@ -1872,7 +1901,7 @@ export default function DashboardLayout({
                       className="h-full w-full"
                       style={{
                         display:
-                          isSysSuiteActive || isMarketBoardActive || isProxyActive
+                          isSysSuiteActive || isMarketBoardActive || isProxyActive || isDesignSystemActive
                             ? "none"
                             : "block",
                       }}
@@ -1929,6 +1958,18 @@ export default function DashboardLayout({
                       >
                         <Suspense fallback={<LazyModuleFallback />}>
                           <MarketBoard isActive={isMarketBoardActive} />
+                        </Suspense>
+                      </div>
+                    )}
+
+                    {/* 设计系统展示页：首次进入才挂载，挂载后常驻保活（组件状态与滚动位置不丢） */}
+                    {designSystemVisited && (
+                      <div
+                        className="absolute inset-0"
+                        style={{ display: isDesignSystemActive ? "block" : "none" }}
+                      >
+                        <Suspense fallback={<LazyModuleFallback />}>
+                          <DesignSystemLab />
                         </Suspense>
                       </div>
                     )}
