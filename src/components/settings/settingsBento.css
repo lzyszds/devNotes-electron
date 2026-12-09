@@ -1,0 +1,346 @@
+/*
+ * ==========================================================================
+ * devNotes 设置页高定双主题样式（严格限定在 .settings-bento-stage 作用域内）
+ *
+ * 严格遵循项目现有双主题令牌（--cf-*）：
+ * - 默认（glass 毛玻璃）：冷白磨砂卡片 + 靛蓝微点阵 + var(--cf-accent) 靛蓝主色；
+ * - 马卡龙（html[data-app-theme="macaron"]）：暖奶油纸面 + 纯白触感卡 + 粉彩斜贴纸 + 炭黑主色。
+ * ==========================================================================
+ */
+
+.settings-bento-stage {
+  --sb-stage-bg: rgba(255, 255, 255, 0.56);
+  --sb-dots: rgba(59, 108, 245, 0.085);
+  --sb-card: rgba(255, 255, 255, 0.9);
+  --sb-well: var(--cf-wash);
+  --sb-ink: var(--cf-ink);
+  --sb-ink-2: var(--cf-ink-2);
+  --sb-muted: var(--cf-muted);
+  --sb-line: var(--cf-line);
+  --sb-line-strong: var(--cf-line-strong);
+  --sb-accent: var(--cf-accent);
+  --sb-accent-soft: var(--cf-accent-wash);
+  --sb-sticker-bg: var(--cf-accent-wash);
+  --sb-sticker-fg: var(--cf-accent);
+  --sb-sticker-border: rgba(59, 108, 245, 0.18);
+  --sb-card-radius: 20px;
+  --sb-card-shadow:
+    0 12px 32px -18px rgba(37, 68, 168, 0.16),
+    0 1px 3px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --sb-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --sb-spring: cubic-bezier(0.34, 1.48, 0.64, 1);
+
+  background-color: var(--sb-stage-bg);
+  background-image: radial-gradient(var(--sb-dots) 1px, transparent 1px);
+  background-size: 18px 18px;
+  color: var(--sb-ink);
+  transition: background-color 0.32s var(--sb-ease), color 0.25s var(--sb-ease);
+}
+
+html[data-app-theme="macaron"] .settings-bento-stage {
+  --sb-stage-bg: #f5f4ef;
+  --sb-dots: rgba(26, 25, 22, 0.08);
+  --sb-card: #ffffff;
+  --sb-well: #eae8e1;
+  --sb-sticker-bg: var(--mac-butter, #f3e5bc);
+  --sb-sticker-fg: #1a1916;
+  --sb-sticker-border: #ffffff;
+  --sb-card-radius: 22px;
+  --sb-card-shadow:
+    0 10px 26px -16px rgba(48, 44, 36, 0.18),
+    0 1px 2px rgba(48, 44, 36, 0.05),
+    inset 0 1px 0 #ffffff;
+}
+
+/* 顶部悬浮弹簧药丸筛选 Dock（保留当前款，主色跟随主题 --cf-accent） */
+.settings-bento-stage .sb-filter-dock {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--sb-card);
+  border: 1px solid var(--sb-line);
+  box-shadow: var(--sb-card-shadow);
+}
+
+.settings-bento-stage .sb-filter-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 999px;
+  background: var(--sb-accent);
+  pointer-events: none;
+  transition:
+    transform 0.42s var(--sb-spring),
+    width 0.42s var(--sb-spring),
+    background-color 0.28s var(--sb-ease);
+}
+
+.settings-bento-stage .sb-filter-btn {
+  position: relative;
+  z-index: 1;
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--sb-ink-2);
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: color 0.2s var(--sb-ease);
+}
+
+.settings-bento-stage .sb-filter-btn:hover {
+  color: var(--sb-ink);
+}
+
+.settings-bento-stage .sb-filter-btn.is-on {
+  color: #ffffff;
+}
+
+/* Bento 卡片：去掉大面积 backdrop-filter 避免滚动时全屏重采样卡顿 */
+.settings-bento-stage .sb-tile {
+  position: relative;
+  background: var(--sb-card);
+  border: 1px solid var(--sb-line);
+  border-radius: var(--sb-card-radius);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  contain: layout style;
+  box-shadow: var(--sb-card-shadow);
+  transition:
+    border-color 0.2s var(--sb-ease),
+    background-color 0.25s var(--sb-ease);
+}
+
+.settings-bento-stage .sb-tile:hover {
+  border-color: var(--sb-line-strong);
+}
+
+.settings-bento-stage .settings-scroller {
+  contain: layout paint;
+  will-change: scroll-position;
+}
+
+/* 凹槽子卡（用于面板内部的 2 列/2x2 分块） */
+.settings-bento-stage .sb-well {
+  background: var(--sb-well);
+  box-shadow:
+    inset 0 1.5px 4px rgba(15, 23, 42, 0.06),
+    0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+/* 模切贴纸徽章（毛玻璃下清透蓝章，马卡龙下微倾斜粉彩白边贴纸） */
+.settings-bento-stage .sb-sticker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--sb-sticker-bg);
+  color: var(--sb-sticker-fg);
+  border: 2px solid var(--sb-sticker-border);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.03em;
+  box-shadow: 0 5px 12px -5px rgba(15, 23, 42, 0.16);
+  white-space: nowrap;
+  transition: all 0.28s var(--sb-spring);
+}
+
+html[data-app-theme="macaron"] .settings-bento-stage .sb-sticker {
+  transform: rotate(-2deg);
+}
+
+/* 弹性胶囊开关（按压拉伸 + 弹簧回弹，跟随当前主题主色） */
+.settings-bento-stage .sb-sw {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--sb-line);
+  background: var(--sb-well);
+  box-shadow: inset 0 1.5px 4px rgba(15, 23, 42, 0.1);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.3s var(--sb-ease), border-color 0.25s;
+}
+
+.settings-bento-stage .sb-sw:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.settings-bento-stage .sb-sw[aria-checked="true"] {
+  background: var(--sb-accent);
+  border-color: transparent;
+}
+
+.settings-bento-stage .sb-sw-knob {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 2px 6px -1px rgba(15, 23, 42, 0.26);
+  transition:
+    transform 0.4s var(--sb-spring),
+    width 0.18s var(--sb-ease);
+}
+
+.settings-bento-stage .sb-sw[aria-checked="true"] .sb-sw-knob {
+  transform: translateX(18px);
+}
+
+.settings-bento-stage .sb-sw:active .sb-sw-knob {
+  width: 23px;
+}
+
+.settings-bento-stage .sb-sw[aria-checked="true"]:active .sb-sw-knob {
+  transform: translateX(13px);
+}
+
+/* 3D 机械键帽（快捷键录制槽） */
+.settings-bento-stage .sb-keycap-slot {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: var(--sb-well);
+  box-shadow: inset 0 1.5px 4px rgba(15, 23, 42, 0.06);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  border: 1.5px solid transparent;
+  transition:
+    border-color 0.2s,
+    background-color 0.2s;
+}
+
+.settings-bento-stage .sb-keycap-slot:hover {
+  border-color: var(--sb-line-strong);
+  background: var(--sb-card);
+}
+
+.settings-bento-stage .sb-keycap-slot.is-rec {
+  border-color: var(--sb-accent);
+  background: var(--sb-accent-soft);
+}
+
+.settings-bento-stage .sb-mech-key {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f0ec 100%);
+  color: var(--sb-ink);
+  border: 1px solid rgba(20, 21, 24, 0.12);
+  box-shadow:
+    0 2.5px 0 #d1cfc7,
+    0 4px 8px -3px rgba(20, 21, 24, 0.18),
+    inset 0 1px 0 #ffffff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
+}
+
+.settings-bento-stage .sb-keycap-slot:active .sb-mech-key {
+  transform: translateY(2px);
+  box-shadow: 0 0.5px 0 #d1cfc7;
+}
+
+/* 圆角模型 / 渠道触感芯片（跟随当前主题主色） */
+.settings-bento-stage .sb-mod-chip {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--sb-well);
+  border: 1.5px solid transparent;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sb-ink-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition:
+    background-color 0.22s var(--sb-ease),
+    border-color 0.22s var(--sb-ease),
+    color 0.22s var(--sb-ease),
+    box-shadow 0.22s var(--sb-ease),
+    transform 0.18s var(--sb-spring);
+}
+
+.settings-bento-stage .sb-mod-chip:hover {
+  color: var(--sb-ink);
+  border-color: var(--sb-line-strong);
+}
+
+.settings-bento-stage .sb-mod-chip.is-on {
+  background: var(--sb-accent);
+  color: #ffffff;
+  border-color: var(--sb-accent);
+  box-shadow: 0 6px 14px -6px rgba(15, 23, 42, 0.28);
+}
+
+.settings-bento-stage .sb-mod-chip:active {
+  transform: scale(0.95);
+}
+
+/* 触感滑块轨道（语音朗读语速 / 音调 / 音量） */
+.settings-bento-stage .sb-scrub-track {
+  position: relative;
+  width: 100%;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--sb-well);
+  border: 1px solid var(--sb-line);
+  overflow: hidden;
+  cursor: ew-resize;
+  user-select: none;
+  touch-action: none;
+}
+
+.settings-bento-stage .sb-scrub-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: var(--sb-accent-soft);
+  pointer-events: none;
+}
+
+.settings-bento-stage .sb-scrub-bar {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  width: 3.5px;
+  border-radius: 99px;
+  background: var(--sb-accent);
+  pointer-events: none;
+}
+
+/* Bento 卡片内部 SettingGroup 容器 */
+.settings-bento-stage .sb-inner-group-box {
+  border-radius: 16px;
+  background: var(--sb-well);
+  border: 1px solid var(--sb-line);
+  overflow: hidden;
+}
