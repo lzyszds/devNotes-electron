@@ -41,12 +41,20 @@ export { PreviewButton, PreviewModal } from './PreviewModal'
 export type { PreviewModalState } from './PreviewModal'
 export { default as CountUp } from './CountUp'
 export type { CountUpProps } from './CountUp'
+export { default as VirtualList } from './VirtualList'
+export type { VirtualListProps } from './VirtualList'
 export { default as SplitPane } from './SplitPane'
 export type { SplitPaneProps } from './SplitPane'
 export { Button, buttonVariants } from './shadcn/button'
 export type { ButtonProps } from './shadcn/button'
 export { Input } from './shadcn/input'
 export { Textarea } from './shadcn/textarea'
+/*
+ * 下面这些原语组件整个拿桶里的入口，不再从 shadcn/* 深层引用：
+ * 换一套原语实现时只改桶文件，消费方一行不动。
+ */
+export { Dialog, DialogContent, DialogTitle } from './shadcn/dialog'
+export { Tabs, TabsContent, TabsList, TabsTrigger } from './shadcn/tabs'
 export {
   Popover,
   PopoverTrigger,

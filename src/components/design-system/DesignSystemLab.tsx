@@ -123,7 +123,7 @@ function FooterNote() {
   return (
     <footer className="flex flex-col gap-1 border-t border-line-soft pt-4 text-xs leading-relaxed text-faint">
       <p>已登记 {DS_COMPONENTS.length} 个组件条目。找不到你要的控件时，先在 @/components/ui 和 @/components/ui/shadcn 里找，再考虑新增并登记。</p>
-      <p>禁用：原生 select、window.confirm、window.alert、slate / zinc / sky / gray / blue 类名、硬编码十六进制色值、tool-button-* 等旧拼接类。</p>
+      <p>禁用：原生下拉框与 window.confirm / window.alert、slate / zinc / sky / gray / blue 类名、硬编码十六进制色值、tool- 开头的旧拼接类。完整清单见 registry 的 DS_BANNED。</p>
     </footer>
   )
 }

@@ -356,7 +356,7 @@ export default function SpeedTestTool() {
 
           <div className="bg-white border border-black/[0.06] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
             <div className="flex items-center gap-1.5 text-xs text-notion-muted mb-1 font-medium">
-              <ArrowUpCircle className="w-3.5 h-3.5 text-blue-600" />
+              <ArrowUpCircle className="w-3.5 h-3.5 text-cobalt" />
               上传速率
             </div>
             <div className="flex items-baseline gap-1">
@@ -437,7 +437,7 @@ export default function SpeedTestTool() {
                       <td className="py-2.5 px-4 font-mono font-bold text-emerald-600">
                         {rec.download} Mbps
                       </td>
-                      <td className="py-2.5 px-4 font-mono font-semibold text-blue-600">
+                      <td className="py-2.5 px-4 font-mono font-semibold text-cobalt">
                         {rec.upload} Mbps
                       </td>
                       <td className="py-2.5 px-4 font-mono text-notion-muted">

@@ -107,7 +107,7 @@ export const DS_COMPONENTS: DsComponent[] = [
     name: 'Select',
     group: 'form',
     importPath: '@/components/ui  ·  Select（应用封装）',
-    summary: '下拉选择的应用封装。禁止新增原生 <select>；低层组合件在 @/components/ui/shadcn 下。',
+    summary: '下拉选择的应用封装。禁止新增原生下拉框；低层组合件在 @/components/ui/shadcn 下。',
     variants: ['默认', '带 placeholder'],
     source: 'src/components/ui/Select.tsx',
   },
@@ -243,7 +243,7 @@ export const DS_COMPONENTS: DsComponent[] = [
   },
   {
     key: 'context-menu',
-    name: 'ContextMenuProvider / useContextMenu',
+    name: 'ContextMenu / ContextMenuProvider / useContextMenu',
     group: 'overlay',
     importPath: '@/components/ui/ContextMenu  ·  ContextMenuProvider / useContextMenu',
     summary: '右键菜单的应用封装，文件里没有名为 ContextMenu 的组件。Provider 挂在应用根部，菜单项走 useContextMenu。',
@@ -270,7 +270,7 @@ export const DS_COMPONENTS: DsComponent[] = [
   },
   {
     key: 'confirm-dialog',
-    name: 'ConfirmDialog / confirmAction',
+    name: 'ConfirmDialog / confirmAction / ConfirmDialogHost',
     group: 'overlay',
     importPath: '@/components/ui  ·  ConfirmDialog / confirmAction / ConfirmDialogHost',
     summary: '确认框的统一入口。禁止 window.confirm；命令式调用 confirmAction 即可。',
@@ -507,6 +507,15 @@ export const DS_COMPONENTS: DsComponent[] = [
     summary: '数字从旧值滚动到新值，用于摘要指标的变化动画。',
     variants: ['默认'],
     source: 'src/components/ui/CountUp.tsx',
+  },
+  {
+    key: 'virtual-list',
+    name: 'VirtualList',
+    group: 'data',
+    importPath: '@/components/ui  ·  VirtualList',
+    summary: '固定行高的长列表只渲染可视窗口，几十到几百行不卡；外层容器限高，行内容必须 truncate。',
+    variants: ['默认'],
+    source: 'src/components/ui/VirtualList.tsx',
   },
 ]
 

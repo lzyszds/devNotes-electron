@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from 'react'
 import { Plus, Radar, ShieldCheck, Trash2 } from 'lucide-react'
-import { Button, SplitPane, Switch, Textarea, ToolCard, ToolEmpty, iconButtonClass } from '@/components/ui'
+import { Button, SplitPane, Switch, Tabs, TabsContent, TabsList, TabsTrigger, Textarea, ToolCard, ToolEmpty, iconButtonClass } from '@/components/ui'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/shadcn/tabs'
 import { confirmAction } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'

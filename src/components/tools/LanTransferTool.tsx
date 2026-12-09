@@ -552,7 +552,8 @@ function TransferRow({
         <div className="mt-1 flex items-center gap-2 font-mono text-[11.5px] text-[#64635F] dark:text-[#A1A09A] tabular-nums">
           <span
             className={`max-w-[160px] truncate px-1.5 py-[1px] rounded-[5px] font-sans text-[10.5px] font-semibold ${entry.dir === 'in'
-              ? 'bg-[#EEF4FF] text-[#3B5BDB] dark:bg-blue-950/50 dark:text-blue-300'
+              // 发送方向用强调色。dark: 变体全仓已删（切工具页永不命中），这里一并去掉，不再换成别的冷色
+              ? 'bg-cobalt-wash text-cobalt-deep'
               : 'bg-[#F2F2EE] text-[#64635F] dark:bg-[#252523] dark:text-[#A1A09A]'
               }`}
           >
