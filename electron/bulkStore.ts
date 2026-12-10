@@ -279,9 +279,42 @@ export function migrateBulkKeysFromConfigSync(): void {
 
   let allFilesReady = true
   for (const key of oversizedKeys) {
-    if (fs.existsSync(keyFile(key))) continue
+    const destFile = keyFile(key)
+    if (fs.existsSync(destFile)) {
+      // 兜底打捞：历史版本曾把新采集的 clipboard-history 误写回 config.json，
+      // 若直接跳过并从 config.json 剔除会导致未迁移的条目丢失；按 id 去重合并到 bulk 文件。
+      if (key === 'clipboard-history' && Array.isArray(config[key]) && config[key].length > 0) {
+        try {
+          const stranded = config[key] as Array<{ id?: unknown; at?: unknown }>
+          let existing: Array<{ id?: unknown; at?: unknown }> = []
+          try {
+            const parsed = JSON.parse(fs.readFileSync(destFile, 'utf-8'))
+            if (Array.isArray(parsed)) existing = parsed
+          } catch {
+            // bulk 文件损坏时直接用 config.json 里的有效条目覆盖
+          }
+          const seenIds = new Set<string>()
+          const merged: Array<{ id?: unknown; at?: unknown }> = []
+          for (const item of [...stranded, ...existing]) {
+            if (!item || typeof item !== 'object') continue
+            if (typeof item.id === 'string') {
+              if (seenIds.has(item.id)) continue
+              seenIds.add(item.id)
+            }
+            merged.push(item)
+          }
+          merged.sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0))
+          const tmpPath = tmpPathFor(key)
+          fs.writeFileSync(tmpPath, JSON.stringify(merged))
+          fs.renameSync(tmpPath, destFile)
+        } catch {
+          allFilesReady = false
+        }
+      }
+      continue
+    }
     try {
-      fs.writeFileSync(keyFile(key), JSON.stringify(config[key] ?? null))
+      fs.writeFileSync(destFile, JSON.stringify(config[key] ?? null))
     } catch {
       allFilesReady = false
     }

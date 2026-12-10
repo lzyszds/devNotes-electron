@@ -699,12 +699,14 @@ interface Window {
     lanPeers?: () => Promise<LanPeer[]>
     lanInboxCopy?: (id: string) => Promise<boolean>
     lanInboxReveal?: (id: string) => Promise<void>
+    lanInboxUpdateText?: (id: string, text: string) => Promise<LanInboxEntry | null>
     lanInboxDelete?: (id: string) => Promise<boolean>
     lanInboxClear?: () => Promise<void>
     lanOutboxList?: () => Promise<LanOutboxEntry[]>
     lanOutboxPick?: () => Promise<LanOutboxEntry[]>
     lanOutboxAddFiles?: (paths: string[]) => Promise<LanOutboxEntry[]>
     lanOutboxAddText?: (text: string) => Promise<LanOutboxEntry[]>
+    lanOutboxUpdateText?: (id: string, text: string) => Promise<LanOutboxEntry[]>
     lanOutboxRemove?: (id: string) => Promise<LanOutboxEntry[]>
     lanOutboxClear?: () => Promise<LanOutboxEntry[]>
     lanSetAutoCopy?: (on: boolean) => Promise<void>
@@ -915,12 +917,12 @@ interface LanImagePayload {
 /** 局域网中转台：对端发来的一条内容 */
 type LanInboxEntry =
   | { kind: 'file'; id: string; name: string; size: number; mime: string; receivedAt: number; peerId?: string }
-  | { kind: 'text'; id: string; text: string; receivedAt: number; peerId?: string }
+  | { kind: 'text'; id: string; text: string; receivedAt: number; peerId?: string; edited?: boolean }
 
 /** 局域网中转台：电脑发给对端的一条内容 */
 type LanOutboxEntry =
   | { kind: 'file'; id: string; name: string; size: number; path: string; addedAt: number }
-  | { kind: 'text'; id: string; text: string; addedAt: number }
+  | { kind: 'text'; id: string; text: string; addedAt: number; edited?: boolean }
 
 /** 一条剪贴板历史记录 */
 interface ClipboardEntry {

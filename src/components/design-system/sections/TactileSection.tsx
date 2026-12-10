@@ -24,6 +24,7 @@ import {
   FileTransferCard,
   FilterChips,
   FloatingDock,
+  FloatingInput,
   FloatingPasswordInput,
   FluidCombobox,
   HoldDestructButton,
@@ -93,6 +94,7 @@ const ITEMS = {
   fluidCombobox: byKey('fluid-combobox'),
   fileTransferCard: byKey('file-transfer-card'),
   sharedToolbarTooltip: byKey('shared-toolbar-tooltip'),
+  floatingInput: byKey('floating-input'),
   floatingPasswordInput: byKey('floating-password-input'),
 }
 
@@ -125,6 +127,7 @@ export default function TactileSection() {
       <FluidComboboxDemo item={ITEMS.fluidCombobox} />
       <FileTransferCardDemo item={ITEMS.fileTransferCard} />
       <SharedToolbarTooltipDemo item={ITEMS.sharedToolbarTooltip} />
+      <FloatingInputDemo item={ITEMS.floatingInput} />
       <FloatingPasswordInputDemo item={ITEMS.floatingPasswordInput} />
       <PowerDemo item={ITEMS.power} />
       <FloatingDockDemo item={ITEMS.floatingDock} />
@@ -940,6 +943,28 @@ function SharedToolbarTooltipDemo({ item }: { item: DsComponent }) {
   )
 }
 
+function FloatingInputDemo({ item }: { item: DsComponent }) {
+  const [text, setText] = useState('https://api.openai.com/v1')
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="聚焦或清空文字观察标签弹簧上浮，空值聚焦后淡入占位示例">
+          <div className="w-full max-w-[300px]">
+            <FloatingInput
+              mono
+              label="Base URL"
+              placeholder="https://api.example.com/v1"
+              value={text}
+              onChange={setText}
+            />
+          </div>
+        </DsRow>
+      )}
+    />
+  )
+}
+
 function FloatingPasswordInputDemo({ item }: { item: DsComponent }) {
   const [pwd, setPwd] = useState('sk-live-8f2a9c4e')
   return (
@@ -947,12 +972,14 @@ function FloatingPasswordInputDemo({ item }: { item: DsComponent }) {
       item={item}
       body={() => (
         <DsRow label="聚焦或清空文字观察标签上浮，点击右侧眼睛切换 SVG 斜线显隐">
-          <FloatingPasswordInput
-            label="API 访问密钥"
-            value={pwd}
-            onChange={setPwd}
-            autoComplete="off"
-          />
+          <div className="w-full max-w-[300px]">
+            <FloatingPasswordInput
+              label="API 访问密钥"
+              value={pwd}
+              onChange={setPwd}
+              autoComplete="off"
+            />
+          </div>
         </DsRow>
       )}
     />

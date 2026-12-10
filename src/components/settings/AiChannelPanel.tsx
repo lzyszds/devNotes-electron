@@ -36,14 +36,21 @@ import {
   type AiChannelConfig,
 } from "../../utils/aiChannel";
 import { useToast } from "../ui/Toast";
-import { Button, Checkbox, Input, Select, Switch, confirmAction } from "../ui";
+import {
+  Button,
+  Checkbox,
+  FloatingInput,
+  FloatingPasswordInput,
+  Select,
+  Switch,
+  confirmAction,
+} from "../ui";
 import { cn } from "../../lib/utils";
 import {
   SettingFeedback,
   SettingsHeaderSlot,
   SettingGroup,
   SettingRow,
-  SecretInput,
   SETTING_SELECT_CLS,
 } from "./SettingsPrimitives";
 
@@ -555,15 +562,18 @@ export default function AiChannelPanel() {
                 description="用于在左侧列表与对话模型选择器中区分多个网关"
               >
                 <div className="flex items-center gap-2 w-full sm:w-auto">
-                  <Input
-                    value={activeItem?.name ?? ""}
-                    onChange={(e) =>
-                      patchChannelItem(activeChannelId, { name: e.target.value })
-                    }
-                    placeholder="例如：公司内网网关"
-                    aria-label="渠道名称"
-                    className="sm:w-[200px]"
-                  />
+                  <div className="flex-1 sm:w-[220px] sm:flex-none">
+                    <FloatingInput
+                      size="sm"
+                      label="渠道名称"
+                      value={activeItem?.name ?? ""}
+                      onChange={(name) =>
+                        patchChannelItem(activeChannelId, { name })
+                      }
+                      placeholder="例如：公司内网网关"
+                      aria-label="渠道名称"
+                    />
+                  </div>
                   <Button
                     variant="destructive"
                     size="sm"
@@ -589,10 +599,11 @@ export default function AiChannelPanel() {
               label="Base URL"
               description="支持任意 OpenAI 兼容接口，填到版本段即可（如 /v1），未填会自动补齐"
             >
-              <Input
-                className="font-mono text-xs"
+              <FloatingInput
+                mono
+                label="Base URL"
                 value={form.baseUrl}
-                onChange={(e) => patch({ baseUrl: e.target.value })}
+                onChange={(baseUrl) => patch({ baseUrl })}
                 placeholder="https://api.example.com/v1"
                 spellCheck={false}
                 aria-label="Base URL"
@@ -604,9 +615,10 @@ export default function AiChannelPanel() {
               label="API Key"
               description="本地模型（如 Ollama）无需 Key，留空即可"
             >
-              <SecretInput
+              <FloatingPasswordInput
+                label="API Key"
                 value={form.apiKey}
-                onChange={(e) => patch({ apiKey: e.target.value })}
+                onChange={(apiKey) => patch({ apiKey })}
                 placeholder="sk-..."
                 autoComplete="off"
                 spellCheck={false}
@@ -638,12 +650,14 @@ export default function AiChannelPanel() {
                     menuMinWidth={320}
                   />
                 ) : (
-                  <Input
-                    className="font-mono text-xs"
+                  <FloatingInput
+                    mono
+                    label="默认模型"
                     value={form.model}
-                    onChange={(e) => patch({ model: e.target.value })}
+                    onChange={(model) => patch({ model })}
                     placeholder="deepseek-chat"
                     aria-label="默认模型"
+                    wrapperClassName="flex-1 min-w-0"
                   />
                 )}
                 <Button
@@ -696,19 +710,17 @@ export default function AiChannelPanel() {
             >
               {checklist.length > 6 && (
                 <div className="flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <Search
-                      size={13}
-                      className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none"
-                    />
-                    <Input
-                      value={modelFilter}
-                      onChange={(e) => setModelFilter(e.target.value)}
-                      placeholder="过滤模型名…"
-                      aria-label="过滤模型名"
-                      className="pl-7 h-8 text-xs font-mono"
-                    />
-                  </div>
+                  <FloatingInput
+                    size="sm"
+                    mono
+                    label="过滤模型名"
+                    value={modelFilter}
+                    onChange={setModelFilter}
+                    placeholder="输入模型关键词…"
+                    aria-label="过滤模型名"
+                    prefix={<Search size={13} />}
+                    wrapperClassName="flex-1 min-w-0"
+                  />
                   <Button
                     variant="ghost"
                     size="sm"
@@ -760,18 +772,21 @@ export default function AiChannelPanel() {
               )}
 
               <div className="flex items-center gap-1.5 pt-0.5">
-                <Input
+                <FloatingInput
+                  size="sm"
+                  mono
+                  label="手动添加模型名"
                   value={customModelInput}
-                  onChange={(e) => setCustomModelInput(e.target.value)}
+                  onChange={setCustomModelInput}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
                       addCustomModel();
                     }
                   }}
-                  placeholder="手动添加模型名"
+                  placeholder="例如：gpt-4o-mini"
                   aria-label="手动添加模型名"
-                  className="flex-1 font-mono text-xs"
+                  wrapperClassName="flex-1 min-w-0"
                 />
                 <Button
                   variant="outline"

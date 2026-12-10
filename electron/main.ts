@@ -69,6 +69,8 @@ import {
   startLanTransfer,
   status as lanStatus,
   stopLanTransfer,
+  updateInboxText,
+  updateOutboxText,
 } from './lanTransfer'
 import { COMMON_PORTS, inspectPort, killProcess } from './ports'
 import { httpProbe, startPing, tcpProbe, validateHost, validatePort, type PingOptions } from './netProbe'
@@ -263,13 +265,20 @@ let lastClipboardList: ClipboardEntry[] = []
 /**
  * 列表变动的唯一出口：更新内存列表 / 缓存 / 落盘，面板可见才推。
  *
+ * clipboard-history 属于 bulkStore 大 key，读写必须统一走 bulkGet / bulkSet
+ * （落盘到 bulk-store/clipboard-history.json）；若直接写回 config.json，
+ * 下次启动会被 migrateBulkKeysFromConfigSync 当作残余大 key 剔除。
  * 全仓库不再允许直接给 clipboardEntries 赋值 —— 漏一次缓存或漏一次落盘，
  * 面板就会显示旧数据、重启就丢历史。加/删/清/迁移/渲染层回写统一走这里。
  */
 function commitClipboardEntries(next: ClipboardEntry[], persist = true): void {
   clipboardEntries = next
   lastClipboardList = next
-  if (persist) store.set(CLIPBOARD_HISTORY_KEY, next)
+  if (persist) {
+    bulkSet(CLIPBOARD_HISTORY_KEY, next)
+    // 清理 config.json 中可能残留的旧副本，避免下次启动迁移时重复搬运或混淆真值
+    if (store.has(CLIPBOARD_HISTORY_KEY)) store.delete(CLIPBOARD_HISTORY_KEY)
+  }
   if (clipboardWindow && !clipboardWindow.isDestroyed() && clipboardWindow.isVisible()) {
     clipboardWindow.webContents.send('clipboard:changed', next)
   }
@@ -322,6 +331,10 @@ function installDnsExitGuard(): void {
   process.on('exit', restore)
 }
 installDnsExitGuard()
+/* 退出兜底：防止 500ms 防抖窗口内收到信号或快速重启时丢失最近复制的剪贴板/笔记 */
+process.on('exit', () => {
+  flushBulkStoreSync()
+})
 
 const GATE_CREDENTIALS_KEY = 'gate.credentials.encrypted.v1'
 interface GateCredentialStatus { configured: boolean; encryptionAvailable: boolean }
@@ -987,7 +1000,7 @@ function readClipboardBounds(): Partial<Electron.Rectangle> | undefined {
 }
 
 function loadClipboardHistory(): void {
-  const saved = store.get(CLIPBOARD_HISTORY_KEY)
+  const saved = bulkGet(CLIPBOARD_HISTORY_KEY)
   const list = Array.isArray(saved) ? (saved as ClipboardEntry[]) : []
 
   /*
@@ -3205,6 +3218,9 @@ function setupIpc() {
       bulkSet(key, value)
       // 若 config.json 仍残留大 key 则剔除，保持 config.json 轻量
       if (store.has(key)) store.delete(key)
+      if (key === CLIPBOARD_HISTORY_KEY && Array.isArray(value)) {
+        commitClipboardEntries(value as ClipboardEntry[], false)
+      }
       return
     }
     const bytes = serializedSizeOf(value)
@@ -3214,9 +3230,6 @@ function setupIpc() {
       return
     }
     store.set(key, value)
-    if (key === CLIPBOARD_HISTORY_KEY && Array.isArray(value)) {
-      commitClipboardEntries(value, false)
-    }
   }
 
   ipcMain.handle('store-set', (_, key: string, value: any) => {
@@ -3239,6 +3252,9 @@ function setupIpc() {
   ipcMain.handle('store-delete', (_, key: string) => {
     if (isBulkKey(key)) bulkDelete(key)
     store.delete(key)
+    if (key === CLIPBOARD_HISTORY_KEY) {
+      commitClipboardEntries([], false)
+    }
   })
 
   // 托盘状态显示配置：写入即持久化，并立刻按新配置起/停轮询
@@ -3575,6 +3591,7 @@ function setupIpc() {
   ipcMain.handle('lan-peers', () => listPeers())
   ipcMain.handle('lan-inbox-copy', (_, id: string) => copyInboxItem(id))
   ipcMain.handle('lan-inbox-reveal', (_, id: string) => revealInboxItem(id))
+  ipcMain.handle('lan-inbox-update-text', (_, id: string, text: string) => updateInboxText(id, text))
   ipcMain.handle('lan-inbox-delete', (_, id: string) => deleteInboxItem(id))
   ipcMain.handle('lan-inbox-clear', () => clearInbox())
   ipcMain.handle('lan-outbox-list', () => listOutbox())
@@ -3585,6 +3602,7 @@ function setupIpc() {
   })
   ipcMain.handle('lan-outbox-add-files', (_, paths: string[]) => addOutboxFiles(Array.isArray(paths) ? paths : []))
   ipcMain.handle('lan-outbox-add-text', (_, text: string) => addOutboxText(text))
+  ipcMain.handle('lan-outbox-update-text', (_, id: string, text: string) => updateOutboxText(id, text))
   ipcMain.handle('lan-outbox-remove', (_, id: string) => removeOutbox(id))
   ipcMain.handle('lan-outbox-clear', () => clearOutbox())
   ipcMain.handle('lan-set-auto-copy', (_, on: boolean) => setAutoCopy(!!on))

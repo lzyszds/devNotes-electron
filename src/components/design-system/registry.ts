@@ -881,6 +881,16 @@ export const DS_COMPONENTS: DsComponent[] = [
     firstChoice: '上方跟随',
   },
   {
+    key: 'floating-input',
+    name: 'FloatingInput',
+    group: 'tactile',
+    importPath: '@/components/ui  ·  FloatingInput',
+    summary: '浮动标签文本输入框：聚焦或有值时标签弹簧上浮缩微，聚焦后淡入占位示例，支持紧凑尺寸与前后缀槽位。',
+    variants: ['默认', 'sm 紧凑', '带前后缀', 'mono 等宽', '错误态'],
+    source: 'src/components/ui/FloatingInput.tsx',
+    firstChoice: '默认',
+  },
+  {
     key: 'floating-password-input',
     name: 'FloatingPasswordInput',
     group: 'tactile',

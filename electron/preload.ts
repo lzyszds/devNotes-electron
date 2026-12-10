@@ -525,12 +525,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   lanPeers: (): Promise<LanPeer[]> => ipcRenderer.invoke('lan-peers'),
   lanInboxCopy: (id: string): Promise<boolean> => ipcRenderer.invoke('lan-inbox-copy', id),
   lanInboxReveal: (id: string): Promise<void> => ipcRenderer.invoke('lan-inbox-reveal', id),
+  lanInboxUpdateText: (id: string, text: string): Promise<InboxEntry | null> =>
+    ipcRenderer.invoke('lan-inbox-update-text', id, text),
   lanInboxDelete: (id: string): Promise<boolean> => ipcRenderer.invoke('lan-inbox-delete', id),
   lanInboxClear: (): Promise<void> => ipcRenderer.invoke('lan-inbox-clear'),
   lanOutboxList: (): Promise<OutboxEntry[]> => ipcRenderer.invoke('lan-outbox-list'),
   lanOutboxPick: (): Promise<OutboxEntry[]> => ipcRenderer.invoke('lan-outbox-pick'),
   lanOutboxAddFiles: (paths: string[]): Promise<OutboxEntry[]> => ipcRenderer.invoke('lan-outbox-add-files', paths),
   lanOutboxAddText: (text: string): Promise<OutboxEntry[]> => ipcRenderer.invoke('lan-outbox-add-text', text),
+  lanOutboxUpdateText: (id: string, text: string): Promise<OutboxEntry[]> =>
+    ipcRenderer.invoke('lan-outbox-update-text', id, text),
   lanOutboxRemove: (id: string): Promise<OutboxEntry[]> => ipcRenderer.invoke('lan-outbox-remove', id),
   lanOutboxClear: (): Promise<OutboxEntry[]> => ipcRenderer.invoke('lan-outbox-clear'),
   lanSetAutoCopy: (on: boolean): Promise<void> => ipcRenderer.invoke('lan-set-auto-copy', on),

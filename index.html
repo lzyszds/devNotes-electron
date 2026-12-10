@@ -7,12 +7,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>devNotes</title>
   <!--
-      首屏极简启动遮罩判定（必须在样式与 body 解析前同步执行）：
+      首屏启动遮罩判定（必须在样式与 body 解析前同步执行）：
       截图遮罩（?capture）、草稿纸（?scratch）、剪贴板面板（?clipboard）、独立工具窗（?tool=xxx）、
       主进程同生命周期重建主窗口（?noSplash=1）以及同窗口内刷新（sessionStorage 已标记）
       全部跳过启动画面：
       - 小窗：透明遮罩会变得不透明，还会弹出与它们无关的动画；
-      - 工具窗 / 重建窗口 / 刷新：应用本身仍在运行，并没有重新冷启动，再播一遍「自检」是多余的。
+      - 工具窗 / 重建窗口 / 刷新：应用本身仍在运行，并没有重新冷启动，再播一遍启动动画是多余的。
     -->
   <script>
     (function () {
@@ -32,416 +32,406 @@
         document.documentElement.dataset.noSplash = '1';
         return;
       }
+
       window.__DN_SPLASH_START__ = performance.now();
+
+      /* 同步读取持久化主题，冷启动首帧即对齐浅色冰蓝玻璃或暖纸马卡龙 */
+      var splashStyle = 'ice';
+      try {
+        var preloaded = window.electronAPI && window.electronAPI.preloadedStore;
+        var rawTheme =
+          preloaded &&
+          preloaded['ui-prefs-persist-v1'] &&
+          preloaded['ui-prefs-persist-v1'].state &&
+          preloaded['ui-prefs-persist-v1'].state.appTheme;
+        if (typeof rawTheme !== 'string' && typeof localStorage !== 'undefined') {
+          var rawText = localStorage.getItem('ui-prefs-persist-v1');
+          if (rawText) {
+            var parsed = JSON.parse(rawText);
+            rawTheme = parsed && parsed.state && parsed.state.appTheme;
+          }
+        }
+        if (rawTheme === 'macaron' || rawTheme === 'frosted-macaron') {
+          splashStyle = 'macaron';
+        }
+      } catch (_) {}
+      document.documentElement.dataset.splashStyle = splashStyle;
 
       var reduced =
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+      var STAGES = [
+        {
+          name: '笔记内核',
+          en: 'KNOWLEDGE GRAPH',
+          desc: '装载本地 Markdown 索引与双向链接图谱',
+          end: 16,
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>',
+        },
+        {
+          name: '智聊引擎',
+          en: 'CONTEXT MEMORY',
+          desc: '唤醒对话流式管线与本地向量记忆',
+          end: 33,
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+        },
+        {
+          name: '代理网关',
+          en: 'LOCAL PROXY',
+          desc: '握手本地网络代理与智能分流策略',
+          end: 50,
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M11.5 3a17 17 0 0 0 0 18"/><path d="M12.5 3a17 17 0 0 1 0 18"/></svg>',
+        },
+        {
+          name: '实时翻译',
+          en: 'TRANSLATE & OCR',
+          desc: '初始化实时翻译与视觉 OCR 识别管线',
+          end: 67,
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>',
+        },
+        {
+          name: '代码工作台',
+          en: 'SYNTAX & SHELL',
+          desc: '挂载树形语法高亮与轻量终端沙箱',
+          end: 84,
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
+        },
+        {
+          name: '日程同步',
+          en: 'CALENDAR SYNC',
+          desc: '同步今日议程与桌面专注提醒',
+          end: 100,
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>',
+        },
+      ];
+
+      var TOTAL_TICKS = 60;
+      var TOTAL_STAGES = STAGES.length;
+      var mounted = false;
       var finished = false;
-      var text = '';
-      var MODULE_LOGS = [
-        '挂载 Markdown 渲染内核',
-        '连接 AI 会话与上下文引擎',
-        '启动 sing-box 代理核心',
-        '初始化实时翻译与 OCR 管线',
-        '索引本地代码片段与工具箱',
-        '全部核心服务已就绪',
-      ];
+      var progress = 0;
+      var floorPct = 0;
+      var activeStage = -1;
+      var elapsedSec = 0;
+      var realStatusText = '';
+      var auroraRafId = 0;
+      var progressRafId = 0;
+      var lastTs = 0;
+      var pendingFinishTimer = 0;
+      var pendingStageCleanups = [];
 
-      /*
-       * 引擎自检启动页的控制器（设计参考：引擎自检那版「精密校准」画面）。
-       *
-       * 与旧版纯进度条的差别：进度不是唯一的主角 —— 百分比计数、六枚模块的依次点亮、
-       * 一行工程日志同时推进，用户看到的是「在做什么」，而不只是一个百分比。
-       *
-       * 关键取舍：进度由合成线程的 CSS 关键帧独立推进（主线程解析 6MB 笔记 chunk
-       * 时会卡住几百毫秒），JS 只在阶段节点上「追平并抬升」，所以卡顿期间动画照样顺滑。
-       */
-      var MODULES = [
-        { label: '笔记' },
-        { label: '智聊' },
-        { label: '代理' },
-        { label: '翻译' },
-        { label: '代码' },
-        { label: '日历' },
-      ];
-      var TOTAL = MODULES.length;
+      var tickEls = [];
+      var segEls = [];
+      var specularEls = [];
+      var focusSlot = null;
+      var segBar = null;
+      var screenPct = null;
+      var screenSubMeta = null;
+      var metaElapsed = null;
+      var prismAssembly = null;
+      var plateBack = null;
+      var plateMid = null;
+      var auroraCanvas = null;
+      var auroraCtx = null;
+      var cw = 0;
+      var ch = 0;
 
-      var el = function (id) { return document.getElementById(id); };
-      var now = function () {
-        return window.performance && performance.now ? performance.now() : Date.now();
+      var PALETTES = {
+        ice: [
+          [56, 189, 248, 0.28],
+          [96, 165, 250, 0.24],
+          [129, 140, 248, 0.18],
+          [45, 212, 191, 0.2],
+        ],
+        macaron: [
+          [244, 164, 196, 0.26],
+          [253, 214, 170, 0.28],
+          [221, 214, 254, 0.26],
+          [187, 247, 208, 0.22],
+        ],
       };
-      var pctTarget = 0;
-      /* 实际显示值由缓动追着 pctTarget 走：数字不会一格一格跳，而是一直匀速「爬」 */
-      var pctShown = 0;
-      var scanningIndex = -1;
 
-      /* ---- 百分比：两列滚轮的 ±1 滚动，比整块数字替换顺滑得多 ---- */
-      var digitStrips = null;
-      var lastPct = -1;
-      var setPct = function (v) {
-        pctShown = Math.max(0, Math.min(1, v));
-        var value = Math.round(pctShown * 100);
-        if (value === lastPct) return;
-        lastPct = value;
-        if (!digitStrips) {
-          var t = document.querySelector('#app-splash-pct [data-digit="t"]');
-          var o = document.querySelector('#app-splash-pct [data-digit="o"]');
-          digitStrips = t && o ? { t: t, o: o } : null;
+      var ORB_POS = [
+        { x: 0.28, y: 0.28, r: 0.46 },
+        { x: 0.72, y: 0.36, r: 0.42 },
+        { x: 0.56, y: 0.72, r: 0.4 },
+        { x: 0.25, y: 0.72, r: 0.36 },
+      ];
+
+      function stageIndexFor(val) {
+        for (var i = 0; i < TOTAL_STAGES; i++) {
+          if (val < STAGES[i].end) return i;
         }
-        if (!digitStrips) return;
-        var tens = value >= 100 ? 10 : Math.floor(value / 10);
-        var ones = value % 10;
-        digitStrips.t.style.transform = 'translateY(' + (-tens * 20) + 'px)';
-        digitStrips.o.style.transform = 'translateY(' + (-ones * 20) + 'px)';
-      };
+        return TOTAL_STAGES - 1;
+      }
 
-      /*
-       * ---- 点阵波动 ----
-       * 两层叠加：启动时整片点阵自己缓缓呼吸（环境波），鼠标/指针经过时在那一点落一颗
-       * 「水波纹」—— 距离交点越近、时间越近的点被推得越高越亮，波纹从落点向外扩散、衰减。
-       * 只重算中心 ±260px 和波纹周围的小区域，全屏逐点重算在高分屏上会拖慢主线程。
-       */
-      var wave = null;
-      var startWave = function () {
-        var cvs = el('app-splash-wave');
-        if (!cvs || reduced || !cvs.getContext) return;
-        var ctx = cvs.getContext('2d');
-        var W = 0, H = 0, dpr = Math.min(2, window.devicePixelRatio || 1);
-        var raf = 0;
-        var STEP = 22;
-        var t0 = now();
-        var pointer = { x: -9999, y: -9999, inside: false };
-        /* 波纹池：最多同时 6 颗，半径约 260px，1.2s 衰减完 */
-        var ripples = [];
-        var RIPPLE_MS = 1200;
-        var RIPPLE_R = 260;
-
-        var resize = function () {
-          W = cvs.clientWidth;
-          H = cvs.clientHeight;
-          cvs.width = Math.round(W * dpr);
-          cvs.height = Math.round(H * dpr);
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        };
-        resize();
-        window.addEventListener('resize', resize);
-
-        var onMove = function (e) {
-          var pt = e.touches ? e.touches[0] : e;
-          if (!pt) return;
-          var x = pt.clientX, y = pt.clientY;
-          if (!pointer.inside) {
-            pointer.inside = true;
+      function showFocusStage(idx) {
+        if (!focusSlot) return;
+        var stage = STAGES[idx];
+        var prev = focusSlot.querySelector('.dn-focus-item:not(.is-leaving)');
+        if (prev) {
+          if (reduced) {
+            prev.remove();
           } else {
-            /* 指针快速移动才落波纹：手轻微抖动不刷波纹 */
-            var dx = x - pointer.x, dy = y - pointer.y;
-            if (dx * dx + dy * dy > 1600) addRipple(x, y);
+            prev.classList.add('is-leaving');
+            var cleanId = window.setTimeout(function () {
+              if (prev.parentNode) prev.remove();
+            }, 550);
+            pendingStageCleanups.push(cleanId);
           }
-          pointer.x = x;
-          pointer.y = y;
-        };
-        var onLeave = function () { pointer.inside = false; pointer.x = -9999; pointer.y = -9999; };
-        var onTouch = function (e) {
-          var pt = e.touches && e.touches[0];
-          if (pt) addRipple(pt.clientX, pt.clientY);
-        };
+        }
 
-        var addRipple = function (x, y) {
-          if (finished) return;
-          if (ripples.length >= 6) ripples.shift();
-          ripples.push({ x: x, y: y, t: now() });
-        };
+        var item = document.createElement('div');
+        item.className = reduced ? 'dn-focus-item' : 'dn-focus-item is-entering';
+        item.innerHTML =
+          '<div class="dn-focus-left">' +
+            '<div class="dn-focus-icon-badge">' + stage.icon + '</div>' +
+            '<div class="dn-focus-copy">' +
+              '<div class="dn-focus-title-row">' +
+                '<span class="dn-focus-title">' + stage.name + '</span>' +
+                '<span class="dn-focus-en">' + stage.en + '</span>' +
+              '</div>' +
+              '<div class="dn-focus-desc">' + stage.desc + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<span class="dn-focus-index">0' + (idx + 1) + '/0' + TOTAL_STAGES + '</span>';
 
-        /* 触摸设备没有常驻指针：touchmove 只落波纹，不移动「跟随光」 */
-        var touchDevice = window.matchMedia && window.matchMedia('(hover: none)').matches;
+        focusSlot.appendChild(item);
+        if (!reduced) {
+          requestAnimationFrame(function () {
+            item.classList.remove('is-entering');
+          });
+        }
+      }
 
-        window.addEventListener('pointermove', onMove, { passive: true });
-        window.addEventListener('pointerdown', onTouch, { passive: true });
-        window.addEventListener('pointerleave', onLeave, { passive: true });
-        document.addEventListener('pointerleave', onLeave, { passive: true });
-        if (!touchDevice) window.addEventListener('touchmove', onTouch, { passive: true });
+      function render(val, isDone) {
+        if (!mounted) return;
+        var clamped = Math.max(0, Math.min(100, val));
+        if (screenPct) {
+          screenPct.textContent =
+            clamped >= 100 ? '100.0%' : clamped.toFixed(1).padStart(4, '0') + '%';
+        }
+        if (metaElapsed) {
+          metaElapsed.textContent = 'BOOT ' + elapsedSec.toFixed(2) + 's';
+        }
 
-        var frame = function () {
-          var time = now() - t0;
-          var nowMs = now();
-          ctx.clearRect(0, 0, W, H);
-          for (var r = ripples.length - 1; r >= 0; r--) {
-            if (nowMs - ripples[r].t > RIPPLE_MS) ripples.splice(r, 1);
+        var litCount = isDone
+          ? TOTAL_TICKS
+          : Math.round((clamped / 100) * TOTAL_TICKS);
+        for (var i = 0; i < tickEls.length; i++) {
+          var tick = tickEls[i];
+          tick.classList.toggle('is-lit', i < litCount);
+          tick.classList.toggle(
+            'is-head',
+            !isDone && i === litCount - 1 && clamped > 0 && clamped < 100
+          );
+        }
+
+        var idx = stageIndexFor(clamped);
+        for (var j = 0; j < segEls.length; j++) {
+          var state = isDone
+            ? 'done'
+            : j < idx
+              ? 'done'
+              : j === idx
+                ? 'current'
+                : 'todo';
+          segEls[j].setAttribute('data-state', state);
+        }
+        if (segBar) {
+          segBar.setAttribute('aria-valuenow', String(isDone ? TOTAL_STAGES : idx + 1));
+        }
+
+        if (idx !== activeStage) {
+          activeStage = idx;
+          showFocusStage(idx);
+          if (screenSubMeta && !isDone) {
+            screenSubMeta.textContent =
+              realStatusText || ('STAGE 0' + (idx + 1) + ' · ' + STAGES[idx].en);
           }
-          var cx = W / 2, cy = H / 2;
-          /* 第一遍网格要走满整屏（指针波纹可以落在任何位置），边缘由透明度渐隐，
-             不再按中心圆裁剪 —— 裁剪过的话指针移到边上波纹就断掉了。 */
-          for (var x = STEP / 2; x < W; x += STEP) {
-            var dx = x - cx;
-            for (var y = STEP / 2; y < H; y += STEP) {
-              var dy = y - cy;
-              var dist = Math.sqrt(dx * dx + dy * dy);
-              var edge = Math.max(0, 1 - dist / (Math.min(W, H) * 0.42));
-              if (!edge) continue;
-              /* 环境波：中心附近缓缓呼吸，像水面被轻轻托着 */
-              var env = Math.sin(dist / 46 - time / 1400) * 0.22;
-              var lift = 0;
-              var glow = 0;
-              /* 指针处：围绕指针的一圈小涟漪，指针停在哪哪就「荡」 */
-              if (pointer.inside) {
-                var pdx = x - pointer.x, pdy = y - pointer.y;
-                var pd = Math.sqrt(pdx * pdx + pdy * pdy);
-                if (pd < 180) {
-                  var pw = 1 - pd / 180;
-                  var waveP = Math.sin(pd / 24 - nowMs / 190) * pw * pw;
-                  lift += waveP * 2.6;
-                  glow += Math.max(0, pw * pw * 0.6 + waveP * 0.35);
-                }
-              }
-              /* 水波纹：从落点向外扩散的环形波，环上隆起，越远越淡 */
-              for (var k = 0; k < ripples.length; k++) {
-                var rp = ripples[k];
-                var age = (nowMs - rp.t) / RIPPLE_MS;
-                var rdx = x - rp.x, rdy = y - rp.y;
-                var rd = Math.sqrt(rdx * rdx + rdy * rdy);
-                if (rd > RIPPLE_R) continue;
-                var ringR = age * RIPPLE_R;
-                var ringW = 30 + age * 24;
-                if (rd > ringR + ringW || rd < ringR - ringW) continue;
-                var ringD = (rd - ringR) / ringW;
-                var fade = Math.pow(1 - age, 1.4);
-                lift += Math.cos(ringD * Math.PI / 2) * 5.5 * fade * (1 - rd / RIPPLE_R);
-                glow += (0.45 + 0.55 * (1 - Math.abs(ringD))) * fade;
-              }
-              /* 垂直位移 = 水波高低，用「高度」表达波浪，比单纯改亮度更像水面 */
-              if (glow > 0.06 || lift > 0.6) {
-                ctx.fillStyle = 'rgba(59, 91, 217, ' + (0.14 + Math.min(0.4, glow * 0.32) + env * 0.05).toFixed(3) + ')';
-              } else {
-                ctx.fillStyle = 'rgba(15, 23, 42, ' + (0.1 + Math.max(0, env) * 0.05).toFixed(3) + ')';
-              }
-              ctx.beginPath();
-              ctx.arc(x, y - lift, 0.8 + Math.min(1.1, Math.abs(lift) * 0.16) + Math.min(0.8, glow * 0.4), 0, Math.PI * 2);
-              ctx.fill();
-            }
-          }
-          raf = requestAnimationFrame(frame);
-        };
-        raf = requestAnimationFrame(frame);
-        return {
-          add: function (x, y) { addRipple(x, y); },
-          stop: function () {
-            cancelAnimationFrame(raf);
-            window.removeEventListener('resize', resize);
-            window.removeEventListener('pointermove', onMove);
-            window.removeEventListener('pointerdown', onTouch);
-            window.removeEventListener('touchmove', onTouch);
-            window.removeEventListener('pointerleave', onLeave);
-            document.removeEventListener('pointerleave', onLeave);
-          },
-        };
-      };
-
-      /* 模块在窗口里的位置 → 波源坐标（把涟漪引到正在扫描的那一枚下面） */
-      var modulePoint = function (i) {
-        var m = el('app-splash-mod-' + i);
-        if (!m) return null;
-        var r = m.getBoundingClientRect();
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-      };
-
-      /* ---- 对焦环：扫描时从图标向外扩一圈，全部就绪时反向收拢「锁定」 ---- */
-      var pulseFocus = function (lock) {
-        var f = document.querySelector('.sp-focus');
-        var card = document.querySelector('.sp-card');
-        if (!f || !card || reduced) return;
-        f.classList.remove('is-ripple', 'is-lock');
-        void f.offsetWidth;
-        f.classList.add(lock ? 'is-lock' : 'is-ripple');
-        card.classList.remove('is-probing');
-        void card.offsetWidth;
-        card.classList.add('is-probing');
-      };
-
-      var renderModules = function () {
-        for (var i = 0; i < TOTAL; i++) {
-          var card = el('app-splash-mod-' + i);
-          if (!card) continue;
-          var ready = i < scanningIndex || scanningIndex >= TOTAL;
-          var scanning = i === scanningIndex;
-          if (ready && !card.classList.contains('is-ready')) card.classList.add('is-ready');
-          card.classList.toggle('is-scanning', scanning);
         }
-        var dot = el('app-splash-dot');
-        if (dot) dot.classList.toggle('is-done', scanningIndex >= TOTAL);
-      };
+      }
 
-      var logLine = null;
-      var setLog = function (i) {
-        var idx = Math.max(0, Math.min(TOTAL - 1, i));
-        var node = el('app-splash-log');
-        if (node) node.textContent = String(idx + 1).padStart(2, '0') + '/' + String(TOTAL).padStart(2, '0') + ' · ' + MODULES[idx].label + ' · ' + MODULE_LOGS[idx];
-        /* 日志换字时滑入一下，眼睛能跟住「现在在做什么」 */
-        if (!logLine) logLine = el('app-splash-logline');
-        if (logLine && !reduced) {
-          logLine.classList.remove('is-swap');
-          void logLine.offsetWidth;
-          logLine.classList.add('is-swap');
+      function resizeCanvas() {
+        if (!auroraCanvas || !auroraCtx) return;
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        cw = window.innerWidth;
+        ch = window.innerHeight;
+        auroraCanvas.width = Math.round(cw * dpr);
+        auroraCanvas.height = Math.round(ch * dpr);
+        auroraCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function drawAurora(time) {
+        if (finished || !auroraCtx) return;
+        var t = time * 0.00038;
+        var cols = PALETTES[splashStyle] || PALETTES.ice;
+        auroraCtx.clearRect(0, 0, cw, ch);
+
+        var minDim = Math.min(cw, ch);
+        var maxSpan = Math.max(cw, minDim * 1.35);
+        for (var i = 0; i < ORB_POS.length; i++) {
+          var o = ORB_POS[i];
+          var px = (o.x + Math.sin(t * (1 + i * 0.22) + i * 2.1) * 0.09) * cw;
+          var py = (o.y + Math.cos(t * (0.9 + i * 0.2) + i * 1.4) * 0.08) * ch;
+          var radius = o.r * maxSpan;
+          var c = cols[i];
+
+          var grad = auroraCtx.createRadialGradient(px, py, 0, px, py, radius);
+          grad.addColorStop(0, 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + c[3] + ')');
+          grad.addColorStop(
+            0.55,
+            'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + (c[3] * 0.35).toFixed(3) + ')'
+          );
+          grad.addColorStop(1, 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',0)');
+
+          auroraCtx.fillStyle = grad;
+          auroraCtx.fillRect(0, 0, cw, ch);
         }
-      };
 
-      /* 真实阶段文案写进同一行日志；重复文案不触发滑动动画 */
-      var setStatusLine = function (msg) {
-        var node = el('app-splash-log');
-        if (!node || node.textContent === msg) return;
-        node.textContent = msg;
-        if (!logLine) logLine = el('app-splash-logline');
-        if (logLine && !reduced) {
-          logLine.classList.remove('is-swap');
-          void logLine.offsetWidth;
-          logLine.classList.add('is-swap');
-        }
-      };
+        auroraRafId = requestAnimationFrame(drawAurora);
+      }
 
-      /* ---- 主节奏：0.4s 起飞 → 每 420ms 扫描一枚 → 扫完收束 ---- */
-      /*
-       * 节奏：首测到的画面里入口已经全部就绪，用户的直观感受是「每个模块做一件事」。
-       * 每枚扫描停留 380ms（含 720ms 扫描光的前半段 + 过渡），看完再做下一枚，
-       * 整段约 3s 与启动最短停留对齐；真实进度由渲染层另行推进，两者互不影响。
-       */
-      var STEP_MS = 380;
-      var START_MS = 260;
-      var scanAt = function (i) {
+      function onPointerMove(e) {
         if (finished) return;
-        /*
-         * 先把手上一枚收成「就绪」，再点亮这一枚：参考稿里同一时刻只有一枚在扫描。
-         * 之前只改 scanningIndex 又没让上一枚立刻落定，视觉上像「还没扫完就跳走了」。
-         */
-        if (i > 0) {
-          var prev = el('app-splash-mod-' + (i - 1));
-          if (prev && !prev.classList.contains('is-ready')) {
-            prev.classList.remove('is-scanning');
-            prev.classList.add('is-ready');
-          }
+        for (var i = 0; i < specularEls.length; i++) {
+          var el = specularEls[i];
+          var rect = el.getBoundingClientRect();
+          el.style.setProperty('--mx', (e.clientX - rect.left).toFixed(1) + 'px');
+          el.style.setProperty('--my', (e.clientY - rect.top).toFixed(1) + 'px');
         }
-        scanningIndex = i;
-        renderModules();
-        setLog(i);
-        var strip = document.querySelector('.sp-strip');
-        if (strip) strip.style.setProperty('--i', String(i));
-        if (wave) {
-          var p = modulePoint(i);
-          if (!p) p = modulePoint(0);
-          /* 每点亮一枚，就在那枚模块的位置落一颗波纹，背景跟着「荡」一下 */
-          if (p) wave.add(p.x, p.y);
+        if (prismAssembly && plateBack && plateMid && window.innerWidth && window.innerHeight) {
+          var nx = (e.clientX / window.innerWidth - 0.5) * 2;
+          var ny = (e.clientY / window.innerHeight - 0.5) * 2;
+          prismAssembly.style.transform =
+            'rotateY(' + (nx * 9).toFixed(2) + 'deg) rotateX(' + (-ny * 9).toFixed(2) + 'deg)';
+          plateBack.style.transform =
+            'translate3d(' + (-nx * 10).toFixed(1) + 'px,' + (-ny * 10).toFixed(1) + 'px,-28px) rotate(' + (-10 + nx * 3).toFixed(1) + 'deg) scale(1.04)';
+          plateMid.style.transform =
+            'translate3d(' + (-nx * 5).toFixed(1) + 'px,' + (-ny * 5).toFixed(1) + 'px,-14px) rotate(' + (6 - nx * 2).toFixed(1) + 'deg) scale(1.01)';
         }
-        if (i === 0) pulseFocus(false);
-        /* 百分比按模块推进：第 i 枚走到 (i+1)/6 × 0.9；剩下的 90%→99% 由 pumpPct 缓慢爬升填满 */
-        pctTarget = Math.max(pctTarget, ((i + 1) / TOTAL) * 0.9);
-      };
+      }
 
-      /*
-       * 百分比用 rAF 缓动追目标：和模块节奏松耦合，数字始终在「爬」而不是一跳一跳。
-       *
-       * 追上目标之后不能就此停死 —— 六枚模块约 0.9s 扫完，而启动页最短停留 3.1s，
-       * 中间那一秒多若数字钉在 97% 一动不动，看起来就是「卡住了，然后突然跳到 100」。
-       * 所以收敛后继续以每秒约 0.6% 的速度往峰顶爬，封顶 99%：一直在动，
-       * 又永远留着最后 1% 给真正就绪那一刻。
-       */
-      var CREEP_PS = 0.03;
-      var lastPumpAt = 0;
-      var pumpPct = function (ts, done) {
-        if (finished) { done(); return; }
-        var t = typeof ts === 'number' ? ts : now();
-        var dt = lastPumpAt ? Math.min(64, Math.max(0, t - lastPumpAt)) : 16;
-        lastPumpAt = t;
-        if (pctShown < pctTarget - 0.0005) {
-          /* 每帧最多追目标的 22%，再慢一点只是显得卡顿 */
-          pctShown = Math.min(pctTarget, pctShown + Math.max(0.002, (pctTarget - pctShown) * 0.22));
-          setPct(pctShown);
-          requestAnimationFrame(function (next) { pumpPct(next, done); });
+      function tickProgress(ts) {
+        if (finished) return;
+        if (!lastTs) lastTs = ts;
+        var dt = Math.min(0.064, Math.max(0, (ts - lastTs) / 1000));
+        lastTs = ts;
+        elapsedSec += dt;
+
+        var baseSpeed = 33.5;
+        if (progress > 50 && progress < 72) baseSpeed = 27.5;
+        else if (progress >= 96) baseSpeed = 1.6;
+
+        var nextProgress = Math.min(99, progress + baseSpeed * dt);
+        if (floorPct > nextProgress) {
+          /* 若真实里程碑领先于当前动画进度，最多按 42%/s 平滑追赶，保证 6 个 Focus-Pull 阶段清晰可读 */
+          nextProgress = Math.min(floorPct, nextProgress + 42 * dt);
+        }
+        progress = Math.min(99, nextProgress);
+        render(progress, false);
+
+        progressRafId = requestAnimationFrame(tickProgress);
+      }
+
+      function cleanupLoopsAndListeners() {
+        if (auroraRafId) {
+          cancelAnimationFrame(auroraRafId);
+          auroraRafId = 0;
+        }
+        if (progressRafId) {
+          cancelAnimationFrame(progressRafId);
+          progressRafId = 0;
+        }
+        if (pendingFinishTimer) {
+          clearTimeout(pendingFinishTimer);
+          pendingFinishTimer = 0;
+        }
+        for (var i = 0; i < pendingStageCleanups.length; i++) {
+          clearTimeout(pendingStageCleanups[i]);
+        }
+        pendingStageCleanups = [];
+        window.removeEventListener('resize', resizeCanvas);
+        window.removeEventListener('pointermove', onPointerMove);
+      }
+
+      window.__DN_SPLASH_MOUNT__ = function () {
+        if (mounted || finished) return;
+        var root = document.getElementById('app-splash');
+        if (!root) return;
+        mounted = true;
+
+        auroraCanvas = document.getElementById('app-splash-aurora');
+        auroraCtx = auroraCanvas && auroraCanvas.getContext ? auroraCanvas.getContext('2d') : null;
+        focusSlot = document.getElementById('app-splash-focus-slot');
+        segBar = document.getElementById('app-splash-segbar');
+        screenPct = document.getElementById('app-splash-pct');
+        screenSubMeta = document.getElementById('app-splash-submeta');
+        metaElapsed = document.getElementById('app-splash-elapsed');
+        prismAssembly = document.getElementById('app-splash-prism');
+        plateBack = document.getElementById('app-splash-plate-back');
+        plateMid = document.getElementById('app-splash-plate-mid');
+        specularEls = Array.prototype.slice.call(root.querySelectorAll('[data-dn-specular]'));
+        segEls = segBar ? Array.prototype.slice.call(segBar.querySelectorAll('.dn-sp-seg')) : [];
+
+        var dial = document.getElementById('app-splash-dial');
+        if (dial) {
+          var frag = document.createDocumentFragment();
+          for (var i = 0; i < TOTAL_TICKS; i++) {
+            var angle = (-90 + (i * 360) / TOTAL_TICKS) * (Math.PI / 180);
+            var isMajor = i % 10 === 0;
+            var rInner = isMajor ? 87 : 92;
+            var rOuter = 103;
+            var x1 = 111 + rInner * Math.cos(angle);
+            var y1 = 111 + rInner * Math.sin(angle);
+            var x2 = 111 + rOuter * Math.cos(angle);
+            var y2 = 111 + rOuter * Math.sin(angle);
+            var line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            line.setAttribute('x1', x1.toFixed(2));
+            line.setAttribute('y1', y1.toFixed(2));
+            line.setAttribute('x2', x2.toFixed(2));
+            line.setAttribute('y2', y2.toFixed(2));
+            line.setAttribute('class', isMajor ? 'dn-dial-tick is-major' : 'dn-dial-tick');
+            frag.appendChild(line);
+            tickEls.push(line);
+          }
+          dial.appendChild(frag);
+        }
+
+        if (reduced) {
+          progress = 18;
+          render(progress, false);
           return;
         }
-        /* 已到目标：向 99% 缓慢爬升，让「收尾等待」也有可见的进展 */
-        pctShown = pctTarget;
-        if (pctShown < 0.99) {
-          pctTarget = Math.min(0.99, pctShown + (CREEP_PS * dt) / 1000);
-          pctShown = pctTarget;
-          setPct(pctShown);
-          requestAnimationFrame(function (next) { pumpPct(next, done); });
-        } else {
-          setPct(pctShown);
-          done();
-        }
-      };
-      /*
-       * 每段节奏（每点亮一枚 / 真实进度推进）都叫一次，确保爬升循环在跑：
-       * pumpPct 在到达目标后仍会继续 rAF 直到 99%，但一次性收尾后循环就断了，
-       * 所以这里不做「已在跑就忽略」的短路，只靠一个标志防止同一帧重复排程。
-       */
-      var running = false;
-      var kickPump = function () {
-        if (finished || running) return;
-        running = true;
-        requestAnimationFrame(function (ts) {
-          pumpPct(ts, function () { running = false; });
-        });
-      };
 
-      if (!reduced) {
-        /*
-         * 计时器 setTimeout 从脚本执行那一刻算起，而真正的「入场」是首帧加 .is-live
-         * 那一刻（浏览器冷启动时两者能差几百毫秒）。从 is-live 起算，动画才不会
-         * 「没播就结束了」—— 首测截图里正是这个原因整排已经就绪。
-         */
-        var afterLive = function (fn, delay) {
-          var liveAt = window.__DN_SPLASH_LIVE__ || 0;
-          if (!liveAt) { window.setTimeout(function () { afterLive(fn, delay); }, 40); return; }
-          var wait = Math.max(0, liveAt + delay - now());
-          window.setTimeout(function () { if (finished) return; fn(); }, wait);
-        };
-        afterLive(function () {
-          wave = startWave();
-          scanAt(0);
-          kickPump();
-        }, START_MS);
-        for (var k = 1; k < TOTAL; k++) {
-          (function (i) {
-            afterLive(function () { scanAt(i); kickPump(); }, START_MS + i * STEP_MS);
-          })(k);
+        if (auroraCtx) {
+          resizeCanvas();
+          window.addEventListener('resize', resizeCanvas);
+          auroraRafId = requestAnimationFrame(drawAurora);
         }
-        /* 最后一枚扫完停一拍，整排落定 + 对焦环反向锁定 */
-        afterLive(function () {
-          if (finished) return;
-          scanningIndex = TOTAL;
-          renderModules();
-          var strip = document.querySelector('.sp-strip');
-          if (strip) { strip.classList.add('is-done'); strip.style.setProperty('--i', String(TOTAL - 1)); }
-          pulseFocus(true);
-          var vf = document.querySelector('.sp-viewfinder');
-          if (wave && vf) {
-            var r = vf.getBoundingClientRect();
-            wave.add(r.left + r.width / 2, r.top + r.height / 2);
-          }
-          /* 六枚扫完但真实就绪可能还在路上：日志改成「收尾校准」，数字继续慢慢爬 */
-          setStatusLine('06/' + String(TOTAL).padStart(2, '0') + ' · 收尾校准 · 等待工作台就绪');
-        }, START_MS + TOTAL * STEP_MS + 220);
-        afterLive(function () { pctTarget = 0.9; kickPump(); }, START_MS);
-        kickPump();
-      } else {
-        setPct(0.16);
-      }
+
+        window.addEventListener('pointermove', onPointerMove, { passive: true });
+        render(0, false);
+        progressRafId = requestAnimationFrame(tickProgress);
+      };
 
       window.__DN_SPLASH__ = {
         advance: function (floor, _ceiling, statusText) {
           if (finished) return;
           if (typeof floor === 'number') {
-            if (floor > pctTarget) pctTarget = Math.min(0.99, floor);
-            if (reduced) setPct(pctTarget); else kickPump();
+            var nextFloor = Math.max(0, Math.min(99, floor * 100));
+            if (nextFloor > floorPct) floorPct = nextFloor;
+            if (reduced && nextFloor > progress) {
+              progress = nextFloor;
+            }
           }
-          /*
-           * 真实阶段文案接替模块扫描日志：模块扫完（约 0.9s）到真正就绪之间若有等待，
-           * 这一行会告诉用户「现在卡在哪一步」，而不是停在「索引本地代码片段」上不动。
-           */
-          if (statusText && statusText !== text) {
-            text = statusText;
-            setStatusLine(statusText);
+          if (statusText && statusText !== realStatusText) {
+            realStatusText = statusText;
+            if (screenSubMeta) screenSubMeta.textContent = statusText;
+          }
+          if (reduced && mounted) {
+            render(progress, false);
           }
         },
         finish: function (statusText, onDone) {
@@ -450,66 +440,44 @@
             return;
           }
           finished = true;
-          if (statusText) text = statusText;
-          if (wave) {
-            /* 收尾时从图标位置再荡一圈大波纹，随后停掉画布，退场淡出时不空转 */
-            var vw = document.querySelector('.sp-viewfinder');
-            if (vw) {
-              var vr = vw.getBoundingClientRect();
-              wave.add(vr.left + vr.width / 2, vr.top + vr.height / 2);
-            }
-            window.setTimeout(function () { if (wave) wave.stop(); }, 1400);
+          if (progressRafId) {
+            cancelAnimationFrame(progressRafId);
+            progressRafId = 0;
           }
-          scanningIndex = TOTAL;
-          renderModules();
-          var strip = document.querySelector('.sp-strip');
-          if (strip) strip.classList.add('is-done');
-          pulseFocus(true);
-          setPct(1);
-          var log = el('app-splash-log');
-          if (log) log.textContent = '06/' + String(TOTAL).padStart(2, '0') + ' · 全部核心服务已就绪';
-          var eng = el('app-splash-eng');
-          if (eng) eng.classList.add('is-done');
-          /*
-           * 给收束动画留出 520ms（对焦环锁定 + 图标呼吸 + 点阵能量散开），
-           * 再看用户是否减少动态决定等多久 —— 不留就会「刚亮完就消失」。
-           */
-          var wait = reduced ? 0 : 520;
-          window.setTimeout(function () { if (onDone) onDone(); }, wait);
+          if (statusText) realStatusText = statusText;
+          progress = 100;
+          if (mounted) {
+            render(100, true);
+            if (screenSubMeta) {
+              screenSubMeta.textContent =
+                'SYSTEM READY · ' + (statusText || '全部核心服务已就绪');
+            }
+          }
+          var wait = reduced ? 0 : 420;
+          pendingFinishTimer = window.setTimeout(function () {
+            pendingFinishTimer = 0;
+            cleanupLoopsAndListeners();
+            if (onDone) onDone();
+          }, wait);
         },
         stop: function () {
           finished = true;
-          if (wave) { wave.stop(); wave = null; }
+          cleanupLoopsAndListeners();
         },
       };
 
-      /* 校准线与取景框的入场：CSS 自己负责过渡，这里只负责在首帧后加 .is-live 触发 */
-      requestAnimationFrame(function () {
-        var root = el('app-splash-eng');
-        if (root) root.classList.add('is-live');
-        window.__DN_SPLASH_LIVE__ = now();
-      });
-
-      /*
-       * 校准锁定一拍后取景框淡到 28%（设计稿 0.62s 那一步）：只淡一次，
-       * 用 .is-settled 而不是把透明度写进行内样式，减少动态时整组都保持可见。
-       */
-      window.setTimeout(function () {
-        var root = el('app-splash-eng');
-        if (root) root.classList.add('is-settled');
-      }, 620);
-
-      // 极端兜底：若启动脚本或笔记引擎异常卡死，120 秒后自动收起遮罩避免永久遮挡窗口
+      // 极端兜底：若启动脚本或笔记引擎异常卡死，12 秒后自动收起遮罩避免永久遮挡窗口
       window.__DN_SPLASH_FAILSAFE__ = setTimeout(function () {
         if (window.__DN_SPLASH__) window.__DN_SPLASH__.stop();
-        var el = document.getElementById('app-splash');
-        if (el) el.remove();
+        var splashEl = document.getElementById('app-splash');
+        if (splashEl) splashEl.remove();
       }, 12000);
     })();
   </script>
   <!--
       启动画面样式直接内联在 index.html：不等待外部 CSS/JS chunk 下载解析，
-      浏览器首帧即可绘制暖纸底色与品牌动效，消除 Electron 冷启动白屏期。
+      浏览器首帧即可绘制底色与动效，消除 Electron 冷启动白屏期。
+      全部选择器限定在 #app-splash 作用域内，关键帧加 dn- 前缀，避免与 React 层 studio-motion.css 冲突。
     -->
   <style>
     html[data-no-splash="1"] #app-splash {
@@ -517,34 +485,130 @@
     }
 
     #app-splash {
+      --dn-ease: cubic-bezier(0.16, 1, 0.3, 1);
+      --dn-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --dn-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", sans-serif;
+      --dn-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+
+      --dn-paper: #e6eff8;
+      --dn-bg-vignette: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.56) 0%, rgba(218, 232, 248, 0.38) 58%, rgba(196, 216, 238, 0.72) 100%);
+      --dn-grid-line: rgba(15, 23, 42, 0.082);
+      --dn-grid-sub: rgba(15, 23, 42, 0.03);
+      --dn-cross-stroke: #0369a1;
+      --dn-cross-opacity: 0.34;
+
+      --dn-ink: #0f172a;
+      --dn-ink-soft: #334155;
+      --dn-muted: #5b6b7f;
+
+      --dn-accent: #0284c7;
+      --dn-accent-soft: rgba(56, 189, 248, 0.16);
+
+      --dn-glass: rgba(255, 255, 255, 0.68);
+      --dn-glass-strong: rgba(255, 255, 255, 0.88);
+      --dn-edge-line: rgba(15, 23, 42, 0.11);
+      --dn-edge-glow: rgba(56, 189, 248, 0.92);
+      --dn-sheen: rgba(255, 255, 255, 0.96);
+      --dn-shadow-card:
+        0 26px 56px -18px rgba(15, 42, 82, 0.2),
+        0 4px 12px -2px rgba(15, 23, 42, 0.06),
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.98);
+
+      --dn-prism-plate-1: rgba(255, 255, 255, 0.52);
+      --dn-prism-plate-2: rgba(255, 255, 255, 0.78);
+      --dn-prism-core-bg: linear-gradient(155deg, #ffffff 0%, #eef6fd 100%);
+      --dn-rim-conic: conic-gradient(
+        from 0deg,
+        transparent 0deg,
+        rgba(56, 189, 248, 0.95) 55deg,
+        rgba(14, 165, 233, 0.9) 85deg,
+        rgba(125, 211, 252, 0.85) 115deg,
+        transparent 180deg,
+        transparent 360deg
+      );
+
+      --dn-tick-off: rgba(15, 23, 42, 0.16);
+      --dn-tick-on: #0ea5e9;
+      --dn-tick-head: #0369a1;
+
+      --dn-oled-bg: rgba(255, 255, 255, 0.68);
+      --dn-oled-border: rgba(15, 23, 42, 0.1);
+      --dn-oled-ink-1: #0f172a;
+      --dn-oled-ink-2: #475569;
+      --dn-oled-ink-3: #64748b;
+      --dn-oled-badge-bg: rgba(240, 249, 255, 0.9);
+      --dn-oled-track: rgba(15, 23, 42, 0.09);
+      --dn-oled-glow: rgba(14, 165, 233, 0.55);
+
       position: fixed;
       inset: 0;
-      /* 启动页自己就是台面：高度按视口单位，不依赖子元素撑开（Fixed 元素的百分比高度不成环） */
       width: 100vw;
       height: 100vh;
       height: 100dvh;
       z-index: 99999;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      /* 与主界面台面同源：冷白底 + 三团柔光（蓝 / 青 / 粉），启动页不做点阵纹理 */
-      background-color: #F2F4F8;
-      background-image:
-        radial-gradient(60vw 60vw at 8% -18%, rgba(99, 132, 255, 0.2), rgba(99, 132, 255, 0) 66%),
-        radial-gradient(52vw 52vw at 106% -10%, rgba(120, 224, 205, 0.2), rgba(120, 224, 205, 0) 68%),
-        radial-gradient(46vw 46vw at 50% 120%, rgba(255, 178, 214, 0.16), rgba(255, 178, 214, 0) 70%),
-        radial-gradient(40vw 26vw at 50% 52%, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0) 100%);
-      color: #11151C;
-      font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Inter', 'Segoe UI', sans-serif;
+      overflow: hidden;
+      font-family: var(--dn-font-sans);
+      background: var(--dn-paper);
+      color: var(--dn-ink);
       user-select: none;
       -webkit-font-smoothing: antialiased;
-      transition: opacity 180ms ease-out;
+      -moz-osx-font-smoothing: grayscale;
     }
 
-    #app-splash.is-leaving {
-      opacity: 0;
-      pointer-events: none;
+    html[data-splash-style="macaron"] #app-splash {
+      --dn-paper: #f2ece3;
+      --dn-bg-vignette: radial-gradient(circle at 50% 42%, rgba(255, 252, 246, 0.58) 0%, rgba(238, 229, 217, 0.42) 58%, rgba(224, 212, 198, 0.72) 100%);
+      --dn-grid-line: rgba(20, 21, 24, 0.082);
+      --dn-grid-sub: rgba(20, 21, 24, 0.028);
+      --dn-cross-stroke: #9d3f77;
+      --dn-cross-opacity: 0.34;
+
+      --dn-ink: #141518;
+      --dn-ink-soft: #4b3f45;
+      --dn-muted: #6a6a74;
+
+      --dn-accent: #9d3f77;
+      --dn-accent-soft: rgba(244, 164, 196, 0.24);
+
+      --dn-glass: rgba(255, 250, 244, 0.74);
+      --dn-glass-strong: rgba(255, 252, 247, 0.92);
+      --dn-edge-line: rgba(20, 21, 24, 0.11);
+      --dn-edge-glow: rgba(244, 144, 186, 0.9);
+      --dn-sheen: rgba(255, 255, 255, 0.95);
+      --dn-shadow-card:
+        0 26px 54px -18px rgba(45, 30, 38, 0.18),
+        0 4px 12px -2px rgba(20, 21, 24, 0.06),
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.96);
+
+      --dn-prism-plate-1: rgba(255, 248, 238, 0.58);
+      --dn-prism-plate-2: rgba(255, 252, 248, 0.82);
+      --dn-prism-core-bg: linear-gradient(155deg, #fffdf9 0%, #f6efe6 100%);
+      --dn-rim-conic: conic-gradient(
+        from 0deg,
+        transparent 0deg,
+        rgba(244, 164, 196, 0.95) 55deg,
+        rgba(253, 214, 170, 0.95) 95deg,
+        rgba(196, 181, 253, 0.88) 130deg,
+        transparent 190deg,
+        transparent 360deg
+      );
+
+      --dn-tick-off: rgba(20, 21, 24, 0.16);
+      --dn-tick-on: #141518;
+      --dn-tick-head: #9d3f77;
+
+      --dn-oled-bg: rgba(255, 252, 247, 0.78);
+      --dn-oled-border: rgba(20, 21, 24, 0.1);
+      --dn-oled-ink-1: #141518;
+      --dn-oled-ink-2: #4b3f45;
+      --dn-oled-ink-3: #767882;
+      --dn-oled-badge-bg: #f6efe6;
+      --dn-oled-track: rgba(20, 21, 24, 0.09);
+      --dn-oled-glow: rgba(157, 63, 119, 0.45);
+    }
+
+    #app-splash * {
+      box-sizing: border-box;
     }
 
     /* 无边框窗口保留顶部 40px 可拖拽区，启动期也能正常拖走窗口 */
@@ -552,707 +616,533 @@
       position: absolute;
       inset: 0 0 auto 0;
       height: 40px;
+      z-index: 20;
       -webkit-app-region: drag;
     }
 
-    /*
-     * 引擎自检布局（对齐设计稿 Concept 02）：垂直校准线穿正中、水平校准线在 44% 高度，
-     * 两者交于画面中心；图标落在交点正中，取景框四角由外向内收拢后再淡到 28%。
-     * 下面所有字号/间距/描边都照设计稿取，不再自己发挥。
-     */
-    .sp-grid {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      background-image: radial-gradient(rgba(15, 23, 42, .11) 1px, transparent 1px);
-      background-size: 22px 22px;
-      -webkit-mask-image: radial-gradient(circle at center, rgba(0, 0, 0, .85) 0%, rgba(0, 0, 0, .28) 42%, transparent 72%);
-      mask-image: radial-gradient(circle at center, rgba(0, 0, 0, .85) 0%, rgba(0, 0, 0, .28) 42%, transparent 72%);
-      /* 入场前点阵从中间「亮」出来；之后由 canvas 接管中心区域的波动 */
-      opacity: 0;
-      transition: opacity 900ms ease 120ms;
-    }
-
-    #app-splash-eng.is-live .sp-grid {
-      opacity: 1;
-    }
-
-    /* 画布挂在 #app-splash 上而不是中心列里：中心列是 flex column，会被内容撑成
-       386px 宽，画布放里面只能算到这一小块；拨波需要整屏的点阵。 */
-    #app-splash-wave {
+    #app-splash-aurora {
       position: fixed;
       inset: 0;
-      width: 100vw;
-      height: 100vh;
-      height: 100dvh;
-      pointer-events: none;
+      width: 100%;
+      height: 100%;
       z-index: 0;
+      pointer-events: none;
     }
 
-    #app-splash-eng {
+    #app-splash .dn-bg-vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background: var(--dn-bg-vignette);
+      pointer-events: none;
+    }
+
+    #app-splash .dn-film-grain {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      opacity: 0.032;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    #app-splash .dn-arch-grid {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background-image:
+        linear-gradient(to right, var(--dn-grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--dn-grid-line) 1px, transparent 1px),
+        linear-gradient(to right, var(--dn-grid-sub) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--dn-grid-sub) 1px, transparent 1px);
+      background-size: 72px 72px, 72px 72px, 18px 18px, 18px 18px;
+      background-position: center center;
+      mask-image: radial-gradient(ellipse 76% 70% at 50% 48%, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.48) 58%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 76% 70% at 50% 48%, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.48) 58%, transparent 100%);
+    }
+
+    #app-splash .dn-arch-crosshairs {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      opacity: var(--dn-cross-opacity);
+      mask-image: radial-gradient(ellipse 68% 62% at 50% 48%, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.35) 58%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 68% 62% at 50% 48%, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.35) 58%, transparent 100%);
+    }
+
+    /* 四角微遥测信息 */
+    #app-splash .dn-frame-meta {
+      position: fixed;
+      z-index: 5;
+      font-family: var(--dn-font-mono);
+      font-size: 10.5px;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--dn-muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+    #app-splash .dn-frame-meta.tl { top: 26px; left: 32px; }
+    #app-splash .dn-frame-meta.tr { top: 26px; right: 32px; }
+    #app-splash .dn-frame-meta.bl { bottom: 30px; left: 32px; }
+    #app-splash .dn-frame-meta.br { bottom: 30px; right: 32px; }
+
+    #app-splash .dn-meta-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+    }
+
+    /* 镜面追踪 1.5px 边缘高光 */
+    #app-splash .dn-specular {
+      position: relative;
+    }
+
+    #app-splash .dn-specular::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      padding: 1.5px;
+      border-radius: inherit;
+      background: radial-gradient(
+        240px circle at var(--mx, 50%) var(--my, -30px),
+        var(--dn-edge-glow),
+        transparent 68%
+      );
+      pointer-events: none;
+      opacity: var(--dn-hot, 0.72);
+      transition: opacity 0.25s var(--dn-ease);
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+      z-index: 3;
+    }
+
+    /* 主舞台 */
+    #app-splash .dn-stage {
+      position: relative;
+      z-index: 4;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      perspective: 1100px;
+    }
+
+    /* 3D 光学棱镜 + 60 刻度激光表盘 */
+    #app-splash .dn-prism-assembly {
+      position: relative;
+      width: 222px;
+      height: 222px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 24px;
+      transform-style: preserve-3d;
+      transition: transform 0.25s ease-out;
+    }
+
+    #app-splash .dn-dial-halo {
+      position: absolute;
+      width: 174px;
+      height: 174px;
+      border-radius: 50%;
+      border: 1px solid var(--dn-edge-line);
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0%, transparent 72%);
+      transform: translateZ(-36px);
+      pointer-events: none;
+    }
+
+    #app-splash .dn-laser-dial {
+      position: absolute;
+      inset: 0;
+      width: 222px;
+      height: 222px;
+      pointer-events: none;
+    }
+
+    #app-splash .dn-dial-tick {
+      stroke: var(--dn-tick-off);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      transition: stroke 0.25s var(--dn-ease), stroke-width 0.25s var(--dn-ease);
+    }
+
+    #app-splash .dn-dial-tick.is-major {
+      stroke-width: 1.9;
+    }
+
+    #app-splash .dn-dial-tick.is-lit {
+      stroke: var(--dn-tick-on);
+    }
+
+    #app-splash .dn-dial-tick.is-head {
+      stroke: var(--dn-tick-head);
+      stroke-width: 2.5;
+      filter: drop-shadow(0 0 6px var(--dn-oled-glow));
+    }
+
+    #app-splash .dn-glass-plate {
+      position: absolute;
+      width: 102px;
+      height: 102px;
+      border-radius: 30px;
+      border: 1px solid var(--dn-edge-line);
+      box-shadow: 0 14px 30px -10px rgba(15, 30, 65, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      transition: transform 0.8s var(--dn-spring), background-color 0.45s var(--dn-ease);
+    }
+
+    #app-splash .dn-plate-back {
+      background: var(--dn-prism-plate-1);
+      transform: translateZ(-28px) rotate(-10deg) scale(1.04);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    #app-splash .dn-plate-mid {
+      background: var(--dn-prism-plate-2);
+      transform: translateZ(-14px) rotate(6deg) scale(1.01);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    #app-splash .dn-prism-core-shell {
+      position: relative;
+      width: 96px;
+      height: 96px;
+      border-radius: 28px;
+      padding: 2px;
+      transform: translateZ(14px);
+      box-shadow: var(--dn-shadow-card);
+      overflow: hidden;
+      transition: transform 0.5s var(--dn-spring), box-shadow 0.45s var(--dn-ease);
+    }
+
+    #app-splash .dn-prism-assembly:hover .dn-prism-core-shell {
+      transform: translateZ(22px) scale(1.03);
+    }
+
+    #app-splash .dn-prism-core-shell::before {
+      content: "";
+      position: absolute;
+      inset: -45%;
+      background: var(--dn-rim-conic);
+      animation: dn-spin-rim 5s linear infinite;
+    }
+
+    @keyframes dn-spin-rim {
+      to { transform: rotate(360deg); }
+    }
+
+    #app-splash .dn-prism-core-inner {
       position: relative;
       z-index: 1;
       width: 100%;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-    }
-
-    /* 水平 + 垂直校准线：入场时从 0 展开到铺满 */
-    .sp-line-h {
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: 44%;
-      height: 1px;
-      background: rgba(15, 23, 42, .08);
-      transform: scaleX(0);
-      transition: transform 650ms cubic-bezier(.16, 1, .3, 1), opacity 500ms ease;
-      pointer-events: none;
-    }
-
-    .sp-line-v {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      left: 50%;
-      width: 1px;
-      background: rgba(15, 23, 42, .08);
-      transform: scaleY(0);
-      transition: transform 650ms cubic-bezier(.16, 1, .3, 1), opacity 500ms ease;
-      pointer-events: none;
-    }
-
-    #app-splash-eng.is-live .sp-line-h {
-      transform: scaleX(1);
-    }
-
-    #app-splash-eng.is-live .sp-line-v {
-      transform: scaleY(1);
-    }
-
-    /* 中心块：取景框 + 图标 + 字标 + 模块 + 日志，整体垂直居中后略往上抬，给日志留呼吸 */
-    .sp-center {
-      position: relative;
-      z-index: 1;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      margin-top: -4vh;
-    }
-
-    /* 取景框：128 方形，四角贴边、方框比图标大约 28px */
-    .sp-viewfinder {
-      position: relative;
-      width: 128px;
-      height: 128px;
+      height: 100%;
+      border-radius: 26px;
+      background: var(--dn-prism-core-bg);
       display: flex;
       align-items: center;
       justify-content: center;
-      margin-bottom: 12px;
+      box-shadow: inset 0 1.5px 0 var(--dn-sheen);
     }
 
-    .sp-vf {
-      position: absolute;
-      width: 12px;
-      height: 12px;
-      border: 0 solid rgba(59, 91, 217, .6);
-      opacity: 0;
-      transition: all 550ms cubic-bezier(.16, 1, .3, 1);
+    #app-splash .dn-prism-emblem {
+      width: 48px;
+      height: 48px;
+      filter: drop-shadow(0 8px 16px rgba(37, 99, 235, 0.22));
     }
 
-    .sp-vf.is-tl {
-      top: 0;
-      left: 0;
-      border-top-width: 1.5px;
-      border-left-width: 1.5px;
-      transform: translate(-20px, -20px);
+    /* 品牌字标 */
+    #app-splash .dn-wordmark-row {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      margin-bottom: 24px;
     }
 
-    .sp-vf.is-tr {
-      top: 0;
-      right: 0;
-      border-top-width: 1.5px;
-      border-right-width: 1.5px;
-      transform: translate(20px, -20px);
+    #app-splash .dn-wordmark {
+      margin: 0;
+      font-size: 34px;
+      font-weight: 700;
+      letter-spacing: -0.045em;
+      line-height: 1;
+      color: var(--dn-ink);
     }
 
-    .sp-vf.is-bl {
-      bottom: 0;
-      left: 0;
-      border-bottom-width: 1.5px;
-      border-left-width: 1.5px;
-      transform: translate(-20px, 20px);
+    #app-splash .dn-edition-chip {
+      font-family: var(--dn-font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--dn-glass-strong);
+      border: 1px solid var(--dn-edge-line);
+      color: var(--dn-ink-soft);
+      box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.08), inset 0 1px 0 var(--dn-sheen);
     }
 
-    .sp-vf.is-br {
-      bottom: 0;
-      right: 0;
-      border-bottom-width: 1.5px;
-      border-right-width: 1.5px;
-      transform: translate(20px, 20px);
+    /* 光学玻璃外框 + 内嵌磨砂遥测卡 */
+    #app-splash .dn-chassis-outer {
+      width: min(460px, calc(100vw - 40px));
+      padding: 8px;
+      border-radius: 26px;
+      background: var(--dn-glass);
+      backdrop-filter: blur(22px) saturate(145%);
+      -webkit-backdrop-filter: blur(22px) saturate(145%);
+      border: 1px solid var(--dn-edge-line);
+      box-shadow: var(--dn-shadow-card);
     }
 
-    #app-splash-eng.is-live .sp-vf {
-      opacity: 1;
-      transform: translate(0, 0);
-    }
-
-    /* 锁定一拍后取景框淡下去，不抢图标的视觉重心 */
-    #app-splash-eng.is-settled .sp-vf {
-      opacity: .28;
-    }
-
-    /* 对焦环：从图标边缘向外的细环，扫描时扩散并淡出 */
-    .sp-focus {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      margin: -36px 0 0 -36px;
-      width: 72px;
-      height: 72px;
-      border-radius: 22.5%;
-      border: 1px solid rgba(59, 91, 217, .55);
-      opacity: 0;
-      pointer-events: none;
-    }
-
-    .sp-focus.is-ripple {
-      animation: sp-focus-ripple 900ms cubic-bezier(.22, 1, .36, 1) forwards;
-    }
-
-    .sp-focus.is-lock {
-      animation: sp-focus-lock 520ms cubic-bezier(.22, 1, .36, 1) forwards;
-    }
-
-    @keyframes sp-focus-ripple {
-      0% {
-        transform: scale(1);
-        opacity: .55;
-      }
-
-      100% {
-        transform: scale(2.1);
-        opacity: 0;
-      }
-    }
-
-    @keyframes sp-focus-lock {
-      0% {
-        transform: scale(2.1);
-        opacity: 0;
-      }
-
-      45% {
-        opacity: .7;
-      }
-
-      100% {
-        transform: scale(1);
-        opacity: .22;
-      }
-    }
-
-    /* 图标：白色方圆角 + 品牌图，柔光投影（设计稿 logo-squircle）。
-       扫描到某枚模块时图标轻轻「呼吸」一下，像被校准仪扫到 */
-    .sp-card {
+    #app-splash .dn-telemetry-screen {
+      padding: 16px 18px 18px;
+      border-radius: 19px;
+      background: var(--dn-oled-bg);
+      border: 1px solid var(--dn-oled-border);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
       position: relative;
-      display: grid;
-      place-items: center;
-      width: 72px;
-      height: 72px;
-      border-radius: 22.5%;
-      background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
-      border: 1px solid rgba(15, 23, 42, .055);
-      box-shadow:
-        0 1px 1px rgba(15, 23, 42, .04),
-        0 8px 20px -4px rgba(15, 23, 42, .08),
-        0 20px 36px -10px rgba(79, 107, 246, .14),
-        inset 0 1px 0 rgba(255, 255, 255, .95);
-      opacity: 0;
-      transform: scale(.84) translateY(8px);
-      filter: blur(8px);
-      transition:
-        opacity 550ms cubic-bezier(.22, 1, .36, 1),
-        transform 680ms cubic-bezier(.22, 1, .36, 1),
-        filter 550ms cubic-bezier(.22, 1, .36, 1);
+      overflow: hidden;
     }
 
-    #app-splash-eng.is-live .sp-card {
+    /* Focus-Pull 阶段视窗 */
+    #app-splash .dn-focus-slot {
+      position: relative;
+      height: 44px;
+      overflow: hidden;
+    }
+
+    #app-splash .dn-focus-item {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
       opacity: 1;
       transform: scale(1) translateY(0);
-      filter: blur(0);
+      filter: blur(0px);
+      transition: opacity 0.52s var(--dn-ease), transform 0.58s var(--dn-ease), filter 0.5s var(--dn-ease);
     }
 
-    .sp-card.is-probing {
-      animation: sp-probe 380ms ease-out;
+    #app-splash .dn-focus-item.is-entering {
+      opacity: 0;
+      transform: scale(0.965) translateY(6px);
+      filter: blur(8px);
     }
 
-    @keyframes sp-probe {
-
-      0%,
-      100% {
-        box-shadow:
-          0 1px 1px rgba(15, 23, 42, .04),
-          0 8px 20px -4px rgba(15, 23, 42, .08),
-          0 20px 36px -10px rgba(79, 107, 246, .14),
-          inset 0 1px 0 rgba(255, 255, 255, .95);
-      }
-
-      40% {
-        box-shadow:
-          0 1px 1px rgba(15, 23, 42, .04),
-          0 8px 22px -4px rgba(59, 91, 217, .28),
-          0 0 0 4px rgba(59, 91, 217, .1),
-          0 20px 36px -10px rgba(79, 107, 246, .24),
-          inset 0 1px 0 rgba(255, 255, 255, .95);
-      }
+    #app-splash .dn-focus-item.is-leaving {
+      opacity: 0;
+      transform: scale(1.025) translateY(-6px);
+      filter: blur(8px);
     }
 
-    #app-splash-logo {
-      display: block;
-      width: 46px;
-      height: 46px;
-      object-fit: contain;
-      pointer-events: none;
-    }
-
-    /* 字标 + 计数：图标下方一行，居中；百分比右对齐定宽，跳动时整行不抖 */
-    .sp-head {
+    #app-splash .dn-focus-left {
       display: flex;
       align-items: center;
       gap: 12px;
-      margin-bottom: 24px;
-      opacity: 0;
-      transform: translateY(8px);
-      transition: opacity 420ms ease 200ms, transform 420ms ease 200ms;
+      min-width: 0;
     }
 
-    .sp-brand-group {
+    #app-splash .dn-focus-icon-badge {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: var(--dn-oled-badge-bg);
+      border: 1px solid var(--dn-oled-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--dn-oled-ink-1);
+      flex-shrink: 0;
+    }
+
+    #app-splash .dn-focus-icon-badge svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    #app-splash .dn-focus-copy {
+      min-width: 0;
+    }
+
+    #app-splash .dn-focus-title-row {
       display: flex;
       align-items: center;
       gap: 8px;
     }
 
-    .sp-brand {
-      font-size: 19px;
-      font-weight: 600;
-      letter-spacing: -.025em;
-      color: #14181F;
+    #app-splash .dn-focus-title {
+      font-size: 14.5px;
+      font-weight: 620;
+      color: var(--dn-oled-ink-1);
+      letter-spacing: -0.01em;
     }
 
-    .sp-badge {
-      padding: 2px 6px;
-      border-radius: 4px;
-      background: rgba(59, 91, 217, .09);
-      color: #3B5BD9;
-      font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+    #app-splash .dn-focus-en {
+      font-family: var(--dn-font-mono);
       font-size: 9.5px;
-      font-weight: 600;
-      letter-spacing: .1em;
-      line-height: 1.4;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--dn-oled-ink-3);
     }
 
-    .sp-sep {
-      width: 1px;
-      height: 14px;
-      background: rgba(15, 23, 42, .15);
-    }
-
-    /* 百分比是两列滚轮（十位 / 个位），换数字时滚一下，不必整块闪 */
-    .sp-pct {
-      display: inline-flex;
-      width: 36px;
-      justify-content: flex-end;
+    #app-splash .dn-focus-desc {
+      font-size: 12.5px;
+      color: var(--dn-oled-ink-2);
+      margin-top: 2px;
+      white-space: nowrap;
       overflow: hidden;
-      height: 20px;
-      line-height: 20px;
-      -webkit-mask-image: linear-gradient(180deg, transparent, #000 22%, #000 78%, transparent);
-      mask-image: linear-gradient(180deg, transparent, #000 22%, #000 78%, transparent);
+      text-overflow: ellipsis;
     }
 
-    .sp-pct .sp-digit {
-      display: inline-block;
-      width: 8px;
-      text-align: center;
-    }
-
-    .sp-pct .sp-digit-strip {
-      display: flex;
-      flex-direction: column;
-      transition: transform 260ms cubic-bezier(.22, 1, .36, 1);
-    }
-
-    .sp-pct .sp-digit-strip span {
-      display: block;
-      height: 20px;
-      line-height: 20px;
-    }
-
-    .sp-pct .sp-sign {
-      width: 9px;
-      text-align: center;
-      padding-left: 1px;
-    }
-
-    .sp-pct {
-      text-align: right;
-      font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-      font-size: 13px;
-      font-weight: 600;
-      color: #3B5BD9;
-      font-variant-numeric: tabular-nums;
-    }
-
-    /*
-     * 六枚模块：图标在上、名字在下，56 方块。模块之间隔开，但外面套一张连续底座：
-     * 底座贯穿六格的整个宽度，胶囊亮到哪，底座里的填充和扫描光就走到哪 ——
-     * 视觉上是一条在流动的进度轨，而不是六个各自闪的孤岛。
-     */
-    .sp-strip {
-      --mod: 56px;
-      --gap: 10px;
-      --i: 0;
-      position: relative;
-      margin-bottom: 16px;
-      opacity: 0;
-      transform: translateY(8px);
-      transition: opacity 420ms ease 280ms, transform 420ms ease 280ms;
-    }
-
-    .sp-modrow {
-      position: relative;
-      z-index: 1;
-      display: grid;
-      grid-template-columns: repeat(6, var(--mod));
-      gap: var(--gap);
-    }
-
-    .sp-rail {
-      position: absolute;
-      z-index: 0;
-      /* 贯穿六格 centres：首格中心 → 末格中心 */
-      left: calc(var(--mod) / 2);
-      right: calc(var(--mod) / 2);
-      top: 50%;
-      height: 2px;
-      margin-top: -1px;
-      border-radius: 999px;
-      background: rgba(17, 21, 28, .07);
-      overflow: hidden;
-      pointer-events: none;
-    }
-
-    /* 已走完的段：按当前扫描到的模块，从轨道左端推进到那一格的中心 */
-    .sp-rail-fill {
-      position: absolute;
-      left: 0;
-      top: 0;
-      bottom: 0;
-      width: calc(var(--i) / 5 * 100%);
-      border-radius: 999px;
-      background: linear-gradient(90deg, rgba(59, 91, 217, .28), #3B5BD9);
-      transition: width 420ms cubic-bezier(.22, 1, .36, 1);
-    }
-
-    /* 扫描中的胶囊半透明，让底下那条轨从它身上穿过去 —— 这是「连起来」的关键 */
-    .sp-mod {
-      background: rgba(255, 255, 255, .82);
-    }
-
-    .sp-mod.is-scanning {
-      background: rgba(59, 91, 217, .1);
-    }
-
-    #app-splash-eng.is-live .sp-head,
-    #app-splash-eng.is-live .sp-strip,
-    #app-splash-eng.is-live .sp-log {
-      opacity: 1;
-      transform: none;
-    }
-
-    .sp-mod {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 6px;
-      padding: 8px 0;
-      border: 1px solid rgba(15, 23, 42, .06);
-      border-radius: 12px;
-      background: rgba(255, 255, 255, .55);
-      color: #94A3B8;
-      font-size: 10.5px;
-      font-weight: 500;
-      -webkit-backdrop-filter: blur(4px);
-      backdrop-filter: blur(4px);
-      transition:
-        transform 360ms cubic-bezier(.22, 1, .36, 1),
-        border-color 320ms ease,
-        background-color 320ms ease,
-        color 320ms ease,
-        box-shadow 320ms ease;
-    }
-
-    .sp-mod svg {
-      width: 16px;
-      height: 16px;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 1.5;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-
-    .sp-mod {
-      position: relative;
-      overflow: hidden;
-    }
-
-    .sp-mod.is-scanning {
-      transform: translateY(-2px);
-      border-color: rgba(59, 91, 217, .45);
-      color: #3B5BD9;
-      box-shadow: 0 6px 14px -6px rgba(59, 91, 217, .45);
-    }
-
-    .sp-mod.is-ready svg {
-      animation: sp-tick 320ms cubic-bezier(.22, 1, .36, 1);
-    }
-
-    @keyframes sp-sweep {
-      0% {
-        transform: translateX(-100%);
-      }
-
-      100% {
-        transform: translateX(100%);
-      }
-    }
-
-    @keyframes sp-tick {
-      0% {
-        transform: scale(.8);
-        opacity: .6;
-      }
-
-      100% {
-        transform: scale(1);
-        opacity: 1;
-      }
-    }
-
-    /* 全部就绪：整排依次「落定」，像一次校准完成的收束 */
-    .sp-strip.is-done .sp-mod {
-      animation: sp-settle 420ms cubic-bezier(.22, 1, .36, 1) both;
-    }
-
-    .sp-strip.is-done .sp-mod:nth-child(2) {
-      animation-delay: 40ms;
-    }
-
-    .sp-strip.is-done .sp-mod:nth-child(3) {
-      animation-delay: 80ms;
-    }
-
-    .sp-strip.is-done .sp-mod:nth-child(4) {
-      animation-delay: 120ms;
-    }
-
-    .sp-strip.is-done .sp-mod:nth-child(5) {
-      animation-delay: 160ms;
-    }
-
-    .sp-strip.is-done .sp-mod:nth-child(6) {
-      animation-delay: 200ms;
-    }
-
-    @keyframes sp-settle {
-      0% {
-        transform: translateY(-2px);
-      }
-
-      100% {
-        transform: translateY(0);
-      }
-    }
-
-    .sp-mod.is-ready {
-      border-color: rgba(15, 23, 42, .08);
-      background: rgba(255, 255, 255, .9);
-      color: #14181F;
-    }
-
-    /* 单行工程日志：底下一行等宽字，点名「此刻在做什么」 */
-    .sp-log.is-swap #app-splash-log {
-      animation: sp-log-in 260ms cubic-bezier(.22, 1, .36, 1);
-    }
-
-    @keyframes sp-log-in {
-      0% {
-        opacity: 0;
-        transform: translateY(3px);
-      }
-
-      100% {
-        opacity: 1;
-        transform: translateY(0);
-      }
-    }
-
-    .sp-log {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      height: 20px;
-      font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+    #app-splash .dn-focus-index {
+      font-family: var(--dn-font-mono);
       font-size: 11px;
-      letter-spacing: -.01em;
-      color: #64748B;
-      opacity: 0;
-      transition: opacity 300ms ease 360ms;
+      font-weight: 560;
+      color: var(--dn-oled-ink-3);
+      flex-shrink: 0;
     }
 
-    .sp-dot {
-      width: 6px;
+    /* 设计系统 SegmentedProgress 分段流光进度条 */
+    #app-splash .dn-sp-bar {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 5px;
+      width: 100%;
+    }
+
+    #app-splash .dn-sp-seg {
       height: 6px;
-      flex: none;
-      border-radius: 50%;
-      background: #3B5BD9;
-      animation: sp-pulse 1.4s ease-in-out infinite;
+      border-radius: 999px;
+      background: var(--dn-oled-track);
+      overflow: hidden;
     }
 
-    .sp-dot.is-done {
-      background: #10B981;
-      animation: sp-pulse 1.4s ease-in-out infinite;
+    #app-splash .dn-sp-fill {
+      height: 100%;
+      width: 100%;
+      background: var(--dn-accent);
+      border-radius: 999px;
+      transform-origin: left;
+      transform: scaleX(0);
+      transition: transform 460ms var(--dn-ease), background-color 280ms var(--dn-ease);
     }
 
-    @keyframes sp-pulse {
-
-      0%,
-      100% {
-        opacity: 1;
-      }
-
-      50% {
-        opacity: .35;
-      }
+    #app-splash .dn-sp-seg[data-state="done"] .dn-sp-fill {
+      transform: scaleX(1);
     }
 
-    /* 窄窗口：六枚模块收成 3×2，取景框和日志跟着缩小，整块中心列不撑破 */
-    @media (max-width: 440px) {
-      #app-splash-eng {
-        transform: scale(.86);
-      }
+    #app-splash .dn-sp-seg[data-state="current"] .dn-sp-fill {
+      transform: scaleX(1);
+      background-color: color-mix(in srgb, var(--dn-accent) 40%, var(--dn-oled-track));
+      background-image: linear-gradient(
+        90deg,
+        transparent 0%,
+        color-mix(in srgb, var(--dn-accent) 92%, transparent) 50%,
+        transparent 100%
+      );
+      background-repeat: no-repeat;
+      background-size: 55% 100%;
+      animation: dn-sp-flow 1.3s ease-in-out infinite;
+    }
 
-      .sp-modrow {
-        grid-template-columns: repeat(3, var(--mod));
-      }
+    @keyframes dn-sp-flow {
+      0% { background-position: -55% 0; }
+      100% { background-position: 155% 0; }
+    }
 
-      /* 3×2 折行后轨道接不上，窄窗只保留胶囊高亮 */
-      .sp-rail {
+    #app-splash .dn-screen-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-family: var(--dn-font-mono);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: var(--dn-oled-ink-3);
+    }
+
+    #app-splash .dn-screen-submeta {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    #app-splash .dn-screen-pct {
+      font-size: 13.5px;
+      font-weight: 620;
+      color: var(--dn-oled-ink-1);
+      letter-spacing: -0.02em;
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 640px) {
+      #app-splash .dn-frame-meta.bl,
+      #app-splash .dn-frame-meta.br {
         display: none;
       }
-
-      /* 六枚横排放不下时，头部「品牌 · 计数」挤成两行，计数不挤掉字标 */
-      .sp-head {
-        gap: 8px;
-      }
-
-      .sp-brand-group {
-        gap: 6px;
-      }
-
-      .sp-brand {
-        font-size: 17px;
-      }
     }
 
-    @media (prefers-reduced-motion: reduce) {
-
-      .sp-line-h,
-      .sp-line-v,
-      .sp-card,
-      .sp-head,
-      .sp-strip,
-      .sp-log,
-      .sp-vf,
-      .sp-mod {
-        transition: none;
-      }
-
-      .sp-line-h,
-      .sp-line-v {
-        transform: none;
-      }
-
-      .sp-card,
-      .sp-head,
-      .sp-strip,
-      .sp-log {
-        opacity: 1;
-        filter: none;
-        transform: none;
-      }
-
-      .sp-vf {
-        opacity: .28;
-        transform: none;
-      }
-
-      .sp-dot {
-        animation: none;
-      }
-
-      #app-splash-eng .sp-grid {
-        opacity: 1;
-      }
-
-      #app-splash-wave {
-        display: none;
-      }
-
-      .sp-focus {
-        display: none;
-      }
-
-      .sp-rail-fill {
-        transition: none;
-      }
-
-      .sp-card.is-probing,
-      .sp-strip.is-done .sp-mod,
-      .sp-mod.is-ready svg,
-      .sp-log.is-swap #app-splash-log,
-      .sp-focus.is-ripple,
-      .sp-focus.is-lock {
-        animation: none;
-      }
-
-      .sp-pct .sp-digit-strip {
-        transition: none;
-      }
-    }
-
-    /* 仅在允许动态效果时启用整页退场；进场节奏由 #app-splash-eng.is-live 的过渡负责 */
     @media (prefers-reduced-motion: no-preference) {
       #app-splash {
         transition:
-          opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
-          transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+          opacity 300ms var(--dn-ease),
+          transform 300ms var(--dn-ease),
+          filter 300ms var(--dn-ease);
       }
 
       #app-splash.is-leaving {
         opacity: 0;
-        transform: scale(1.016);
+        transform: scale(1.045);
+        filter: blur(12px);
+        pointer-events: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #app-splash.is-leaving {
+        opacity: 0;
+        pointer-events: none;
       }
 
-      .sp-center {
-        transition: transform 520ms cubic-bezier(.22, 1, .36, 1), opacity 420ms ease;
+      #app-splash-aurora {
+        display: none;
       }
 
-      #app-splash-eng.is-done .sp-center {
-        transform: scale(.992);
+      #app-splash .dn-prism-core-shell::before,
+      #app-splash .dn-sp-seg[data-state="current"] .dn-sp-fill {
+        animation: none !important;
+      }
+
+      #app-splash .dn-sp-seg[data-state="current"] .dn-sp-fill {
+        background-color: var(--dn-accent);
+        background-image: none;
+      }
+
+      #app-splash .dn-focus-item,
+      #app-splash .dn-sp-fill,
+      #app-splash .dn-dial-tick,
+      #app-splash .dn-glass-plate,
+      #app-splash .dn-prism-core-shell,
+      #app-splash .dn-prism-assembly {
+        transition: none !important;
+        filter: none !important;
+        transform: none !important;
       }
     }
   </style>
@@ -1261,105 +1151,108 @@
     spellcheck 是可继承的属性：写在 body 上，编辑器正文、引用、各处输入框就全都跟着关掉，
     不用逐个元素去标。笔记正文里中英混杂、代码片段遍地，拼写检查只会画一堆红波浪线。
   -->
-
 <body spellcheck="false">
   <div id="app-splash" role="status" aria-label="正在启动 devNotes">
     <div id="app-splash-drag"></div>
-    <!-- 点阵水波画布：整屏点阵，指针附近抬高、点击/模块点亮时向外荡开一圈 -->
-    <canvas id="app-splash-wave" aria-hidden="true"></canvas>
-    <div id="app-splash-eng">
-      <!-- 背景点阵：径向遮罩到中心，边缘渐隐，光斑从缝里透出来 -->
-      <div class="sp-grid" aria-hidden="true"></div>
+    <canvas id="app-splash-aurora" aria-hidden="true"></canvas>
+    <div class="dn-bg-vignette" aria-hidden="true"></div>
+    <div class="dn-film-grain" aria-hidden="true"></div>
+    <div class="dn-arch-grid" aria-hidden="true"></div>
 
-      <div class="sp-center">
-        <div class="sp-viewfinder">
-          <!-- 对焦环：模块扫描时从图标向外扩散一圈，聚焦感由它承担 -->
-          <span class="sp-focus" aria-hidden="true"></span>
-          <span class="sp-vf is-tl"></span>
-          <span class="sp-vf is-tr"></span>
-          <span class="sp-vf is-bl"></span>
-          <span class="sp-vf is-br"></span>
-          <div class="sp-card">
-            <img id="app-splash-logo" src="/src/assets/logo.png" alt="" width="46" height="46" decoding="sync"
-              fetchpriority="high" />
+    <!-- 网格交点精密十字准星 -->
+    <svg class="dn-arch-crosshairs" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <pattern id="dnSplashCrossPattern" width="144" height="144" patternUnits="userSpaceOnUse">
+          <path d="M72 67 V77 M67 72 H77" stroke="var(--dn-cross-stroke)" stroke-width="1.1" stroke-linecap="round" />
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#dnSplashCrossPattern)" />
+    </svg>
+
+    <!-- 四角遥测角标 -->
+    <div class="dn-frame-meta tl" aria-hidden="true"><span class="dn-meta-dot"></span><span>DEVNOTES ENGINE</span></div>
+    <div class="dn-frame-meta tr" aria-hidden="true">LIGHT EDITION</div>
+    <div class="dn-frame-meta bl" id="app-splash-elapsed" aria-hidden="true">BOOT 0.00s</div>
+    <div class="dn-frame-meta br" aria-hidden="true">LOCAL-FIRST WORKSPACE</div>
+
+    <!-- 主启动舞台 -->
+    <main class="dn-stage">
+      <!-- 3D 光学棱镜 + 60 刻度激光表盘 -->
+      <div class="dn-prism-assembly" id="app-splash-prism">
+        <div class="dn-dial-halo"></div>
+        <svg class="dn-laser-dial" id="app-splash-dial" viewBox="0 0 222 222" aria-hidden="true"></svg>
+
+        <div class="dn-glass-plate dn-plate-back" id="app-splash-plate-back"></div>
+        <div class="dn-glass-plate dn-plate-mid" id="app-splash-plate-mid"></div>
+
+        <div class="dn-prism-core-shell">
+          <div class="dn-prism-core-inner">
+            <svg class="dn-prism-emblem" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="dnSplashPOrange" x1="8" y1="8" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#FFA56E" />
+                  <stop offset="1" stop-color="#F26B5B" />
+                </linearGradient>
+                <linearGradient id="dnSplashPMint" x1="12" y1="22" x2="44" y2="56" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#60E0B0" />
+                  <stop offset="1" stop-color="#28B58C" />
+                </linearGradient>
+                <linearGradient id="dnSplashPBlue" x1="20" y1="14" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#7CB5FF" />
+                  <stop offset="1" stop-color="#3B6CF5" />
+                </linearGradient>
+              </defs>
+              <rect x="11" y="13" width="32" height="32" rx="9" transform="rotate(-11 11 13)" fill="url(#dnSplashPOrange)" />
+              <rect x="14" y="21" width="32" height="32" rx="9" transform="rotate(5 14 21)" fill="url(#dnSplashPMint)" opacity="0.93" />
+              <rect x="18" y="16" width="34" height="34" rx="10" fill="url(#dnSplashPBlue)" />
+              <rect x="18.75" y="16.75" width="32.5" height="32.5" rx="9.25" stroke="white" stroke-opacity="0.42" stroke-width="1.5" />
+              <path d="M29.5 28.5L24.5 33L29.5 37.5" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M40.5 28.5L45.5 33L40.5 37.5" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M36.8 27L33.2 39" stroke="white" stroke-width="2.3" stroke-linecap="round" opacity="0.92" />
+            </svg>
           </div>
-        </div>
-
-        <div class="sp-head">
-          <span class="sp-brand-group">
-            <span class="sp-brand">devNotes</span>
-            <span class="sp-badge">WORKSPACE</span>
-          </span>
-          <span class="sp-sep"></span>
-          <span id="app-splash-pct" class="sp-pct" aria-hidden="true">
-            <span class="sp-digit"><span class="sp-digit-strip"
-                data-digit="t"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span></span></span>
-            <span class="sp-digit"><span class="sp-digit-strip"
-                data-digit="o"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span></span></span>
-            <span class="sp-sign">%</span>
-          </span>
-        </div>
-
-        <!-- 连接轨：分隔的模块之间用一条细轨串起来，扫描时整条像「进度在流动」 -->
-        <div class="sp-strip">
-          <div class="sp-modrow">
-            <span class="sp-mod" id="app-splash-mod-0">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-              </svg>
-              笔记
-            </span>
-            <span class="sp-mod" id="app-splash-mod-1">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-              </svg>
-              智聊
-            </span>
-            <span class="sp-mod" id="app-splash-mod-2">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="12" cy="12" r="10" />
-                <line x1="2" y1="12" x2="22" y2="12" />
-                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-              </svg>
-              代理
-            </span>
-            <span class="sp-mod" id="app-splash-mod-3">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M5 8l6 6M4 14l6-6 2-3M2 5h12M22 22l-5-10-5 10M14 18h6" />
-              </svg>
-              翻译
-            </span>
-            <span class="sp-mod" id="app-splash-mod-4">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <polyline points="16 18 22 12 16 6" />
-                <polyline points="8 6 2 12 8 18" />
-              </svg>
-              代码
-            </span>
-            <span class="sp-mod" id="app-splash-mod-5">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="18" rx="2" />
-                <line x1="16" y1="2" x2="16" y2="6" />
-                <line x1="8" y1="2" x2="8" y2="6" />
-                <line x1="3" y1="10" x2="21" y2="10" />
-              </svg>
-              日历
-            </span>
-          </div>
-          <!-- 轨道与扫描光都铺在同一网格上：胶囊点亮到哪，光和胶囊就走到哪 -->
-          <span class="sp-rail" aria-hidden="true">
-            <span class="sp-rail-fill" id="app-splash-rail"></span>
-          </span>
-        </div>
-
-        <div class="sp-log" id="app-splash-logline">
-          <span id="app-splash-dot" class="sp-dot"></span>
-          <span id="app-splash-log">00/06 · 校准本地工作区环境</span>
         </div>
       </div>
-    </div>
+
+      <!-- 品牌字标 -->
+      <div class="dn-wordmark-row">
+        <h1 class="dn-wordmark">devNotes</h1>
+        <span class="dn-edition-chip">Workspace</span>
+      </div>
+
+      <!-- 光学玻璃外框 + 内嵌磨砂遥测卡 -->
+      <section class="dn-chassis-outer dn-specular" data-dn-specular aria-label="启动状态">
+        <div class="dn-telemetry-screen">
+          <div class="dn-focus-slot" id="app-splash-focus-slot"></div>
+
+          <div
+            class="dn-sp-bar"
+            id="app-splash-segbar"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="6"
+            aria-valuenow="0"
+          >
+            <div class="dn-sp-seg" data-state="todo"><div class="dn-sp-fill"></div></div>
+            <div class="dn-sp-seg" data-state="todo"><div class="dn-sp-fill"></div></div>
+            <div class="dn-sp-seg" data-state="todo"><div class="dn-sp-fill"></div></div>
+            <div class="dn-sp-seg" data-state="todo"><div class="dn-sp-fill"></div></div>
+            <div class="dn-sp-seg" data-state="todo"><div class="dn-sp-fill"></div></div>
+            <div class="dn-sp-seg" data-state="todo"><div class="dn-sp-fill"></div></div>
+          </div>
+
+          <div class="dn-screen-foot">
+            <span class="dn-screen-submeta" id="app-splash-submeta">PIPELINE ACTIVE · 6 MODULES</span>
+            <span class="dn-screen-pct" id="app-splash-pct">00.0%</span>
+          </div>
+        </div>
+      </section>
+    </main>
   </div>
+
+  <script>
+    if (window.__DN_SPLASH_MOUNT__) window.__DN_SPLASH_MOUNT__();
+  </script>
 
   <div id="root"></div>
   <script type="module" src="/src/main.tsx"></script>

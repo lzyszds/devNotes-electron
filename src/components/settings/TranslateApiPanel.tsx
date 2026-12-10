@@ -7,7 +7,14 @@ import {
 import { fetchModels, type ModelInfo } from "../../utils/fetchModels";
 import { useToast } from "../ui/Toast";
 import { cn } from "../../lib/utils";
-import { Button, Input, Select, Switch, type SelectOption } from "../ui";
+import {
+  Button,
+  FloatingInput,
+  FloatingPasswordInput,
+  Select,
+  Switch,
+  type SelectOption,
+} from "../ui";
 import {
   getCachedTranslateConfig,
   loadTranslateConfig,
@@ -24,7 +31,6 @@ import {
   SettingGroup,
   SettingPill,
   SettingRow,
-  SecretInput,
 } from "./SettingsPrimitives";
 
 const PROVIDER_OPTIONS: { value: TranslateProvider; label: string }[] = [
@@ -378,10 +384,11 @@ export default function TranslateApiPanel() {
                 label="Base URL"
                 description="请包含版本段（如 /v1），DeepSeek、通义、硅基流动、Ollama 等填写各自地址即可"
               >
-                <Input
-                  className="font-mono text-xs"
+                <FloatingInput
+                  mono
+                  label="Base URL"
                   value={formConfig.openai.baseUrl}
-                  onChange={(e) => patchOpenAI({ baseUrl: e.target.value })}
+                  onChange={(baseUrl) => patchOpenAI({ baseUrl })}
                   placeholder="https://api.openai.com/v1"
                   spellCheck={false}
                   aria-label="翻译接口 Base URL"
@@ -399,9 +406,10 @@ export default function TranslateApiPanel() {
                   </SettingPill>
                 }
               >
-                <SecretInput
+                <FloatingPasswordInput
+                  label="API Key"
                   value={formConfig.openai.apiKey}
-                  onChange={(e) => patchOpenAI({ apiKey: e.target.value })}
+                  onChange={(apiKey) => patchOpenAI({ apiKey })}
                   placeholder="sk-..."
                   autoComplete="off"
                   spellCheck={false}
@@ -426,12 +434,14 @@ export default function TranslateApiPanel() {
                       menuMinWidth={320}
                     />
                   ) : (
-                    <Input
-                      className="font-mono text-xs"
+                    <FloatingInput
+                      mono
+                      label="模型名"
                       value={formConfig.openai.model}
-                      onChange={(e) => patchOpenAI({ model: e.target.value })}
+                      onChange={(model) => patchOpenAI({ model })}
                       placeholder="Qwen/Qwen3-30B-A3B-Instruct-2507"
                       aria-label="翻译模型名"
+                      wrapperClassName="flex-1 min-w-0"
                     />
                   )}
                   <Button
@@ -518,10 +528,11 @@ export default function TranslateApiPanel() {
                 label="服务地址"
                 description="自建实例示例：docker run -p 5000:5000 libretranslate/libretranslate"
               >
-                <Input
-                  className="font-mono text-xs"
+                <FloatingInput
+                  mono
+                  label="服务地址"
                   value={formConfig.libretranslate.baseUrl}
-                  onChange={(e) => patchLibre({ baseUrl: e.target.value })}
+                  onChange={(baseUrl) => patchLibre({ baseUrl })}
                   placeholder="http://127.0.0.1:5000"
                   spellCheck={false}
                   aria-label="LibreTranslate 服务地址"
@@ -533,9 +544,10 @@ export default function TranslateApiPanel() {
                 label="API Key（可选）"
                 description="公共实例通常无需填写"
               >
-                <SecretInput
+                <FloatingPasswordInput
+                  label="API Key（可选）"
                   value={formConfig.libretranslate.apiKey}
-                  onChange={(e) => patchLibre({ apiKey: e.target.value })}
+                  onChange={(apiKey) => patchLibre({ apiKey })}
                   placeholder="公共实例通常无需填写"
                   autoComplete="off"
                   spellCheck={false}

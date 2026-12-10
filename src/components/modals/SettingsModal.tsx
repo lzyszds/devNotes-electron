@@ -22,6 +22,7 @@ import {
 } from "react";
 import { createEagerLazy } from "../../utils/eagerLazy";
 import { ChevronRight, Search, X } from "lucide-react";
+import { FloatingInput } from "../ui";
 import {
   SETTINGS_SECTIONS,
   type NavGroupId,
@@ -457,37 +458,40 @@ export default function SettingsModal({
           })}
         </div>
 
-        <div className="relative w-full sm:w-56">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-faint" />
-          <input
+        <div className="w-full sm:w-60">
+          <FloatingInput
             ref={searchInputRef}
             type="search"
+            size="sm"
+            label="搜索设置项"
+            placeholder="输入关键词，如 主题 / 翻译"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="搜索设置项..."
+            onChange={setSearchQuery}
             aria-label="搜索设置项"
-            className="w-full h-9 pl-9 pr-8 rounded-full bg-sheet/90 border border-line text-[12px] text-ink placeholder:text-faint outline-none transition shadow-2xs focus:border-cobalt focus:bg-white focus:ring-2 focus:ring-cobalt/15 [&::-webkit-search-cancel-button]:hidden"
+            prefix={<Search className="h-3.5 w-3.5" />}
+            suffix={
+              searchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    searchInputRef.current?.focus();
+                  }}
+                  aria-label="清空搜索"
+                  className="h-5 w-5 rounded-full bg-wash text-ink-muted hover:text-ink grid place-items-center cursor-pointer"
+                >
+                  <X size={11} />
+                </button>
+              ) : (
+                <span
+                  aria-hidden
+                  className="pointer-events-none rounded bg-wash px-1.5 py-0.5 font-mono text-[10px] leading-none text-faint"
+                >
+                  /
+                </span>
+              )
+            }
           />
-          {searchQuery ? (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery("");
-                searchInputRef.current?.focus();
-              }}
-              aria-label="清空搜索"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 rounded-full bg-wash text-ink-muted hover:text-ink grid place-items-center cursor-pointer"
-            >
-              <X size={10} />
-            </button>
-          ) : (
-            <span
-              aria-hidden
-              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded bg-wash px-1.5 py-0.5 font-mono text-[10px] leading-none text-faint"
-            >
-              /
-            </span>
-          )}
         </div>
       </header>
 

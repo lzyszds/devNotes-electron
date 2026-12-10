@@ -2,15 +2,10 @@ import {
   createContext,
   useContext,
   useRef,
-  useState,
-  type InputHTMLAttributes,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { Eye, EyeOff } from "lucide-react";
-import { Input } from "../ui";
-import Tooltip from "../ui/Tooltip";
 import { cn } from "../../lib/utils";
 
 /*
@@ -174,38 +169,6 @@ export function SettingRow({
           {children}
         </div>
       )}
-    </div>
-  );
-}
-
-/** 带显隐切换的密码 / API Key 输入框 */
-export function SecretInput({
-  className,
-  ...props
-}: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
-  const [visible, setVisible] = useState(false);
-
-  return (
-    <div className={cn("relative flex items-center w-full", className)}>
-      <Input
-        type={visible ? "text" : "password"}
-        className="pr-9 font-mono text-xs"
-        {...props}
-      />
-      <Tooltip content={visible ? "隐藏" : "显示"}>
-        <button
-          type="button"
-          onClick={() => setVisible((v) => !v)}
-          aria-label={visible ? "隐藏内容" : "显示内容"}
-          className="absolute right-1.5 w-6 h-6 rounded-md text-ink-muted hover:text-ink hover:bg-wash grid place-items-center transition-colors cursor-pointer"
-        >
-          {visible ? (
-            <EyeOff className="w-3.5 h-3.5" />
-          ) : (
-            <Eye className="w-3.5 h-3.5" />
-          )}
-        </button>
-      </Tooltip>
     </div>
   );
 }

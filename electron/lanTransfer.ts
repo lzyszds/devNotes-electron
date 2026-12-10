@@ -36,11 +36,11 @@ const EXT_BY_MIME: Record<string, string> = {
 
 export type InboxEntry =
   | { kind: 'file'; id: string; name: string; size: number; mime: string; receivedAt: number; peerId?: string }
-  | { kind: 'text'; id: string; text: string; receivedAt: number; peerId?: string }
+  | { kind: 'text'; id: string; text: string; receivedAt: number; peerId?: string; edited?: boolean }
 
 export type OutboxEntry =
   | { kind: 'file'; id: string; name: string; size: number; path: string; addedAt: number }
-  | { kind: 'text'; id: string; text: string; addedAt: number }
+  | { kind: 'text'; id: string; text: string; addedAt: number; edited?: boolean }
 
 export interface LanStatus {
   running: boolean
@@ -508,7 +508,13 @@ export function listPeers(): LanPeer[] {
   const now = Date.now()
   return [...peers.values()]
     .map((peer) => ({ ...peer, online: now - peer.lastSeen < PEER_ONLINE_MS }))
-    .sort((a, b) => Number(b.online) - Number(a.online) || b.lastSeen - a.lastSeen)
+    .sort((a, b) => {
+      if (a.online !== b.online) return Number(b.online) - Number(a.online)
+      // 在线设备每 2s 轮询一次都会刷新 lastSeen，按 lastSeen 排会让多台在线设备每隔几秒互相跳动；
+      // 改为按首次接入时间稳定排序，离线历史设备仍按最近活动时间倒序。
+      if (a.online) return a.firstSeen - b.firstSeen || a.id.localeCompare(b.id)
+      return b.lastSeen - a.lastSeen || a.firstSeen - b.firstSeen
+    })
 }
 
 /** 只认纯文件名，防止通过 IPC 传 ../ 之类的路径 */
@@ -657,8 +663,8 @@ function handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
     sendJson(res, 200, {
       outbox: outbox.map((item) =>
         item.kind === 'file'
-          ? { kind: 'file', id: item.id, name: item.name, size: item.size }
-          : { kind: 'text', id: item.id, text: item.text },
+          ? { kind: 'file', id: item.id, name: item.name, size: item.size, addedAt: item.addedAt }
+          : { kind: 'text', id: item.id, text: item.text, addedAt: item.addedAt, edited: Boolean(item.edited) },
       ),
     })
     return
@@ -896,6 +902,20 @@ export function revealInboxItem(id: string) {
   if (file) shell.showItemInFolder(file)
 }
 
+export function updateInboxText(id: string, text: string): InboxEntry | null {
+  loadInbox()
+  const value = String(text ?? '').trim()
+  if (!value) return null
+  const idx = inbox.findIndex((item) => item.id === id && item.kind === 'text')
+  if (idx < 0) return null
+  const prev = inbox[idx]
+  if (prev.kind !== 'text') return null
+  const updated: InboxEntry = { ...prev, text: value.slice(0, MAX_TEXT_CHARS), edited: true }
+  inbox = [...inbox.slice(0, idx), updated, ...inbox.slice(idx + 1)]
+  saveInbox()
+  return updated
+}
+
 export function deleteInboxItem(id: string): boolean {
   const entry = inbox.find((item) => item.id === id)
   if (!entry) return false
@@ -942,6 +962,17 @@ export function addOutboxText(text: string): OutboxEntry[] {
   if (!value.trim()) return outbox
   outbox = [{ kind: 'text', id: newId(), text: value.slice(0, MAX_TEXT_CHARS), addedAt: Date.now() }, ...outbox]
   if (outbox.length > OUTBOX_MAX) outbox = outbox.slice(0, OUTBOX_MAX)
+  return outbox
+}
+
+export function updateOutboxText(id: string, text: string): OutboxEntry[] {
+  const value = String(text ?? '').trim()
+  if (!value) return outbox
+  outbox = outbox.map((item) =>
+    item.id === id && item.kind === 'text'
+      ? { ...item, text: value.slice(0, MAX_TEXT_CHARS), edited: true }
+      : item,
+  )
   return outbox
 }
 

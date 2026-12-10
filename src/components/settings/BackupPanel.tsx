@@ -18,7 +18,7 @@ import {
 import { CLOUDFLARE_WORKER_SCRIPT } from "../../utils/cfWorkerScript";
 import { useToast } from "../ui/Toast";
 import { confirmAction } from "../ui/ConfirmDialog";
-import { Button, Input, Switch } from "../ui";
+import { Button, FloatingInput, FloatingPasswordInput, Switch } from "../ui";
 import {
   SegmentedControl,
   SettingFeedback,
@@ -26,7 +26,6 @@ import {
   SettingGroup,
   SettingPill,
   SettingRow,
-  SecretInput,
 } from "./SettingsPrimitives";
 import { loadSyncSecrets } from "../../utils/syncSecrets";
 
@@ -393,13 +392,14 @@ export default function BackupPanel() {
           label="Worker 地址"
           description="部署在你账号下的 Worker 域名，结尾通常带 .workers.dev"
         >
-          <Input
-            className="font-mono text-xs"
+          <FloatingInput
+            mono
+            label="Worker 地址"
             value={formConfig.workerUrl}
-            onChange={(e) =>
+            onChange={(val) =>
               setFormConfig((prev) => ({
                 ...prev,
-                workerUrl: e.target.value.trim(),
+                workerUrl: val.trim(),
               }))
             }
             placeholder="https://devnotes-sync.<你的子域>.workers.dev"
@@ -419,12 +419,13 @@ export default function BackupPanel() {
           description="部署 Worker 时在 Variables and Secrets 里配置的同一个口令（建议随机 64 位）"
         >
           <SyncTokenRecoverTip />
-          <SecretInput
+          <FloatingPasswordInput
+            label="同步口令（SYNC_TOKEN）"
             value={formConfig.workerToken}
-            onChange={(e) =>
+            onChange={(val) =>
               setFormConfig((prev) => ({
                 ...prev,
-                workerToken: e.target.value.trim(),
+                workerToken: val.trim(),
               }))
             }
             placeholder="部署 Worker 时生成的随机口令（≥32 位）"
@@ -469,15 +470,16 @@ export default function BackupPanel() {
           label="备用加密口令"
           description="留空则沿用同步口令。笔记与设置离开本机前用 AES-256-GCM 加密，Worker 和 KV 只见到密文，两端口令必须一致"
         >
-          <SecretInput
+          <FloatingPasswordInput
+            label="备用加密口令（留空沿用同步口令）"
             value={formConfig.encryptionPassword || ""}
-            onChange={(e) =>
+            onChange={(encryptionPassword) =>
               setFormConfig((prev) => ({
                 ...prev,
-                encryptionPassword: e.target.value,
+                encryptionPassword,
               }))
             }
-            placeholder="备用加密口令（留空则沿用同步口令）"
+            placeholder="输入独立加密口令"
             autoComplete="off"
             spellCheck={false}
             aria-label="备用加密口令"
