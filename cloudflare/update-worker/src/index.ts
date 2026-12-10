@@ -141,6 +141,181 @@ async function resolveAssets(env: Env, tag: string): Promise<CachedAsset[]> {
   return assets
 }
 
+type ByteRange = { start: number; end: number }
+
+/**
+ * 解析多段 Range 请求头（如 "bytes=0-99, 200-299"）。
+ * 仅当存在 >=2 段合法闭区间时返回数组；单段或非标准格式返回 null，继续走原生透传。
+ */
+function parseMultiRanges(rangeHeader: string | null): ByteRange[] | null {
+  if (!rangeHeader) return null
+  const match = /^\s*bytes\s*=\s*(.+)$/i.exec(rangeHeader)
+  if (!match) return null
+  const parts = match[1].split(',').map((s) => s.trim()).filter(Boolean)
+  if (parts.length < 2) return null
+  const ranges: ByteRange[] = []
+  for (const part of parts) {
+    const m = /^(\d+)-(\d+)$/.exec(part)
+    if (!m) return null
+    const start = Number(m[1])
+    const end = Number(m[2])
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end) return null
+    ranges.push({ start, end })
+  }
+  return ranges
+}
+
+type MergedSpan = { start: number; end: number; parts: ByteRange[] }
+
+/**
+ * 把大量碎片区间按间距合并成不超过 maxSpans 个单段窗口：
+ * - Cloudflare Worker 免费版单次请求最多 50 个子请求（前面查 Release + 拿 302 已用 1~3 个）；
+ * - 差量更新一个批次可能带几十到几百个碎片区间，逐段 fetch 会直接撞子请求上限；
+ * - 贪心合并间距最小的相邻窗口直到窗口数 <= maxSpans，后续按流式游标边读边切出精确子区间，
+ *   峰值内存只占单个网络 chunk，客户端收到的仍然是严格精确的差量字节。
+ */
+function coalesceRanges(ranges: ByteRange[], maxSpans = 35): MergedSpan[] {
+  const spans: MergedSpan[] = ranges.map((r) => ({ start: r.start, end: r.end, parts: [r] }))
+  // 只合并单调递增的相邻段（electron-updater 始终按文件偏移升序生成区间）
+  while (spans.length > maxSpans) {
+    let bestIdx = -1
+    let bestGap = Number.POSITIVE_INFINITY
+    for (let i = 0; i < spans.length - 1; i++) {
+      const gap = spans[i + 1].start - spans[i].end - 1
+      if (gap < 0) continue
+      if (gap < bestGap) {
+        bestGap = gap
+        bestIdx = i
+      }
+    }
+    if (bestIdx < 0) break
+    const merged: MergedSpan = {
+      start: spans[bestIdx].start,
+      end: Math.max(spans[bestIdx].end, spans[bestIdx + 1].end),
+      parts: [...spans[bestIdx].parts, ...spans[bestIdx + 1].parts],
+    }
+    spans.splice(bestIdx, 2, merged)
+  }
+  return spans
+}
+
+/**
+ * 响应多段 Range 请求（RFC 9110 multipart/byteranges）。
+ * GitHub Release 背后的 Azure Blob Storage 不支持多段 Range（返回 501），
+ * 这里在 Worker 层拆成单段 Range 流式拉取并按标准边界拼回 206 响应。
+ */
+async function handleMultiRange(location: string, ranges: ByteRange[], cacheControl: string): Promise<Response> {
+  const spans = coalesceRanges(ranges, 35)
+  const boundary = `devnotes_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`
+  const encoder = new TextEncoder()
+
+  // 先发起第一个窗口的单段请求，既校验上游可用性，又从 Content-Range 拿到文件总大小
+  const firstSpan = spans[0]
+  const firstRes = await fetch(location, {
+    headers: {
+      'User-Agent': 'devnotes-update-worker',
+      Range: `bytes=${firstSpan.start}-${firstSpan.end}`,
+    },
+  })
+  if (!firstRes.ok || !firstRes.body) {
+    return jsonResponse({ ok: false, error: `上游单段拉取失败（${firstRes.status}）` }, 502)
+  }
+  const contentRange = firstRes.headers.get('Content-Range') ?? ''
+  const totalMatch = /\/(\d+)$/.exec(contentRange)
+  const totalSize = totalMatch ? totalMatch[1] : '*'
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let emittedCount = 0
+
+      // 从一个合并窗口的字节流中精确切出属于各个子区间的字节，丢弃中间空洞
+      const pumpSpan = async (span: MergedSpan, body: ReadableStream<Uint8Array>) => {
+        const reader = body.getReader()
+        let cursor = span.start
+        let partIdx = 0
+        let partHeaderSent = false
+
+        try {
+          while (partIdx < span.parts.length) {
+            const { value, done } = await reader.read()
+            if (done) break
+            if (!value || value.byteLength === 0) continue
+
+            const chunkStart = cursor
+            const chunkEnd = cursor + value.byteLength - 1
+            cursor += value.byteLength
+
+            while (partIdx < span.parts.length) {
+              const part = span.parts[partIdx]
+              if (chunkEnd < part.start) break
+              if (chunkStart > part.end) {
+                partIdx += 1
+                partHeaderSent = false
+                continue
+              }
+
+              if (!partHeaderSent) {
+                // 首段开头不能带 \r\n（electron-updater 的 DataSplitter 严格校验首边界无前导换行）
+                const prefix = emittedCount === 0 ? '' : '\r\n'
+                const header =
+                  `${prefix}--${boundary}\r\n` +
+                  `Content-Type: application/octet-stream\r\n` +
+                  `Content-Range: bytes ${part.start}-${part.end}/${totalSize}\r\n\r\n`
+                controller.enqueue(encoder.encode(header))
+                partHeaderSent = true
+                emittedCount += 1
+              }
+
+              const sliceStart = Math.max(part.start, chunkStart) - chunkStart
+              const sliceEnd = Math.min(part.end, chunkEnd) - chunkStart + 1
+              controller.enqueue(value.subarray(sliceStart, sliceEnd))
+
+              if (chunkEnd >= part.end) {
+                partIdx += 1
+                partHeaderSent = false
+              } else {
+                break
+              }
+            }
+          }
+        } finally {
+          reader.releaseLock()
+        }
+      }
+
+      try {
+        await pumpSpan(firstSpan, firstRes.body!)
+        for (let i = 1; i < spans.length; i++) {
+          const span = spans[i]
+          const res = await fetch(location, {
+            headers: {
+              'User-Agent': 'devnotes-update-worker',
+              Range: `bytes=${span.start}-${span.end}`,
+            },
+          })
+          if (!res.ok || !res.body) {
+            throw new Error(`上游分块 ${span.start}-${span.end} 返回 ${res.status}`)
+          }
+          await pumpSpan(span, res.body)
+        }
+        controller.enqueue(encoder.encode(`\r\n--${boundary}--\r\n`))
+        controller.close()
+      } catch (err) {
+        controller.error(err)
+      }
+    },
+  })
+
+  const responseHeaders = new Headers({
+    'Content-Type': `multipart/byteranges; boundary=${boundary}`,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': cacheControl,
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges',
+  })
+  return new Response(stream, { status: 206, headers: responseHeaders })
+}
+
 async function handleAsset(request: Request, env: Env, fileName: string, tag: string | null) {
   const targetTag = tag ?? (await resolveLatestTag(env))
   if (!targetTag) return notFound('未找到可用的发布版本')
@@ -184,16 +359,23 @@ async function handleAsset(request: Request, env: Env, fileName: string, tag: st
     'User-Agent': 'devnotes-update-worker',
   }
   const range = request.headers.get('Range')
-  if (range) headers.Range = range
+  const multiRanges = parseMultiRanges(range)
+  if (range && !multiRanges) headers.Range = range
   const ifRange = request.headers.get('If-Range')
-  if (ifRange) headers['If-Range'] = ifRange
+  if (ifRange && !multiRanges) headers['If-Range'] = ifRange
 
   let res = await fetch(assetUrl, { headers, redirect: 'manual' })
 
-  // 302：按 Location 重新发起同样的请求，保留 Range，才能拿到 206 而不是整包
+  const isManifest = /^latest(-mac)?(-[\w-]+)?\.ya?ml$/i.test(fileName)
+  const cacheControl = isManifest ? 'public, max-age=60' : 'public, max-age=31536000, immutable'
+
+  // 302：按 Location 重新发起同样的请求；多段 Range 由 Worker 拆成单段拉取并拼装 multipart/byteranges
   if (res.status >= 300 && res.status < 400) {
     const location = res.headers.get('Location')
     if (!location) return notFound('下载地址缺失')
+    if (multiRanges) {
+      return handleMultiRange(location, multiRanges, cacheControl)
+    }
     res = await fetch(location, { headers: { 'User-Agent': 'devnotes-update-worker', ...(range ? { Range: range } : {}) } })
   }
 
@@ -202,14 +384,6 @@ async function handleAsset(request: Request, env: Env, fileName: string, tag: st
     if (res.status === 404) return notFound(`资源不存在：${fileName}@${targetTag}`)
     return jsonResponse({ ok: false, error: await describeGithubError(res), file: fileName, tag: targetTag }, 502)
   }
-
-  /*
-   * 缓存策略：两份清单用途不同，跟随 installer 的是 latest.yml / latest-mac.yml，
-   * 带版本号的安装包 / blockmap 永不变化，可以长缓存。
-   * 清单短缓存 60 秒，避免用户卡在旧清单上迟迟看不到新版本。
-   */
-  const isManifest = /^latest(-mac)?(-[\w-]+)?\.ya?ml$/i.test(fileName)
-  const cacheControl = isManifest ? 'public, max-age=60' : 'public, max-age=31536000, immutable'
 
   const responseHeaders = new Headers()
   const passHeaders = ['Content-Type', 'Content-Length', 'Content-Range', 'Accept-Ranges', 'ETag', 'Last-Modified']
