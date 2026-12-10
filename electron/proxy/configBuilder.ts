@@ -57,6 +57,18 @@ export const SB_DNS_FAKEIP = 'dns-fakeip'
 /** TUN 的地址：与 FakeIP 网段错开，避免本机路由和 FakeIP 池打架 */
 const TUN_ADDRESS_V4 = '172.19.0.1/30'
 const TUN_ADDRESS_V6 = 'fdfe:dcba:9876::1/126'
+/*
+ * TUN 里给系统用的 DNS 地址。不写 dns_address 时 sing-box 会取 address 里 IPv4 前缀的
+ * 下一个地址（172.19.0.2），/30 里放得下，但这样一来 dns_address 就完全依赖 address 的
+ * /30 大小。显式写出来更可控，也方便将来改网段长度时不用回头验算。
+ *
+ * 这个地址是 macOS 原生 DNS（dns_mode: hijack）交给系统的接口 DNS：系统解析器会把它作为
+ * utun 接口的 nameserver，浏览器 / App 的域名查询被发到这里，再由 sing-box 的 DNS 模块
+ * 按 dns.rules 分流。之前的坑正是这一步没接住 —— 系统仍用路由器 DNS（192.168.110.1），
+ * i.ytimg.com 被解析到 Facebook 段，YouTube 封面全部加载失败。
+ */
+const TUN_DNS_V4 = '172.19.0.2'
+const TUN_DNS_V6 = 'fdfe:dcba:9876::2'
 const DEFAULT_TEST_URL = 'https://www.gstatic.com/generate_204'
 
 /** buildConfig 除了配置本身，还把「节点/组 → 出站 tag」查表交回去，规则测试器复用 */
@@ -261,6 +273,36 @@ function dnsServerFromUrl(url: string, tag: string, detour?: string): Json | nul
 }
 
 /**
+ * 境外内容域名：DNS 阶段就必须交给境外 DoH，不能等到路由阶段才靠 rule_set 命中。
+ *
+ * 踩过的坑（实测）：只写了 geosite-youtube 的路由规则，DNS 规则里没有对应域名，
+ * 于是 i.ytimg.com / www.youtube.com 的 A 查询落到最后的 dns-foreign；而 dns-foreign
+ * 的 detour 是主组，系统代理关着、TUN 又只劫持 :53 明文时，这次查询实际经本地路由器
+ * DNS 出去，被解析成 31.13.x / 157.240.x（Facebook 段）—— 视频能播（googlevideo
+ * 走对了），封面却全部加载失败；X 的详情接口同理。
+ *
+ * 所以要在 DNS 层显式命中这些域名：正常 TUN 下拿到 fake-ip → 路由阶段命中
+ * geosite-youtube / 主组直连境外 DoH；不开 fake-ip 时直接用境外 DoH 取真实 IP。
+ */
+const FOREIGN_CONTENT_DOMAIN_SUFFIX = [
+  'youtube.com',
+  'youtu.be',
+  'ytimg.com',
+  'ggpht.com',
+  'googlevideo.com',
+  'googleapis.com',
+  'gstatic.com',
+  'google.com',
+  'gvt1.com',
+  'gvt2.com',
+  'googleusercontent.com',
+  'twimg.com',
+  'twitter.com',
+  'x.com',
+  't.co',
+]
+
+/**
  * FakeIP 豁免白名单（对齐 Clash Verge fake-ip-filter / Surge skip-proxy 常见项）。
  * 这些域名拿到 FakeIP 会导致局域网设备不可达、NTP 校时失败、Apple 推送断联或连通性误判，
  * 必须跳过 FakeIP 直接走国内 DNS 拿真实 IP。
@@ -329,6 +371,18 @@ export function buildDnsConfig(
   }
 
   /*
+   * 境外内容域名必须显式命中境外 DNS（见 FOREIGN_CONTENT_DOMAIN_SUFFIX 的注释）。
+   * 顺序：在 geosite-cn 之后（国内站点优先直连）、在 FakeIP 之前（不希望封面域名也拿 fake-ip
+   * 后再被路由层绕一圈）。开了 fake-ip 时这里也给 fake-ip，由路由层按域名选出口；
+   * 没开时直接走境外 DoH 拿真实 IP。
+   */
+  if (fakeIpEnabled && dns.fakeIpRange) {
+    rules.push({ domain_suffix: FOREIGN_CONTENT_DOMAIN_SUFFIX, server: SB_DNS_FAKEIP })
+  } else {
+    rules.push({ domain_suffix: FOREIGN_CONTENT_DOMAIN_SUFFIX, server: SB_DNS_FOREIGN })
+  }
+
+  /*
    * 1.14 的 FakeIP 是一个普通 DNS server 类型，A/AAAA 查询交给它换回 fake IP，
    * 放在国内域名规则之后，只拦截境外与未知域名。
    */
@@ -369,6 +423,14 @@ function buildTunInbound(tun: TunConfig): Json {
     auto_route: tun.autoRoute,
     strict_route: tun.strictRoute,
     stack: tun.stack || 'mixed',
+    /*
+     * 1.14 新增：hijack 会在 Apple 平台设置 utun 接口的原生 DNS 并劫持 :53。
+     * 不写时默认值也是 hijack（auto_route 开着），但显式写出来 + 显式 dns_address 能保证
+     * 升级到 /28 这类改动时地址不跟着前缀长度漂移。disabled 时系统仍用路由器 DNS，
+     * 也就是上面注释里「封面解析到 Facebook 段」的老问题。
+     */
+    dns_mode: 'hijack',
+    dns_address: [TUN_DNS_V4, TUN_DNS_V6],
     // 1.14 的 TUN inbound 不再接受 auto_detect_interface（挪到 route 层），这里不能写，否则 decode 失败
   }
 }

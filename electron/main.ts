@@ -12,7 +12,7 @@ import {
   testGoogleTranslate,
   type ProxyConfig,
 } from './netFetch'
-import { getSystemProxy, setSystemProxy, type SystemProxyConfig } from './systemProxy'
+import { getSystemProxy, restoreSystemDnsSync, setSystemProxy, type SystemProxyConfig } from './systemProxy'
 /*
  * 代理工作台（Proxies）。旧的 proxyClient.ts 被整体替换为 electron/proxy/ 子系统：
  * 内核、订阅、规则、TUN、MITM 都归它管，这里只引入入口：IPC 安装、退出清理、托盘动作。
@@ -291,6 +291,37 @@ migrateBulkKeysFromConfigSync()
 initializeProxySystem()
 
 const store = new Store()
+
+/*
+ * 异常退出时把系统 DNS 还原回去。
+ *
+ * 正常退出走 before-quit → shutdownProxySystem → restoreSystemDns；但进程被 CI / 终端
+ * Ctrl+C / 系统发 SIGTERM 时不会走 Electron 的退出事件，DNS 停在 TUN 网关，内核一没，
+ * 整个系统就解析不了域名（等于断网）。这里同步还原，宁可多阻塞几毫秒也不能留下坏状态。
+ * 只处理非 WIN32：Windows 的系统 DNS 由 libuv 的 resolver 读注册表，改 / 还原走另一套。
+ */
+function installDnsExitGuard(): void {
+  if (process.platform !== 'darwin') return
+  let restored = false
+  const restore = () => {
+    if (restored) return
+    restored = true
+    try {
+      restoreSystemDnsSync(store)
+    } catch {
+      /* 退出路径上不再抛错 */
+    }
+  }
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+    process.on(signal, () => {
+      restore()
+      app.quit()
+    })
+  }
+  /* 兜底：主进程即将退出时再收一次（无论走哪条路径） */
+  process.on('exit', restore)
+}
+installDnsExitGuard()
 
 const GATE_CREDENTIALS_KEY = 'gate.credentials.encrypted.v1'
 interface GateCredentialStatus { configured: boolean; encryptionAvailable: boolean }

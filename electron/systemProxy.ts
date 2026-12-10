@@ -1,4 +1,4 @@
-import { execFile } from 'child_process'
+import { execFile, execFileSync } from 'child_process'
 import { promisify } from 'util'
 import type Store from 'electron-store'
 
@@ -223,6 +223,121 @@ async function setWindowsProxy(store: Store, config: SystemProxyConfig): Promise
   }
   // 让已打开的应用立刻感知代理变化；部分系统没有 wininet，失败忽略即可
   await run('rundll32.exe', ['wininet.dll,InternetSetOption', 'NULL', '39', 'NULL', '0']).catch(() => undefined)
+}
+
+/* ---------------- 系统 DNS 接管（TUN 模式专用） ---------------- */
+
+/*
+ * 为什么要接管系统 DNS：sing-box 的 TUN 只在路由层接管流量，`dns_mode: hijack` 在
+ * macOS 上实测并不能改写系统解析器（scutil --dns 里始终没有 TUN 的 nameserver）。
+ * 浏览器仍按系统 DNS 查域名，而运营商/路由器 DNS 对境外域名返回污染结果
+ * （i.ytimg.com 被解析成 Facebook 段），表现就是 YouTube 封面全挂、X 详情报错。
+ * 这里用 networksetup 把当前活动网卡的 DNS 指向 TUN 的 fake-ip 网关，查询进入 sing-box。
+ *
+ * 备份单独存一个 key：系统代理和 DNS 是两套开关，不能共用一份备份。DNS 的原始值
+ * 可能为空（走 DHCP），还原时必须还原成「空」而不是某个写死的值。
+ */
+const DNS_STORE_KEY = 'system-dns-state'
+/** 开 TUN 时写入的系统 DNS：TUN 网卡上的 fake-ip DNS 地址（与 configBuilder 的 TUN_DNS_V4 一致） */
+export const TUN_SYSTEM_DNS = ['172.19.0.2']
+
+interface MacDnsBackup {
+  /** 服务名 → 原始 DNS 列表；空数组表示原来走 DHCP（没有显式 DNS） */
+  services: Record<string, string[]>
+}
+
+async function macDns(service: string): Promise<string[]> {
+  try {
+    const output = await run('/usr/sbin/networksetup', ['-getdnsservers', service])
+    // 未设置时 networksetup 输出一句英文提示，而不是 IP 列表
+    if (/There aren't any DNS Servers/i.test(output)) return []
+    return output.split(/\r?\n/).map((item) => item.trim()).filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
+async function setMacDns(store: Store, servers: string[]): Promise<void> {
+  if (process.platform !== 'darwin') return
+  const services = await macActiveServices()
+  if (!services.length) return
+
+  const saved = store.get(DNS_STORE_KEY) as MacDnsBackup | undefined
+  // 已有备份就不覆盖：重载 / 反复开 TUN 时再读到的会是我们自己写进去的 172.19.0.2
+  if (!saved) {
+    const services0: Record<string, string[]> = {}
+    for (const service of services) services0[service] = await macDns(service)
+    store.set(DNS_STORE_KEY, { services: services0 } satisfies MacDnsBackup)
+  }
+
+  for (const service of services) {
+    // Empty 是 networksetup 的专用值：清空显式 DNS、回到 DHCP 下发的配置
+    await run('/usr/sbin/networksetup', ['-setdnsservers', service, ...(servers.length ? servers : ['Empty'])]).catch(() => undefined)
+  }
+}
+
+/** 还原系统 DNS 到接管前（空列表还原成 Empty / DHCP）。可重复调用，没有备份时什么都不做。 */
+export async function restoreSystemDns(store: Store): Promise<void> {
+  if (process.platform !== 'darwin') return
+  const backup = store.get(DNS_STORE_KEY) as MacDnsBackup | undefined
+  if (!backup) return
+  for (const [service, servers] of Object.entries(backup.services)) {
+    await run('/usr/sbin/networksetup', ['-setdnsservers', service, ...(servers.length ? servers : ['Empty'])]).catch(() => undefined)
+  }
+  store.delete(DNS_STORE_KEY)
+}
+
+/** 接管系统 DNS 为 TUN 网关，供开 TUN 时调用。切网卡 / 重载时幂等。 */
+export async function applySystemDns(store: Store): Promise<void> {
+  await setMacDns(store, TUN_SYSTEM_DNS)
+}
+
+/**
+ * 启动自愈：上次进程被 SIGKILL / 断电等无法捕获的路径杀死，系统 DNS 可能还停在
+ * TUN 网关，而内核已经不在 —— 此时系统解析不了任何域名，等于断网。
+ *
+ * 判断依据是「有 DNS 备份」：备份只在接管期间存在，正常退出会被 restoreSystemDns 删掉。
+ * 所以开新进程时还留着备份，就说明上次没收干净，直接按备份还原。内核是否已在跑不影响这个
+ * 判断 —— 内核在跑时后面的 applySystemDns 会把 DNS 再设回去（内核由 startProxy 拉起，
+ * 那时才调 applySystemDns）。
+ */
+export async function recoverStaleSystemDns(store: Store): Promise<void> {
+  if (process.platform !== 'darwin') return
+  if (!store.get(DNS_STORE_KEY)) return
+  await restoreSystemDns(store)
+}
+
+/**
+ * 同步还原系统 DNS，专给「来不及 await 的退出路径」用（SIGINT / SIGTERM / 未捕获异常）。
+ *
+ * execFile 是异步的，进程退出时发出的异步命令多半来不及执行；这里用 execFileSync 阻塞到
+ * networksetup 返回。只碰有备份的服务，正常退出时备份已被 restoreSystemDns 删掉，这里就是 no-op。
+ * 单条失败不影响其他服务：宁可少还原一张网卡，也不能让退出流程卡死。
+ */
+export function restoreSystemDnsSync(store: Store): void {
+  if (process.platform !== 'darwin') return
+  let backup: MacDnsBackup | undefined
+  try {
+    backup = store.get(DNS_STORE_KEY) as MacDnsBackup | undefined
+  } catch {
+    return
+  }
+  if (!backup) return
+  for (const [service, servers] of Object.entries(backup.services)) {
+    try {
+      execFileSync('/usr/sbin/networksetup', ['-setdnsservers', service, ...(servers.length ? servers : ['Empty'])], {
+        stdio: 'ignore',
+        timeout: 3000,
+      })
+    } catch {
+      /* 单张网卡失败就跳过，继续还其他网卡 */
+    }
+  }
+  try {
+    store.delete(DNS_STORE_KEY)
+  } catch {
+    /* 存储写不进去也不阻塞退出：至少本次系统 DNS 已经还原 */
+  }
 }
 
 export async function getSystemProxy(store: Store): Promise<SystemProxyConfig> {

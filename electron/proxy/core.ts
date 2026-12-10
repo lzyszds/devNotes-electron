@@ -17,7 +17,7 @@ import https from 'https'
 import net from 'net'
 import path, { join } from 'path'
 import type Store from 'electron-store'
-import { getSystemProxy, setSystemProxy, type SystemProxyConfig } from '../systemProxy'
+import { applySystemDns, getSystemProxy, recoverStaleSystemDns, restoreSystemDns, setSystemProxy, type SystemProxyConfig } from '../systemProxy'
 import * as clashApi from './clashApi'
 import { buildConfigFor, resolveChain } from './configBuilder'
 import {
@@ -576,6 +576,30 @@ async function systemProxyOwnedByOther(store: Store, current: SystemProxyConfig)
   }
 }
 
+/** profile 里 TUN 是否开启。DNS 接管只在 TUN 下做（系统代理模式下浏览器自己会把域名交给代理） */
+function tunEnabledInProfile(store: Store): boolean {
+  try {
+    return Boolean(activeProfile(store)?.tun?.enabled)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 系统 DNS 跟随 TUN 开关：开着就把解析器指向 TUN 网关，关着就还原。
+ * 单独成函数，是因为它要在两处调用 —— ensureSystemProxy（起 / 重载）和 restoreSystemProxy（停 / 退出）。
+ * 失败不抛：改不了 DNS 最坏只是封面加载失败，不该让整个代理起不来。
+ */
+async function syncSystemDns(store: Store, tunOn: boolean): Promise<void> {
+  if (process.platform !== 'darwin') return
+  try {
+    if (tunOn) await applySystemDns(store)
+    else await restoreSystemDns(store)
+  } catch (err) {
+    pushLog('warn', `系统 DNS ${tunOn ? '接管' : '还原'}失败：${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
 async function ensureSystemProxy(store: Store, preRead?: Promise<SystemProxyConfig | null>): Promise<void> {
   const port = desiredSystemProxyPort(store)
   // 读系统代理要跑一串 networksetup，跟内核启动没有依赖关系，调用方可以提前发起
@@ -617,6 +641,8 @@ export async function refreshSystemProxyOwnership(): Promise<boolean> {
 async function restoreSystemProxy(): Promise<void> {
   const store = activeStore
   if (!store) return
+  // DNS 先还原：它和系统代理是独立的两套开关，这里一并收回
+  await syncSystemDns(store, false)
   const current = await getSystemProxySafe(store)
   if (!current) return
   const ours = [getLocalPort(store), systemProxyOverride?.(store)?.port].filter((port): port is number => Boolean(port))
@@ -811,6 +837,8 @@ export async function startProxy(store: Store): Promise<ProxyRuntimeState> {
   if (isRunning()) return getRuntimeState(store)
   return withBusy('启动中', async () => {
     lastError = ''
+    // 上次被强杀可能留下「系统 DNS 指向已消失的 TUN」，先自愈再启动（见 recoverStaleSystemDns）
+    await recoverStaleSystemDns(store).catch(() => undefined)
     pushLog('info', '正在准备 sing-box 核心…')
     // 读系统代理（macOS 上一串 networksetup）跟内核启动互不依赖，提前并行发起
     const systemProxyRead = getSystemProxySafe(store)
@@ -845,6 +873,11 @@ export async function startProxy(store: Store): Promise<ProxyRuntimeState> {
       pushLog('error', lastError)
       throw error
     }
+    /*
+     * DNS 接管必须无条件执行，不能放进 ensureSystemProxy：后者会在「系统代理归别的实例」
+     * 时提前 return，而 TUN 的 DNS 接管与系统代理归谁无关（TUN 开着就要接管）。
+     */
+    await syncSystemDns(store, tunEnabledInProfile(store))
     await ensureSystemProxy(store, systemProxyRead)
     pushLog('info', `sing-box ${CORE_VERSION} 已启动，混合端口 ${getLocalPort(store)}`)
     return getRuntimeState(store)
@@ -897,6 +930,8 @@ export async function reloadCore(store: Store): Promise<ProxyRuntimeState> {
       throw error
     }
     lastError = ''
+    // DNS 接管与系统代理归属无关，重载后也要同步一次（TUN 开关就靠这次重载生效）
+    await syncSystemDns(store, tunEnabledInProfile(store))
     if (!systemProxyHeldByOther) await ensureSystemProxy(store, systemProxyRead)
     pushLog('info', '配置已平滑重载')
     return getRuntimeState(store)

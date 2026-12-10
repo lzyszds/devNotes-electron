@@ -18,6 +18,7 @@ import * as clashApi from './clashApi'
 import * as mitm from './mitm'
 import * as storeApi from './store'
 import { createTunManager } from './tun'
+import { recoverStaleSystemDns } from '../systemProxy'
 import { parseLinks, parseSubscription, parseSubscriptionUserinfo, toShareUri } from './parser'
 import { resolveOutboundTag, SB_REJECT, testRule as runRuleTest } from './configBuilder'
 import type {
@@ -392,6 +393,12 @@ interface InstallOptions {
 
 export function installProxyIpc(store: Store, options: InstallOptions = {}): void {
   currentStore = store
+
+  /*
+   * 启动自愈：上次进程被强杀时系统 DNS 可能还指向已经不存在的 TUN（整个系统断网）。
+   * 这一步不依赖用户是否开代理：有新进程在跑就说明上次没收干净，立刻按备份还原。
+   */
+  recoverStaleSystemDns(store).catch(() => undefined)
 
   // 迁移 + 补齐 outbound：老版本节点只有链接，outbound 在迁移后第一次编译前解析
   const { legacy } = storeApi.ensureMigrated(store)
