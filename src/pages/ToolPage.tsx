@@ -1,70 +1,34 @@
-import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
+import React, { Suspense, useEffect, useRef, useState } from 'react'
 import { takeToolMode, subscribeToolMode, type ModeRequest } from '../utils/toolModeRequest'
 import { dlog } from '../utils/debugLog'
 import DevToolboxLoader from '../components/ui/DevToolboxLoader'
 import { isToolDirty } from '../utils/toolDirtyBus'
 import { isToolBusy } from '../utils/toolTabs'
 import { platform } from '../platform'
-
-/*
- * 所有工具按需加载（lazy）：用户打开哪个工具才加载那个模块，
- * 不再在启动时把全部工具的 JS 一次性解析执行完。
- */
-/*
- * 每个工具的 chunk 加载器。
- *
- * lazy() 里只包一层 memo，真正调 loader 要等到渲染那一刻；而首屏稳定后我们想
- * 提前把这些 chunk 拉回来（见 ToolPage 里的空闲预取），所以 loader 单独留一份引用。
- */
-const loaders = {
-  NotesTool: () => import('../components/tools/NotesTool'),
-  JsonToolbox: () => import('../components/tools/JsonToolbox'),
-  QrCodeTool: () => import('../components/tools/QrCodeTool'),
-  LanTransferTool: () => import('../components/tools/LanTransferTool'),
-  FileHashTool: () => import('../components/tools/FileHashTool'),
-  DataConvertTool: () => import('../components/tools/DataConvertTool'),
-  ImageConvertTool: () => import('../components/tools/ImageConvertTool'),
-  EncodeTool: () => import('../components/tools/EncodeTool'),
-  TimestampTool: () => import('../components/tools/TimestampTool'),
-  RegexpTool: () => import('../components/tools/RegexpTool'),
-  PasswordTool: () => import('../components/tools/PasswordTool'),
-  SignatureTool: () => import('../components/tools/SignatureTool'),
-  WebsocketTool: () => import('../components/tools/WebsocketTool'),
-  TextTranslateTool: () => import('../components/modules/text-translate/TextTranslateTool'),
-  SnippetsTool: () => import('../components/modules/snippets/SnippetsTool'),
-  TextScratchpadTool: () => import('../components/tools/TextScratchpadTool'),
-  BitwiseTool: () => import('../components/tools/BitwiseTool'),
-  ColorPaletteTool: () => import('../components/tools/ColorPaletteTool'),
-  IpGeoTool: () => import('../components/tools/IpGeoTool'),
-  AiChatTool: () => import('../components/modules/ai-chat/AiChatTool'),
-  CalendarTool: () => import('../components/modules/calendar/CalendarTool'),
-} satisfies Record<string, () => Promise<unknown>>
-
-/*
- * 所有工具按需加载（lazy）：用户打开哪个工具才渲染那个模块，
- * 不再在启动时把全部工具的 JS 一次性解析执行完。
- */
-const NotesTool = lazy(loaders.NotesTool)
-const JsonToolbox = lazy(loaders.JsonToolbox)
-const QrCodeTool = lazy(loaders.QrCodeTool)
-const LanTransferTool = lazy(loaders.LanTransferTool)
-const FileHashTool = lazy(loaders.FileHashTool)
-const DataConvertTool = lazy(loaders.DataConvertTool)
-const ImageConvertTool = lazy(loaders.ImageConvertTool)
-const EncodeTool = lazy(loaders.EncodeTool)
-const TimestampTool = lazy(loaders.TimestampTool)
-const RegexpTool = lazy(loaders.RegexpTool)
-const PasswordTool = lazy(loaders.PasswordTool)
-const SignatureTool = lazy(loaders.SignatureTool)
-const WebsocketTool = lazy(loaders.WebsocketTool)
-const TextTranslateTool = lazy(loaders.TextTranslateTool)
-const SnippetsTool = lazy(loaders.SnippetsTool)
-const TextScratchpadTool = lazy(loaders.TextScratchpadTool)
-const BitwiseTool = lazy(loaders.BitwiseTool)
-const ColorPaletteTool = lazy(loaders.ColorPaletteTool)
-const IpGeoTool = lazy(loaders.IpGeoTool)
-const AiChatTool = lazy(loaders.AiChatTool)
-const CalendarTool = lazy(loaders.CalendarTool)
+import {
+  AiChatToolLazy,
+  BitwiseToolLazy,
+  CalendarToolLazy,
+  ColorPaletteToolLazy,
+  DataConvertToolLazy,
+  EncodeToolLazy,
+  FileHashToolLazy,
+  ImageConvertToolLazy,
+  IpGeoToolLazy,
+  JsonToolboxLazy,
+  LanTransferToolLazy,
+  NotesToolLazy,
+  PasswordToolLazy,
+  QrCodeToolLazy,
+  RegexpToolLazy,
+  SignatureToolLazy,
+  SnippetsToolLazy,
+  TextScratchpadToolLazy,
+  TextTranslateToolLazy,
+  TimestampToolLazy,
+  WebsocketToolLazy,
+  preloadRoute,
+} from '../utils/routePreload'
 
 /**
  * 编码类工具的入口（编码转换、URL 编码共用同一个编码页面）。
@@ -80,7 +44,7 @@ function EncodeToolEntry({ toolId, initialType }: { toolId: string; initialType?
       }),
     [toolId],
   )
-  return <EncodeTool initialType={initialType} modeRequest={request} />
+  return <EncodeToolLazy initialType={initialType} modeRequest={request} />
 }
 
 const EnDecodeTool = (props: any) => <EncodeToolEntry toolId="en-decode" {...props} />
@@ -88,105 +52,49 @@ const Base64Tool = (props: any) => <EncodeToolEntry toolId="base64" initialType=
 const UrlTool = (props: any) => <EncodeToolEntry toolId="url" initialType="url" {...props} />
 
 /**
- * toolId → chunk loader 映射，供「悬停/聚焦导航项时预取单个工具」用。
- *
- * 编码三件套共用 EncodeTool 一个 chunk，所以它们映射到同一个 loader；
- * 只预取用户即将点开的那个，而不是首屏后把全部 21 个 chunk 一次性拉回来
- * （那件事会直接解析执行 cherry-markdown / milkdown / shiki 等大依赖的顶层代码，
- * 基本抵消 React.lazy 的收益，见文档 P1）。
- */
-const toolLoaders: Record<string, () => Promise<unknown>> = {
-  'markdown-notes': loaders.NotesTool,
-  'json-toolbox': loaders.JsonToolbox,
-  'lan-transfer': loaders.LanTransferTool,
-  'file-hash': loaders.FileHashTool,
-  'data-convert': loaders.DataConvertTool,
-  'text-translate': loaders.TextTranslateTool,
-  'qr-code': loaders.QrCodeTool,
-  'image-convert': loaders.ImageConvertTool,
-  'en-decode': loaders.EncodeTool,
-  'timestamp': loaders.TimestampTool,
-  'regexp': loaders.RegexpTool,
-  'password': loaders.PasswordTool,
-  'base64': loaders.EncodeTool,
-  'url': loaders.EncodeTool,
-  'websocket': loaders.WebsocketTool,
-  'bitwise': loaders.BitwiseTool,
-  'snippets': loaders.SnippetsTool,
-  'scratchpad': loaders.TextScratchpadTool,
-  'signature': loaders.SignatureTool,
-  'color-palette': loaders.ColorPaletteTool,
-  'ip-geo': loaders.IpGeoTool,
-  'ai-chat': loaders.AiChatTool,
-  'calendar': loaders.CalendarTool,
-}
-
-/**
- * 预取某个工具的 chunk（不挂载组件，只是让浏览器把文件取回模块缓存）。
- *
- * 在侧栏/导航项 hover 或 focus 时调用：用户「瞄准」某个工具的那几十毫秒里
- * 把它的 chunk 提前拉回来，真正点进去时通常已能同步渲染，看不到 Suspense 占位。
- * 未知 id（电脑配置、代理等非 ToolPage 工具）静默忽略；失败也吞掉，
- * 真到点进去时 Suspense 会按需再加载一次并自行报错。
+ * 预取某个工具的 chunk（不挂载组件，解析后缓存进 EagerLazy 供同步直出）。
  */
 export function prefetchToolChunk(toolId: string): void {
-  void toolLoaders[toolId]?.().catch(() => { })
+  void preloadRoute(toolId)
 }
 
 const toolComponents: Record<string, React.ComponentType<any>> = {
-  'markdown-notes': NotesTool,
-  'json-toolbox': JsonToolbox,
-  'lan-transfer': LanTransferTool,
-  'file-hash': FileHashTool,
-  'data-convert': DataConvertTool,
-  'text-translate': TextTranslateTool,
-  'qr-code': QrCodeTool,
-  'image-convert': ImageConvertTool,
+  'markdown-notes': NotesToolLazy,
+  'json-toolbox': JsonToolboxLazy,
+  'lan-transfer': LanTransferToolLazy,
+  'file-hash': FileHashToolLazy,
+  'data-convert': DataConvertToolLazy,
+  'text-translate': TextTranslateToolLazy,
+  'qr-code': QrCodeToolLazy,
+  'image-convert': ImageConvertToolLazy,
   'en-decode': EnDecodeTool,
-  'timestamp': TimestampTool,
-  'regexp': RegexpTool,
-  'password': PasswordTool,
+  'timestamp': TimestampToolLazy,
+  'regexp': RegexpToolLazy,
+  'password': PasswordToolLazy,
   'base64': Base64Tool,
   'url': UrlTool,
-  'websocket': WebsocketTool,
-  'bitwise': BitwiseTool,
-  'snippets': SnippetsTool,
-  'scratchpad': TextScratchpadTool,
-  'signature': SignatureTool,
-  'color-palette': ColorPaletteTool,
-  'ip-geo': IpGeoTool,
-  'ai-chat': AiChatTool,
-  'calendar': CalendarTool,
+  'websocket': WebsocketToolLazy,
+  'bitwise': BitwiseToolLazy,
+  'snippets': SnippetsToolLazy,
+  'scratchpad': TextScratchpadToolLazy,
+  'signature': SignatureToolLazy,
+  'color-palette': ColorPaletteToolLazy,
+  'ip-geo': IpGeoToolLazy,
+  'ai-chat': AiChatToolLazy,
+  'calendar': CalendarToolLazy,
 }
 
 /*
- * lazy chunk 的 Suspense 占位。
- *
- * 本地加载一个工具的 chunk 通常只要几十毫秒，直接放「正在加载工具…」的动画
- * 会一闪而过 —— 用户看到的是屏幕闪了一下，比什么都不显示更干扰。
- * 所以先空着 —— 不铺自己的底色，露出工具页外壳的暖白瓷片（bg-white/45），
- * 与加载完成后的观感一致；超过 DELAYED_LOADING_MS 还没到（首次构建、冷缓存、
- * 机械硬盘）才把动画放出来。
- *
- * Timer 在 effect 里起、卸载时清掉：Suspense 提前结束时组件随之卸载，
- * 不会留下一个到点再去 setState 的定时器。
+ * 极端兜底的 Suspense 占位（正常切页均先经 preloadRoute 同步直出，不会落到这里）。
  */
 const DELAYED_LOADING_MS = 400
 
-function ToolLoading({ onSlow }: { onSlow?: () => void }) {
+function ToolLoading() {
   const [showLoader, setShowLoader] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setShowLoader(true), DELAYED_LOADING_MS)
     return () => clearTimeout(timer)
   }, [])
-  // onSlow 只在超时那一刻记一次，之后重渲染（Suspense 正常恢复 / 父级重算）不再重复
-  const reportedRef = useRef(false)
-  useEffect(() => {
-    if (showLoader && !reportedRef.current) {
-      reportedRef.current = true
-      onSlow?.()
-    }
-  }, [showLoader, onSlow])
 
   if (!showLoader) return <div className="h-full w-full rounded-[inherit]" />
 
@@ -204,10 +112,6 @@ interface KeepAliveItemProps {
   id: string
   isActive: boolean
   Component: React.ComponentType<any>
-  /** 该工具的 lazy chunk 超时仍未到达（首次冷加载才可能发生） */
-  onSlowLoad?: () => void
-  /** 读取并消费「本次切页还没播过入场」标记（实现见 ToolPage 的 pageEnterPendingRef） */
-  consumePageEnter: () => boolean
 }
 
 /**
@@ -217,9 +121,12 @@ interface KeepAliveItemProps {
  * 使用 React.memo 配合属性浅比较，彻底切断外层（DashboardLayout / NotesProvider）
  * 重渲染对非活跃工具的级联波及。
  * 当其他工具或顶栏更新时，后台不可见的工具组件完全跳过渲染。
+ *
+ * 路由入场动画由 DashboardLayout 外层画布唯一驱动（焦散对焦转场），
+ * 这里不再叠加局部淡入，避免内外两套动画打架。
  */
 const KeepAliveItem = React.memo(
-  function KeepAliveItem({ id, isActive, Component, onSlowLoad, consumePageEnter }: KeepAliveItemProps) {
+  function KeepAliveItem({ isActive, Component }: KeepAliveItemProps) {
     /*
      * 挂载/卸载留痕。
      *
@@ -229,64 +136,8 @@ const KeepAliveItem = React.memo(
      */
     dlog('[keepalive] 渲染', Component.displayName || Component.name, 'isActive =', isActive)
 
-    /*
-     * 入场动画门控（见 ToolPage 的 pageEnterPendingRef）。
-     *
-     * - enterRef：本次切页还没播过入场，且新页已经能渲染（不再挂起）时置 true，
-     *   类名换成 page-enter-fade（只播一次淡入），播完等下一帧再摘掉 —— 摘掉后
-     *   该 div 不再带任何动画类，后台组件的 setState 重渲染就不会重播。
-     * - holdRef：慢加载期间把子树的 tool-cascade 级联压住（animation: none），
-     *   新内容一次性出现，而不是白底 → 半透明淡入 → 又一次重播。
-     * 两者都只在「页面身份变化」时改：isActive 只是显示/隐藏，切回来不重播动画。
-     */
-    const enterRef = useRef(false)
-    const holdRef = useRef(false)
-    const prevIdRef = useRef(id)
-    const frameRef = useRef<number | undefined>(undefined)
-    // effect 在 StrictMode 下会重跑，用它判断「rAF 回调是否比 effect 先到」：
-    // 先到的回调只把动画类摘掉、不释放标记，否则重跑时会再播一遍
-    const effectRanRef = useRef(false)
-
-    if (prevIdRef.current !== id) {
-      prevIdRef.current = id
-      enterRef.current = false
-      holdRef.current = false
-      effectRanRef.current = false
-    }
-    if (isActive && !enterRef.current && consumePageEnter()) {
-      enterRef.current = true
-      holdRef.current = Boolean(onSlowLoad)
-      effectRanRef.current = false
-    }
-
-    const ref = useRef<HTMLDivElement>(null)
-    useEffect(() => {
-      if (!enterRef.current) return
-      effectRanRef.current = true
-      frameRef.current = requestAnimationFrame(() => {
-        frameRef.current = undefined
-        enterRef.current = false
-        if (!effectRanRef.current) return
-        // 动画播完：类名已经不存在，这次重渲染只负责摘掉它；标记要等 effect
-        // 重跑之后才释放（见上）
-        effectRanRef.current = false
-        consumePageEnter()
-      })
-      return () => {
-        if (frameRef.current !== undefined) {
-          cancelAnimationFrame(frameRef.current)
-          frameRef.current = undefined
-        }
-      }
-    }, [id, isActive])
-    useEffect(() => {
-      if (holdRef.current) ref.current?.setAttribute('data-hold-anim', '')
-      else ref.current?.removeAttribute('data-hold-anim')
-    }, [id, isActive, onSlowLoad])
-
     return (
       <div
-        ref={ref}
         className={`absolute inset-0 flex flex-col overflow-hidden rounded-[inherit] ${
           /* 关闭态用 display:none（hidden）而不是 visibility：visibility 可被
              后代自己的 visible 类反写穿透 —— 快速切换 / lazy chunk 加载窗口期
@@ -294,10 +145,10 @@ const KeepAliveItem = React.memo(
              display:none 对后代无条件生效，且隐藏期间不参与绘制与命中；
              组件状态（编辑器实例、输入草稿）依旧完整保留在内存里。 */
           isActive ? 'visible z-10' : 'hidden'
-          } ${enterRef.current ? 'page-enter-fade' : ''}`}
+        }`}
         aria-hidden={!isActive}
       >
-        <Suspense fallback={<ToolLoading onSlow={onSlowLoad} />}>
+        <Suspense fallback={<ToolLoading />}>
           <Component isActive={isActive} />
         </Suspense>
       </div>
@@ -306,9 +157,7 @@ const KeepAliveItem = React.memo(
   (prev, next) =>
     prev.id === next.id &&
     prev.isActive === next.isActive &&
-    prev.Component === next.Component &&
-    prev.onSlowLoad === next.onSlowLoad &&
-    prev.consumePageEnter === next.consumePageEnter
+    prev.Component === next.Component,
 )
 
 /**
@@ -344,52 +193,6 @@ export default function ToolPage({ toolId }: { toolId: string }) {
    */
   const keepAliveRef = useRef<string[]>([toolId])
   const [visited, setVisited] = useState<string[]>([toolId])
-
-  /*
-   * 当前页的入场动画只能由「用户真的在切路由」触发，不能由加载完后的那次
-   * 重渲染触发。
-   *
-   * 首次进入一个工具时，组件挂上后会自己 setState（读数据、订阅总线、编辑器
-   * 初始化），每次都会重跑 tool-cascade / 淡入这类 CSS 入场动画。观感就是：
-   * 先空白（chunk 在加载）→ 内容闪一下 → 再整页重播一遍入场，最长能持续一两秒。
-   *
-   * 做法：切页时给本次访问打一个标记；KeepAliveItem 每帧读取它，读到后立刻
-   * 消费掉。从空的 Suspense 回退里恢复出来的组件树读到标记，正常播淡入；
-   * 加载期间自己 setState 触发的那次渲染读到的是已消费状态，不再重播。
-   */
-  const pageEnterPendingRef = useRef(true)
-  useEffect(() => {
-    pageEnterPendingRef.current = true
-  }, [toolId])
-  const consumePageEnter = useCallback(() => {
-    const pending = pageEnterPendingRef.current
-    pageEnterPendingRef.current = false
-    return pending
-  }, [])
-
-  /*
-   * 慢加载（> DELAYED_LOADING_MS 才出动画）才算一次「白屏」：
-   * 加载期间画布先铺一块暖白瓷片，压住下面已经不相关的上一页；chunk 到了再淡入正文。
-   * 速度快的情况不铺，React 保留旧页直到新页就绪，不会出现白底。
-   */
-  const [blankHold, setBlankHold] = useState(false)
-  // 每次切页重置：同一个工具进了 Suspense 加载分支后，非挂起时才可能再调 markSlowLoad
-  const slowLoadMarkedRef = useRef(false)
-  useEffect(() => {
-    slowLoadMarkedRef.current = false
-    setBlankHold(false)
-  }, [toolId])
-  useEffect(() => {
-    if (!blankHold) return
-    // 新页已经能渲染（不再挂起）→ 放行正文；150ms 留给淡入起手，避免中间闪一帧
-    const timer = setTimeout(() => setBlankHold(false), 150)
-    return () => clearTimeout(timer)
-  }, [blankHold])
-  const markSlowLoad = useCallback(() => {
-    if (slowLoadMarkedRef.current) return
-    slowLoadMarkedRef.current = true
-    setBlankHold(true)
-  }, [])
 
   /*
    * 当前工具变化：把它顶到队尾，再从队头淘汰超限且不受保护的工具。
@@ -466,19 +269,9 @@ export default function ToolPage({ toolId }: { toolId: string }) {
             id={id}
             isActive={id === toolId}
             Component={ToolComponent}
-            onSlowLoad={id === toolId ? markSlowLoad : undefined}
-            consumePageEnter={consumePageEnter}
           />
         )
       })}
-      {/* 与 KeepAliveItem 的 bg-white/45 同色：慢加载时正好盖住它在 tool-cascade 下
-          「从透明淡入」的入场，配合上方的延迟，新内容一次性完整出现 */}
-      {blankHold && (
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 z-20 rounded-[inherit] bg-white/45"
-        />
-      )}
     </div>
   )
 }

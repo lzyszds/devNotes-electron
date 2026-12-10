@@ -1364,7 +1364,7 @@ export default function LanTransferTool({ isActive = true }: { isActive?: boolea
                 }
               }}
               placeholder="输入文字按回车发送，或将任意文件拖入窗口…"
-              className="flex-1 min-w-0 h-8 border-transparent bg-transparent shadow-none focus-visible:ring-0 px-1 text-[13.5px]"
+              className="flex-1 min-w-0 h-8 border-0 bg-transparent shadow-none hover:border-transparent focus-visible:border-transparent focus-visible:ring-0 px-1.5 text-[13.5px]"
             />
             <Button
               variant="default"

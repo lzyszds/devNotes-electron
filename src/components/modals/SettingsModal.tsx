@@ -11,7 +11,6 @@
 import "../settings/settingsBento.css";
 import { platform } from "../../platform";
 import {
-  lazy,
   Suspense,
   useCallback,
   useEffect,
@@ -21,6 +20,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { createEagerLazy } from "../../utils/eagerLazy";
 import { ChevronRight, Search, X } from "lucide-react";
 import {
   SETTINGS_SECTIONS,
@@ -37,16 +37,39 @@ import {
  * 隐藏面板一起重排。现在每个面板是独立的 lazy chunk，第一次展开时才下载并挂载，
  * 之后 React.lazy 会缓存已加载的模块，再切回来不重复拉取。
  */
-const GeneralPanel = lazy(() => import("../settings/GeneralPanel"));
-const ShortcutSettingsPanel = lazy(
-  () => import("../settings/ShortcutSettingsPanel")
+const GeneralPanel = createEagerLazy(() => import("../settings/GeneralPanel"), "GeneralPanel");
+const ShortcutSettingsPanel = createEagerLazy(
+  () => import("../settings/ShortcutSettingsPanel"),
+  "ShortcutSettingsPanel",
 );
-const BackupPanel = lazy(() => import("../settings/BackupPanel"));
-const TranslateApiPanel = lazy(() => import("../settings/TranslateApiPanel"));
-const AiChannelPanel = lazy(() => import("../settings/AiChannelPanel"));
-const SpeechPanel = lazy(() => import("../settings/SpeechPanel"));
-const PermissionsPanel = lazy(() => import("../settings/PermissionsPanel"));
-const ResourcesPanel = lazy(() => import("../settings/ResourcesPanel"));
+const BackupPanel = createEagerLazy(() => import("../settings/BackupPanel"), "BackupPanel");
+const TranslateApiPanel = createEagerLazy(() => import("../settings/TranslateApiPanel"), "TranslateApiPanel");
+const AiChannelPanel = createEagerLazy(() => import("../settings/AiChannelPanel"), "AiChannelPanel");
+const SpeechPanel = createEagerLazy(() => import("../settings/SpeechPanel"), "SpeechPanel");
+const PermissionsPanel = createEagerLazy(() => import("../settings/PermissionsPanel"), "PermissionsPanel");
+const ResourcesPanel = createEagerLazy(() => import("../settings/ResourcesPanel"), "ResourcesPanel");
+
+const settingsPanelBySection: Partial<Record<SettingsSection, { preload: () => Promise<void>; isLoaded: () => boolean }>> = {
+  general: GeneralPanel,
+  shortcuts: ShortcutSettingsPanel,
+  backup: BackupPanel,
+  "translate-api": TranslateApiPanel,
+  "ai-channel": AiChannelPanel,
+  speech: SpeechPanel,
+  permissions: PermissionsPanel,
+  resources: ResourcesPanel,
+};
+
+/** 供路由预加载中心联动预取默认设置面板，保证打开设置页零空白 */
+export function preloadSettingsPanel(section: SettingsSection = "general"): Promise<void> {
+  const target = settingsPanelBySection[section] ?? GeneralPanel;
+  return target.preload();
+}
+
+export function isSettingsPanelLoaded(section: SettingsSection = "general"): boolean {
+  const target = settingsPanelBySection[section] ?? GeneralPanel;
+  return target.isLoaded();
+}
 
 /** 面板懒加载占位：本地 chunk 一般几十毫秒，先留空避免闪一下骨架 */
 function PanelSuspense({ children }: { children: ReactNode }) {

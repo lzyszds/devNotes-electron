@@ -1391,8 +1391,22 @@ function scheduleHiddenKeepAliveRelease() {
   }, HIDDEN_KEEPALIVE_RELEASE_MS)
 }
 
-function loadRendererWindow(window: BrowserWindow, toolName?: string) {
-  const query = toolName ? `?tool=${encodeURIComponent(toolName)}` : ''
+/*
+ * 进程级首屏启动动画标记：整次应用生命周期内，只有第一次创建主窗口时播放启动页。
+ *
+ * 正常关闭窗口会收进托盘（hide），但若主窗口经由系统关闭、崩溃恢复等路径被销毁重建，
+ * 新建的 BrowserWindow 拥有全新的空白 sessionStorage，渲染层无法靠 sessionStorage 区分
+ * 「同进程重建窗口」与「真正重启应用」。因此由主进程持有权威标记，二次创建时附带
+ * ?noSplash=1，让 index.html 在首帧前直接跳过动画。
+ */
+let initialMainWindowLaunched = false
+
+function loadRendererWindow(window: BrowserWindow, toolName?: string, skipSplash = false) {
+  const params = new URLSearchParams()
+  if (toolName) params.set('tool', toolName)
+  if (skipSplash) params.set('noSplash', '1')
+  const search = params.toString()
+  const query = search ? `?${search}` : ''
 
   if (process.env.VITE_DEV_SERVER_URL) {
     window.loadURL(`${process.env.VITE_DEV_SERVER_URL}${query}`)
@@ -1462,7 +1476,9 @@ function createMainWindow() {
   registerWindowShortcuts(mainWindow)
   // 主窗口是应用内剪贴板粘贴的最常见目标（设置弹窗、笔记编辑器都在这）
   trackOwnWindowFocus(mainWindow)
-  loadRendererWindow(mainWindow)
+  const skipSplash = initialMainWindowLaunched
+  initialMainWindowLaunched = true
+  loadRendererWindow(mainWindow, undefined, skipSplash)
 
   /*
    * 页面一 reload，旧的截图监听就没了，新的一版挂好之前都得算「没就绪」。
@@ -1514,6 +1530,17 @@ function createMainWindow() {
   // 重新露出就取消回收：用户回来了，后台窗口马上要显示，别把保活清掉再重建
   mainWindow.on('show', cancelHiddenKeepAliveRelease)
   mainWindow.on('focus', cancelHiddenKeepAliveRelease)
+
+  /*
+   * 拦截系统级关闭（Cmd+W / Alt+F4 / 调度中心关闭）：与自绘关闭按钮的 window-close
+   * 行为保持一致，非退出态一律收进后台（hide）而非销毁窗口，避免下次唤起时重建渲染层；
+   * 只有托盘「退出」/ Cmd+Q 触发 before-quit 将 quitting 置为 true 时才放行真正销毁。
+   */
+  mainWindow.on('close', (event) => {
+    if (quitting) return
+    event.preventDefault()
+    mainWindow?.hide()
+  })
 
   mainWindow.on('closed', () => {
     cancelHiddenKeepAliveRelease()
@@ -1694,10 +1721,20 @@ function toggleTrayMetric(key: TrayMetricKey) {
   saveAndApplyTrayConfig({ metrics: nextMetrics })
 }
 
+function showOrCreateMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createMainWindow()
+    return
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
+
 /** 托盘右键菜单模板：窗口入口置顶，代理与工具分区分层，避免未运行时铺满灰色禁用项 */
 function buildTrayMenuTemplate(cfg: TrayStatusConfig, memStat?: MemoryQuickStat | null): Electron.MenuItemConstructorOptions[] {
   const items: Electron.MenuItemConstructorOptions[] = [
-    { label: '显示主窗口', click: () => mainWindow?.show() },
+    { label: '显示主窗口', click: () => showOrCreateMainWindow() },
     { label: '打开草稿纸', click: () => openScratchWindow() },
     { type: 'separator' },
   ]
@@ -1911,12 +1948,16 @@ let lastTrayBitmapKey = ''
 function formatTraySpeed(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB/s'
   const kb = bytes / 1024
-  if (kb < 1024) return `${Math.round(kb)} KB/s`
-  if (kb < 1024 * 1024) {
-    const mb = kb / 1024
-    return `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} MB/s`
+  // 满 1000 KB/s 直接进位为 1.0 MB/s，且 10 MB/s 以上取整：
+  // 所有常见网速（0 KB/s ~ 999 GB/s）严格不超过 8 字符，配合 minValueWidth: 8 锁死列宽不横跳。
+  if (kb < 999.5) return `${Math.round(kb)} KB/s`
+  const mb = kb / 1024
+  if (mb < 999.5) {
+    if (mb >= 9.95) return `${Math.round(mb)} MB/s`
+    return `${mb.toFixed(1)} MB/s`
   }
-  const gb = kb / (1024 * 1024)
+  const gb = mb / 1024
+  if (gb >= 9.95) return `${Math.round(gb)} GB/s`
   return `${gb.toFixed(1)} GB/s`
 }
 
@@ -1945,21 +1986,21 @@ function buildTrayColumns(cfg: TrayStatusConfig, stat?: MemoryQuickStat | null):
           ? acc.totalAsset + acc.unrealisedPnl
           : null
       columns.push([
-        { label: '净值', value: valuation == null ? '--' : formatTrayMoney(valuation, false) },
-        { label: '浮盈', value: acc.unrealisedPnl == null ? '--' : formatTrayMoney(acc.unrealisedPnl, true) },
+        { label: '净值', value: valuation == null ? '--' : formatTrayMoney(valuation, false), minValueWidth: 6 },
+        { label: '浮盈', value: acc.unrealisedPnl == null ? '--' : formatTrayMoney(acc.unrealisedPnl, true), minValueWidth: 6 },
       ])
     } else if (trayAccountState === 'loading' || trayAccountState === 'error') {
       columns.push([
-        { label: '净值', value: '--' },
-        { label: '浮盈', value: '--' },
+        { label: '净值', value: '--', minValueWidth: 6 },
+        { label: '浮盈', value: '--', minValueWidth: 6 },
       ])
     }
   }
 
   if (cfg.metrics.includes('mem_cpu') && stat) {
     columns.push([
-      { label: 'RAM', value: `${Math.round(stat.percent)}%` },
-      { label: 'CPU', value: `${Math.round(stat.cpuPercent)}%` },
+      { label: 'RAM', value: `${Math.round(stat.percent)}%`, minValueWidth: 4 },
+      { label: 'CPU', value: `${Math.round(stat.cpuPercent)}%`, minValueWidth: 4 },
     ])
   }
 
@@ -1967,8 +2008,8 @@ function buildTrayColumns(cfg: TrayStatusConfig, stat?: MemoryQuickStat | null):
     const running = getTraySnapshot(store).state.running
     const speed = running ? getTraySpeed() : { up: 0, down: 0 }
     columns.push([
-      { label: '', value: formatTraySpeed(speed.up) },
-      { label: '', value: formatTraySpeed(speed.down) },
+      { label: '', value: formatTraySpeed(speed.up), minValueWidth: 8 },
+      { label: '', value: formatTraySpeed(speed.down), minValueWidth: 8 },
     ])
   }
 
@@ -2290,8 +2331,16 @@ function createTray() {
   tray.setContextMenu(Menu.buildFromTemplate(buildTrayMenuTemplate(readTrayStatusConfig(), null)))
   
   tray.on('click', () => {
-    if (mainWindow) {
-      mainWindow.isVisible() ? mainWindow.hide() : mainWindow.show()
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      createMainWindow()
+      return
+    }
+    if (mainWindow.isVisible()) {
+      mainWindow.hide()
+    } else {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.show()
+      mainWindow.focus()
     }
   })
 

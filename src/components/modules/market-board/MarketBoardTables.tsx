@@ -394,12 +394,13 @@ export function HotQuotesDataTable({
   );
 
   return (
-    <div className="flex flex-col min-h-0">
+    <div className="flex flex-col min-h-0 overflow-hidden rounded-[14px] border border-line bg-sheet/95 shadow-tile">
       <DataTable
+        borderless
         columns={columns}
         data={data}
         getRowId={(row) => row.symbol}
-        estimateRowHeight={56}
+        estimateRowHeight={58}
         minWidth={720}
         maxHeight="min(560px, 62vh)"
         onNearEnd={onNearEnd}
@@ -416,7 +417,7 @@ export function HotQuotesDataTable({
         }
       />
       {data.length > 0 && (
-        <div className="shrink-0 h-8 border-t border-line flex items-center justify-center text-[10px] text-faint bg-glass-fill/60">
+        <div className="shrink-0 h-8 border-t border-line flex items-center justify-center text-[10px] text-faint bg-wash/60">
           {loadingMore
             ? "加载更多…"
             : hasMore
@@ -696,6 +697,7 @@ export function SpotBalancesDataTable({
 
   return (
     <DataTable
+      borderless
       columns={columns}
       data={data}
       getRowId={(row) => row.currency}

@@ -2082,7 +2082,7 @@ export default function MarketBoard({
                     </div>
                   )}
                   {accountData && accountData.spotBalances !== null && (
-                    <div className="rounded-2xl border border-line/80 overflow-hidden  shrink-0 shadow-xs">
+                    <div className="rounded-2xl border border-line/80 bg-sheet/95 overflow-hidden shrink-0 shadow-xs">
                       <div className="px-4 py-3 bg-glass-fill/70 border-b border-line/60 flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <Coins className="w-4 h-4 text-ink-muted" />

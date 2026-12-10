@@ -9,7 +9,7 @@
  * 不接主进程，也不会因为展示页被打开就去测速。
  */
 import { useEffect, useState } from 'react'
-import { Globe, Waypoints } from 'lucide-react'
+import { AlignLeft, Bold, Code, Globe, Italic, Link2, Sparkles, Waypoints } from 'lucide-react'
 import appLogo from '@/assets/logo.png'
 import {
   AnimatedBreadcrumb,
@@ -24,6 +24,7 @@ import {
   FileTransferCard,
   FilterChips,
   FloatingDock,
+  FloatingPasswordInput,
   FluidCombobox,
   HoldDestructButton,
   InertiaWheel,
@@ -37,6 +38,7 @@ import {
   RegionBadge,
   RollingValue,
   SegmentedProgress,
+  SharedToolbarTooltip,
   SkeletonCrossfade,
   SpringSegmented,
   StarRating,
@@ -90,6 +92,8 @@ const ITEMS = {
   dualRangeSlider: byKey('dual-range-slider'),
   fluidCombobox: byKey('fluid-combobox'),
   fileTransferCard: byKey('file-transfer-card'),
+  sharedToolbarTooltip: byKey('shared-toolbar-tooltip'),
+  floatingPasswordInput: byKey('floating-password-input'),
 }
 
 export default function TactileSection() {
@@ -120,6 +124,8 @@ export default function TactileSection() {
       <DualRangeSliderDemo item={ITEMS.dualRangeSlider} />
       <FluidComboboxDemo item={ITEMS.fluidCombobox} />
       <FileTransferCardDemo item={ITEMS.fileTransferCard} />
+      <SharedToolbarTooltipDemo item={ITEMS.sharedToolbarTooltip} />
+      <FloatingPasswordInputDemo item={ITEMS.floatingPasswordInput} />
       <PowerDemo item={ITEMS.power} />
       <FloatingDockDemo item={ITEMS.floatingDock} />
       <SegmentedDemo item={ITEMS.seg} />
@@ -789,29 +795,31 @@ function IntentHoverCardDemo({ item }: { item: DsComponent }) {
     <DsItem
       item={item}
       body={() => (
-        <DsRow label="悬停 180ms 后触发预览浮卡，快速掠过不误触" className="pt-8">
-          <IntentHoverCard
-            trigger={
-              <span className="inline-flex cursor-pointer items-center rounded-lg border border-line bg-sheet px-2.5 py-1 text-xs font-semibold text-ink transition hover:border-line-strong">
-                @devNotes
-              </span>
-            }
-          >
-            <div className="flex items-center gap-2">
-              <img
-                src={appLogo}
-                alt="devNotes"
-                className="h-7 w-7 shrink-0 rounded-lg object-cover shadow-xs"
-              />
-              <div>
-                <div className="text-xs font-semibold text-ink">devNotes</div>
-                <div className="text-[10px] text-ink-muted">Electron · React</div>
+        <DsRow label="悬停 180ms 后触发预览浮卡，快速掠过不误触">
+          <div className="flex w-full justify-center pt-24 pb-2">
+            <IntentHoverCard
+              trigger={
+                <span className="inline-flex cursor-pointer items-center rounded-lg border border-line bg-sheet px-2.5 py-1 text-xs font-semibold text-ink transition hover:border-line-strong">
+                  @devNotes
+                </span>
+              }
+            >
+              <div className="flex items-center gap-2">
+                <img
+                  src={appLogo}
+                  alt="devNotes"
+                  className="h-7 w-7 shrink-0 rounded-lg object-cover shadow-xs"
+                />
+                <div>
+                  <div className="text-xs font-semibold text-ink">devNotes</div>
+                  <div className="text-[10px] text-ink-muted">Electron · React</div>
+                </div>
               </div>
-            </div>
-            <p className="mt-2 text-[11px] leading-relaxed text-ink-muted">
-              悬停 180ms 防误触展开，支持端到端加密同步。
-            </p>
-          </IntentHoverCard>
+              <p className="mt-2 text-[11px] leading-relaxed text-ink-muted">
+                悬停 180ms 防误触展开，支持端到端加密同步。
+              </p>
+            </IntentHoverCard>
+          </div>
         </DsRow>
       )}
     />
@@ -899,6 +907,51 @@ function FileTransferCardDemo({ item }: { item: DsComponent }) {
             speedText={`${(16 + (progress % 5) * 0.7).toFixed(1)} MB/s`}
             paused={paused}
             onTogglePause={() => setPaused((v) => !v)}
+          />
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function SharedToolbarTooltipDemo({ item }: { item: DsComponent }) {
+  const [activeFormats, setActiveFormats] = useState<string[]>(['bold'])
+  const toggleFormat = (id: string) =>
+    setActiveFormats((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+
+  const toolbarItems = [
+    { id: 'bold', label: '加粗', shortcut: '⌘B', icon: <Bold size={15} />, active: activeFormats.includes('bold'), onClick: () => toggleFormat('bold') },
+    { id: 'italic', label: '斜体', shortcut: '⌘I', icon: <Italic size={15} />, active: activeFormats.includes('italic'), onClick: () => toggleFormat('italic') },
+    { id: 'code', label: '行内代码', shortcut: '⌘E', icon: <Code size={15} />, active: activeFormats.includes('code'), onClick: () => toggleFormat('code') },
+    { id: 'link', label: '插入链接', shortcut: '⌘K', icon: <Link2 size={15} />, active: activeFormats.includes('link'), onClick: () => toggleFormat('link') },
+    { id: 'align', label: '左对齐', icon: <AlignLeft size={15} />, active: activeFormats.includes('align'), onClick: () => toggleFormat('align') },
+    { id: 'ai', label: 'AI 润色', shortcut: '⌘J', icon: <Sparkles size={15} />, onClick: () => toggleFormat('ai') },
+  ]
+
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="在按钮间横向滑动鼠标，观察单气泡弹簧跟随" className="pt-8">
+          <SharedToolbarTooltip items={toolbarItems} ariaLabel="示例格式工具栏" />
+        </DsRow>
+      )}
+    />
+  )
+}
+
+function FloatingPasswordInputDemo({ item }: { item: DsComponent }) {
+  const [pwd, setPwd] = useState('sk-live-8f2a9c4e')
+  return (
+    <DsItem
+      item={item}
+      body={() => (
+        <DsRow label="聚焦或清空文字观察标签上浮，点击右侧眼睛切换 SVG 斜线显隐">
+          <FloatingPasswordInput
+            label="API 访问密钥"
+            value={pwd}
+            onChange={setPwd}
+            autoComplete="off"
           />
         </DsRow>
       )}

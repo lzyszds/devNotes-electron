@@ -44,6 +44,8 @@ export type DataTableProps<TData> = {
   maxHeight?: number | string
   minWidth?: number | string
   className?: string
+  /** 嵌入已有边框/圆角的父卡片时传 true，去掉自身外框与圆角避免双层套娃 */
+  borderless?: boolean
   empty?: ReactNode
   onRowClick?: (row: TData) => void
   onRowDoubleClick?: (row: TData) => void
@@ -63,6 +65,7 @@ export function DataTable<TData>({
   maxHeight = "min(520px, 60vh)",
   minWidth,
   className,
+  borderless = false,
   empty,
   onRowClick,
   onRowDoubleClick,
@@ -126,89 +129,97 @@ export function DataTable<TData>({
 
   return (
     <div
-      ref={scrollRef}
       className={cn(
-        "relative w-full overflow-auto rounded-[14px] border border-line bg-sheet/95 shadow-tile",
+        "relative w-full overflow-hidden",
+        !borderless && "rounded-[14px] border border-line bg-sheet/95 shadow-tile",
         className
       )}
-      style={heightStyle}
     >
-      <Table
-        /* 只要行底部分割线，不要格子四边框；外框留给上层卡片 */
-        className="data-table grid border-0"
-        style={
-          minWidth != null
-            ? {
-              minWidth:
-                typeof minWidth === "number" ? `${minWidth}px` : minWidth,
-            }
-            : undefined
-        }
+      {/* 外层负责圆角与边框裁切，内层纯负责滚动 —— 避免滚动条顶破圆角或在表头右缘露出白缝 */}
+      <div
+        ref={scrollRef}
+        className="relative w-full overflow-auto"
+        style={heightStyle}
       >
-        <TableHeader className="sticky top-0 z-10 grid bg-glass-strong/95 backdrop-blur-md [&_tr]:border-b-0">
-          {table.getHeaderGroups().map((headerGroup) => (
-            <TableRow
-              key={headerGroup.id}
-              className="flex w-full border-0 border-b border-line-soft bg-wash/70 hover:bg-wash/70"
-            >
-              {headerGroup.headers.map((header) => {
-                const size = header.getSize()
-                return (
-                  <TableHead
-                    key={header.id}
-                    className="flex h-9 items-center border-0 bg-transparent px-3 text-[11px] font-semibold text-ink-muted"
-                    style={{
-                      width: size,
-                      minWidth: size,
-                      flex: `${size} 0 auto`,
-                    }}
-                  >
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(
-                        header.column.columnDef.header,
-                        header.getContext(),
-                      )}
-                  </TableHead>
-                )
-              })}
-            </TableRow>
-          ))}
-        </TableHeader>
-
-        <TableBody
-          className="relative grid [&_tr]:border-b-0"
-          style={{
-            height: rows.length ? `${totalSize}px` : undefined,
-          }}
+        <Table
+          /* 只要行底部分割线，不要格子四边框；外框留给上层容器 */
+          className="data-table grid border-0"
+          style={
+            minWidth != null
+              ? {
+                minWidth:
+                  typeof minWidth === "number" ? `${minWidth}px` : minWidth,
+              }
+              : undefined
+          }
         >
-          {rows.length === 0 ? (
-            <TableRow className="flex w-full border-0 hover:bg-transparent">
-              <TableCell
-                colSpan={colCount}
-                className="h-28 w-full flex-1 border-0 p-2 text-center text-muted-foreground"
+          {/* 实底表头 + 清晰底部分割线：滚动时底下数据行不会半透明透字或被无边界切开 */}
+          <TableHeader className="sticky top-0 z-10 grid bg-wash border-b border-line [&_tr]:border-b-0">
+            {table.getHeaderGroups().map((headerGroup) => (
+              <TableRow
+                key={headerGroup.id}
+                className="flex w-full border-0 bg-transparent hover:bg-transparent"
               >
-                {empty ?? "暂无数据"}
-              </TableCell>
-            </TableRow>
-          ) : (
-            virtualItems.map((virtualRow) => {
-              const row = rows[virtualRow.index] as Row<TData>
-              return (
-                <DataTableVirtualRow
-                  key={row.id}
-                  row={row}
-                  table={table}
-                  start={virtualRow.start}
-                  onRowClick={onRowClick}
-                  onRowDoubleClick={onRowDoubleClick}
-                  rowClassName={rowClassName}
-                />
-              )
-            })
-          )}
-        </TableBody>
-      </Table>
+                {headerGroup.headers.map((header) => {
+                  const size = header.getSize()
+                  return (
+                    <TableHead
+                      key={header.id}
+                      className="flex h-9 items-center border-0 bg-transparent px-3 text-[11px] font-semibold text-ink-muted"
+                      style={{
+                        width: size,
+                        minWidth: size,
+                        flex: `${size} 0 auto`,
+                      }}
+                    >
+                      {header.isPlaceholder
+                        ? null
+                        : flexRender(
+                          header.column.columnDef.header,
+                          header.getContext(),
+                        )}
+                    </TableHead>
+                  )
+                })}
+              </TableRow>
+            ))}
+          </TableHeader>
+
+          <TableBody
+            className="relative grid [&_tr]:border-b-0"
+            style={{
+              height: rows.length ? `${totalSize}px` : undefined,
+            }}
+          >
+            {rows.length === 0 ? (
+              <TableRow className="flex w-full border-0 hover:bg-transparent">
+                <TableCell
+                  colSpan={colCount}
+                  className="h-28 w-full flex-1 border-0 p-2 text-center text-muted-foreground"
+                >
+                  {empty ?? "暂无数据"}
+                </TableCell>
+              </TableRow>
+            ) : (
+              virtualItems.map((virtualRow) => {
+                const row = rows[virtualRow.index] as Row<TData>
+                return (
+                  <DataTableVirtualRow
+                    key={row.id}
+                    row={row}
+                    table={table}
+                    start={virtualRow.start}
+                    rowHeight={virtualRow.size}
+                    onRowClick={onRowClick}
+                    onRowDoubleClick={onRowDoubleClick}
+                    rowClassName={rowClassName}
+                  />
+                )
+              })
+            )}
+          </TableBody>
+        </Table>
+      </div>
     </div>
   )
 }
@@ -217,6 +228,7 @@ const DataTableVirtualRow = memo(function DataTableVirtualRow<TData>({
   row,
   table,
   start,
+  rowHeight,
   onRowClick,
   onRowDoubleClick,
   rowClassName,
@@ -224,6 +236,7 @@ const DataTableVirtualRow = memo(function DataTableVirtualRow<TData>({
   row: Row<TData>
   table: TanstackTable<TData>
   start: number
+  rowHeight: number
   onRowClick?: (row: TData) => void
   onRowDoubleClick?: (row: TData) => void
   rowClassName?: (row: TData) => string | undefined
@@ -234,11 +247,14 @@ const DataTableVirtualRow = memo(function DataTableVirtualRow<TData>({
     <TableRow
       data-state={row.getIsSelected() ? "selected" : undefined}
       className={cn(
-        "absolute left-0 flex w-full border-0 border-b border-border/50",
+        "absolute left-0 flex w-full items-center border-0 border-b border-line-soft",
         (onRowClick || onRowDoubleClick) && "cursor-pointer",
         rowClassName?.(original),
       )}
-      style={{ transform: `translateY(${start}px)` }}
+      style={{
+        height: `${rowHeight}px`,
+        transform: `translateY(${start}px)`,
+      }}
       onClick={onRowClick ? () => onRowClick(original) : undefined}
       onDoubleClick={
         onRowDoubleClick ? () => onRowDoubleClick(original) : undefined
@@ -249,7 +265,7 @@ const DataTableVirtualRow = memo(function DataTableVirtualRow<TData>({
         return (
           <TableCell
             key={cell.id}
-            className="flex items-center overflow-hidden border-0 bg-transparent p-2 py-3"
+            className="flex h-full items-center overflow-hidden border-0 bg-transparent px-3 py-0"
             style={{
               width: size,
               minWidth: size,
@@ -266,6 +282,7 @@ const DataTableVirtualRow = memo(function DataTableVirtualRow<TData>({
   row: Row<TData>
   table: TanstackTable<TData>
   start: number
+  rowHeight: number
   onRowClick?: (row: TData) => void
   onRowDoubleClick?: (row: TData) => void
   rowClassName?: (row: TData) => string | undefined

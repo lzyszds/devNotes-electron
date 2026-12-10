@@ -82,6 +82,10 @@ const isMac =
   typeof navigator !== "undefined" &&
   /Mac|iPhone|iPad/.test(navigator.platform);
 
+/** 静态分组提前在模块顶层切好，避免每次重渲染重新过滤 */
+const GLOBAL_BINDINGS = SHORTCUT_BINDINGS.filter((b) => b.scope === "global");
+const APP_BINDINGS = SHORTCUT_BINDINGS.filter((b) => b.scope === "app");
+
 /**
  * accelerator -> 演示用的按键数据。
  *
@@ -164,9 +168,6 @@ export default function ShortcutSettingsPanel() {
     () => SHORTCUT_BINDINGS.some((b) => draft[b.id] !== saved[b.id]),
     [draft, saved]
   );
-
-  const globalBindings = SHORTCUT_BINDINGS.filter((b) => b.scope === "global");
-  const appBindings = SHORTCUT_BINDINGS.filter((b) => b.scope === "app");
 
   const startRecording = (id: string) => {
     setRecording(id);
@@ -351,18 +352,26 @@ export default function ShortcutSettingsPanel() {
 
       <SettingGroup
         title="全局快捷键"
-        meta={`${globalBindings.length} 项 · 应用未聚焦时也生效`}
+        meta={`${GLOBAL_BINDINGS.length} 项 · 应用未聚焦时也生效`}
       >
-        <div data-setting-id="shortcuts-global">
-          {globalBindings.map(renderRow)}
+        <div
+          data-setting-id="shortcuts-global"
+          className="divide-y divide-line-soft"
+        >
+          {GLOBAL_BINDINGS.map(renderRow)}
         </div>
       </SettingGroup>
 
       <SettingGroup
         title="应用内快捷键"
-        meta={`${appBindings.length} 项 · 仅在窗口聚焦时生效`}
+        meta={`${APP_BINDINGS.length} 项 · 仅在窗口聚焦时生效`}
       >
-        <div data-setting-id="shortcuts-app">{appBindings.map(renderRow)}</div>
+        <div
+          data-setting-id="shortcuts-app"
+          className="divide-y divide-line-soft"
+        >
+          {APP_BINDINGS.map(renderRow)}
+        </div>
       </SettingGroup>
 
       <p className="px-0.5 text-[11.5px] leading-relaxed text-ink-muted">

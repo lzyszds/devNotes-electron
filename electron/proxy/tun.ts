@@ -7,7 +7,10 @@
  *
  * - macOS：首次开启 TUN 时弹一次 osascript 管理员授权，把 sing-box 副本
  *   chown root:wheel + chmod u+s,g+x（setuid）。之后内核仍由当前用户直接 exec，
- *   但内核进程会以 root 身份运行 —— 不再反复输密码，也不用服务。
+ *   但内核进程会以 root 身份运行 —— 不再反复输密码，也不用服务。setuid 一旦设上
+ *   就一直留着：开关 TUN 都不再弹授权框。macOS 15+ 对 setuid 文件连 root 都
+ *   chmod/chown 不了，想收回只能删掉二进制逼重新下载，不值得为它反复要密码；
+ *   root 写出的 cache.db 由 core.ts 的 repairCacheFileOwnership 在启动时自愈。
  *   代价是必须清掉 quarantine 扩展属性，否则 Gatekeeper 会拒绝执行 setuid 二进制。
  * - Windows：没有 setuid，TUN 进程必须带管理员 token 拉起。本模块只做「检查 + 引导」，
  *   不实现服务；应用以管理员身份重启后，内核自然就能建 TUN。
@@ -208,47 +211,6 @@ export async function ensureTunPrivilege(binaryPath: string): Promise<void> {
   }
 }
 
-/**
- * 关闭 TUN 时收回 setuid 与 root 属主的缓存/配置文件。
- *
- * 不做这一步的后果（实测）：二进制一旦带上 setuid，即使用户之后再不用 TUN，每次启动
- * 内核也以 root 运行；root 写出的 cache.db 属主是 root，普通用户进程下次写不进去，
- * 缓存相当于失效，开代理会退化成现下规则集的冷启动（4~6s，正常热启动只要 0.02s）。
- *
- * macOS 15+（实测 27.2）对 setuid 文件有额外保护：连 root 都无法 `chmod u-s` 或
- * `chown`（Operation not permitted），所以「原地去掉 setuid」走不通。这里改为
- * 「删掉这份 setuid 二进制」——mv/rm 只改目录项、不需要文件权限，实测可行。删掉后
- * 下次开代理时 ensureCore 会重新下载一份普通权限的内核（不带 setuid，仍以当前用户运行），
- * 缓存也就回到「当前用户可写」的正常状态。
- *
- * 收回需要 root，复用开 TUN 时已经建立过的一次性授权逻辑（runAdminShell，弹一次授权框）。
- * 失败不抛：关闭 TUN 这个动作本身不能因为收权限失败而失败，缓存自愈仍兜底。
- */
-function revokePrivilege(binaryPath: string): void {
-  if (process.platform !== 'darwin') return
-  if (!isTunPrivileged(binaryPath)) return // 本来就没提权，无需收
-  const uid = process.getuid?.()
-  if (uid === undefined || uid === 0) return
-
-  const dir = path.dirname(binaryPath)
-  /*
-   * 优先原地清 setuid（旧系统可行，代价小、不用重新下载内核）；清不掉（新系统 SIP 保护）
-   * 就删掉二进制，让下次启动重新下载普通副本。
-   */
-  const command = [
-    `if chmod u-s ${shellQuote(binaryPath)} 2>/dev/null; then`,
-    `  chown ${uid} ${shellQuote(binaryPath)} 2>/dev/null || true;`,
-    `else`,
-    `  rm -f ${shellQuote(binaryPath)}`,
-    `fi`,
-  ].join(' ')
-  try {
-    runAdminShell(command)
-  } catch {
-    // 用户取消授权 / 系统拒绝：保留 setuid，缓存自愈会在下次启动兜底
-  }
-}
-
 /* ---------------- 清理 ---------------- */
 
 /**
@@ -323,12 +285,12 @@ export function createTunManager(store: Store): TunManager {
     if (!enabled) {
       updateProfile(store, profile.id, { tun: { ...profile.tun, enabled: false } })
       /*
-       * 顺序很关键：先收回 setuid，再 reloadCore。
-       * 若先重载，新内核仍是 setuid → 还是以 root 启动、cache.db 又被写成 root 属主，
-       * 这次修缓存就等于白做。收回 setuid 需要一次 root 授权，失败也没关系——下面
-       * reloadCore 仍能起来（只是这次还是 root），下次启动由 repairCacheFileOwnership 兜底。
+       * 这里故意不收回 setuid。收回要再弹一次管理员授权框，而 macOS 15+ 对 setuid
+       * 文件连 root 都 chmod/chown 不了（Operation not permitted），实际只会删掉
+       * 二进制逼下次重新下载 —— 用户每关一次 TUN 就输一次密码，再开又要输一次。
+       * 保留 setuid 的代价只是内核继续以 root 运行、cache.db 属主是 root；这个
+       * 启动时 repairCacheFileOwnership 已经能自愈（挪开重建），不值得为它反复弹框。
        */
-      revokePrivilege(binaryPath)
       try {
         await hooks?.reloadCore()
       } catch (err) {

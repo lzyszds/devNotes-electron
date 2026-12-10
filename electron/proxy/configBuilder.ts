@@ -17,6 +17,7 @@ import {
   activeProfile,
   BUILTIN_RULESET_CN,
   BUILTIN_RULESET_GEOIP_CN,
+  BUILTIN_RULESET_PRIVATE,
   CLASH_API_PORT,
   CLASH_API_SECRET,
   DEFAULT_DNS,
@@ -214,12 +215,12 @@ function groupDefault(group: PolicyGroup, members: string[], nodes: ProxyNode[])
  * 把「目标出站 tag」变成 sing-box 1.12+ 的规则动作。
  *
  * 1.12 起出站级 `type: reject` 被移除，拒绝流量改为路由规则上的 `action: 'reject'`；
- * 对应地，REJECT 在 outbounds 里只是一个空的 predefined（为了 selector 成员列表
- * 能引用它、界面也能显示「拒绝」这个选项），真正的拒绝由规则动作完成。
- * 所以规则里凡是 target 解析成 SB_REJECT 的，都改写成动作而非 outbound。
+ * 对应地，REJECT 在 outbounds 里只是占位，真正的拒绝由规则动作完成。
+ * 因此：凡是 target 直接是 SB_REJECT，或者指向一个「当前选中项为 SB_REJECT 的策略组」
+ * （例如默认的「广告拦截」组），都必须改写成 `action: 'reject'`，否则会落回占位直连出站。
  */
-function outboundRule(base: Json, outbound: string): Json {
-  if (outbound === SB_REJECT) return { ...base, action: 'reject' }
+function outboundRule(base: Json, outbound: string, rejectGroups?: Set<string>): Json {
+  if (outbound === SB_REJECT || rejectGroups?.has(outbound)) return { ...base, action: 'reject' }
   return { ...base, outbound }
 }
 
@@ -260,34 +261,76 @@ function dnsServerFromUrl(url: string, tag: string, detour?: string): Json | nul
 }
 
 /**
- * DNS 分流（sing-box 1.14 的 evaluate + match_response 两段式）：
- * - tun 且配了 fakeIpRange：A/AAAA 先交给 fakeip；域名命中 geosite-cn 直接走国内 DNS；
- *   其余先取回上游响应，再用 geoip-cn 按解析出的 IP 决定走国内还是境外。
- *   FakeIP 能把「域名 → IP → 域名」的规则匹配保持到出口。
- * - 否则：国内 DNS 直连解析，境外 DoH 走代理出口，防污染。
- * default_domain_resolver 必须指向一个能直连解析的服务器，否则节点域名解析会卡死。
- *
- * 为什么不直接写 `{ rule_set: ['geoip-cn'], server: ... }`：
- * 1.14 起，DNS 规则一旦引用「只含 ip_cidr 的规则集」（geoip-cn 就是），又没有
- * match_response，启动阶段直接拒绝：
- *   FATAL start service: initialize rule-set[1]: initial rule-set: geoip-cn:
- *   validate dns rule[1]: Legacy Address Filter Fields in DNS rules is deprecated …
- * 这份校验与 TUN / FakeIP 无关，普通模式同样 FATAL。旧代码只在 TUN + FakeIP 时
- * 剔掉 geoip-cn，普通模式下一直以为只是 WARN，结果普通模式一启动就起不来。
- * 现在按官方迁移文档改：先 evaluate 拿到响应，再带 match_response 匹配 IP 规则集；
- * geoip-cn 前面的路由阶段会被 geosite-cn 截走，所以「取一次响应」不会白花一次查询。
+ * FakeIP 豁免白名单（对齐 Clash Verge fake-ip-filter / Surge skip-proxy 常见项）。
+ * 这些域名拿到 FakeIP 会导致局域网设备不可达、NTP 校时失败、Apple 推送断联或连通性误判，
+ * 必须跳过 FakeIP 直接走国内 DNS 拿真实 IP。
  */
-export function buildDnsConfig(dns: DnsConfig, fakeIpEnabled: boolean, proxyDetour: string, cnRuleSets: string[]): Json {
+const FAKEIP_BYPASS_DOMAIN_SUFFIX = [
+  'local',
+  'lan',
+  'home.arpa',
+  'localhost',
+  'localhost.ptlogin2.qq.com',
+  'pool.ntp.org',
+  'ntp.aliyun.com',
+  'time.apple.com',
+  'time.windows.com',
+  'time.cloudflare.com',
+  'push.apple.com',
+  'captive.apple.com',
+  'connectivitycheck.gstatic.com',
+  'msftconnecttest.com',
+  'msftncsi.com',
+  'stun.l.google.com',
+  'stun.qq.com',
+]
+
+/**
+ * DNS 分流（sing-box 1.14 的 evaluate + match_response 两段式）：
+ * - 直连模式下优先走国内 DNS，避免用户主动切直连时还绕代理出口查 DoH；
+ * - 私有域名（geosite-private）与 FakeIP 豁免白名单始终直连拿真实 IP；
+ * - 域名命中 geosite-cn 直接走国内 DNS（必须在 FakeIP 规则之前！之前把 FakeIP 放第一条
+ *   导致 TUN 下国内域名也被 FakeIP 劫持，后面的 geosite-cn / geoip-cn 永远不会命中）；
+ * - TUN + FakeIP 开启时，其余 A/AAAA 查询交给 fakeip 毫秒级返回；
+ * - 其余查询（普通模式或非 A/AAAA）先通过境外 DoH 取响应，再用 match_response + geoip-cn
+ *   把国内 IP 改投国内 DNS，境外域名沿用境外 DoH 防污染。
+ */
+export function buildDnsConfig(
+  dns: DnsConfig,
+  fakeIpEnabled: boolean,
+  proxyDetour: string,
+  cnRuleSets: string[],
+  hasPrivateRuleSet = false,
+): Json {
   const servers: Json[] = []
   const domestic = dnsServerFromUrl(dns.domestic, SB_DNS_DOMESTIC)
   if (domestic) servers.push(domestic)
   const foreign = dnsServerFromUrl(dns.foreign, SB_DNS_FOREIGN, proxyDetour)
   if (foreign) servers.push(foreign)
   const rules: Json[] = []
+
+  // 直连模式下 DNS 全部直连，不依赖代理出口
+  rules.push({ clash_mode: 'direct', server: SB_DNS_DOMESTIC })
+
+  // 私有域名与 FakeIP 豁免白名单：任何模式下都拿真实 IP
+  if (hasPrivateRuleSet) {
+    rules.push({ rule_set: [BUILTIN_RULESET_PRIVATE], server: SB_DNS_DOMESTIC })
+  }
+  if (fakeIpEnabled && dns.fakeIpRange) {
+    rules.push({ domain_suffix: FAKEIP_BYPASS_DOMAIN_SUFFIX, server: SB_DNS_DOMESTIC })
+  }
+
+  const domainSets = dns.useRuleSet ? cnRuleSets.filter((tag) => tag !== BUILTIN_RULESET_GEOIP_CN) : []
+  const pureIpSets = dns.useRuleSet ? cnRuleSets.filter((tag) => tag === BUILTIN_RULESET_GEOIP_CN) : []
+
+  // 国内域名规则集（geosite-cn）排在 FakeIP 之前，确保国内直连站点拿到真实国内 IP
+  if (domainSets.length) {
+    rules.push({ rule_set: domainSets, server: SB_DNS_DOMESTIC })
+  }
+
   /*
    * 1.14 的 FakeIP 是一个普通 DNS server 类型，A/AAAA 查询交给它换回 fake IP，
-   * 真正解析时需要带回真实域名再查（见下方 route 规则里的 resolve 动作）。
-   * 顶层 fakeip / reverse_mapping 字段在 1.14 已删除，写了会直接拒绝启动。
+   * 放在国内域名规则之后，只拦截境外与未知域名。
    */
   if (fakeIpEnabled && dns.fakeIpRange) {
     servers.push({
@@ -298,25 +341,15 @@ export function buildDnsConfig(dns: DnsConfig, fakeIpEnabled: boolean, proxyDeto
     })
     rules.push({ query_type: ['A', 'AAAA'], server: SB_DNS_FAKEIP })
   }
-  if (dns.useRuleSet && cnRuleSets.length) {
-    // 域名型规则集（geosite-cn）看查询域名就能定，不需要先取响应
-    const domainSets = cnRuleSets.filter((tag) => tag !== BUILTIN_RULESET_GEOIP_CN)
-    const pureIpSets = cnRuleSets.filter((tag) => tag === BUILTIN_RULESET_GEOIP_CN)
-    if (domainSets.length) rules.push({ rule_set: domainSets, server: SB_DNS_DOMESTIC })
-    if (pureIpSets.length) {
-      /*
-       * 纯 IP 规则集必须 match_response，且 match_response 只在「已经取到响应」后有值。
-       * 单遍求值的规则表里没有隐式顺序，所以先显式 evaluate 取一次上游响应，再按解析出的
-       * IP 改投国内 DNS。
-       *
-       * evaluate 显式指定 dns-foreign（境外 DoH，走代理出口）：这里处理的都是没被
-       * geosite-cn 截走的域名，按「境外解析防污染」的默认策略取响应；命中 geoip-cn
-       * （国内 IP）的再改投 dns-domestic。落不到 geoip-cn 的响应沿用 evaluate 的结果，
-       * 不会重复查询。显式写 server 而不依赖「默认解析器」，行为更可预期。
-       */
-      rules.push({ action: 'evaluate', server: SB_DNS_FOREIGN })
-      rules.push({ match_response: true, rule_set: pureIpSets, action: 'route', server: SB_DNS_DOMESTIC })
-    }
+
+  if (pureIpSets.length) {
+    /*
+     * 纯 IP 规则集必须 match_response，且 match_response 只在「已经取到响应」后有值。
+     * 单遍求值的规则表里没有隐式顺序，所以先显式 evaluate 取一次上游响应，再按解析出的
+     * IP 改投国内 DNS；落不到 geoip-cn 的响应沿用 evaluate 的结果，不会重复查询。
+     */
+    rules.push({ action: 'evaluate', server: SB_DNS_FOREIGN })
+    rules.push({ match_response: true, rule_set: pureIpSets, action: 'route', server: SB_DNS_DOMESTIC })
   }
   rules.push({ server: SB_DNS_FOREIGN })
   return {
@@ -349,37 +382,33 @@ function enabledRuleSetTags(ruleSets: RuleSetConfig[]): Set<string> {
   return new Set(ruleSets.filter((item) => item.enabled && item.tag).map((item) => item.tag))
 }
 
-export function compileRule(rule: ProxyRule, ruleSetTags: Set<string>): Json | null {
+export function compileRule(rule: ProxyRule, ruleSetTags: Set<string>, rejectGroups?: Set<string>): Json | null {
   if (!rule.enabled) return null
   const value = (rule.value ?? '').trim()
   const target = resolveOutboundTag(rule.target)
   if (rule.type === 'FINAL') return { final: target }
   if (!value || !rule.target) return null
-  const base: Json = {
-    // IP 类规则默认让核心先解析域名；用户勾了 noResolve 则保持原样
-    ...(rule.noResolve ? { no_resolve: true } : {}),
-  }
   switch (rule.type) {
     case 'DOMAIN':
-      return outboundRule({ domain: [value] }, target)
+      return outboundRule({ domain: [value] }, target, rejectGroups)
     case 'DOMAIN-SUFFIX':
-      return outboundRule({ domain_suffix: [value.replace(/^\./, '')] }, target)
+      return outboundRule({ domain_suffix: [value.replace(/^\./, '')] }, target, rejectGroups)
     case 'DOMAIN-KEYWORD':
-      return outboundRule({ domain_keyword: [value] }, target)
+      return outboundRule({ domain_keyword: [value] }, target, rejectGroups)
     case 'DOMAIN-REGEX':
       try {
         new RegExp(value)
       } catch {
         return null
       }
-      return outboundRule({ domain_regex: [value] }, target)
+      return outboundRule({ domain_regex: [value] }, target, rejectGroups)
     case 'IP-CIDR':
-      return outboundRule({ ip_cidr: [value] }, target)
+      return outboundRule({ ip_cidr: [value] }, target, rejectGroups)
     case 'PROCESS-NAME':
-      return outboundRule({ process_name: [value] }, target)
+      return outboundRule({ process_name: [value] }, target, rejectGroups)
     case 'RULE-SET':
       // 规则集被用户关了：规则静默失效（而不是让整份配置 check 失败）
-      return ruleSetTags.has(value) ? outboundRule({ rule_set: [value] }, target) : null
+      return ruleSetTags.has(value) ? outboundRule({ rule_set: [value] }, target, rejectGroups) : null
     default:
       return null
   }
@@ -425,6 +454,11 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
   /* --- 出站：策略组（按 profile 顺序，允许组引用后面的组） --- */
   const mainGroupTag = profile.policyGroups.find((group) => group.tag === GROUP.main)?.tag ?? profile.policyGroups[0]?.tag ?? SB_DIRECT
   const groups: Json[] = []
+  /**
+   * 当前实际选定为 REJECT 的 selector 组集合（例如默认的「广告拦截」组）。
+   * 指向这些组的路由规则会被直接编译成 `action: 'reject'`，绕过 sing-box 1.12+ 无 reject 出站的限制。
+   */
+  const rejectGroups = new Set<string>()
   for (const group of profile.policyGroups) {
     if (!group.tag || seenTags.has(group.tag)) continue
     seenTags.add(group.tag)
@@ -437,11 +471,13 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
     // 空组在 sing-box 里不允许（urltest 至少要一个出站）；塞 direct 让它能启动
     const list = members.length ? members : [SB_DIRECT]
     if (group.type === 'selector') {
+      const def = groupDefault(group, list, nodes)
+      if (def === SB_REJECT) rejectGroups.add(group.tag)
       groups.push({
         type: 'selector',
         tag: group.tag,
         outbounds: list,
-        default: groupDefault(group, list, nodes),
+        default: def,
         // 换节点后旧连接跟着断开重连，否则浏览器会一直粘在旧出口上
         interrupt_exist_connections: true,
       })
@@ -492,6 +528,7 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
   // 同一个 tag 只允许一份 rule_set；profile 里重复的就丢弃后面的
   const uniqueRuleSets = ruleSetJson.filter((item, index) => ruleSetJson.findIndex((other) => other.tag === item.tag) === index)
   const cnRuleSetTags = uniqueRuleSets.map((item) => String(item.tag)).filter((tag) => tag === BUILTIN_RULESET_CN || tag === BUILTIN_RULESET_GEOIP_CN)
+  const hasPrivateRuleSet = ruleSetTags.has(BUILTIN_RULESET_PRIVATE)
 
   /* --- 路由 --- */
   /*
@@ -518,6 +555,9 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
   // 命中 DNS 规则里转给 fakeip 的查询本来就是走 fakeip，剩下的 DNS 请求全部交给境外/国内解析器
   if (tunEnabled) routeRules.push({ port: 53, action: 'hijack-dns' })
   routeRules.push({ ip_is_private: true, outbound: SB_DIRECT })
+  if (hasPrivateRuleSet) {
+    routeRules.push({ rule_set: [BUILTIN_RULESET_PRIVATE], outbound: SB_DIRECT })
+  }
   /*
    * 全局 / 直连两种模式靠 clash_mode 规则表达。
    *
@@ -534,17 +574,26 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
 
   for (const rule of effectiveCustomRules(profile.customRules)) {
     if (rule.type === 'FINAL') continue
-    const compiled = compileRule(rule, ruleSetTags)
+    const compiled = compileRule(rule, ruleSetTags, rejectGroups)
     if (compiled && !('final' in compiled)) routeRules.push(compiled)
   }
-  // 没写 FINAL 时，内置的国内直连规则集兜底
-  const cnSets = [BUILTIN_RULESET_GEOIP_CN, BUILTIN_RULESET_CN].filter((tag) => ruleSetTags.has(tag))
-  if (cnSets.length) routeRules.push({ rule_set: cnSets, outbound: SB_DIRECT })
+  // 国内直连分两步：
+  // 1) geosite-cn 按域名直接命中，不触发 DNS 解析、零延迟；
+  // 2) 未命中的长尾域名在匹配 geoip-cn 之前显式 resolve 解析出 IP（sing-box 1.11+ 默认
+  //    不再为 IP 规则隐式解析域名），确保系统代理模式下国内小众网站也能准确走直连。
+  if (ruleSetTags.has(BUILTIN_RULESET_CN)) {
+    routeRules.push({ rule_set: [BUILTIN_RULESET_CN], outbound: SB_DIRECT })
+  }
+  if (ruleSetTags.has(BUILTIN_RULESET_GEOIP_CN)) {
+    routeRules.push({ action: 'resolve' })
+    routeRules.push({ rule_set: [BUILTIN_RULESET_GEOIP_CN], outbound: SB_DIRECT })
+  }
 
-  // 兜底是 REJECT 时用末位规则表达（见上面 route.final 的说明）；放最后，等价于 FINAL
-  if (finalTarget === SB_REJECT) routeRules.push({ action: 'reject' })
+  // 兜底是 REJECT（或指向选中 REJECT 的组）时用末位 reject 动作规则表达
+  const finalIsReject = finalTarget === SB_REJECT || rejectGroups.has(finalTarget)
+  if (finalIsReject) routeRules.push({ action: 'reject' })
 
-  const dnsConfig = buildDnsConfig(profile.dns, useFakeIp, proxyDetour, cnRuleSetTags)
+  const dnsConfig = buildDnsConfig(profile.dns, useFakeIp, proxyDetour, cnRuleSetTags, hasPrivateRuleSet)
 
   const config: Json = {
     log: { level: 'info', timestamp: true },
@@ -555,7 +604,7 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
       rules: routeRules,
       rule_set: uniqueRuleSets,
       // 兜底目标若是 REJECT：1.14 没有 reject 出站，只能追加一条末位 reject 动作规则
-      ...(finalTarget === SB_REJECT ? {} : { final: finalTarget }),
+      ...(finalIsReject ? {} : { final: finalTarget }),
       auto_detect_interface: true,
       // 1.11.0 起 route.final 不再隐含 ndjson，节点域名解析必须显式指定解析器
       default_domain_resolver: SB_DNS_DOMESTIC,

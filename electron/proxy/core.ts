@@ -110,8 +110,8 @@ export function cacheFilePath(): string {
  * - 属主不是当前用户就把缓存挪开（rename 到 .stale 后缀），让内核重新建一份自己的；
  *   rename 不需要目标文件的写权限，只需要目录可写，比 chown 更安全、也不需要提权。
  * - 当前用户的缓存若不可写，同样挪开。
- * 真正的收尾由 tun.ts 在关闭 TUN 时做（收回 setuid，必要时删掉二进制让下次重下），
- * 这里只兜住「上次没收干净 / 内核曾以 root 写过缓存」的情况。
+ * tun.ts 不再在关闭 TUN 时收回 setuid（收回要再弹一次密码框，而且新系统收不掉），
+ * 所以 root 属主的缓存是常态而不是异常，这里就是唯一的修复点。
  */
 function repairCacheFileOwnership(): void {
   const target = cacheFilePath()

@@ -27,7 +27,14 @@ import { mainLog } from './debugLog'
 const execFileAsync = promisify(execFile)
 
 const KEYCHAIN_SERVICE = 'devnotes-sync'
-const KEYCHAIN_ACCOUNT = 'sync-v1'
+
+/**
+ * 正式版与开发版使用不同的钥匙串账号，避免两者的 userData/sync-machine.key 互不相同
+ * 却共同读写同一条钥匙串密文，导致切换运行后反复出现「钥匙串里有密文但本机密钥解不开」。
+ */
+function keychainAccount(): string {
+  return app.isPackaged ? 'sync-v1' : 'sync-v1-dev'
+}
 
 export interface SyncSecrets {
   workerToken: string
@@ -58,6 +65,7 @@ function ensureMachineKey(): Buffer {
   const existing = readMachineKey()
   if (existing) return existing
   const key = crypto.randomBytes(32)
+  fs.mkdirSync(app.getPath('userData'), { recursive: true })
   fs.writeFileSync(machineKeyPath(), key, { mode: 0o600 })
   return key
 }
@@ -85,10 +93,11 @@ function unseal(payload: string): string | null {
 }
 
 async function keychainRead(): Promise<string> {
+  const account = keychainAccount()
   const [cmd, args] =
     process.platform === 'darwin'
-      ? ['security', ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', KEYCHAIN_ACCOUNT, '-w']]
-      : ['secret-tool', ['lookup', 'service', KEYCHAIN_SERVICE, 'account', KEYCHAIN_ACCOUNT]]
+      ? ['security', ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', account, '-w']]
+      : ['secret-tool', ['lookup', 'service', KEYCHAIN_SERVICE, 'account', account]]
   try {
     const { stdout } = await execFileAsync(cmd, args, { timeout: 5000 })
     return stdout.trim()
@@ -101,29 +110,20 @@ async function keychainRead(): Promise<string> {
 /**
  * 写入钥匙串。
  *
- * 口令一律从 stdin 喂进去，不用 `-w <值>`：命令行参数会出现在 `ps` 输出里，
- * 等于换个地方再泄漏一次。
- *
- * 写完必须回读比对：`security add-generic-password -w`（值走 stdin）会连问两次
- * ——「password data for new item」和「retype password for new item」—— 只喂一行时
- * 第二次读到 EOF，security 打印 passwords don't match 后**照样以 0 退出**，条目压根
- * 没建。早先就是只喂一行 + 只看退出码，于是每次都「写入成功」，重启后口令还是没了。
- * 喂两行是兼容性最好的做法：将来若只问一次，多出来那行被忽略，无害。
+ * macOS 使用 `security -i` 通过 stdin 执行 `add-generic-password -U ... -w <base64>`：
+ * 1. 口令不出现在命令行参数里，`ps` 看不到；
+ * 2. 不依赖无参 `-w` 的 TTY / 二次确认交互，Electron 无终端子进程下也能稳定覆盖旧密文；
+ * 3. `value` 是 base64 字符串（仅含 `[A-Za-z0-9+/=]`），不含空格与引号，拼进交互命令无注入风险。
  */
 async function keychainWrite(value: string): Promise<boolean> {
+  const account = keychainAccount()
   if (process.platform === 'darwin') {
     try {
       await new Promise<void>((resolve, reject) => {
-        const child = execFile('security', [
-          'add-generic-password',
-          '-U',
-          '-a',
-          KEYCHAIN_ACCOUNT,
-          '-s',
-          KEYCHAIN_SERVICE,
-          '-w',
-        ])
-        child.stdin?.end(`${value}\n${value}\n`)
+        const child = execFile('security', ['-i'])
+        child.stdin?.end(
+          `add-generic-password -U -a ${account} -s ${KEYCHAIN_SERVICE} -w ${value}\n`,
+        )
         child.on('error', reject)
         child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`security exit ${code}`))))
       })
@@ -147,7 +147,7 @@ async function keychainWrite(value: string): Promise<boolean> {
           'service',
           KEYCHAIN_SERVICE,
           'account',
-          KEYCHAIN_ACCOUNT,
+          account,
         ])
         child.stdin?.end(value)
         child.on('error', reject)
@@ -167,10 +167,11 @@ async function keychainWrite(value: string): Promise<boolean> {
 }
 
 async function keychainDelete(): Promise<void> {
+  const account = keychainAccount()
   const [cmd, args] =
     process.platform === 'darwin'
-      ? ['security', ['delete-generic-password', '-s', KEYCHAIN_SERVICE, '-a', KEYCHAIN_ACCOUNT]]
-      : ['secret-tool', ['clear', 'service', KEYCHAIN_SERVICE, 'account', KEYCHAIN_ACCOUNT]]
+      ? ['security', ['delete-generic-password', '-s', KEYCHAIN_SERVICE, '-a', account]]
+      : ['secret-tool', ['clear', 'service', KEYCHAIN_SERVICE, 'account', account]]
   try {
     await execFileAsync(cmd, args, { timeout: 5000 })
   } catch {
@@ -186,9 +187,11 @@ export async function loadSyncSecrets(): Promise<
     const sealed = await keychainRead()
     const plain = sealed ? unseal(sealed) : null
     if (sealed && !plain) {
-      /* 有密文却解不开 = 本机密钥换过（如换机器 / userData 被换）。留一行日志，
-         否则「口令每次都要重填」只能靠猜；用户重填一次就会覆盖掉这条坏密文。 */
-      mainLog('sync-secrets', '钥匙串里有密文但本机密钥解不开，按未记住处理')
+      const hasKey = Boolean(readMachineKey())
+      mainLog(
+        'sync-secrets',
+        `钥匙串里有密文但本机密钥解不开（account=${keychainAccount()}，${hasKey ? 'sync-machine.key 不匹配' : '缺少 sync-machine.key'}），按未记住处理`,
+      )
     }
     if (plain) {
       try {

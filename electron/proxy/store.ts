@@ -77,10 +77,28 @@ export const DEFAULT_TUN: TunConfig = {
   stack: 'mixed',
 }
 
+export const BUILTIN_RULESET_PRIVATE = 'geosite-private'
 export const BUILTIN_RULESET_CN = 'geosite-cn'
 export const BUILTIN_RULESET_GEOIP_CN = 'geoip-cn'
+export const BUILTIN_RULESET_AI = 'geosite-category-ai-!cn'
+export const BUILTIN_RULESET_YOUTUBE = 'geosite-youtube'
+export const BUILTIN_RULESET_NETFLIX = 'geosite-netflix'
+export const BUILTIN_RULESET_DISNEY = 'geosite-disney'
+export const BUILTIN_RULESET_SPOTIFY = 'geosite-spotify'
+export const BUILTIN_RULESET_TELEGRAM = 'geosite-telegram'
+export const BUILTIN_RULESET_GEOIP_TELEGRAM = 'geoip-telegram'
+export const BUILTIN_RULESET_GITHUB = 'geosite-github'
+export const BUILTIN_RULESET_APPLE = 'geosite-apple'
+export const BUILTIN_RULESET_ADS = 'geosite-category-ads-all'
 
 export const DEFAULT_RULESETS: RuleSetConfig[] = [
+  {
+    id: BUILTIN_RULESET_PRIVATE,
+    tag: BUILTIN_RULESET_PRIVATE,
+    url: 'https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-private.srs',
+    format: 'binary',
+    enabled: true,
+  },
   {
     id: BUILTIN_RULESET_CN,
     tag: BUILTIN_RULESET_CN,
@@ -92,6 +110,76 @@ export const DEFAULT_RULESETS: RuleSetConfig[] = [
     id: BUILTIN_RULESET_GEOIP_CN,
     tag: BUILTIN_RULESET_GEOIP_CN,
     url: 'https://cdn.jsdelivr.net/gh/SagerNet/sing-geoip@rule-set/geoip-cn.srs',
+    format: 'binary',
+    enabled: true,
+  },
+  {
+    id: BUILTIN_RULESET_ADS,
+    tag: BUILTIN_RULESET_ADS,
+    url: 'https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-category-ads-all.srs',
+    format: 'binary',
+    enabled: true,
+  },
+  {
+    id: BUILTIN_RULESET_AI,
+    tag: BUILTIN_RULESET_AI,
+    url: 'https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-category-ai-!cn.srs',
+    format: 'binary',
+    enabled: true,
+  },
+  {
+    id: BUILTIN_RULESET_YOUTUBE,
+    tag: BUILTIN_RULESET_YOUTUBE,
+    url: 'https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-youtube.srs',
+    format: 'binary',
+    enabled: true,
+  },
+  {
+    id: BUILTIN_RULESET_NETFLIX,
+    tag: BUILTIN_RULESET_NETFLIX,
+    url: 'https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-netflix.srs',
+    format: 'binary',
+    enabled: true,
+  },
+  {
+    id: BUILTIN_RULESET_DISNEY,
+    tag: BUILTIN_RULESET_DISNEY,
+    url: 'https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-disney.srs',
+    format: 'binary',
+    enabled: true,
+  },
+  {
+    id: BUILTIN_RULESET_SPOTIFY,
+    tag: BUILTIN_RULESET_SPOTIFY,
+    url: 'https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-spotify.srs',
+    format: 'binary',
+    enabled: true,
+  },
+  {
+    id: BUILTIN_RULESET_TELEGRAM,
+    tag: BUILTIN_RULESET_TELEGRAM,
+    url: 'https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-telegram.srs',
+    format: 'binary',
+    enabled: true,
+  },
+  {
+    id: BUILTIN_RULESET_GEOIP_TELEGRAM,
+    tag: BUILTIN_RULESET_GEOIP_TELEGRAM,
+    url: 'https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@sing/geo/geoip/telegram.srs',
+    format: 'binary',
+    enabled: true,
+  },
+  {
+    id: BUILTIN_RULESET_GITHUB,
+    tag: BUILTIN_RULESET_GITHUB,
+    url: 'https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-github.srs',
+    format: 'binary',
+    enabled: true,
+  },
+  {
+    id: BUILTIN_RULESET_APPLE,
+    tag: BUILTIN_RULESET_APPLE,
+    url: 'https://cdn.jsdelivr.net/gh/SagerNet/sing-geosite@rule-set/geosite-apple.srs',
     format: 'binary',
     enabled: true,
   },
@@ -187,32 +275,22 @@ export const DEFAULT_POLICY_GROUPS: PolicyGroup[] = [
 ]
 
 export const DEFAULT_CUSTOM_RULES: ProxyRule[] = [
-  // AI 服务：默认跟随主组，发现香港节点受限时可一键切到美国/日本组
-  { id: 'def-ai-openai', enabled: true, type: 'DOMAIN-SUFFIX', value: 'openai.com', target: GROUP.ai, comment: 'ChatGPT / OpenAI' },
-  { id: 'def-ai-chatgpt', enabled: true, type: 'DOMAIN-SUFFIX', value: 'chatgpt.com', target: GROUP.ai, comment: 'ChatGPT Web' },
-  { id: 'def-ai-oai-assets', enabled: true, type: 'DOMAIN-SUFFIX', value: 'oaistatic.com', target: GROUP.ai, comment: 'OpenAI 静态资源' },
-  { id: 'def-ai-oai-user', enabled: true, type: 'DOMAIN-SUFFIX', value: 'oaiusercontent.com', target: GROUP.ai, comment: 'OpenAI 文件资源' },
-  { id: 'def-ai-anthropic', enabled: true, type: 'DOMAIN-SUFFIX', value: 'anthropic.com', target: GROUP.ai, comment: 'Claude API' },
-  { id: 'def-ai-claude', enabled: true, type: 'DOMAIN-SUFFIX', value: 'claude.ai', target: GROUP.ai, comment: 'Claude Web' },
-  { id: 'def-ai-gemini', enabled: true, type: 'DOMAIN-SUFFIX', value: 'gemini.google.com', target: GROUP.ai, comment: 'Google Gemini' },
-  { id: 'def-ai-perplexity', enabled: true, type: 'DOMAIN-SUFFIX', value: 'perplexity.ai', target: GROUP.ai, comment: 'Perplexity' },
-  { id: 'def-ai-cursor', enabled: true, type: 'DOMAIN-SUFFIX', value: 'cursor.sh', target: GROUP.ai, comment: 'Cursor' },
+  // 广告拦截：优先拦截广告与追踪域名，具体放行/拒绝由「广告拦截」策略组选中项决定
+  { id: 'def-rs-ads', enabled: true, type: 'RULE-SET', value: BUILTIN_RULESET_ADS, target: GROUP.adblock, comment: '广告与追踪拦截' },
+  // AI 服务：覆盖 OpenAI / Claude / Gemini / Perplexity / Cursor / Grok 等全量境外 AI 域名
+  { id: 'def-rs-ai', enabled: true, type: 'RULE-SET', value: BUILTIN_RULESET_AI, target: GROUP.ai, comment: 'AI 服务全量规则集' },
   // 流媒体
-  { id: 'def-stream-yt', enabled: true, type: 'DOMAIN-SUFFIX', value: 'youtube.com', target: GROUP.stream, comment: 'YouTube' },
-  { id: 'def-stream-googlevideo', enabled: true, type: 'DOMAIN-SUFFIX', value: 'googlevideo.com', target: GROUP.stream, comment: 'YouTube 视频流' },
-  { id: 'def-stream-nf', enabled: true, type: 'DOMAIN-SUFFIX', value: 'netflix.com', target: GROUP.stream, comment: 'Netflix' },
-  { id: 'def-stream-nflx', enabled: true, type: 'DOMAIN-SUFFIX', value: 'nflxvideo.net', target: GROUP.stream, comment: 'Netflix 视频流' },
-  { id: 'def-stream-disney', enabled: true, type: 'DOMAIN-SUFFIX', value: 'disneyplus.com', target: GROUP.stream, comment: 'Disney+' },
-  { id: 'def-stream-spotify', enabled: true, type: 'DOMAIN-SUFFIX', value: 'spotify.com', target: GROUP.stream, comment: 'Spotify' },
-  // Apple & 开发
-  { id: 'def-apple-com', enabled: true, type: 'DOMAIN-SUFFIX', value: 'apple.com', target: GROUP.apple, comment: 'Apple 服务' },
-  { id: 'def-apple-icloud', enabled: true, type: 'DOMAIN-SUFFIX', value: 'icloud.com', target: GROUP.apple, comment: 'iCloud' },
-  { id: 'def-dev-github', enabled: true, type: 'DOMAIN-SUFFIX', value: 'github.com', target: GROUP.apple, comment: 'GitHub' },
-  { id: 'def-dev-ghuser', enabled: true, type: 'DOMAIN-SUFFIX', value: 'githubusercontent.com', target: GROUP.apple, comment: 'GitHub Raw' },
-  // 广告拦截
-  { id: 'def-ad-doubleclick', enabled: true, type: 'DOMAIN-SUFFIX', value: 'doubleclick.net', target: GROUP.adblock, comment: '广告追踪' },
-  { id: 'def-ad-googlesyndication', enabled: true, type: 'DOMAIN-SUFFIX', value: 'googlesyndication.com', target: GROUP.adblock, comment: 'Google 广告' },
-  { id: 'def-ad-googleadservices', enabled: true, type: 'DOMAIN-SUFFIX', value: 'googleadservices.com', target: GROUP.adblock, comment: 'Google 广告服务' },
+  { id: 'def-rs-youtube', enabled: true, type: 'RULE-SET', value: BUILTIN_RULESET_YOUTUBE, target: GROUP.stream, comment: 'YouTube' },
+  { id: 'def-rs-netflix', enabled: true, type: 'RULE-SET', value: BUILTIN_RULESET_NETFLIX, target: GROUP.stream, comment: 'Netflix' },
+  { id: 'def-rs-disney', enabled: true, type: 'RULE-SET', value: BUILTIN_RULESET_DISNEY, target: GROUP.stream, comment: 'Disney+' },
+  { id: 'def-rs-spotify', enabled: true, type: 'RULE-SET', value: BUILTIN_RULESET_SPOTIFY, target: GROUP.stream, comment: 'Spotify' },
+  // Telegram（含直连 IP 段，避免语音/图片走漏）
+  { id: 'def-rs-tg-domain', enabled: true, type: 'RULE-SET', value: BUILTIN_RULESET_TELEGRAM, target: GROUP.main, comment: 'Telegram 域名' },
+  { id: 'def-rs-tg-ip', enabled: true, type: 'RULE-SET', value: BUILTIN_RULESET_GEOIP_TELEGRAM, target: GROUP.main, comment: 'Telegram IP 段' },
+  // GitHub 默认走代理节点（国内直连经常超时或极慢）
+  { id: 'def-rs-github', enabled: true, type: 'RULE-SET', value: BUILTIN_RULESET_GITHUB, target: GROUP.main, comment: 'GitHub' },
+  // Apple 服务默认直连，如需海外区下载可在策略组一键切代理
+  { id: 'def-rs-apple', enabled: true, type: 'RULE-SET', value: BUILTIN_RULESET_APPLE, target: GROUP.apple, comment: 'Apple 服务' },
 ]
 
 /* ---------------- 基础读写 ---------------- */

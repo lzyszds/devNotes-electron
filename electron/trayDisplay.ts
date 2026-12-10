@@ -11,6 +11,12 @@ import { BrowserWindow, nativeImage, type NativeImage } from 'electron'
 export interface TrayCell {
   label: string
   value: string
+  /**
+   * 数值区最小等宽字符数（左补空格右对齐）。
+   * 菜单栏位图按实际渲染宽度裁剪；不设下限时，网速/百分比位数变动会改变整张位图宽度，
+   * 导致图标与左侧所有系统菜单项跟着左右横跳。
+   */
+  minValueWidth?: number
 }
 
 /** 一列 = 上下两个读数，列内标签宽度、数值宽度各自对齐 */
@@ -191,15 +197,17 @@ export async function renderTrayDual(
   const columnsHtml = columns
     .map((col) => {
       const labelW = Math.max(col[0].label.length, col[1].label.length)
-      const valueW = Math.max(col[0].value.length, col[1].value.length)
+      const minValueW = Math.max(col[0].minValueWidth ?? 0, col[1].minValueWidth ?? 0)
+      const valueW = Math.max(minValueW, col[0].value.length, col[1].value.length)
+      const valueStyle = valueW > 0 ? ` style="min-width:${valueW}ch"` : ''
       const lines = [0, 1]
         .map((i) => {
           const value = escapeHtml(pad(col[i].value, valueW, true))
           if (!col[i].label || labelW === 0) {
-            return `<div class="cell"><span class="value">${value}</span></div>`
+            return `<div class="cell"><span class="value"${valueStyle}>${value}</span></div>`
           }
           const label = escapeHtml(pad(col[i].label, labelW, false))
-          return `<div class="cell"><span class="label">${label}</span><span class="value">${value}</span></div>`
+          return `<div class="cell"><span class="label">${label}</span><span class="value"${valueStyle}>${value}</span></div>`
         })
         .join('')
       return `<div class="col">${lines}</div>`
@@ -216,15 +224,17 @@ export async function renderTrayStack(
 ): Promise<NativeImage | null> {
   if (cells.length === 0) return null
   const labelW = Math.max(...cells.map((c) => c.label.length))
-  const valueW = Math.max(...cells.map((c) => c.value.length))
+  const minValueW = Math.max(0, ...cells.map((c) => c.minValueWidth ?? 0))
+  const valueW = Math.max(minValueW, ...cells.map((c) => c.value.length))
+  const valueStyle = valueW > 0 ? ` style="min-width:${valueW}ch"` : ''
   const lines = cells
     .map((cell) => {
       const value = escapeHtml(pad(cell.value, valueW, true))
       if (!cell.label || labelW === 0) {
-        return `<div class="cell"><span class="value">${value}</span></div>`
+        return `<div class="cell"><span class="value"${valueStyle}>${value}</span></div>`
       }
       const label = escapeHtml(pad(cell.label, labelW, false))
-      return `<div class="cell"><span class="label">${label}</span><span class="value">${value}</span></div>`
+      return `<div class="cell"><span class="label">${label}</span><span class="value"${valueStyle}>${value}</span></div>`
     })
     .join('')
   return paintTrayHtml(`<div class="col">${lines}</div>`, '', '', proxyBadge, baseIcon)
@@ -287,6 +297,8 @@ async function paintTrayHtml(
   }
   .label { opacity: 0.62; font-weight: 500; font-size: ${7.5 * SCALE}px; }
   .value {
+    display: inline-block;
+    text-align: right;
     font: 500 ${FONT_SIZE * SCALE}px/${LINE_HEIGHT * SCALE}px ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
     font-variant-numeric: tabular-nums;
   }

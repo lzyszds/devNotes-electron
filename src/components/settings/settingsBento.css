@@ -9,9 +9,10 @@
  */
 
 .settings-bento-stage {
-  --sb-stage-bg: rgba(255, 255, 255, 0.56);
+  /* 使用不透明实色底板 + 实色卡片，让 Chromium 滚动画布走纯 GPU 纹理平移快路径，避免每帧穿透点阵与底层光斑做 alpha 混合 */
+  --sb-stage-bg: #f6f8fc;
   --sb-dots: rgba(59, 108, 245, 0.085);
-  --sb-card: rgba(255, 255, 255, 0.9);
+  --sb-card: #ffffff;
   --sb-well: var(--cf-wash);
   --sb-ink: var(--cf-ink);
   --sb-ink-2: var(--cf-ink-2);
@@ -25,17 +26,13 @@
   --sb-sticker-border: rgba(59, 108, 245, 0.18);
   --sb-card-radius: 20px;
   --sb-card-shadow:
-    0 12px 32px -18px rgba(37, 68, 168, 0.16),
-    0 1px 3px rgba(15, 23, 42, 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    0 2px 8px -4px rgba(37, 68, 168, 0.12),
+    0 1px 2px rgba(15, 23, 42, 0.04);
   --sb-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --sb-spring: cubic-bezier(0.34, 1.48, 0.64, 1);
 
   background-color: var(--sb-stage-bg);
-  background-image: radial-gradient(var(--sb-dots) 1px, transparent 1px);
-  background-size: 18px 18px;
   color: var(--sb-ink);
-  transition: background-color 0.32s var(--sb-ease), color 0.25s var(--sb-ease);
 }
 
 html[data-app-theme="macaron"] .settings-bento-stage {
@@ -48,9 +45,8 @@ html[data-app-theme="macaron"] .settings-bento-stage {
   --sb-sticker-border: #ffffff;
   --sb-card-radius: 22px;
   --sb-card-shadow:
-    0 10px 26px -16px rgba(48, 44, 36, 0.18),
-    0 1px 2px rgba(48, 44, 36, 0.05),
-    inset 0 1px 0 #ffffff;
+    0 2px 8px -4px rgba(48, 44, 36, 0.12),
+    0 1px 2px rgba(48, 44, 36, 0.05);
 }
 
 /* 顶部悬浮弹簧药丸筛选 Dock（保留当前款，主色跟随主题 --cf-accent） */
@@ -106,7 +102,7 @@ html[data-app-theme="macaron"] .settings-bento-stage {
   color: #ffffff;
 }
 
-/* Bento 卡片：去掉大面积 backdrop-filter 避免滚动时全屏重采样卡顿 */
+/* Bento 卡片：去掉整卡 hover 变色（快速滚动时鼠标划过 1100px 大卡会反复触发整卡重绘） */
 .settings-bento-stage .sb-tile {
   position: relative;
   background: var(--sb-card);
@@ -116,20 +112,17 @@ html[data-app-theme="macaron"] .settings-bento-stage {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  contain: layout style;
+  contain: layout style paint;
   box-shadow: var(--sb-card-shadow);
-  transition:
-    border-color 0.2s var(--sb-ease),
-    background-color 0.25s var(--sb-ease);
 }
 
-.settings-bento-stage .sb-tile:hover {
-  border-color: var(--sb-line-strong);
-}
-
+/* 滚动容器自身持有不透明底色 + local 点阵，点阵随 GPU 纹理一起平移，滚动期间零重绘合成 */
 .settings-bento-stage .settings-scroller {
+  background-color: var(--sb-stage-bg);
+  background-image: radial-gradient(var(--sb-dots) 1px, transparent 1px);
+  background-size: 18px 18px;
+  background-attachment: local;
   contain: layout paint;
-  will-change: scroll-position;
 }
 
 /* 凹槽子卡（用于面板内部的 2 列/2x2 分块） */
@@ -211,22 +204,21 @@ html[data-app-theme="macaron"] .settings-bento-stage .sb-sticker {
   transform: translateX(13px);
 }
 
-/* 3D 机械键帽（快捷键录制槽） */
+/* 3D 机械键帽（快捷键录制槽）：用纯边框厚度替代多层模糊阴影，避免 45+ 枚键帽滚动光栅化掉帧 */
 .settings-bento-stage .sb-keycap-slot {
   height: 36px;
   padding: 0 10px;
-  border-radius: 12px;
+  border-radius: 11px;
   background: var(--sb-well);
-  box-shadow: inset 0 1.5px 4px rgba(15, 23, 42, 0.06);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
   cursor: pointer;
-  border: 1.5px solid transparent;
+  border: 1px solid var(--sb-line);
   transition:
-    border-color 0.2s,
-    background-color 0.2s;
+    border-color 0.16s,
+    background-color 0.16s;
 }
 
 .settings-bento-stage .sb-keycap-slot:hover {
@@ -244,26 +236,20 @@ html[data-app-theme="macaron"] .settings-bento-stage .sb-sticker {
   height: 24px;
   padding: 0 6px;
   border-radius: 7px;
-  background: linear-gradient(180deg, #ffffff 0%, #f1f0ec 100%);
+  background: var(--sb-card);
   color: var(--sb-ink);
-  border: 1px solid rgba(20, 21, 24, 0.12);
-  box-shadow:
-    0 2.5px 0 #d1cfc7,
-    0 4px 8px -3px rgba(20, 21, 24, 0.18),
-    inset 0 1px 0 #ffffff;
+  border: 1px solid var(--sb-line-strong);
+  border-bottom-width: 2.5px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
   display: inline-grid;
   place-items: center;
-  transition:
-    transform 0.12s,
-    box-shadow 0.12s;
+  transition: transform 0.1s;
 }
 
 .settings-bento-stage .sb-keycap-slot:active .sb-mech-key {
-  transform: translateY(2px);
-  box-shadow: 0 0.5px 0 #d1cfc7;
+  transform: translateY(1.5px);
 }
 
 /* 圆角模型 / 渠道触感芯片（抬升在凹槽底板上，确保边界清晰可辨） */

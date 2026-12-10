@@ -1,14 +1,36 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { useNotes } from "../../context/NotesContext";
+import { createEagerLazy } from "../../utils/eagerLazy";
 /*
  * 两个编辑器内核各自 lazy：Cherry 与 Milkdown 是两套完全独立的重依赖，
  * 以前都静态 import，用户常态只用一种内核，却要把两套都下载解析执行
  * （NotesTool 单 chunk 一度 6MB）。拆开后首进笔记只加载当前内核那一半，
  * 切内核时才异步取另一半。
  */
-const CherryMarkdownEditor = lazy(() => import("./CherryMarkdownEditor"));
-const MilkdownMarkdownEditor = lazy(() => import("./MilkdownMarkdownEditor"));
+const CherryMarkdownEditor = createEagerLazy(
+  () => import("./CherryMarkdownEditor"),
+  "CherryMarkdownEditor",
+);
+const MilkdownMarkdownEditor = createEagerLazy(
+  () => import("./MilkdownMarkdownEditor"),
+  "MilkdownMarkdownEditor",
+);
+
+/** 供路由预加载中心联动预取当前笔记内核，保证进入笔记页零空白 */
+export function preloadNotesEditorKernel(): Promise<void> {
+  const mode = getEditorMode();
+  return mode === "milkdown"
+    ? MilkdownMarkdownEditor.preload()
+    : CherryMarkdownEditor.preload();
+}
+
+export function isNotesEditorKernelLoaded(): boolean {
+  const mode = getEditorMode();
+  return mode === "milkdown"
+    ? MilkdownMarkdownEditor.isLoaded()
+    : CherryMarkdownEditor.isLoaded();
+}
 import {
   getEditorMode,
   setEditorMode,

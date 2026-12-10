@@ -41,13 +41,12 @@ const MIN_SPLASH_MS = 3100
 let engineReady = false
 let leaveTimer: number | undefined
 /*
- * 本次会话已经跑过启动页。
+ * 记录当前渲染上下文已播过启动页：
  *
- * 主窗口是常驻复用的（托盘点一下是 hide/show，不是新进程），React 组件树也不会重新挂载，
- * 所以正常情况下不需要这个标记。但主进程在窗口被销毁（Dock 图标唤起路径、崩溃恢复）
- * 时会重建窗口、重新加载渲染层 —— 那是同一次运行，再去播一遍「自检六个模块」是假的。
- * 用 sessionStorage 区分「同一次运行」与「重新启动应用」：后者 sessionStorage 自然清空。
- * 读取侧在 main.tsx 入口同步执行（要赶在首帧之前摘掉遮罩），这里只负责写。
+ * - 同窗口刷新（Cmd+R / Ctrl+R 或 Web 版刷新）由 sessionStorage 拦住，index.html 首帧前同步读取；
+ * - 同 Electron 进程下窗口被销毁重建（崩溃恢复等）会开启全新 BrowserWindow（sessionStorage 为空），
+ *   这部分由主进程 initialMainWindowLaunched 附带 ?noSplash=1 兜底。
+ * 只有彻底退出应用再重新启动进程时，两者都会重置，启动动画才会再次播放。
  */
 function rememberSplashShown(): void {
   try {

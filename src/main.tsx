@@ -38,23 +38,13 @@ const params = new URLSearchParams(location.search)
 const isCaptureMode = params.has('capture')
 const isScratchMode = params.has('scratch')
 /*
- * 独立工具窗（?tool=xxx）与「本次运行已经播过启动页」的情况，都直接摘掉遮罩。
- *
- * index.html 的内联脚本只能看见 URL，看不见「这次是第几次加载」；sessionStorage
- * 是同一运行期共享的，所以那条判断放在这里补一刀。必须同步执行且在首帧之前：
- * 遮罩节点此时还在，直接移除不会闪出一帧加载页。
+ * index.html 内联脚本已在首帧前按 URL 参数（?noSplash=1 / ?tool= / 小窗）和
+ * sessionStorage 挂好 data-no-splash="1" 并跳过动画；这里把隐藏着的占位节点从 DOM 摘掉，
+ * 避免常驻无用节点。
  */
-const isToolWindow = params.has('tool')
-function removeSplashIfPresent() {
+if (document.documentElement.dataset.noSplash === '1') {
+  window.__DN_SPLASH__?.stop()
   document.getElementById('app-splash')?.remove()
-}
-if (isToolWindow) removeSplashIfPresent()
-else {
-  try {
-    if (sessionStorage.getItem('dn-splash-shown') === '1') removeSplashIfPresent()
-  } catch {
-    /* 存储不可用时照常播放启动页 */
-  }
 }
 const isClipboardMode = params.has('clipboard')
 

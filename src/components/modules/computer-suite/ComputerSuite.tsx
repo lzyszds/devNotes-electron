@@ -1,7 +1,9 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { computerSuiteTools, type ComputerSuiteToolId } from '../../../types'
 import DevToolboxLoader from '../../ui/DevToolboxLoader'
 import ToolIcon from '../../ui/ToolIcon'
+import { createEagerLazy, type EagerLazyComponent } from '../../../utils/eagerLazy'
+import { playRouteReveal } from '../../../utils/focusPull'
 
 /*
  * 电脑配置大模块的主画布容器。
@@ -14,18 +16,29 @@ import ToolIcon from '../../ui/ToolIcon'
  * 隐藏而不是卸载（网速历史、进程扫描结果、探测任务进度都不丢）。
  * 子工具页都已按 isActive 驱动自己的后台轮询，隐藏即暂停。
  */
-const SystemInspectorTool = lazy(() => import('../../tools/SystemInspectorTool'))
-const DeveloperEnvironmentTool = lazy(() => import('../../tools/DeveloperEnvironmentTool'))
-const SpeedTestTool = lazy(() => import('../../tools/SpeedTestTool'))
-const NetProbeTool = lazy(() => import('../../tools/NetProbeTool'))
-const PortKillerTool = lazy(() => import('../../tools/PortKillerTool'))
+const SystemInspectorTool = createEagerLazy(() => import('../../tools/SystemInspectorTool'), 'SystemInspectorTool')
+const DeveloperEnvironmentTool = createEagerLazy(() => import('../../tools/DeveloperEnvironmentTool'), 'DeveloperEnvironmentTool')
+const SpeedTestTool = createEagerLazy(() => import('../../tools/SpeedTestTool'), 'SpeedTestTool')
+const NetProbeTool = createEagerLazy(() => import('../../tools/NetProbeTool'), 'NetProbeTool')
+const PortKillerTool = createEagerLazy(() => import('../../tools/PortKillerTool'), 'PortKillerTool')
 
-const subToolComponents: Record<ComputerSuiteToolId, React.ComponentType<any>> = {
+const subToolComponents: Record<ComputerSuiteToolId, EagerLazyComponent<any>> = {
   'sys-inspector': SystemInspectorTool,
   'dev-environment': DeveloperEnvironmentTool,
   'speed-test': SpeedTestTool,
   'net-probe': NetProbeTool,
   'port-killer': PortKillerTool,
+}
+
+/** 供路由预加载中心联动预取当前子工具，保证进入电脑配置零空白 */
+export function preloadComputerSuiteSub(id: ComputerSuiteToolId = 'sys-inspector'): Promise<void> {
+  const target = subToolComponents[id] ?? SystemInspectorTool
+  return target.preload()
+}
+
+export function isComputerSuiteSubLoaded(id: ComputerSuiteToolId = 'sys-inspector'): boolean {
+  const target = subToolComponents[id] ?? SystemInspectorTool
+  return target.isLoaded()
 }
 
 function SubToolLoading() {
@@ -54,12 +67,43 @@ export default function ComputerSuite({ subTool, onSelect, isActive = true }: Co
    */
   const visitedRef = useRef<Set<ComputerSuiteToolId>>(new Set([subTool]))
   const [visited, setVisited] = useState<ComputerSuiteToolId[]>([subTool])
+  const contentRef = useRef<HTMLDivElement>(null)
+  const prevSubToolRef = useRef<ComputerSuiteToolId>(subTool)
+  const switchSeqRef = useRef(0)
 
   useEffect(() => {
     if (visitedRef.current.has(subTool)) return
     visitedRef.current.add(subTool)
     setVisited((prev) => (prev.includes(subTool) ? prev : [...prev, subTool]))
   }, [subTool])
+
+  useLayoutEffect(() => {
+    if (prevSubToolRef.current === subTool) return
+    prevSubToolRef.current = subTool
+    if (isActive) {
+      playRouteReveal(contentRef.current, { duration: 110, startOpacity: 0.45 })
+    }
+  }, [subTool, isActive])
+
+  const handleSelectSub = useCallback(
+    (id: ComputerSuiteToolId) => {
+      const target = subToolComponents[id]
+      if (!target || target.isLoaded()) {
+        onSelect(id)
+        return
+      }
+      const seq = ++switchSeqRef.current
+      void target
+        .preload()
+        .then(() => {
+          if (switchSeqRef.current === seq) onSelect(id)
+        })
+        .catch(() => {
+          if (switchSeqRef.current === seq) onSelect(id)
+        })
+    },
+    [onSelect],
+  )
 
   // 内容主画布同上（见 ToolPage）：去掉整屏毛玻璃，用实底暖白，省 GPU 离屏纹理
   return (
@@ -86,7 +130,9 @@ export default function ComputerSuite({ subTool, onSelect, isActive = true }: Co
                     aria-selected={isActive}
                     aria-label={tool.name}
                     title={tool.name}
-                    onClick={() => onSelect(tool.id as ComputerSuiteToolId)}
+                    onClick={() => handleSelectSub(tool.id as ComputerSuiteToolId)}
+                    onMouseEnter={() => void preloadComputerSuiteSub(tool.id as ComputerSuiteToolId).catch(() => {})}
+                    onPointerDown={() => void preloadComputerSuiteSub(tool.id as ComputerSuiteToolId).catch(() => {})}
                     className={`grid h-7 w-7 place-items-center rounded-full transition-colors ${
                       isActive
                         ? 'bg-white text-cobalt shadow-[0_1px_2px_rgba(17,21,28,0.1),inset_0_0_0_1px_rgba(255,255,255,0.8)]'
@@ -102,11 +148,11 @@ export default function ComputerSuite({ subTool, onSelect, isActive = true }: Co
         </div>
 
       {/* 顶部 40px 留给胶囊条，各子工具从 46px 起排，滚到头也不会钻到胶囊底下 */}
-      <div className="relative min-h-0 flex-1 pt-[46px]">
+      <div ref={contentRef} className="relative min-h-0 flex-1 pt-[46px]">
         {computerSuiteTools.map((tool) => {
           const id = tool.id as ComputerSuiteToolId
           const Sub = subToolComponents[id]
-          if (!Sub || !visited.includes(id)) return null
+          if (!Sub || (!visited.includes(id) && id !== subTool)) return null
           // 子工具真正「在用户眼前」= 模块激活 且 它是当前子工具；隐藏即暂停轮询
           const subActive = isActive && id === subTool
           return (

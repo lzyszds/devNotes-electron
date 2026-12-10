@@ -9,10 +9,7 @@
  *   形成环形依赖。
  *
  * 侧效应只允许发生在 click 回调里 —— 构建菜单本身不触发任何 IPC / 网络 / 落盘。
- * 唯一在构建期调用的外部函数是 clipboard.writeText（复制终端命令），包在 try 里，
- * 失败时主进程日志会记一笔，菜单不会因此报错。
  */
-import { clipboard } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
 import type {
   PolicyGroup,
@@ -147,16 +144,12 @@ function memberItems(
  * 生成代理相关托盘菜单项，由 main.ts 在 buildTrayMenuTemplate 里原位展开（...buildProxyTrayItems(...)）。
  *
  * 菜单结构：
- *   [标题行] 状态 / 速率（disabled，只读）
+ *   [标题行] 状态（点击进代理工作台）
+ *   [速率行] 实时上下行速率（running 时显示，disabled）
  *   开启/关闭代理               ← running 时 label 为「关闭代理」
+ *   增强模式（checkbox）        ← 紧跟开关代理下方，直接一级展示不折叠
  *   出站模式 ▸ 规则 / 全局 / 直连（radio）
- *   ——
- *   系统代理（checkbox，disabled 提示「由应用内控制」；实际状态来自 runtime.systemProxy）
- *   TUN 增强模式（checkbox）
- *   MITM 抓包（checkbox）
- *   复制终端代理命令
- *   ——
- *   策略组 ▸ 🚀 节点选择 ▸ 节点 radio …
+ *   策略组 ▸ 节点选择 ▸ 节点 radio …（running 时展开）
  */
 export function buildProxyTrayItems(options: BuildProxyTrayOptions): MenuItemConstructorOptions[] {
   const { deps, speed } = options
@@ -168,8 +161,8 @@ export function buildProxyTrayItems(options: BuildProxyTrayOptions): MenuItemCon
   const headerParts: string[] = [
     state.running ? `网络代理 · ${MODE_LABEL[state.routeMode]}` : '网络代理 · 已停止',
   ]
-  if (state.tunActive) headerParts.push('TUN')
-  else if (state.running && profile?.tun.enabled) headerParts.push('TUN 待生效')
+  if (state.tunActive) headerParts.push('增强模式')
+  else if (state.running && profile?.tun.enabled) headerParts.push('增强模式待生效')
   if (state.systemProxy) headerParts.push('系统代理')
 
   const items: MenuItemConstructorOptions[] = [
@@ -186,11 +179,22 @@ export function buildProxyTrayItems(options: BuildProxyTrayOptions): MenuItemCon
     items.push({ label: `错误：${state.error.slice(0, 80)}`, enabled: false })
   }
 
-  /* 2. 一键开关与出站模式 */
+  /* 2. 一键开关、TUN 增强模式与出站模式 */
   items.push({
     label: state.running ? '关闭代理' : '开启代理',
     enabled: !state.busy && (state.running || state.coreReady),
     click: () => fire(state.running ? deps.stop() : deps.start()),
+  })
+
+  items.push({
+    label: '增强模式',
+    type: 'checkbox',
+    checked: Boolean(state.tunActive || profile?.tun.enabled),
+    enabled: !state.busy,
+    click: () => {
+      const next = !(profile?.tun.enabled ?? state.tunActive)
+      fire(deps.setTunEnabled(next))
+    },
   })
 
   const makeMode = (mode: ProxyRouteMode): MenuItemConstructorOptions => ({
@@ -201,7 +205,7 @@ export function buildProxyTrayItems(options: BuildProxyTrayOptions): MenuItemCon
   })
   items.push({ label: '出站模式', submenu: [makeMode('rule'), makeMode('global'), makeMode('direct')] })
 
-  /* 3. 运行中才展开策略组与接管开关，未运行时不铺一排灰掉的无效菜单项 */
+  /* 3. 运行中才展开策略组，未运行时不铺一排灰掉的无效菜单项 */
   if (state.running) {
     const selectors = (profile?.policyGroups ?? []).filter((group) => group.type === 'selector')
     if (selectors.length > 0) {
@@ -222,52 +226,6 @@ export function buildProxyTrayItems(options: BuildProxyTrayOptions): MenuItemCon
       })
       items.push({ label: '策略组', submenu: groupItems })
     }
-
-    items.push({
-      label: '接管与工具',
-      submenu: [
-        {
-          label: '系统代理',
-          type: 'checkbox',
-          checked: state.systemProxy,
-          enabled: false,
-        },
-        {
-          label: 'TUN 增强模式',
-          type: 'checkbox',
-          checked: Boolean(state.tunActive || profile?.tun.enabled),
-          enabled: !state.busy,
-          click: () => {
-            const next = !(profile?.tun.enabled ?? state.tunActive)
-            fire(deps.setTunEnabled(next))
-          },
-        },
-        {
-          label: 'MITM 抓包',
-          type: 'checkbox',
-          checked: Boolean(state.mitmActive || profile?.mitm.enabled),
-          enabled: !state.busy,
-          click: () => {
-            const next = !(profile?.mitm.enabled ?? state.mitmActive)
-            fire(deps.setMitmEnabled(next))
-          },
-        },
-        { type: 'separator' },
-        {
-          label: '复制终端代理命令',
-          click: () => {
-            const handled = deps.copyTerminalCommand(state.localPort)
-            if (handled === false) return
-            try {
-              clipboard.writeText(terminalCommand(state.localPort))
-              options.onMenuDirty?.()
-            } catch {
-              /* 剪贴板被占用时静默，下一次点击会再试 */
-            }
-          },
-        },
-      ],
-    })
   }
 
   return items

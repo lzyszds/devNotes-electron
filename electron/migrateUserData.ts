@@ -55,6 +55,12 @@ export function migrateUserDataIfNeeded(): void {
 
     fs.mkdirSync(currentDir, { recursive: true })
     fs.copyFileSync(source, currentConfig)
+    // 连同本机加密密钥一并迁移，避免新目录解不开钥匙串里的旧同步口令密文
+    const sourceMachineKey = path.join(path.dirname(source), 'sync-machine.key')
+    const targetMachineKey = path.join(currentDir, 'sync-machine.key')
+    if (fs.existsSync(sourceMachineKey) && !fs.existsSync(targetMachineKey)) {
+      fs.copyFileSync(sourceMachineKey, targetMachineKey)
+    }
     console.log(`[migrate] 已从 ${source} 迁移配置到 ${currentConfig}`)
   } catch (error) {
     // 迁移失败不能挡住应用启动,旧文件也还在

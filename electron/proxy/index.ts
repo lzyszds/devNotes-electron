@@ -19,7 +19,7 @@ import * as mitm from './mitm'
 import * as storeApi from './store'
 import { createTunManager } from './tun'
 import { parseLinks, parseSubscription, parseSubscriptionUserinfo, toShareUri } from './parser'
-import { resolveOutboundTag, testRule as runRuleTest } from './configBuilder'
+import { resolveOutboundTag, SB_REJECT, testRule as runRuleTest } from './configBuilder'
 import type {
   LatencyResult,
   MitmConfig,
@@ -259,6 +259,7 @@ function nodeRegionOf(node: ProxyNode): string {
 }
 
 const SURGE_LAYOUT_MIGRATED_KEY = 'proxy-surge-layout-v2'
+const RULESET_V2_MIGRATED_KEY = 'proxy-ruleset-v2-migrated'
 const LEGACY_REGION_GROUP_IDS = new Set(['grp-hk', 'grp-jp', 'grp-sg', 'grp-tw', 'grp-us'])
 
 /**
@@ -350,6 +351,27 @@ function syncGroupMembers(store: Store): void {
       patch.customRules = structuredClone(storeApi.DEFAULT_CUSTOM_RULES)
     }
     store.set(SURGE_LAYOUT_MIGRATED_KEY, true)
+  }
+
+  /*
+   * 规则集升级迁移（一次性）：
+   * 把旧版默认零散的 22 条手写域名（id 以 def- 开头）升级为基于标准 .srs 规则集的分流，
+   * 同时补齐缺失的内置规则集。用户自己新增的任何自定义规则和规则集一律原样保留在前面。
+   */
+  if (!store.get(RULESET_V2_MIGRATED_KEY)) {
+    const existingRuleSetTags = new Set(profile.ruleSets.map((item) => item.tag))
+    const mergedRuleSets = [
+      ...profile.ruleSets,
+      ...storeApi.DEFAULT_RULESETS.filter((item) => !existingRuleSetTags.has(item.tag)).map((item) => structuredClone(item)),
+    ]
+    const currentRules = patch.customRules ?? profile.customRules
+    const userAddedRules = currentRules.filter((rule) => !rule.id.startsWith('def-'))
+    const hasNewDefaults = currentRules.some((rule) => rule.id.startsWith('def-rs-'))
+    patch.ruleSets = mergedRuleSets
+    if (!hasNewDefaults) {
+      patch.customRules = [...userAddedRules, ...structuredClone(storeApi.DEFAULT_CUSTOM_RULES)]
+    }
+    store.set(RULESET_V2_MIGRATED_KEY, true)
   }
   storeApi.updateProfile(store, profile.id, patch)
 }
@@ -563,17 +585,23 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
   ipcMain.handle('proxy:select-node', wrap(async (groupTag: string, nodeTag: string) => {
     // 无论代理是否运行，先把选中项写进当前配置档的策略组（未开启时即预选，启动内核后自动按此落地）
     const profile = storeApi.activeProfile(store)
+    const prevSelected = profile?.policyGroups.find((group) => group.tag === groupTag)?.selected
     if (profile) {
       const policyGroups = profile.policyGroups.map((group) =>
         group.tag === groupTag ? { ...group, selected: nodeTag } : group,
       )
       storeApi.updateProfile(store, profile.id, { policyGroups })
     }
-    // 仅在代理运行中才调用 Clash API 热切换，未运行时不必报错拦住用户
+    // 仅在代理运行中才同步到内核：涉及 REJECT 切换时必须重载重编 action: 'reject'，普通节点走热切
     if (core.isProxyRunning()) {
-      // DIRECT / REJECT 在 sing-box 配置中编译为小写的 direct / reject
-      const ok = await clashApi.selectProxy(groupTag, resolveOutboundTag(nodeTag))
-      if (!ok) throw new Error('热切换节点失败：Clash API 暂不可用')
+      const prevTarget = prevSelected ? resolveOutboundTag(prevSelected) : ''
+      const nextTarget = resolveOutboundTag(nodeTag)
+      if (prevTarget === SB_REJECT || nextTarget === SB_REJECT) {
+        await core.reloadCore(store)
+      } else {
+        const ok = await clashApi.selectProxy(groupTag, nextTarget)
+        if (!ok) throw new Error('热切换节点失败：Clash API 暂不可用')
+      }
     }
     // 仅当切换主组里的真实节点时更新全局 activeNodeTag，避免切业务组/直连污染主节点显示
     const tag = nodeTag.startsWith('node-') ? nodeTag.slice(5) : ''

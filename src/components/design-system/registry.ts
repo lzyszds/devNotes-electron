@@ -870,6 +870,26 @@ export const DS_COMPONENTS: DsComponent[] = [
     source: 'src/components/ui/FileTransferCard.tsx',
     firstChoice: '传输中',
   },
+  {
+    key: 'shared-toolbar-tooltip',
+    name: 'SharedToolbarTooltip',
+    group: 'tactile',
+    importPath: '@/components/ui  ·  SharedToolbarTooltip',
+    summary: '工具栏丝滑跟随共享提示：单气泡沿横轴弹簧滑移跟随当前悬停按钮，展示说明与快捷键，扫过相邻按钮零闪烁。',
+    variants: ['上方跟随', '下方跟随', '快捷键提示'],
+    source: 'src/components/ui/SharedToolbarTooltip.tsx',
+    firstChoice: '上方跟随',
+  },
+  {
+    key: 'floating-password-input',
+    name: 'FloatingPasswordInput',
+    group: 'tactile',
+    importPath: '@/components/ui  ·  FloatingPasswordInput',
+    summary: '浮动标签 + SVG 密码显隐输入框：聚焦或有值时标签弹簧上浮缩微，右侧手绘 SVG 眼睛斜线带描边收放动效。',
+    variants: ['密文', '明文', '错误态'],
+    source: 'src/components/ui/FloatingPasswordInput.tsx',
+    firstChoice: '密文',
+  },
 ]
 
 

@@ -1,5 +1,5 @@
 import { platform } from './platform'
-import { startTransition, useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useUiPrefsStore } from './store/uiPrefsStore'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import DashboardLayout from './components/layout/DashboardLayout'
@@ -19,6 +19,7 @@ import { requestJsonToolboxMode } from './utils/jsonToolboxBus'
 import { recordEvent } from './utils/usageJournal'
 import { setAppSplashProgress } from './utils/splash'
 import { applyAppTheme } from './utils/appTheme'
+import { isRouteReady, preloadRoute } from './utils/routePreload'
 
 /* 统计页只有从侧栏切过去才用得到，首屏不预载它的图表依赖 */
 
@@ -67,7 +68,9 @@ function App() {
     }
   }, [activeTabId])
 
-  const openToolRef = useRef<(toolId: string) => void>(() => {})
+  const openToolRef = useRef<(toolId: string, onCommitted?: () => void) => void>(() => {})
+  // 递增导航序号：连点多个冷路由时只提交最后一次请求，避免旧 Promise 晚到反写覆盖
+  const navSeqRef = useRef(0)
   useEffect(() => {
     const api = platform.native
     if (!api?.onToolOpenRequest) return
@@ -114,7 +117,7 @@ function App() {
     return off
   }, [])
 
-  const openTool = (toolId: string) => {
+  const openTool = (toolId: string, onCommitted?: () => void) => {
     dlog('[app] 切页 →', toolId)
     // 旧 json 三件套的 id 解析成工具箱子模式：快捷键、⌘K、旧数据里的深链接都还能用
     const aliasMode = jsonToolboxAliases[toolId]
@@ -127,20 +130,29 @@ function App() {
       toolId = computerSuiteId
     }
 
-    tallyTool(toolId)
-    // 操作流水：记一笔「打开了某模块」，与画布内的点击动作一起构成完整使用轨迹
-    recordEvent(toolId, 'open')
-    /*
-     * 路由切换必须走 transition。
-     *
-     * 目标页是 lazy 的：冷缓存（第一次进这个模块）时它会在渲染中挂起。
-     * 普通更新下 React 会立刻提交新树、把 Suspense 的占位（白底）铺上来，
-     * 这就是「第一次切过去先白一下」。放进 startTransition 后，React 在
-     * chunk 加载期间保留当前这一页，加载完成才整屏换过去，中间没有空白帧。
-     */
-    startTransition(() => {
+    const seq = ++navSeqRef.current
+    const commitNavigation = () => {
+      if (navSeqRef.current !== seq) return
+      tallyTool(toolId)
+      // 操作流水：记一笔「打开了某模块」，与画布内的点击动作一起构成完整使用轨迹
+      recordEvent(toolId, 'open')
       setActiveTabId(toolId)
-    })
+      onCommitted?.()
+    }
+
+    /*
+     * 先就绪、再原子切页：
+     * - 目标路由（含其嵌套默认子模块）已解析进 EagerLazy 缓存时，0ms 同步提交，
+     *   当帧直接渲染真实 DOM 并触发统一的焦散对焦转场；
+     * - 首次冷加载尚未预取完成时，保持当前页面与侧栏完整可见（零空白帧），
+     *   await preloadRoute 完成后再同帧原子切过去。
+     */
+    if (isRouteReady(toolId)) {
+      commitNavigation()
+      return
+    }
+
+    void preloadRoute(toolId).then(commitNavigation)
   }
 
   openToolRef.current = openTool
@@ -152,9 +164,7 @@ function App() {
   }
 
   const navigateToNotes = () => {
-    startTransition(() => {
-      setActiveTabId('markdown-notes')
-    })
+    openTool('markdown-notes')
   }
 
   return (

@@ -1,5 +1,5 @@
 import { platform } from '../../platform'
-import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, startTransition, forwardRef, lazy, Suspense } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback, forwardRef, Suspense } from "react";
 import type { ComponentType } from "react";
 import {
   PanelLeft,
@@ -35,46 +35,20 @@ import NotesSidebar from "../modules/markdown-notes/NotesSidebar";
 import SnippetsSidebar from "../modules/snippets/SnippetsSidebar";
 import AiChatSidebar from "../modules/ai-chat/AiChatSidebar";
 import ToolPage, { prefetchToolChunk } from "../../pages/ToolPage";
-/*
- * 一级大模块全部改 lazy：代理面板（framer-motion 等）、电脑配置、行情看板
- * （@tanstack/react-table、marked）、工作区概览都是「点进去才用」的，静态 import
- * 会把它们的依赖一起塞进首屏包并立刻解析执行。改成 lazy 后首屏只认路由，
- * 真正切过去那一刻才去取各自 chunk。
- *
- * 注意：这些模块都有 visited 门槛（首次进入才挂载），lazy 首次渲染会短暂落到
- * Suspense fallback —— fallback 用与内容区同色的纯白，不产生视觉跳变（同 ToolPage）。
- */
-const loadProxyPanel = () => import("../settings/ProxyPanel");
-const loadComputerSuite = () => import("../modules/computer-suite/ComputerSuite");
-const loadMarketBoard = () => import("../modules/market-board/MarketBoard");
-const loadWorkspaceOverview = () => import("../modules/workspace/WorkspaceOverview");
-// 设计系统展示页：只读的组件样板间，同样只在点进去那一刻才取 chunk
-const loadDesignSystemLab = () => import("../design-system/DesignSystemLab");
+import {
+  ProxyPanelLazy as ProxyPanel,
+  ComputerSuiteLazy as ComputerSuite,
+  MarketBoardLazy as MarketBoard,
+  WorkspaceOverviewLazy as WorkspaceOverview,
+  DesignSystemLabLazy as DesignSystemLab,
+  SettingsModalLazy as SettingsModal,
+  preloadRoute,
+} from "../../utils/routePreload";
+import { playRouteReveal } from "../../utils/focusPull";
 
-const ProxyPanel = lazy(loadProxyPanel);
-const ComputerSuite = lazy(loadComputerSuite);
-const MarketBoard = lazy(loadMarketBoard);
-const WorkspaceOverview = lazy(loadWorkspaceOverview);
-const DesignSystemLab = lazy(loadDesignSystemLab);
-
-/*
- * 路由 → lazy chunk 加载器（只收「大模块」，小工具在 ToolPage 的 toolLoaders 里）。
- * 单独留引用是为了 hover/focus 时能主动把 chunk 拉回来：这些模块（行情看板
- * 的表格库、代理面板的 framer-motion）体积最大，冷缓存首次进入时最容易在
- * Suspense 上停一下。预取过一次后，切页前 chunk 基本已经落进模块缓存。
- */
-const moduleChunkLoaders: Record<string, () => Promise<unknown>> = {
-  "network-proxy": loadProxyPanel,
-  [computerSuiteId]: loadComputerSuite,
-  "market-board": loadMarketBoard,
-  overview: loadWorkspaceOverview,
-  "design-system": loadDesignSystemLab,
-};
-
-/** 左栏入口的预取入口：大模块与普通工具各走各的映射，未知 id 静默忽略 */
+/** 左栏与快捷入口的统一预取入口（支持 EagerLazy 同步直出） */
 function prefetchRouteChunk(id: string): void {
-  prefetchToolChunk(id);
-  void moduleChunkLoaders[id]?.().catch(() => {});
+  void preloadRoute(id);
 }
 import {
   ResizableHandle,
@@ -121,9 +95,6 @@ import { useAppReminderRunner } from "../../hooks/useAppReminderRunner";
 import { copyText } from "../../utils/clipboard";
 import { matchQuickCalculator } from "../../utils/cmdCalculator";
 import { useUiPrefsStore } from "../../store/uiPrefsStore";
-
-/* 设置弹窗本体（连带全部设置面板）改 lazy：只有真正打开设置那一刻才需要它 */
-const SettingsModal = lazy(() => import("../modals/SettingsModal"));
 
 /**
  * 大模块 lazy chunk 的加载占位。
@@ -306,7 +277,7 @@ const RAIL_ITEMS: RailItem[] = [
 
 interface DashboardLayoutProps {
   activeTabId: string;
-  onOpenTool: (id: string) => void;
+  onOpenTool: (id: string, onCommitted?: () => void) => void;
   /** 只计账不导航（草稿纸开独立小窗这类「用了但不切页」的调用） */
   onTallyTool?: (id: string) => void;
 }
@@ -346,25 +317,15 @@ export default function DashboardLayout({
   const previousRouteRef = useRef(activeTabId);
 
   /*
-   * 用 useLayoutEffect 在首帧 paint 之前就启动 Web Animation：
-   * 若放在 useEffect 里，浏览器会先把新路由以 opacity:1/scale(1) 画一帧，
-   * 下一帧动画才把画布打回 opacity:0 再淡入，肉眼会看到一次闪烁。
+   * 用 useLayoutEffect 在首帧 paint 之前启动极速轻显影（Crisp Micro-Fade）：
+   * 路由提交前模块已由 preloadRoute 同步就绪，首帧 DOM 即为完整新页面，
+   * 无论是首次打开还是二次切回，均以 130ms opacity(0.35 -> 1) 利落显影。
    */
   useLayoutEffect(() => {
     if (previousRouteRef.current === activeTabId) return;
     previousRouteRef.current = activeTabId;
 
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    routeCanvasRef.current?.animate(
-      [
-        { opacity: 0, transform: "translateY(2px) scale(0.99)" },
-        { opacity: 1, transform: "translateY(0) scale(1)" },
-      ],
-      {
-        duration: 200,
-        easing: "cubic-bezier(0.16, 1, 0.5, 1)",
-      },
-    );
+    playRouteReveal(routeCanvasRef.current);
   }, [activeTabId]);
   /* 定时任务 / 日历到点提醒：挂在壳层，离开日历页也不哑火 */
   useAppReminderRunner(showToast);
@@ -397,10 +358,7 @@ export default function DashboardLayout({
       prevSidebarBeforeSettingsRef.current = isSidebarOpen;
     }
     setSettingsSection(section);
-    onOpenTool("settings");
-    startTransition(() => {
-      setIsSidebarOpen(false);
-    });
+    onOpenTool("settings", () => setIsSidebarOpen(false));
   };
 
   const closeSettings = useCallback(() => {
@@ -408,12 +366,11 @@ export default function DashboardLayout({
       prevTabBeforeSettingsRef.current && prevTabBeforeSettingsRef.current !== "settings"
         ? prevTabBeforeSettingsRef.current
         : "overview";
-    onOpenTool(target);
-    if (prevSidebarBeforeSettingsRef.current) {
-      startTransition(() => {
+    onOpenTool(target, () => {
+      if (prevSidebarBeforeSettingsRef.current) {
         setIsSidebarOpen(true);
-      });
-    }
+      }
+    });
   }, [onOpenTool]);
 
   useEffect(() => {
@@ -541,15 +498,11 @@ export default function DashboardLayout({
 
   // 路由点击（不动侧栏）：keepSidebar 的页面再点一次不做任何事，
   // 开关侧栏只走顶栏按钮 / ⌘B，路由点击不背「开关」职责。
-  // setIsSidebarOpen 必须与 App.openTool 里的 setActiveTabId 一样放进 startTransition：
-  // 否则同步更新会抢在 lazy 路由 transition 提交之前先把旧页面的双栏收起，造成一次明显的收缩闪烁。
+  // 侧栏展开/收起放在 onOpenTool 的 onCommitted 回调里，确保与新路由同帧原子提交，无收缩闪烁。
   const handleSelectRoute = useCallback(
     (item: Extract<RailItem, { kind: "route" }>) => {
       if (activeRouteId === item.id && item.keepSidebar) return;
-      onOpenTool(item.id);
-      startTransition(() => {
-        setIsSidebarOpen(item.keepSidebar);
-      });
+      onOpenTool(item.id, () => setIsSidebarOpen(item.keepSidebar));
     },
     [activeRouteId, onOpenTool],
   );
@@ -562,7 +515,7 @@ export default function DashboardLayout({
       active: boolean;
       onClick: () => void;
       onContextMenu?: React.MouseEventHandler<HTMLButtonElement>;
-      /** 悬停/聚焦时预取目标工具 chunk（按需预取，见 ToolPage.prefetchToolChunk） */
+      /** 悬停/聚焦/按下时预取目标工具 chunk（按需预取，见 routePreload） */
       onPrefetch?: () => void;
       children: React.ReactNode;
     }
@@ -574,6 +527,7 @@ export default function DashboardLayout({
       onContextMenu={onContextMenu}
       onMouseEnter={onPrefetch}
       onFocus={onPrefetch}
+      onPointerDown={onPrefetch}
       aria-label={label}
       className={`relative w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs transition-colors cursor-pointer ${active
         ? "bg-white text-ink font-semibold shadow-[0_1px_2px_rgba(17,21,28,0.08)]"
@@ -740,10 +694,7 @@ export default function DashboardLayout({
         void platform.native.scratchOpen();
         return;
       }
-      onOpenTool(toolId);
-      startTransition(() => {
-        setIsSidebarOpen(true);
-      });
+      onOpenTool(toolId, () => setIsSidebarOpen(true));
     },
     [onOpenTool, onTallyTool],
   );
@@ -762,9 +713,7 @@ export default function DashboardLayout({
   const openRouteMenu = (route: RouteMenuId, e: React.MouseEvent) => {
     e.preventDefault();
     const goto = (id: string) => {
-      onOpenTool(id);
-      // 无外层侧栏的独立页收起侧栏，其余导航进来展开；放进 startTransition 与路由同帧提交
-      startTransition(() => {
+      onOpenTool(id, () => {
         setIsSidebarOpen(
           id !== "overview" &&
             id !== "sys-suite" &&
@@ -898,10 +847,7 @@ export default function DashboardLayout({
         (lastActiveToolId && tools.some((t) => t.id === lastActiveToolId))
         ? lastActiveToolId
         : openedToolTabs[0] || "json-toolbox";
-    onOpenTool(target);
-    startTransition(() => {
-      setIsSidebarOpen(true);
-    });
+    onOpenTool(target, () => setIsSidebarOpen(true));
   };
 
   // 普通小工具分类筛选与搜索
@@ -1059,11 +1005,8 @@ export default function DashboardLayout({
   const cmdItems = useMemo<CmdItem[]>(() => {
     const q = cmdSearch.trim().toLowerCase();
     const openTool = (id: string) => {
-      // ⌘K 选中后会立刻关面板、切页；这里先把目标 chunk 拉起来，和切页并行
-      prefetchRouteChunk(id);
-      onOpenTool(id);
       setIsCmdOpen(false);
-      startTransition(() => {
+      onOpenTool(id, () => {
         setIsSidebarOpen(
           id !== "overview" &&
             id !== "sys-suite" &&
@@ -1305,10 +1248,7 @@ export default function DashboardLayout({
         // ⌘N 新建笔记：别的模块下先切回笔记页再创建（与快捷键说明「其他模块下会先切过去」一致）
         case "new-note": {
           if (!isMarkdownActive) {
-            onOpenTool("markdown-notes");
-            startTransition(() => {
-              setIsSidebarOpen(true);
-            });
+            onOpenTool("markdown-notes", () => setIsSidebarOpen(true));
           }
           handleCreateNote();
           return;
@@ -1586,6 +1526,8 @@ export default function DashboardLayout({
             <button
               type="button"
               onClick={() => openSettings("backup")}
+              onMouseEnter={() => prefetchRouteChunk("settings")}
+              onPointerDown={() => prefetchRouteChunk("settings")}
               className="relative w-7 h-7 grid place-items-center rounded-full text-ink-muted hover:text-ink hover:bg-white/70 transition-colors cursor-pointer"
               title="云端同步设置"
               aria-label="云端同步设置"
@@ -1596,6 +1538,8 @@ export default function DashboardLayout({
             <button
               type="button"
               onClick={() => openSettings("general")}
+              onMouseEnter={() => prefetchRouteChunk("settings")}
+              onPointerDown={() => prefetchRouteChunk("settings")}
               className="relative w-7 h-7 grid place-items-center rounded-full text-ink-muted hover:text-ink hover:bg-white/70 transition-colors cursor-pointer"
               title={isUpdateReady ? "新版本已就绪！点击设置立即安装" : "系统设置 (⌘,)"}
               aria-label="设置"
@@ -1638,6 +1582,11 @@ export default function DashboardLayout({
                       label={item.label}
                       active={isActive}
                       onClick={handleOpenToolCollection}
+                      onPrefetch={() =>
+                        prefetchRouteChunk(
+                          lastActiveToolId || openedToolTabs[0] || "json-toolbox",
+                        )
+                      }
                       onContextMenu={(e) => openRouteMenu("tool-collection", e)}
                     >
                       <Boxes className="w-5 h-5" />
@@ -1707,7 +1656,7 @@ export default function DashboardLayout({
                   display: isMarkdownActive ? "flex" : "none",
                 }}
               >
-                {notesSidebarVisited && (
+                {(notesSidebarVisited || isMarkdownActive) && (
                   <NotesSidebar
                     onCollapse={() => setIsSidebarOpen(false)}
                     isFolderTreeOpen={isFolderTreeOpen}
@@ -1723,7 +1672,7 @@ export default function DashboardLayout({
                   display: isAiChatActive ? "flex" : "none",
                 }}
               >
-                {aiSidebarVisited && <AiChatSidebar />}
+                {(aiSidebarVisited || isAiChatActive) && <AiChatSidebar />}
               </div>
 
               {/* 代码片段侧栏保活 */}
@@ -1733,7 +1682,7 @@ export default function DashboardLayout({
                   display: isSnippetsActive ? "flex" : "none",
                 }}
               >
-                {snippetsSidebarVisited && (
+                {(snippetsSidebarVisited || isSnippetsActive) && (
                   <SnippetsSidebar
                     onCollapse={() => setIsSidebarOpen(false)}
                     isFolderTreeOpen={isFolderTreeOpen}
@@ -1819,6 +1768,7 @@ export default function DashboardLayout({
                               onClick={() => onOpenTool(tool.id)}
                               onMouseEnter={() => prefetchToolChunk(tool.id)}
                               onFocus={() => prefetchToolChunk(tool.id)}
+                              onPointerDown={() => prefetchToolChunk(tool.id)}
                               className={`group relative px-2.5 py-2 rounded-lg transition-all cursor-pointer flex items-center gap-2.5 ${isSelected
                                 ? "bg-white shadow-[0_1px_3px_rgba(0,0,0,0.05),0_1px_1px_rgba(0,0,0,0.02)] ring-1 ring-black/[0.08]"
                                 : "bg-transparent hover:bg-black/[0.035] text-notion-ink"
@@ -1905,8 +1855,8 @@ export default function DashboardLayout({
                       <ToolPage toolId={activeTabId} />
                     </div>
 
-                    {/* 网络代理独立页面：首次进入才挂载，挂载后常驻保活 */}
-                    {proxyVisited && (
+                    {/* 网络代理独立页面：首次激活同帧即挂载，挂载后常驻保活 */}
+                    {(proxyVisited || isProxyActive) && (
                       <div
                         className="absolute inset-0 flex flex-col bg-white/45 "
                         style={{ display: isProxyActive ? "flex" : "none" }}
@@ -1919,9 +1869,8 @@ export default function DashboardLayout({
                       </div>
                     )}
 
-                    {/* 工作区概览：首屏。它就是一张普通的白瓷片，不套 cf-sheet —— 那层底部有一团偏左的靛蓝渐变…
-                    挂载后常驻保活，切回笔记再回来时滚动位置还在 */}
-                    {overviewVisited && (
+                    {/* 工作区概览：首屏。挂载后常驻保活，切回笔记再回来时滚动位置还在 */}
+                    {(overviewVisited || isOverviewActive) && (
                       <div
                         className="absolute inset-0 overflow-hidden bg-white/0"
                         style={{ display: isOverviewActive ? "block" : "none" }}
@@ -1932,8 +1881,8 @@ export default function DashboardLayout({
                       </div>
                     )}
 
-                    {/* 电脑配置大模块：首次进入才挂载（lazy），挂载后同样常驻保活 */}
-                    {suiteVisited && (
+                    {/* 电脑配置大模块：首次激活同帧即挂载，挂载后常驻保活 */}
+                    {(suiteVisited || isSysSuiteActive) && (
                       <div
                         className="absolute inset-0"
                         style={{ display: isSysSuiteActive ? "block" : "none" }}
@@ -1947,7 +1896,7 @@ export default function DashboardLayout({
                         </Suspense>
                       </div>
                     )}
-                    {marketBoardVisited && (
+                    {(marketBoardVisited || isMarketBoardActive) && (
                       <div
                         className="absolute inset-0"
                         style={{ display: isMarketBoardActive ? "block" : "none" }}
@@ -1958,8 +1907,8 @@ export default function DashboardLayout({
                       </div>
                     )}
 
-                    {/* 设计系统展示页：首次进入才挂载，挂载后常驻保活（组件状态与滚动位置不丢） */}
-                    {designSystemVisited && (
+                    {/* 设计系统展示页：首次激活同帧即挂载，挂载后常驻保活 */}
+                    {(designSystemVisited || isDesignSystemActive) && (
                       <div
                         className="absolute inset-0"
                         style={{ display: isDesignSystemActive ? "block" : "none" }}
@@ -1970,8 +1919,8 @@ export default function DashboardLayout({
                       </div>
                     )}
 
-                    {/* 系统设置独立路由页：首次进入才挂载，挂载后常驻保活 */}
-                    {settingsVisited && (
+                    {/* 系统设置独立路由页：首次激活同帧即挂载，挂载后常驻保活 */}
+                    {(settingsVisited || isSettingsActive) && (
                       <div
                         className="absolute inset-0"
                         style={{ display: isSettingsActive ? "block" : "none" }}
