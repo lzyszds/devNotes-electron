@@ -85,9 +85,10 @@ function groupDisplayName(group: PolicyGroup): string {
 }
 
 /**
- * 组员 → 菜单项。
+ * 组员 -> 菜单项。
  * members 里混着三种东西：节点 id、其他策略组 tag、内置 DIRECT / REJECT。
- * 按顺序标注「子策略 / 直连 / 拒绝」。节点名用节点自己的 name（可能重名，但菜单只读）；
+ * 托盘菜单只保留手动策略组（selector）接力、内置直连/拒绝与具体节点，跳过 urltest / fallback
+ * 这类自动组（含动态生成的各地区自动组）。节点名用节点自己的 name（可能重名，但菜单只读）；
  * 每个选项的 value 是 sing-box outbound tag —— selector 节点用 nodeTag，子策略用组 tag。
  */
 function memberItems(
@@ -98,7 +99,7 @@ function memberItems(
   select: (groupTag: string, tag: string) => void,
 ): MenuItemConstructorOptions[] {
   const nodeById = new Map(summary.nodes.map((node) => [node.id, node]))
-  const groupTags = new Set(profile.policyGroups.map((item) => item.tag))
+  const groupByTag = new Map(profile.policyGroups.map((item) => [item.tag, item]))
   const seen = new Set<string>()
   const items: MenuItemConstructorOptions[] = []
 
@@ -116,8 +117,12 @@ function memberItems(
       })
       continue
     }
-    if (member !== group.tag && groupTags.has(member)) {
-      // 指向另一个策略组的「接力」，菜单里标一下，避免和节点混看
+    const subGroup = member !== group.tag ? groupByTag.get(member) : undefined
+    if (subGroup) {
+      // 自动测速 / 故障转移组（含动态生成的各地区自动组）只在工作台展示，不放进托盘菜单，
+      // 避免大量自动节点项把实际可切换的节点挤到菜单下方
+      if (subGroup.type !== 'selector') continue
+      // 指向另一个手动策略组的「接力」，菜单里标一下，避免和节点混看
       items.push({
         label: `↳ ${member}`,
         type: 'radio',

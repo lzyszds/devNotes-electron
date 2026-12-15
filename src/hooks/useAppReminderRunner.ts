@@ -5,6 +5,9 @@ import { platform } from '../platform'
  * 以前写在 CalendarTool 里，离开日历页就哑火。挂到 DashboardLayout 后，
  * 只要主窗口还在，久坐提醒 / 每日行情巡检都会继续跑。
  *
+ * 检查本身每秒跑一次，节拍由主进程推送（桌面端）或渲染层定时器（Web / Capacitor）提供，
+ * 原因见下方 useEffect 里的注释。
+ *
  * 通知出口按任务的 notifyMode 分流（both / system / in-app），日历事项固定两条都发。
  */
 
@@ -138,7 +141,7 @@ export function useAppReminderRunner(showToast?: ToastFn) {
   const digestBusyRef = useRef(false)
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
+    const tick = () => {
       const now = Date.now()
       const curDate = new Date(now)
       const curDateKey = formatDateKey(curDate)
@@ -215,8 +218,17 @@ export function useAppReminderRunner(showToast?: ToastFn) {
         )
         toastRef.current?.(` 事项提醒：${ev.title} (${ev.time})`, 'default')
       }
-    }, 1000)
+    }
 
+    /*
+     * 节拍来源：桌面端由主进程每秒推一次。主窗口开着后台节流，窗口收进托盘或被完全盖住时
+     * 渲染层自己的定时器会被 Chromium 冻结（再往后只剩每分钟一次），只有主进程的推送不受影响，
+     * 所以藏起来也必须靠这条推送才能到点提醒。Web / Capacitor 没有主进程，退回渲染层定时器。
+     */
+    const unsubscribe = window.electronAPI?.onReminderTick?.(tick)
+    if (unsubscribe) return unsubscribe
+
+    const timer = window.setInterval(tick, 1000)
     return () => window.clearInterval(timer)
   }, [])
 }

@@ -9,13 +9,24 @@ export type DeskflowRole = 'server' | 'client'
 /** 相对主机屏幕的四个方向槽位（十字拓扑：主机固定居中，四周最多放四台客户端） */
 export type DeskflowDirection = 'left' | 'right' | 'up' | 'down'
 
+/** Deskflow 支持的修饰键目标值 */
+export type DeskflowModifierTarget = 'ctrl' | 'super' | 'alt' | 'meta' | 'shift' | 'none'
+
+/** 自定义逐键修饰键映射（key 为主机发出的修饰键，value 为目标屏幕收到的修饰键） */
+export interface DeskflowModifierMap {
+  ctrl?: DeskflowModifierTarget
+  super?: DeskflowModifierTarget
+  alt?: DeskflowModifierTarget
+}
+
 /**
  * 跨平台修饰键映射预设：
  * - default：保持原生键位不互换（同系统互联推荐）
  * - mac-to-win：主机是 macOS、被控端是 Windows，把 Cmd(Super) 与 Ctrl 互换，顺手按 Cmd+C/V
  * - win-to-mac：主机是 Windows、被控端是 macOS，把 Ctrl 与 Super(Cmd) 互换
+ * - custom：逐键自定义 Ctrl / Super(Cmd/Win) / Alt(Option) 的映射关系
  */
-export type DeskflowModifierPreset = 'default' | 'mac-to-win' | 'win-to-mac'
+export type DeskflowModifierPreset = 'default' | 'mac-to-win' | 'win-to-mac' | 'custom'
 
 export interface DeskflowPeerSlot {
   /** 唯一标识（与方向一一对应，便于 UI 稳定 key） */
@@ -26,6 +37,8 @@ export interface DeskflowPeerSlot {
   aliases?: string[]
   /** 跨平台修饰键映射预设 */
   modifierPreset: DeskflowModifierPreset
+  /** 当 modifierPreset === 'custom' 时生效的逐键映射 */
+  modifierMap?: DeskflowModifierMap
 }
 
 export interface DeskflowConfig {
@@ -76,6 +89,14 @@ export interface DeskflowDiscoveredPeer {
   lastSeen: number
 }
 
+/** 服务端日志中检测到尝试连接但尚未加入拓扑的陌生子机 */
+export interface DeskflowPendingClient {
+  name: string
+  firstSeen: number
+  lastSeen: number
+  count: number
+}
+
 export interface DeskflowRuntimeState {
   coreInstalled: boolean
   coreSource: DeskflowCoreSource
@@ -104,6 +125,8 @@ export interface DeskflowRuntimeState {
   tlsFingerprint: string
   /** 局域网 UDP 发现的其他 devNotes 键鼠设备 */
   discoveredPeers: DeskflowDiscoveredPeer[]
+  /** 正在向主机敲门但尚未配置到拓扑中的陌生子机 */
+  pendingClients: DeskflowPendingClient[]
 }
 
 export interface DeskflowLogEntry {

@@ -28,7 +28,7 @@ export interface SelectProps<T extends string | number = string> {
   className?: string;
   title?: string;
   menuMinWidth?: number | string;
-  size?: "md" | "sm";
+  size?: "xs" | "sm" | "md";
   placement?: "down" | "up";
 }
 
@@ -126,10 +126,11 @@ function buildBlocks<T extends string | number>(
   return blocks;
 }
 
-/** 与项目其余控件统一：32px 高、7px 圆角、暖灰边框、炭黑聚焦环 */
+/** 与全站四档高度标尺统一：xs=24 / sm=28 / md=32px，圆角与 Button / Input 同步 */
 const triggerSizes = {
-  md: "h-8 min-w-[88px] px-2.5 text-[13px] font-normal",
-  sm: "h-7 min-w-[76px] px-2 text-[12px] font-medium",
+  xs: "h-6 min-w-[68px] rounded-[6px] px-2 text-[11px] font-medium",
+  sm: "h-7 min-w-[76px] rounded-[7px] px-2.5 text-xs font-medium",
+  md: "h-8 min-w-[88px] rounded-[9px] px-2.5 text-[13px] font-normal",
 } as const;
 
 export default function Select<T extends string | number = string>({
@@ -168,9 +169,8 @@ export default function Select<T extends string | number = string>({
       disabled={disabled}
       className={cn(
         triggerSizes[size],
-        "w-full rounded-[7px] border border-notion-300 bg-white text-notion-ink placeholder:text-[#9B9A97] outline-none transition-all",
-        /* 聚焦环跟 Input / Button 统一：靛蓝 20% 的细环 + 靛蓝描边。
-           原来是 #1C1C1C 纯黑 1px 环，在暖灰底上像给控件套了根黑铁丝。 */
+        "w-full border border-line bg-sheet/95 text-ink placeholder:text-faint outline-none transition-all hover:border-line-strong",
+        /* 聚焦环跟 Input / Button 统一：靛蓝 20% 的细环 + 靛蓝描边 */
         "shadow-none focus:border-cobalt focus:ring-2 focus:ring-cobalt/20",
         disabled && "opacity-50 cursor-not-allowed",
         className

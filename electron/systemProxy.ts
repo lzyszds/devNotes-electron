@@ -96,17 +96,28 @@ async function macActiveServices(): Promise<string[]> {
   return active.length ? active : services.filter((service) => !/Thunderbolt Bridge|Bluetooth PAN/i.test(service))
 }
 
+/*
+ * 读状态必须覆盖所有活动服务。之前只读第一个启用的服务（通常是有 IP 的 Ethernet），
+ * 实际出网走 Wi-Fi 时，Wi-Fi 上那个已经漂到别的端口的代理完全看不见：
+ * 调用方以为系统代理还指着自己，切端口时就不会去改 Wi-Fi，浏览器继续走死端口。
+ * 这里把每个启用服务都读出来，只要有一个跟第一个不一致就按「未启用」上报，
+ * 让调用方走一遍 setSystemProxy 把它们统一纠正。
+ */
 async function getMacStatus(): Promise<SystemProxyConfig> {
   const services = await macActiveServices()
+  const states: Array<{ host: string; port: number }> = []
   for (const service of services) {
     const output = await macProxy(service, 'web')
-    if (macProxyEnabled(output)) {
-      const host = output.match(/Server:\s*(\S+)/i)?.[1] ?? DEFAULT_CONFIG.host
-      const port = parsePort(output.match(/Port:\s*(\S+)/i)?.[1] ?? '') ?? DEFAULT_CONFIG.port
-      return { ...DEFAULT_CONFIG, enabled: true, host, port, protocol: 'http' }
-    }
+    if (!macProxyEnabled(output)) continue
+    states.push({
+      host: output.match(/Server:\s*(\S+)/i)?.[1] ?? DEFAULT_CONFIG.host,
+      port: parsePort(output.match(/Port:\s*(\S+)/i)?.[1] ?? '') ?? DEFAULT_CONFIG.port,
+    })
   }
-  return { ...DEFAULT_CONFIG, enabled: false }
+  if (!states.length) return { ...DEFAULT_CONFIG, enabled: false }
+  const [first] = states
+  const uniform = states.every((state) => state.host === first.host && state.port === first.port)
+  return { ...DEFAULT_CONFIG, enabled: uniform, host: first.host, port: first.port, protocol: 'http' }
 }
 
 async function setMacProxy(store: Store, config: SystemProxyConfig): Promise<void> {

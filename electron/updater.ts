@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Notification } from 'electron'
+import { app, autoUpdater as squirrelUpdater, BrowserWindow, ipcMain, Notification } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import log from 'electron-log'
 
@@ -103,7 +103,7 @@ function notifyUpdateReady(version: string) {
  * 3. 记录 electron-log 日志便于排查更新链路；
  * 4. 暴露 update-get-status IPC，避免渲染层组件迟挂载时漏掉已就绪的下载状态。
  */
-export function setupAutoUpdater() {
+export function setupAutoUpdater(options: { beforeInstall?: () => Promise<void> } = {}) {
   // 配置日志
   autoUpdater.logger = log
 
@@ -146,12 +146,37 @@ export function setupAutoUpdater() {
   })
 
   // 立即重启并安装新版本
+  let installing = false
   ipcMain.handle('update-install', () => {
-    if (!app.isPackaged) return
-    autoUpdater.quitAndInstall()
+    if (!app.isPackaged || installing) return
+    installing = true
+    void (async () => {
+      /*
+       * 先把代理收干净再交给 Squirrel：它关完窗口就会让 ShipIt 接手退出，
+       * 到那时再停代理可能来不及，TUN 内核会以 root 身份留在后台占着端口。
+       */
+      try {
+        await options.beforeInstall?.()
+      } catch (error) {
+        log.warn('[updater] 安装前清理失败:', error)
+      }
+      autoUpdater.quitAndInstall()
+    })()
   })
 
   if (!app.isPackaged) return
+
+  /*
+   * Squirrel.Mac 的 quitAndInstall() 是「关掉所有窗口，全部关完才让 ShipIt 装更新并重启」，
+   * 而且它不发 before-quit（Electron 文档要求在 before-quit-for-update 里做收尾）。
+   * 主窗口的 close 被我们改成了「收进托盘」（quitting 为 false 时），于是窗口永远关不完：
+   * 点了「立即重启安装」窗口消失、更新却不来，应用继续在后台跑。
+   * 这里补一次 app.quit()：quitting 置真，窗口真正关闭，Squirrel 才能继续；
+   * 代理与笔记的收尾照常走 before-quit 那条链路（见 main.ts）。
+   */
+  squirrelUpdater.on('before-quit-for-update', () => {
+    app.quit()
+  })
 
   // 事件监听绑定
   autoUpdater.on('checking-for-update', () => broadcast({ state: 'checking', checkedAt: now() }))

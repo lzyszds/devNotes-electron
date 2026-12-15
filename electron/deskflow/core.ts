@@ -24,6 +24,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import https from 'node:https'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { buildDeskflowSettingsIni, buildServerTopologyConf, sanitizeScreenName } from './configBuilder'
@@ -32,6 +33,7 @@ import type {
   DeskflowCoreSource,
   DeskflowDiscoveredPeer,
   DeskflowLogEntry,
+  DeskflowPendingClient,
   DeskflowRole,
   DeskflowRuntimeState,
 } from './types'
@@ -55,6 +57,9 @@ let downloadStage = ''
 let lastError = ''
 let activeScreen = ''
 let connectedPeers = new Set<string>()
+const pendingClientsMap = new Map<string, DeskflowPendingClient>()
+const dismissedPendingMap = new Map<string, number>()
+const DISMISSED_PENDING_TTL_MS = 10 * 60 * 1000
 let logSeq = 1
 const logRing: DeskflowLogEntry[] = []
 
@@ -85,6 +90,10 @@ export function tlsCertPath(): string {
   return path.join(deskflowDir(), 'tls', 'deskflow.pem')
 }
 
+function corePidPath(): string {
+  return path.join(deskflowDir(), 'deskflow-core.pid')
+}
+
 export function defaultDeskflowConfig(): DeskflowConfig {
   return {
     role: 'server',
@@ -109,6 +118,7 @@ export function defaultDeskflowConfig(): DeskflowConfig {
 
 export function setCurrentConfig(config: DeskflowConfig): void {
   currentConfigRef = config
+  pruneConfiguredPendingClients()
 }
 
 /* ---------------- 日志与状态广播 ---------------- */
@@ -581,9 +591,277 @@ function ensureTlsCertificate(): void {
   pushLog('info', '已自动生成本地 TLS 自签名证书')
 }
 
+/* ---------------- 孤儿进程清理与端口预检 ---------------- */
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function isPidAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function terminatePid(pid: number): Promise<void> {
+  if (!isPidAlive(pid)) return
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: 5000 })
+    return
+  }
+  try {
+    process.kill(pid, 'SIGTERM')
+  } catch {
+    return
+  }
+  const deadline = Date.now() + 1500
+  while (Date.now() < deadline) {
+    if (!isPidAlive(pid)) return
+    await sleep(100)
+  }
+  try {
+    process.kill(pid, 'SIGKILL')
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * 清理上次热重载、崩溃或异常退出遗留的 devNotes 专属 deskflow-core 进程。
+ * 只匹配 PID 文件或命令行包含本应用 Deskflow.conf 路径的进程，绝不误杀用户系统里独立运行的 Deskflow。
+ */
+async function cleanupOrphanCoreProcesses(iniPath: string): Promise<number[]> {
+  const stalePids = new Set<number>()
+  const pidFile = corePidPath()
+
+  if (existsSync(pidFile)) {
+    const raw = readFileSync(pidFile, 'utf8').trim()
+    const pid = Number(raw)
+    if (Number.isInteger(pid) && pid > 0 && pid !== process.pid && isPidAlive(pid)) {
+      if (process.platform === 'win32') {
+        stalePids.add(pid)
+      } else {
+        const ps = spawnSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8', timeout: 2000 })
+        if (ps.status === 0 && /deskflow-core/i.test(ps.stdout || '')) {
+          stalePids.add(pid)
+        }
+      }
+    }
+    rmSync(pidFile, { force: true })
+  }
+
+  if (process.platform !== 'win32') {
+    const ps = spawnSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8', timeout: 3000 })
+    if (ps.status === 0 && ps.stdout) {
+      for (const line of ps.stdout.split(/\r?\n/)) {
+        const m = line.trim().match(/^(\d+)\s+(.*)$/)
+        if (!m) continue
+        const pid = Number(m[1])
+        const cmd = m[2]
+        if (pid === process.pid || pid === coreProcess?.pid) continue
+        if (/deskflow-core/i.test(cmd) && cmd.includes(iniPath)) {
+          stalePids.add(pid)
+        }
+      }
+    }
+  }
+
+  const killed: number[] = []
+  for (const pid of stalePids) {
+    await terminatePid(pid)
+    killed.push(pid)
+  }
+  if (killed.length > 0) {
+    pushLog('warn', `已自动清理上次残留的 deskflow-core 进程（PID ${killed.join(', ')}）`)
+  }
+  return killed
+}
+
+function isPortAvailable(port: number, host?: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const server = net.createServer()
+    server.unref()
+    server.once('error', () => resolve(false))
+    server.once('listening', () => {
+      server.close(() => resolve(true))
+    })
+    const trimmedHost = (host || '').trim()
+    try {
+      if (trimmedHost) server.listen(port, trimmedHost)
+      else server.listen(port)
+    } catch {
+      resolve(false)
+    }
+  })
+}
+
+function inspectPortOwner(port: number): { pid: number; name: string } | null {
+  if (process.platform === 'win32') {
+    const res = spawnSync('netstat', ['-ano', '-p', 'tcp'], { encoding: 'utf8', windowsHide: true, timeout: 3000 })
+    if (res.status !== 0 || !res.stdout) return null
+    const suffix = `:${port}`
+    for (const line of res.stdout.split(/\r?\n/)) {
+      const cols = line.trim().split(/\s+/)
+      if (cols.length >= 5 && cols[1]?.endsWith(suffix) && cols[3] === 'LISTENING') {
+        const pid = Number(cols[4])
+        if (Number.isInteger(pid) && pid > 0) return { pid, name: '' }
+      }
+    }
+    return null
+  }
+
+  const res = spawnSync('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-F', 'pc'], {
+    encoding: 'utf8',
+    timeout: 3000,
+  })
+  if (res.status !== 0 || !res.stdout) return null
+  let pid = 0
+  let name = ''
+  for (const line of res.stdout.split(/\r?\n/)) {
+    if (!pid && line.startsWith('p')) pid = Number(line.slice(1))
+    else if (!name && line.startsWith('c')) name = line.slice(1)
+    if (pid && name) break
+  }
+  return pid ? { pid, name } : null
+}
+
+function clearPidFileIfMatch(pid?: number): void {
+  const pidFile = corePidPath()
+  if (!existsSync(pidFile)) return
+  try {
+    if (pid === undefined || readFileSync(pidFile, 'utf8').trim() === String(pid)) {
+      rmSync(pidFile, { force: true })
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 /* ---------------- 进程启停与日志解析 ---------------- */
 
-function parseCoreOutputLine(line: string, fallbackLevel: DeskflowLogEntry['level']): void {
+function normalizeHostName(): string {
+  return sanitizeScreenName(currentConfigRef?.computerName || '').toLowerCase()
+}
+
+/**
+ * 把日志里解析出的对端屏幕名（可能是别名、不同大小写或清理后的名称）对齐到配置中的规范名，
+ * 并以大小写不敏感的方式写入/移除 connectedPeers，避免前端匹配失败或重复计数。
+ */
+function resolveCanonicalPeerName(rawName: string): string {
+  const cleaned = rawName.trim()
+  if (!cleaned) return ''
+  const lower = cleaned.toLowerCase()
+  const sanitizedLower = sanitizeScreenName(cleaned, '').toLowerCase()
+  const peers = currentConfigRef?.peers || []
+  for (const peer of peers) {
+    const candidates = [
+      peer.name,
+      sanitizeScreenName(peer.name, ''),
+      ...(peer.aliases || []),
+      ...(peer.aliases || []).map((a) => sanitizeScreenName(a, '')),
+    ]
+    if (candidates.some((c) => c && (c.toLowerCase() === lower || (sanitizedLower && c.toLowerCase() === sanitizedLower)))) {
+      return peer.name
+    }
+  }
+  return cleaned
+}
+
+function isConfiguredPeerName(rawName: string): boolean {
+  const cleaned = rawName.trim()
+  if (!cleaned) return false
+  const lower = cleaned.toLowerCase()
+  const sanitizedLower = sanitizeScreenName(cleaned, '').toLowerCase()
+  if (lower === normalizeHostName() || (sanitizedLower && sanitizedLower === normalizeHostName())) {
+    return true
+  }
+  const peers = currentConfigRef?.peers || []
+  return peers.some((peer) => {
+    const candidates = [
+      peer.name,
+      sanitizeScreenName(peer.name, ''),
+      ...(peer.aliases || []),
+      ...(peer.aliases || []).map((a) => sanitizeScreenName(a, '')),
+    ]
+    return candidates.some(
+      (c) => c && (c.toLowerCase() === lower || (sanitizedLower && c.toLowerCase() === sanitizedLower)),
+    )
+  })
+}
+
+function pruneConfiguredPendingClients(): boolean {
+  let changed = false
+  for (const [key, item] of pendingClientsMap.entries()) {
+    if (isConfiguredPeerName(item.name)) {
+      pendingClientsMap.delete(key)
+      changed = true
+    }
+  }
+  return changed
+}
+
+function recordPendingClient(rawName: string): boolean {
+  const cleaned = rawName.trim()
+  if (!cleaned || isConfiguredPeerName(cleaned)) return false
+  const key = cleaned.toLowerCase()
+  const now = Date.now()
+  const dismissedAt = dismissedPendingMap.get(key)
+  if (dismissedAt && now - dismissedAt < DISMISSED_PENDING_TTL_MS) return false
+  const existing = pendingClientsMap.get(key)
+  if (existing) {
+    existing.lastSeen = now
+    existing.count += 1
+    return false
+  }
+  pendingClientsMap.set(key, { name: cleaned, firstSeen: now, lastSeen: now, count: 1 })
+  return true
+}
+
+export function dismissPendingClient(rawName: string): void {
+  const key = rawName.trim().toLowerCase()
+  if (!key) return
+  const removed = pendingClientsMap.delete(key)
+  dismissedPendingMap.set(key, Date.now())
+  if (removed) emitState()
+}
+
+function addConnectedPeer(rawName: string): boolean {
+  const canonical = resolveCanonicalPeerName(rawName)
+  if (!canonical) return false
+  const lower = canonical.toLowerCase()
+  if (lower === normalizeHostName()) return false
+  pendingClientsMap.delete(rawName.trim().toLowerCase())
+  pendingClientsMap.delete(lower)
+  for (const existing of connectedPeers) {
+    if (existing.toLowerCase() === lower) return false
+  }
+  connectedPeers.add(canonical)
+  return true
+}
+
+function removeConnectedPeer(rawName: string): boolean {
+  const canonical = resolveCanonicalPeerName(rawName)
+  const targets = new Set([rawName.trim().toLowerCase(), canonical.toLowerCase()].filter(Boolean))
+  let removed = false
+  for (const existing of Array.from(connectedPeers)) {
+    if (targets.has(existing.toLowerCase())) {
+      connectedPeers.delete(existing)
+      removed = true
+    }
+  }
+  return removed
+}
+
+function parseCoreOutputLine(
+  line: string,
+  fallbackLevel: DeskflowLogEntry['level'],
+  child?: ChildProcess,
+  port?: number,
+): void {
   const trimmed = line.trim()
   if (!trimmed) return
 
@@ -594,17 +872,32 @@ function parseCoreOutputLine(line: string, fallbackLevel: DeskflowLogEntry['leve
 
   pushLog(level, trimmed)
 
-  // 提取客户端连接 / 断开
-  const connMatch = trimmed.match(/client\s+"([^"]+)"\s+has connected/i)
-  if (connMatch) {
-    connectedPeers.add(connMatch[1])
+  // 端口被占时 deskflow-core 会卡住 10 秒再抛 SIGABRT，这里立刻兜底终止并给出可读提示
+  if (/address already in use|cannot listen for clients/i.test(trimmed)) {
+    const p = port || currentConfigRef?.port || 24800
+    lastError = `端口 ${p} 已被占用，请关闭其他占用程序或在右侧「设备」面板更换端口后重试`
     emitState()
+    if (child && !child.killed) {
+      try {
+        child.kill('SIGTERM')
+      } catch {
+        /* ignore */
+      }
+    }
     return
   }
-  const discMatch = trimmed.match(/client\s+"([^"]+)"\s+has disconnected/i)
+
+  // 提取客户端连接 / 断开（兼容带双引号、单引号或无引号的屏幕名）
+  const connMatch = trimmed.match(/client\s+(?:"([^"]+)"|'([^']+)'|(\S+))\s+has connected/i)
+  if (connMatch) {
+    const peerName = connMatch[1] || connMatch[2] || connMatch[3] || ''
+    if (addConnectedPeer(peerName)) emitState()
+    return
+  }
+  const discMatch = trimmed.match(/client\s+(?:"([^"]+)"|'([^']+)'|(\S+))\s+has disconnected/i)
   if (discMatch) {
-    connectedPeers.delete(discMatch[1])
-    emitState()
+    const peerName = discMatch[1] || discMatch[2] || discMatch[3] || ''
+    if (removeConnectedPeer(peerName)) emitState()
     return
   }
 
@@ -621,11 +914,41 @@ function parseCoreOutputLine(line: string, fallbackLevel: DeskflowLogEntry['leve
     return
   }
 
-  // 鼠标跨屏切换
-  const switchMatch = trimmed.match(/switch from\s+"([^"]+)"\s+to\s+"([^"]+)"/i)
+  // 鼠标跨屏切换（switch / jump）：若目标或来源为远端屏幕，顺带补录为已连接以防漏掉连接事件
+  const switchMatch = trimmed.match(
+    /(?:switch|jump)\s+from\s+(?:"([^"]+)"|'([^']+)'|(\S+))\s+to\s+(?:"([^"]+)"|'([^']+)'|(\S+))/i,
+  )
   if (switchMatch) {
-    activeScreen = switchMatch[2]
+    const fromScreen = switchMatch[1] || switchMatch[2] || switchMatch[3] || ''
+    const toScreen = switchMatch[4] || switchMatch[5] || switchMatch[6] || ''
+    activeScreen = resolveCanonicalPeerName(toScreen) || toScreen
+    if (activeRole === 'server') {
+      addConnectedPeer(fromScreen)
+      addConnectedPeer(toScreen)
+    }
     emitState()
+    return
+  }
+
+  // 服务端检测到未配置的陌生子机尝试握手，记录为待纳管设备供前端一键挂入拓扑
+  if (activeRole === 'server') {
+    const unrecMatch = trimmed.match(
+      /(?:unrecogni[sz]ed client name|refusing client|unknown client)\s+(?:"([^"]+)"|'([^']+)'|([^\s,]+))/i,
+    )
+    if (unrecMatch) {
+      const pendingName = unrecMatch[1] || unrecMatch[2] || unrecMatch[3] || ''
+      if (recordPendingClient(pendingName)) emitState()
+      return
+    }
+  }
+
+  // 兜底：服务端收到某屏幕剪贴板同步事件时，同样证明该对端处于已连接状态
+  if (activeRole === 'server') {
+    const clipMatch = trimmed.match(/screen\s+(?:"([^"]+)"|'([^']+)'|(\S+))\s+grabbed clipboard/i)
+    if (clipMatch) {
+      const screenName = clipMatch[1] || clipMatch[2] || clipMatch[3] || ''
+      if (addConnectedPeer(screenName)) emitState()
+    }
   }
 }
 
@@ -669,6 +992,35 @@ export async function startCore(config: DeskflowConfig): Promise<{ ok: boolean; 
   mkdirSync(deskflowDir(), { recursive: true })
   const topoPath = serverTopologyConfPath()
   const iniPath = settingsIniPath()
+
+  // 先清理上次热重载或异常退出残留的 devNotes 专属 deskflow-core，避免端口自占
+  const killedOrphans = await cleanupOrphanCoreProcesses(iniPath)
+
+  // 主机模式启动前预检端口，避免拉起必败进程后卡住 10 秒才 SIGABRT
+  if (config.role === 'server') {
+    const port = config.port || 24800
+    let free = await isPortAvailable(port, config.bindInterface)
+    if (!free && killedOrphans.length > 0) {
+      for (let i = 0; i < 8 && !free; i++) {
+        await sleep(150)
+        free = await isPortAvailable(port, config.bindInterface)
+      }
+    }
+    if (!free) {
+      const owner = inspectPortOwner(port)
+      const ownerHint = owner
+        ? owner.name
+          ? `（${owner.name}，PID ${owner.pid}）`
+          : `（PID ${owner.pid}）`
+        : ''
+      const msg = `端口 ${port} 已被其他程序占用${ownerHint}。请先关闭占用程序，或在右侧「设备」面板更换端口后重试`
+      lastError = msg
+      pushLog('error', msg)
+      emitState()
+      return { ok: false, error: msg }
+    }
+  }
+
   writeFileSync(topoPath, buildServerTopologyConf(config), 'utf8')
   writeFileSync(
     iniPath,
@@ -681,6 +1033,8 @@ export async function startCore(config: DeskflowConfig): Promise<{ ok: boolean; 
 
   lastError = ''
   connectedPeers.clear()
+  pendingClientsMap.clear()
+  dismissedPendingMap.clear()
   activeScreen = sanitizeScreenName(config.computerName)
   stopping = false
 
@@ -697,6 +1051,13 @@ export async function startCore(config: DeskflowConfig): Promise<{ ok: boolean; 
     coreProcess = child
     activeRole = config.role
     startedAt = Date.now()
+    if (child.pid) {
+      try {
+        writeFileSync(corePidPath(), String(child.pid), 'utf8')
+      } catch {
+        /* ignore */
+      }
+    }
     emitState()
 
     let stdoutBuf = ''
@@ -704,7 +1065,7 @@ export async function startCore(config: DeskflowConfig): Promise<{ ok: boolean; 
       stdoutBuf += chunk.toString('utf8')
       const parts = stdoutBuf.split(/\r?\n/)
       stdoutBuf = parts.pop() ?? ''
-      for (const line of parts) parseCoreOutputLine(line, 'info')
+      for (const line of parts) parseCoreOutputLine(line, 'info', child, config.port)
     })
 
     let stderrBuf = ''
@@ -712,30 +1073,38 @@ export async function startCore(config: DeskflowConfig): Promise<{ ok: boolean; 
       stderrBuf += chunk.toString('utf8')
       const parts = stderrBuf.split(/\r?\n/)
       stderrBuf = parts.pop() ?? ''
-      for (const line of parts) parseCoreOutputLine(line, 'warn')
+      for (const line of parts) parseCoreOutputLine(line, 'warn', child, config.port)
     })
 
     child.once('error', (err) => {
+      clearPidFileIfMatch(child.pid)
+      if (coreProcess !== child) return
       lastError = err.message
       pushLog('error', `进程启动异常：${err.message}`)
       coreProcess = null
       activeRole = null
       startedAt = null
       connectedPeers.clear()
+      pendingClientsMap.clear()
       emitState()
     })
 
     child.once('exit', (code, signal) => {
-      if (stdoutBuf) parseCoreOutputLine(stdoutBuf, 'info')
-      if (stderrBuf) parseCoreOutputLine(stderrBuf, 'warn')
+      if (stdoutBuf) parseCoreOutputLine(stdoutBuf, 'info', child, config.port)
+      if (stderrBuf) parseCoreOutputLine(stderrBuf, 'warn', child, config.port)
+      clearPidFileIfMatch(child.pid)
+      if (coreProcess !== child) return
       const wasStopping = stopping
       coreProcess = null
       activeRole = null
       startedAt = null
       connectedPeers.clear()
+      pendingClientsMap.clear()
       if (!wasStopping && code !== 0) {
-        lastError = `核心异常退出（code=${code ?? 'null'}, signal=${signal ?? 'none'}）`
-        pushLog('error', lastError)
+        if (!lastError) {
+          lastError = `核心异常退出（code=${code ?? 'null'}, signal=${signal ?? 'none'}）`
+          pushLog('error', lastError)
+        }
       } else {
         pushLog('info', 'Deskflow 核心已停止')
       }
@@ -777,10 +1146,14 @@ export async function stopCore(): Promise<void> {
       resolve()
     }
   })
-  coreProcess = null
-  activeRole = null
-  startedAt = null
-  connectedPeers.clear()
+  clearPidFileIfMatch(proc.pid)
+  if (coreProcess === proc) {
+    coreProcess = null
+    activeRole = null
+    startedAt = null
+    connectedPeers.clear()
+    pendingClientsMap.clear()
+  }
   emitState()
 }
 
@@ -922,6 +1295,9 @@ export function getRuntimeState(config: DeskflowConfig): DeskflowRuntimeState {
     accessibilityTrusted: checkAccessibilityTrusted(),
     tlsFingerprint: config.tlsEnabled ? readTlsFingerprint() : '',
     discoveredPeers: Array.from(discoveredMap.values()).sort((a, b) => a.name.localeCompare(b.name)),
+    pendingClients: Array.from(pendingClientsMap.values())
+      .filter((item) => !isConfiguredPeerName(item.name))
+      .sort((a, b) => b.lastSeen - a.lastSeen),
   }
 }
 

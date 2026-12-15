@@ -6,7 +6,7 @@
  */
 import { dialog, ipcMain, type BrowserWindow } from 'electron'
 import type Store from 'electron-store'
-import { buildServerTopologyConf, sanitizeScreenName } from './configBuilder'
+import { buildDeskflowSettingsIni, buildServerTopologyConf, sanitizeScreenName } from './configBuilder'
 import * as core from './core'
 import * as lanDeploy from './lanDeploy'
 import type { DeskflowConfig, DeskflowDeployTarget, DeskflowPushEvent } from './types'
@@ -124,7 +124,12 @@ export function installDeskflowIpc(
 
   ipcMain.handle('deskflow:preview-conf', () => {
     const cfg = loadConfig(store)
-    return buildServerTopologyConf(cfg)
+    const ini = buildDeskflowSettingsIni(cfg, {
+      serverTopologyConfPath: core.serverTopologyConfPath(),
+      tlsCertPath: core.tlsCertPath(),
+    })
+    const topo = buildServerTopologyConf(cfg)
+    return `# === Deskflow.conf ===\n${ini.trimEnd()}\n\n# === deskflow-server.conf ===\n${topo.trimEnd()}\n`
   })
 
   ipcMain.handle('deskflow:open-permission', async (_e, kind: 'accessibility' | 'input-monitoring') => {
@@ -139,6 +144,11 @@ export function installDeskflowIpc(
 
   ipcMain.handle('deskflow:stop-discovery', () => {
     core.stopDiscovery()
+    return { ok: true }
+  })
+
+  ipcMain.handle('deskflow:dismiss-pending-client', (_e, name: string) => {
+    core.dismissPendingClient(String(name || ''))
     return { ok: true }
   })
 

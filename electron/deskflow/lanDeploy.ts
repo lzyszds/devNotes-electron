@@ -1,12 +1,13 @@
 /*
- * 子机局域网一键部署服务（主机预缓存安装包 + 本地 HTTP 分发 + 锁屏可用开机自启脚本）。
+ * 子机局域网一键部署服务（主机预缓存安装包 + 本地 HTTP 分发 + 开机自启脚本）。
  *
  * 解决两个痛点：
- * 1. 子机无需访问 GitHub 或配置代理：主机先利用本机网络/镜像下载好 MSI/DMG 缓存到
+ * 1. 子机无需访问 GitHub 或配置代理：主机先利用本机网络/镜像下载好便携包/DMG 缓存到
  *    userData/deskflow-core/dist/，子机通过千兆局域网秒速拉取；
- * 2. 子机开机未解锁就能用键鼠输密码：
- *    - Windows 侧静默安装 MSI，并创建 SYSTEM 级 ONSTART 计划任务直接托管 deskflow-core client，
- *      无需登录桌面、可穿透 Winlogon 安全桌面与 UAC；
+ * 2. 开机自动接管键鼠：
+ *    - Windows 侧直接拉取官方自带运行库的 portable.zip（绕开 MSI 的 VC++ 运行库/防火墙 CA 1603 失败），
+ *      解压到 C:\ProgramData\Deskflow\runtime，并通过 wscript 静默包装注册高权限登录自动启动任务
+ *      （Session 0 下普通应用无法 OpenInputDesktop，因此采用交互会话高权限任务，支持桌面与提权 UAC 窗口）；
  *    - macOS 侧安装到 /Applications/Deskflow.app，写入 /Library/Deskflow/Deskflow.conf，
  *      注册同时覆盖 LoginWindow 与 Aqua 的 LaunchAgent（注：FileVault 冷开机预启动界面除外）。
  */
@@ -45,12 +46,12 @@ export const DEPLOY_TARGETS: Record<
   'win-x64': {
     label: 'Windows (x64)',
     os: 'windows',
-    asset: `deskflow-${DESKFLOW_VERSION}-win-x64.msi`,
+    asset: `deskflow-${DESKFLOW_VERSION}-win-x64-portable.zip`,
   },
   'win-arm64': {
     label: 'Windows (ARM64)',
     os: 'windows',
-    asset: `deskflow-${DESKFLOW_VERSION}-win-arm64.msi`,
+    asset: `deskflow-${DESKFLOW_VERSION}-win-arm64-portable.zip`,
   },
   'macos-arm64': {
     label: 'macOS (Apple Silicon)',
@@ -312,10 +313,9 @@ export interface DeployScriptParams {
 
 /**
  * 生成 Windows 子机 PowerShell 一键安装脚本：
- * 1. 纯局域网从主机下载已缓存的 MSI 并静默安装；
- * 2. 写入系统级 C:\ProgramData\Deskflow\Deskflow.conf；
- * 3. 注册 SYSTEM 权限的 ONSTART 计划任务直接运行 deskflow-core.exe client，
- *    确保开机未解锁、锁屏界面、UAC 弹窗时键鼠均已接管。
+ * 1. 纯局域网从主机下载已缓存的 portable.zip（自带 MSVC 运行库），解压到 C:\ProgramData\Deskflow\runtime；
+ * 2. 写入系统级 C:\ProgramData\Deskflow\Deskflow.conf 与无黑窗 run-client.vbs 启动包装；
+ * 3. 注册当前用户的高权限登录触发计划任务（Interactive + Highest），登录后自动静默运行并可操作提权 UAC 窗口。
  */
 export function buildWindowsInstallScript(params: DeployScriptParams): string {
   const pkgUrl = `http://${params.serverIp}:${params.deployPort}/pkg/${params.target}`
@@ -345,60 +345,99 @@ export function buildWindowsInstallScript(params: DeployScriptParams): string {
       tlsCertPath: 'C:/ProgramData/Deskflow/tls/deskflow.pem',
     },
   )
+  const sampleIniCrLf = sampleIni.replace(/\r?\n/g, '\r\n').trimEnd()
 
   return [
     '$ErrorActionPreference = "Stop"',
-    'Write-Host "[devNotes] 开始从局域网主机部署 Deskflow 子机（含锁屏自启）..." -ForegroundColor Cyan',
+    '$ProgressPreference = "SilentlyContinue"',
+    'Write-Host "[devNotes] 开始从局域网主机部署 Deskflow 子机（便携免安装 + 高权限登录自启）..." -ForegroundColor Cyan',
     '',
-    '# 校验管理员权限：注册 SYSTEM 级开机自启服务必须提权',
+    '# 校验管理员权限：写入 ProgramData、配置防火墙及注册高权限计划任务必须提权',
     '$isAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)',
     'if (-not $isAdmin) {',
     '  Write-Error "请使用【以管理员身份运行】的 PowerShell 执行此命令。"; exit 1',
     '}',
     '',
-    `$pkgUrl = "${pkgUrl}"`,
-    '$msiPath = Join-Path $env:TEMP "devnotes-deskflow.msi"',
-    'Write-Host "[1/4] 正在从局域网拉取安装包：$pkgUrl"',
-    'Invoke-WebRequest -Uri $pkgUrl -OutFile $msiPath -UseBasicParsing',
-    '',
-    'Write-Host "[2/4] 正在静默安装 Deskflow 核心..."',
-    '$proc = Start-Process msiexec.exe -ArgumentList @("/i", "`"$msiPath`"", "/qn", "/norestart") -Wait -PassThru',
-    'if ($proc.ExitCode -ne 0 -and $proc.ExitCode -ne 3010) {',
-    '  Write-Error "MSI 安装失败，退出码：$($proc.ExitCode)"; exit 1',
-    '}',
-    'Remove-Item $msiPath -Force -ErrorAction SilentlyContinue',
-    '',
-    '# 定位 deskflow-core.exe',
-    '$coreExe = "$env:ProgramFiles\\Deskflow\\deskflow-core.exe"',
-    'if (-not (Test-Path $coreExe)) { $coreExe = "${env:ProgramFiles(x86)}\\Deskflow\\deskflow-core.exe" }',
-    'if (-not (Test-Path $coreExe)) { Write-Error "未找到 deskflow-core.exe，请检查安装目录"; exit 1 }',
-    '',
-    '# 停用默认等待 GUI 唤醒的 Deskflow 服务，避免抢占单实例锁',
+    '# 部署前清理旧任务、进程与可能残留的原版 Deskflow 系统服务，释放 DLL 文件锁',
+    '$taskName = "devNotes-Deskflow-Client"',
+    'Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue',
+    'Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue',
+    'Stop-Process -Name "deskflow-core", "deskflow" -Force -ErrorAction SilentlyContinue',
     'Stop-Service -Name "Deskflow" -Force -ErrorAction SilentlyContinue',
     'Set-Service -Name "Deskflow" -StartupType Disabled -ErrorAction SilentlyContinue',
+    'Start-Sleep -Milliseconds 500',
     '',
-    'Write-Host "[3/4] 写入系统级配置文件（C:\\ProgramData\\Deskflow\\Deskflow.conf）..."',
+    `$pkgUrl = "${pkgUrl}"`,
+    '$zipPath = Join-Path $env:TEMP "devnotes-deskflow.zip"',
+    'Write-Host "[1/4] 正在从局域网拉取便携安装包：$pkgUrl"',
+    'Invoke-WebRequest -Uri $pkgUrl -OutFile $zipPath -UseBasicParsing',
+    '',
+    'Write-Host "[2/4] 正在解压并部署 Deskflow 核心（自带运行库）..."',
+    '$confDir = "C:\\ProgramData\\Deskflow"',
+    '$runtimeDir = Join-Path $confDir "runtime"',
+    '$tmpExtract = Join-Path $env:TEMP ("devnotes-deskflow-ext-" + [guid]::NewGuid().ToString("N"))',
+    'New-Item -ItemType Directory -Path $tmpExtract -Force | Out-Null',
+    'try {',
+    '  Expand-Archive -Path $zipPath -DestinationPath $tmpExtract -Force',
+    '  $coreFound = Get-ChildItem -Path $tmpExtract -Filter "deskflow-core.exe" -Recurse -File | Select-Object -First 1',
+    '  if (-not $coreFound) {',
+    '    Write-Error "压缩包中未找到 deskflow-core.exe，请检查主机缓存包是否完整"; exit 1',
+    '  }',
+    '  if (Test-Path $runtimeDir) {',
+    '    Remove-Item $runtimeDir -Recurse -Force',
+    '  }',
+    '  New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null',
+    '  Copy-Item -Path (Join-Path $coreFound.DirectoryName "*") -Destination $runtimeDir -Recurse -Force',
+    '  # 移除便携包自带的空白 settings/Deskflow.conf，防止干扰 --settings 参数',
+    '  $portableSettings = Join-Path $runtimeDir "settings\\Deskflow.conf"',
+    '  if (Test-Path $portableSettings) {',
+    '    Remove-Item $portableSettings -Force -ErrorAction SilentlyContinue',
+    '  }',
+    '} finally {',
+    '  Remove-Item $zipPath -Force -ErrorAction SilentlyContinue',
+    '  Remove-Item $tmpExtract -Recurse -Force -ErrorAction SilentlyContinue',
+    '}',
+    '$coreExe = Join-Path $runtimeDir "deskflow-core.exe"',
+    'if (-not (Test-Path $coreExe)) {',
+    '  Write-Error "未找到 deskflow-core.exe，请检查部署目录：$runtimeDir"; exit 1',
+    '}',
+    'try {',
+    '  Remove-NetFirewallRule -DisplayName "devNotes-Deskflow-Client" -ErrorAction SilentlyContinue',
+    '  New-NetFirewallRule -DisplayName "devNotes-Deskflow-Client" -Direction Inbound -Program $coreExe -Action Allow -Profile Any -ErrorAction Stop | Out-Null',
+    '} catch {}',
+    '',
+    'Write-Host "[3/4] 写入系统级配置与静默启动包装（C:\\ProgramData\\Deskflow\\Deskflow.conf）..."',
     `$clientName = "${fixedName}"`,
     'if ([string]::IsNullOrWhiteSpace($clientName)) { $clientName = ($env:COMPUTERNAME -replace "[^a-zA-Z0-9._-]", "-") }',
-    '$confDir = "C:\\ProgramData\\Deskflow"',
     'New-Item -ItemType Directory -Path $confDir -Force | Out-Null',
     '$confPath = Join-Path $confDir "Deskflow.conf"',
-    `$iniTemplate = @'\n${sampleIni}'@`,
+    `$iniTemplate = @'\r\n${sampleIniCrLf}\r\n'@`,
     '$iniContent = $iniTemplate.Replace("__CLIENT_NAME__", $clientName)',
     '[System.IO.File]::WriteAllText($confPath, $iniContent, (New-Object System.Text.UTF8Encoding($false)))',
     '',
-    'Write-Host "[4/4] 注册 SYSTEM 级开机自启任务（锁屏/登录界面自动接管）..."',
-    '$taskName = "devNotes-Deskflow-Client"',
-    'Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue',
-    'Stop-Process -Name "deskflow-core" -Force -ErrorAction SilentlyContinue',
-    '$action = New-ScheduledTaskAction -Execute $coreExe -Argument "client --new-instance --settings `"$confPath`""',
-    '$trigger = New-ScheduledTaskTrigger -AtStartup',
-    '$principal = New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\\SYSTEM" -LogonType ServiceAccount -RunLevel Highest',
+    '# deskflow-core.exe 是控制台子系统程序，通过 wscript.exe 以隐藏窗口（0）且等待退出（True）拉起，兼顾无黑窗与任务重启',
+    '$vbsPath = Join-Path $confDir "run-client.vbs"',
+    '$vbsTemplate = @\'',
+    'Set sh = CreateObject("WScript.Shell")',
+    'sh.Run """__CORE_EXE__"" client --new-instance --settings ""__CONF_PATH__""", 0, True',
+    '\'@',
+    '$vbsContent = $vbsTemplate.Replace("__CORE_EXE__", $coreExe).Replace("__CONF_PATH__", $confPath)',
+    '[System.IO.File]::WriteAllText($vbsPath, $vbsContent, (New-Object System.Text.UTF8Encoding($false)))',
+    '',
+    'Write-Host "[4/4] 注册高权限交互式登录自启任务（静默后台运行）..."',
+    '$currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name',
+    '$action = New-ScheduledTaskAction -Execute "wscript.exe" -Argument "//B //Nologo `"$vbsPath`"" -WorkingDirectory $runtimeDir',
+    '$trigger = New-ScheduledTaskTrigger -AtLogOn -User $currentUser',
+    '$principal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interactive -RunLevel Highest',
     '$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit (New-TimeSpan -Days 3650)',
     'Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null',
     'Start-ScheduledTask -TaskName $taskName',
-    '',
-    `Write-Host "部署完成！子机屏幕名：$clientName，已自动连向主机 ${params.serverIp}:${params.deskflowPort}（重启与锁屏均生效）。" -ForegroundColor Green`,
+    'Start-Sleep -Seconds 1',
+    'if (Get-Process -Name "deskflow-core" -ErrorAction SilentlyContinue) {',
+    `  Write-Host "部署完成！子机屏幕名：$clientName，已自动连向主机 ${params.serverIp}:${params.deskflowPort}（登录后自动静默运行）。" -ForegroundColor Green`,
+    '} else {',
+    '  Write-Warning "计划任务已注册，但未检测到 deskflow-core 进程运行，可手动执行调试：& `"$coreExe`" client --new-instance --settings `"$confPath`""',
+    '}',
     '',
   ].join('\r\n')
 }
@@ -569,6 +608,18 @@ export async function startDeployServer(): Promise<{ ok: boolean; port: number; 
       if (pathname === '/install.ps1') {
         const targetParam = (parsed.searchParams.get('target') || 'win-x64') as DeskflowDeployTarget
         const target: DeskflowDeployTarget = targetParam === 'win-arm64' ? 'win-arm64' : 'win-x64'
+        if (!existsSync(packagePath(target))) {
+          const meta = DEPLOY_TARGETS[target]
+          const notCachedScript = [
+            '$ErrorActionPreference = "Stop"',
+            `Write-Error "主机尚未缓存 ${meta.label} 安装包（${meta.asset}），请先在主机 devNotes 的「子机局域网部署」弹窗中点击「主机预下载安装包」。"`,
+            'exit 1',
+            '',
+          ].join('\r\n')
+          res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
+          res.end(notCachedScript)
+          return
+        }
         const script = buildWindowsInstallScript({
           serverIp,
           deployPort,
@@ -586,6 +637,18 @@ export async function startDeployServer(): Promise<{ ok: boolean; port: number; 
       if (pathname === '/install.sh') {
         const targetParam = (parsed.searchParams.get('target') || 'macos-arm64') as DeskflowDeployTarget
         const target: DeskflowDeployTarget = targetParam === 'macos-x86_64' ? 'macos-x86_64' : 'macos-arm64'
+        if (!existsSync(packagePath(target))) {
+          const meta = DEPLOY_TARGETS[target]
+          const notCachedScript = [
+            '#!/usr/bin/env bash',
+            `echo "主机尚未缓存 ${meta.label} 安装包（${meta.asset}），请先在主机 devNotes 的「子机局域网部署」弹窗中点击「主机预下载安装包」。" >&2`,
+            'exit 1',
+            '',
+          ].join('\n')
+          res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
+          res.end(notCachedScript)
+          return
+        }
         const script = buildMacInstallScript({
           serverIp,
           deployPort,

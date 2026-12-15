@@ -36,6 +36,16 @@ const CANVAS_W = 360 * SCALE
 
 let painter: BrowserWindow | null = null
 let painterReady: Promise<BrowserWindow> | null = null
+/** 已经写过骨架文档的窗口；换窗口（销毁重建）后要重新写一次 */
+let skeletonWin: BrowserWindow | null = null
+/** 离屏页里当前实际渲染着的图标 / 读数 HTML，用来判断这次要不要动 DOM */
+let appliedIconSvg = ''
+let appliedColumnsHtml = ''
+/** 图标 dataURL 缓存：托盘原图整个进程生命周期都不变，缩放 + PNG 编码只需算一次 */
+let cachedIconSource: NativeImage | null = null
+let cachedIconDataUrl = ''
+/** 串行化绘制：上一帧没画完时新的一帧排队，避免两次绘制交叉把宽度量和截帧对错 */
+let paintQueue: Promise<unknown> = Promise.resolve()
 
 function ensurePainter(): Promise<BrowserWindow> {
   if (painter && !painter.isDestroyed()) return Promise.resolve(painter)
@@ -62,6 +72,7 @@ function ensurePainter(): Promise<BrowserWindow> {
     painter = win
     win.on('closed', () => {
       if (painter === win) painter = null
+      if (skeletonWin === win) skeletonWin = null
       painterReady = null
     })
     return win
@@ -77,6 +88,7 @@ export function disposeTrayPainter() {
     painter.destroy()
   }
   painter = null
+  skeletonWin = null
 }
 
 function escapeHtml(s: string): string {
@@ -148,9 +160,27 @@ function buildDevNotesTemplateSvg(badge: TrayProxyBadge, iconDataUrl: string): s
 
 /** 裁掉右侧空白，并带上 @2x scaleFactor；macOS 下标记为 Template Image */
 function finalizeImage(shot: NativeImage, contentWidthPx: number): NativeImage {
-  const { height } = shot.getSize()
-  const width = Math.max(1, Math.min(shot.getSize().width, contentWidthPx))
-  const srcFull = Buffer.from(shot.toBitmap())
+  const { width: srcW, height } = shot.getSize()
+  const width = Math.max(1, Math.min(srcW, contentWidthPx))
+  /*
+   * capturePage 本来就按传入的矩形截取，正常情况下宽度已经对了，直接把位图交给
+   * createFromBitmap 即可 —— 以前这里每次都逐像素拷一遍（开网速时每秒一次），
+   * 纯粹是防御性代码在白白制造主进程垃圾。只有核心真回了更宽的位图才裁一次。
+   */
+  const source = srcW === width ? shot : cropLeft(shot, width, height)
+  const img = nativeImage.createFromBitmap(source.toBitmap(), {
+    width,
+    height,
+    scaleFactor: SCALE,
+  })
+  if (process.platform === 'darwin') {
+    img.setTemplateImage(true)
+  }
+  return img
+}
+
+function cropLeft(shot: NativeImage, width: number, height: number): NativeImage {
+  const srcFull = shot.toBitmap()
   const srcW = shot.getSize().width
   const out = Buffer.alloc(width * height * 4)
 
@@ -165,15 +195,7 @@ function finalizeImage(shot: NativeImage, contentWidthPx: number): NativeImage {
     }
   }
 
-  const img = nativeImage.createFromBitmap(out, {
-    width,
-    height,
-    scaleFactor: SCALE,
-  })
-  if (process.platform === 'darwin') {
-    img.setTemplateImage(true)
-  }
-  return img
+  return nativeImage.createFromBitmap(out, { width, height, scaleFactor: 1 })
 }
 
 /** 仅绘制单色模板 devNotes 图标（含代理状态角标），用于「仅图标」模式 */
@@ -240,29 +262,15 @@ export async function renderTrayStack(
   return paintTrayHtml(`<div class="col">${lines}</div>`, '', '', proxyBadge, baseIcon)
 }
 
-async function paintTrayHtml(
-  columnsHtml: string,
-  openWrapper: string,
-  closeWrapper: string,
-  proxyBadge: TrayProxyBadge,
-  baseIcon?: NativeImage | null,
-): Promise<NativeImage | null> {
-  const win = await ensurePainter()
-  if (win.isDestroyed()) return null
-
-  let iconDataUrl = ''
-  if (baseIcon && !baseIcon.isEmpty()) {
-    const paintIcon = baseIcon.resize({
-      width: ICON_PT * SCALE,
-      height: ICON_PT * SCALE,
-      quality: 'best',
-    })
-    iconDataUrl = paintIcon.toDataURL()
-  }
-
-  const iconSvg = buildDevNotesTemplateSvg(proxyBadge, iconDataUrl)
-
-  const html = `<!doctype html>
+/*
+ * 离屏页骨架：样式 + 图标槽 + 读数槽，每个窗口只写一次。
+ *
+ * 以前每次重绘都 document.write 整份文档 —— 开实时网速时每秒把离屏窗口的 DOM 树
+ * 整个销毁重建一遍，再叠上 setContentSize 逼着合成层重新分配 surface，GPU 进程的
+ * IOSurface 就是这么一路涨上去的。现在每帧只替换变了的那个槽位，窗口尺寸不动。
+ * #cols 用 display:contents，让 .grid 仍然是 .row 的直接 flex 子项，布局与原来一致。
+ */
+const SKELETON_HTML = `<!doctype html>
 <html><head><style>
   html, body {
     margin: 0; padding: 0; background: transparent;
@@ -275,6 +283,7 @@ async function paintTrayHtml(
     gap: ${5 * SCALE}px; padding: 0 ${2 * SCALE}px; box-sizing: border-box;
     max-height: ${HEIGHT_PT * SCALE}px;
   }
+  #cols { display: contents; }
   .grid {
     display: flex;
     align-items: center;
@@ -303,15 +312,73 @@ async function paintTrayHtml(
     font-variant-numeric: tabular-nums;
   }
 </style></head><body>
-  <div class="row" id="row">
-    ${iconSvg}
-    ${openWrapper}${columnsHtml}${closeWrapper}
-  </div>
+  <div class="row" id="row"><div id="icon"></div><div id="cols"></div></div>
 </body></html>`
 
-  await win.webContents.executeJavaScript(
-    `document.open();document.write(${JSON.stringify(html)});document.close();0`,
+/** 图标缩放 + PNG 编码的结果缓存：托盘原图整个进程生命周期都不变，算一次就够 */
+function iconDataUrlOf(baseIcon?: NativeImage | null): string {
+  if (!baseIcon || baseIcon.isEmpty()) return ''
+  if (cachedIconSource !== baseIcon) {
+    cachedIconSource = baseIcon
+    cachedIconDataUrl = baseIcon
+      .resize({ width: ICON_PT * SCALE, height: ICON_PT * SCALE, quality: 'best' })
+      .toDataURL()
+  }
+  return cachedIconDataUrl
+}
+
+function paintTrayHtml(
+  columnsHtml: string,
+  openWrapper: string,
+  closeWrapper: string,
+  proxyBadge: TrayProxyBadge,
+  baseIcon?: NativeImage | null,
+): Promise<NativeImage | null> {
+  const run = paintQueue.then(
+    () => paintOnce(columnsHtml, openWrapper, closeWrapper, proxyBadge, baseIcon),
+    () => paintOnce(columnsHtml, openWrapper, closeWrapper, proxyBadge, baseIcon),
   )
+  paintQueue = run.catch(() => undefined)
+  return run
+}
+
+async function paintOnce(
+  columnsHtml: string,
+  openWrapper: string,
+  closeWrapper: string,
+  proxyBadge: TrayProxyBadge,
+  baseIcon?: NativeImage | null,
+): Promise<NativeImage | null> {
+  const win = await ensurePainter()
+  if (win.isDestroyed()) return null
+
+  const iconSvg = buildDevNotesTemplateSvg(proxyBadge, iconDataUrlOf(baseIcon))
+  const nextColumns = `${openWrapper}${columnsHtml}${closeWrapper}`
+
+  if (skeletonWin !== win) {
+    await win.webContents.executeJavaScript(
+      `document.open();document.write(${JSON.stringify(SKELETON_HTML)});document.close();0`,
+    )
+    skeletonWin = win
+    appliedIconSvg = ''
+    appliedColumnsHtml = ''
+  }
+
+  /*
+   * 只把变了的槽位写进 DOM。applied* 记的是「离屏页里现在实际是什么」，所以要等
+   * executeJavaScript 成功后才更新 —— 中途抛错（窗口被销毁等）时下一帧会重写。
+   */
+  const nextIcon = iconSvg !== appliedIconSvg ? iconSvg : null
+  const nextCols = nextColumns !== appliedColumnsHtml ? nextColumns : null
+  if (nextIcon !== null || nextCols !== null) {
+    const patch = [
+      nextIcon !== null ? `document.getElementById('icon').innerHTML=${JSON.stringify(nextIcon)};` : '',
+      nextCols !== null ? `document.getElementById('cols').innerHTML=${JSON.stringify(nextCols)};` : '',
+    ].join('')
+    await win.webContents.executeJavaScript(`${patch}0`)
+    if (nextIcon !== null) appliedIconSvg = nextIcon
+    if (nextCols !== null) appliedColumnsHtml = nextCols
+  }
 
   const contentWidth = (await win.webContents.executeJavaScript(`
     new Promise((resolve) => {
@@ -326,6 +393,12 @@ async function paintTrayHtml(
 
   const pixelW = Math.min(Math.ceil(contentWidth), CANVAS_W)
   const pixelH = HEIGHT_PT * SCALE
+  /*
+   * 画布尺寸是固定的，只有真的被改过才设回去：setContentSize 即使传同样的数值也会
+   * 走一遍窗口 resize，逼着离屏合成层重建 surface，是这套绘制里最贵的一步。
+   */
+  const [contentW, contentH] = win.getContentSize()
+  const needResize = contentW !== CANVAS_W || contentH !== pixelH
   let shot: NativeImage | null = null
   for (let attempt = 0; attempt < 2 && !shot; attempt++) {
     try {
@@ -339,7 +412,7 @@ async function paintTrayHtml(
           resolve()
         }, 60)
         win.webContents.once('paint', onPaint)
-        win.setContentSize(CANVAS_W, pixelH)
+        if (needResize) win.setContentSize(CANVAS_W, pixelH)
       })
       const cap = await win.webContents.capturePage({ x: 0, y: 0, width: pixelW, height: pixelH })
       if (!cap.isEmpty()) shot = cap

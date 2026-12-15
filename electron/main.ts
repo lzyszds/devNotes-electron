@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, safeStorage, screen, systemPreferences, Tray, globalShortcut, Notification, nativeImage, shell } from 'electron'
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, safeStorage, screen, session, systemPreferences, Tray, globalShortcut, Notification, nativeImage, shell } from 'electron'
 import path from 'path'
 import fs from 'fs'
 import { execFileSync } from 'child_process'
@@ -24,6 +24,8 @@ import {
   getTraySnapshot,
   getTraySpeed,
   setTraySpeedWanted,
+  setProxyWindowVisible,
+  forceKillCore,
   proxyActions,
   copyTerminalCommand,
 } from './proxy'
@@ -1513,9 +1515,13 @@ function createMainWindow() {
       nodeIntegration: false,
       // 拼写检查会常驻加载词典并给每个输入框挂检查器；这是开发者工具，代码/JSON 全是「错词」，关掉
       spellcheck: false,
-      // 日历/节律的到点提醒是渲染层每秒轮询触发的：主窗口收进托盘后 Chromium 默认会节流
-      // 后台定时器（再叠上 macOS App Nap），提醒就整分钟错过。截图窗早就关掉了这项。
-      backgroundThrottling: false,
+      /*
+       * backgroundThrottling 保持默认开启：窗口收进托盘后 Chromium 会冻结渲染层的定时器和
+       * rAF（实测隐藏满 5 分钟后渲染层自己的 1 秒定时器降到每分钟一次，渲染进程工作集从
+       * 400MB 掉到 70MB），隐藏窗口才真正休眠。
+       * 代价是渲染层自己的轮询会漏拍，所以日历 / 定时任务的到点检查改由主进程每秒推节拍
+       * 驱动（见 setupIpc 里的 reminder:subscribe），不再依赖渲染层定时器不被节流。
+       */
     },
     show: false
   })
@@ -1546,6 +1552,16 @@ function createMainWindow() {
     return { action: 'deny' }
   })
 
+  /*
+   * 退出时一律放行渲染层的 beforeunload。
+   *
+   * 渲染层挂在 beforeunload 上的只有同步落盘（笔记 / 用量），没有理由拦下关闭；而 Electron 在
+   * beforeunload 取消关闭时会把进行中的退出一起作废，表现就是「点了退出没反应，再点还是没反应」。
+   */
+  mainWindow.webContents.on('will-prevent-unload', (event) => {
+    event.preventDefault()
+  })
+
   if (process.env.VITE_DEV_SERVER_URL) {
     mainWindow.webContents.openDevTools()
   }
@@ -1570,12 +1586,24 @@ function createMainWindow() {
    * 下最常走的一条兜底路径。挂在窗口上而不是 app 上：只有这个窗口里有编辑器。
    */
   mainWindow.on('hide', () => {
+    setProxyWindowVisible(false)
     requestNotesFlush()
     scheduleHiddenKeepAliveRelease()
   })
 
+  mainWindow.on('minimize', () => {
+    setProxyWindowVisible(false)
+  })
+
   // 重新露出就取消回收：用户回来了，后台窗口马上要显示，别把保活清掉再重建
-  mainWindow.on('show', cancelHiddenKeepAliveRelease)
+  mainWindow.on('show', () => {
+    setProxyWindowVisible(true)
+    cancelHiddenKeepAliveRelease()
+  })
+  mainWindow.on('restore', () => {
+    setProxyWindowVisible(true)
+    cancelHiddenKeepAliveRelease()
+  })
   mainWindow.on('focus', cancelHiddenKeepAliveRelease)
 
   /*
@@ -2404,6 +2432,8 @@ function windowOf(event: IpcMainInvokeEvent): BrowserWindow | null {
 }
 
 function setupIpc() {
+  let reminderTickTimer: ReturnType<typeof setInterval> | null = null
+
   ipcMain.handle('window-minimize', (event) => {
     windowOf(event)?.minimize()
   })
@@ -3402,6 +3432,27 @@ function setupIpc() {
     }
   })
 
+  /*
+   * 提醒节拍：日历 / 定时任务的到点检查在渲染层跑（见 useAppReminderRunner），
+   * 但主窗口不能再关 backgroundThrottling —— 关掉之后窗口收进托盘，渲染层的定时器和
+   * rAF 照样全速空转，这正是挂机时主渲染进程和 GPU 进程内存下不来的原因。
+   * 主进程定时器不受 Chromium 后台节流影响，所以由这里每秒推一次节拍，渲染层收到才检查一次；
+   * 窗口藏着、被别的窗口完全盖住时也照常到点提醒。订阅方销毁（刷新 / 窗口重建）就停表。
+   */
+  ipcMain.handle('reminder:subscribe', (event) => {
+    const sender = event.sender
+    if (reminderTickTimer) clearInterval(reminderTickTimer)
+    reminderTickTimer = setInterval(() => {
+      if (sender.isDestroyed()) {
+        if (reminderTickTimer) clearInterval(reminderTickTimer)
+        reminderTickTimer = null
+        return
+      }
+      sender.send('reminder:tick')
+    }, 1000)
+    return true
+  })
+
   // Markdown 笔记：打开本地文件
   ipcMain.handle('notes-open-file', async () => {
     const result = await dialog.showOpenDialog({
@@ -3667,6 +3718,47 @@ app.on('will-finish-launching', () => {
   })
 })
 
+/*
+ * 磁盘缓存上限。
+ *
+ * HTTP 缓存（Cache/）和 V8 代码缓存（Code Cache/）只是加速用的，但 Chromium 按磁盘容量
+ * 给配额、旧条目几乎不淘汰：开发期每次 vite 预构建都留下一份带 ?v= 的新条目，这台机器上
+ * Cache 涨到 1.3GB、Code Cache 304MB。超限就整目录清空 —— 缓存清掉只是下次重新下载 /
+ * 重新编译，不碰任何用户数据。启动时量一次，之后每 6 小时再量一次，防止长挂机又涨回来。
+ */
+const HTTP_CACHE_LIMIT_BYTES = 300 * 1024 * 1024
+const CODE_CACHE_LIMIT_BYTES = 150 * 1024 * 1024
+const CACHE_BUDGET_CHECK_MS = 6 * 60 * 60_000
+
+async function directorySize(dir: string): Promise<number> {
+  const entries = await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => [])
+  let total = 0
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      total += await directorySize(full)
+    } else if (entry.isFile()) {
+      total += (await fs.promises.stat(full).catch(() => null))?.size ?? 0
+    }
+  }
+  return total
+}
+
+async function enforceDiskCacheBudget(): Promise<void> {
+  const ses = session.defaultSession
+  const httpBytes = await ses.getCacheSize().catch(() => 0)
+  if (httpBytes > HTTP_CACHE_LIMIT_BYTES) {
+    mainLog(`[cache] HTTP 缓存 ${Math.round(httpBytes / 1024 / 1024)}MB 超限，清空`)
+    await ses.clearCache().catch(() => undefined)
+  }
+  const codeCacheDir = path.join(app.getPath('userData'), 'Code Cache')
+  const codeBytes = await directorySize(codeCacheDir)
+  if (codeBytes > CODE_CACHE_LIMIT_BYTES) {
+    mainLog(`[cache] 代码缓存 ${Math.round(codeBytes / 1024 / 1024)}MB 超限，清空`)
+    await ses.clearCodeCaches({ urls: [] }).catch(() => undefined)
+  }
+}
+
 app.whenReady().then(async () => {
   // 先把本地日志落盘通道建起来，后面所有排查日志都写进同一个文件
   initDebugLog(app.getPath('userData'))
@@ -3682,7 +3774,8 @@ app.whenReady().then(async () => {
   loadGateCredentials()
   // IPC 通道必须在窗口与托盘创建前尽早挂载完毕，防止渲染层启动瞬间由于时序竞争出现 No handler registered
   setupIpc()
-  setupAutoUpdater()
+  // 立即重启安装前先把代理收干净：Squirrel 关完窗口就接手退出，届时再停代理可能来不及
+  setupAutoUpdater({ beforeInstall: () => shutdownProxySystem(store) })
   try {
     createTray()
   } catch (err) {
@@ -3697,6 +3790,10 @@ app.whenReady().then(async () => {
   applyGlobalShortcuts()
 
   startClipboardCapture()
+
+  // 不 await：量目录大小和清缓存都不该拖住启动
+  void enforceDiskCacheBudget()
+  setInterval(() => void enforceDiskCacheBudget(), CACHE_BUDGET_CHECK_MS)
 
   app.on('activate', () => {
     /*
@@ -3724,6 +3821,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('will-quit', () => {
+  mainLog('[quit] will-quit')
   globalShortcut.unregisterAll()
   flushBulkStoreSync()
   // 草稿纸是常驻置顶的小窗，退出时得一并收掉，否则会留下一个唤不回的窗口
@@ -3753,20 +3851,42 @@ app.on('will-quit', () => {
  */
 let notesFlushPending = false
 let proxyShutdownPending = false
+let quitWatchdog: ReturnType<typeof setTimeout> | null = null
+
+/*
+ * 退出兜底：第一次收到退出请求就上表，20 秒内进程没退出就强杀内核并直接退出。
+ *
+ * 这条链路是异步的（停代理 → 落盘 → 关窗口），任何一步卡住都表现为「点了退出 / 立即重启安装
+ * 没反应」，而此时更新代理（ShipIt）正等着应用退出，用户只能强杀。正常退出最慢也就几秒。
+ */
+function armQuitWatchdog() {
+  if (quitWatchdog) return
+  quitWatchdog = setTimeout(() => {
+    mainLog('[quit] 退出链路 20 秒未走完，强杀内核并强制退出')
+    forceKillCore()
+    app.exit(0)
+  }, 20_000)
+}
+
 app.on('before-quit', (event) => {
   // 截图助手可能正开着全屏框选层：先杀掉 / 中止，再处理窗口
   quitting = true
   macCaptureController?.abort()
   windowsCaptureController?.abort()
   closeCaptureWindow()
+  armQuitWatchdog()
   if (notesFlushPending && proxyShutdownPending) return
   if (!proxyShutdownPending) {
     event.preventDefault()
     proxyShutdownPending = true
+    mainLog('[quit] 收到退出请求，开始停代理')
     // 强行退出路径：必须停掉 MITM 并还原系统代理，再杀内核，绝不能把用户断网
     shutdownProxySystem(store)
       .catch((error: unknown) => console.error('[proxy] shutdown cleanup failed', error))
-      .finally(() => app.quit())
+      .finally(() => {
+        mainLog('[quit] 代理已停')
+        app.quit()
+      })
     return
   }
   const win = mainWindow

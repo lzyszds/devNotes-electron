@@ -57,19 +57,20 @@
     0 1px 0 color-mix(in srgb, #ffffff 85%, transparent);
 }
 
-/* 弹簧分段器：轨道 + 绝对定位滑块（参考 .seg-bar / .seg-pill） */
+/* 弹簧分段器：轨道 + 绝对定位滑块；sm 总高 28px、md 总高 32px，与 Button / Input / Select 像素级齐平 */
 .px-seg {
   position: relative;
   display: inline-flex;
-  padding: 3px;
-  border-radius: 12px;
+  align-items: center;
+  padding: 2px;
+  border-radius: 10px;
 }
 .px-seg-pill {
   position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 3px;
-  border-radius: 9px;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  border-radius: 8px;
   background: var(--cf-sheet);
   box-shadow:
     0 3px 10px -3px color-mix(in srgb, var(--cf-ink) 16%, transparent),
@@ -80,11 +81,15 @@
 .px-seg button {
   position: relative;
   z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   height: 28px;
   padding: 0 13px;
   border: 0;
   background: none;
   font-size: 12px;
+  line-height: 1;
   font-weight: 600;
   color: var(--cf-muted);
   cursor: pointer;
@@ -95,18 +100,18 @@
   color: var(--cf-ink);
 }
 .px-seg.is-sm {
-  border-radius: 999px;
+  border-radius: 8px;
 }
 .px-seg.is-sm .px-seg-pill {
-  border-radius: 999px;
+  border-radius: 6px;
 }
 .px-seg.is-sm button {
   height: 24px;
   padding: 0 10px;
-  font-size: 11px;
+  font-size: 11.5px;
 }
 
-/* 触感实体开关（紧凑桌面尺度 44×24，保留凹陷底座 + 旋钮按压拉伸弹回手感） */
+/* 触感实体开关：md (44×24 独立电源条) | sm (38×20 控制坞/工具栏) */
 .px-power {
   position: relative;
   width: 44px;
@@ -143,6 +148,24 @@
 }
 .px-power.is-on:active .px-power-knob {
   transform: translateX(16px);
+}
+.px-power.is-sm {
+  width: 38px;
+  height: 20px;
+  padding: 2px;
+}
+.px-power.is-sm .px-power-knob {
+  width: 14px;
+  height: 14px;
+}
+.px-power.is-sm.is-on .px-power-knob {
+  transform: translateX(18px);
+}
+.px-power.is-sm:active .px-power-knob {
+  width: 17px;
+}
+.px-power.is-sm.is-on:active .px-power-knob {
+  transform: translateX(15px);
 }
 
 /* 策略组摘要卡（参考 .pg-card） */

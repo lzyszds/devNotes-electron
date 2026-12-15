@@ -10,6 +10,7 @@ import {
   checkRegistryCompleteness,
   checkSource,
   extractExportedSymbols,
+  findControlHeightOverrides,
   registryEntryCovers,
   stripComments,
 } from './check-ui.mjs'
@@ -168,4 +169,32 @@ test('非公共件目录禁止使用旧 BTN / buttonClass，公共件内部放�
     rulesOf(checkSource('src/components/ui/ToolKit.tsx', sample, REGISTRY_NAMES)),
     [],
   )
+})
+
+test('标准控件手写高度覆写检测覆盖多行 JSX 与 !h-* 变体，公共件目录放行', () => {
+  const sample = [
+    'export function Demo() {',
+    '  return (',
+    '    <div>',
+    '      <Button',
+    '        size="xs"',
+    '        onClick={() => go()}',
+    '        className="h-7 rounded-full"',
+    '      >确定</Button>',
+    '      <InlineConfirm className="shrink-0 !h-8" onConfirm={() => {}} />',
+    '      <Input inputSize="sm" className="bg-sheet" />',
+    '    </div>',
+    '  )',
+    '}',
+  ].join('\n')
+  const hits = findControlHeightOverrides('src/components/tools/DemoTool.tsx', sample)
+  assert.equal(hits.length, 2)
+  assert.deepEqual(
+    hits.map((h) => [h.component, h.token]),
+    [
+      ['Button', 'h-7'],
+      ['InlineConfirm', '!h-8'],
+    ],
+  )
+  assert.deepEqual(findControlHeightOverrides('src/components/ui/Demo.tsx', sample), [])
 })

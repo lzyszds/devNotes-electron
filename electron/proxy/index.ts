@@ -38,6 +38,7 @@ import type {
 } from './types'
 
 export * from './types'
+export { forceKillCore } from './core'
 
 /** 推送通道名：preload 的 onProxyEvent 就挂在这条事件上 */
 const PUSH_CHANNEL = 'proxy:push'
@@ -88,9 +89,42 @@ let currentStore: Store | null = null
 let pushSink: ((event: ProxyPushEvent) => void) | null = null
 let unsubscribers: Array<() => void> = []
 let trafficActive = false
-/** 渲染层是否正在看代理页；false 时不推 traffic/connections，只保留必要状态 */
-let rendererVisible = false
+/** 代理工作台页签是否在可视区（由 ProxyWorkbench 的 IntersectionObserver 汇报） */
+let pageVisible = false
+/** 主窗口是否处于可见状态（由 main.ts 的 show/hide/minimize/restore 同步） */
+let windowVisible = true
+/** 离开代理页 / 藏进托盘后的防抖断开计时器：避免秒切 Tab 时反复断连 WS */
+let stopRealtimeTimer: ReturnType<typeof setTimeout> | null = null
+const REALTIME_IDLE_STOP_MS = 3000
 let lastStateSig = ''
+
+function isEffectiveVisible(): boolean {
+  return pageVisible && windowVisible
+}
+
+function syncRealtimeSubscription(): void {
+  if (isEffectiveVisible() && pushSink) {
+    if (stopRealtimeTimer) {
+      clearTimeout(stopRealtimeTimer)
+      stopRealtimeTimer = null
+    }
+    startRealtime()
+    void pushState()
+    return
+  }
+  if (!trafficActive || stopRealtimeTimer) return
+  stopRealtimeTimer = setTimeout(() => {
+    stopRealtimeTimer = null
+    if (!isEffectiveVisible()) stopRealtime()
+  }, REALTIME_IDLE_STOP_MS)
+}
+
+/** 供 main.ts 在主窗口 hide/minimize/show/restore 时同步窗口可见态，后台时彻底断开代理遥测 WS */
+export function setProxyWindowVisible(visible: boolean): void {
+  if (windowVisible === visible) return
+  windowVisible = visible
+  syncRealtimeSubscription()
+}
 
 /* ---------------- 托盘实时速率 ----------------
  * 托盘网速模式需要不间断的上下行读数，但它和渲染层工作台是两套独立的消费者：
@@ -161,7 +195,6 @@ function startRealtime(): void {
   if (unsubscribers.length || !currentStore) return
   const store = currentStore
   trafficActive = true
-  rendererVisible = true
 
   // 每次重建订阅都可能是新的一次运行（核心重启 / 重新进入代理页）：
   // 速率是差值算的，旧样本接到新会话后面会把上一次运行的速度画进来
@@ -169,16 +202,22 @@ function startRealtime(): void {
 
   unsubscribers.push(
     clashApi.subscribeTraffic((sample) => {
-      if (rendererVisible) push({ type: 'traffic', sample })
+      if (isEffectiveVisible()) push({ type: 'traffic', sample })
     }),
     clashApi.subscribeConnections((connections: ProxyConnection[]) => {
       // 核心已停时 WS 不会再推连接；钩子重连后的空快照也不推，避免活动连接页的历史行被清掉
-      if (!rendererVisible) return
+      if (!isEffectiveVisible()) return
       if (core.isProxyRunning() || connections.length > 0) push({ type: 'connections', connections })
     }),
-    clashApi.subscribeLogs((entry) => push({ type: 'log', entry })),
-    core.subscribeLog((entry) => push({ type: 'log', entry })),
-    mitm.subscribe((session) => push({ type: 'mitm', session })),
+    clashApi.subscribeLogs((entry) => {
+      if (isEffectiveVisible()) push({ type: 'log', entry })
+    }),
+    core.subscribeLog((entry) => {
+      if (isEffectiveVisible()) push({ type: 'log', entry })
+    }),
+    mitm.subscribe((session) => {
+      if (isEffectiveVisible()) push({ type: 'mitm', session })
+    }),
   )
   // 每隔一会儿刷新一次状态（Clash API 会自己推送，但 TUN / 系统代理 / 错误不会）
   const timer = setInterval(() => void pushState(), 2000)
@@ -186,9 +225,12 @@ function startRealtime(): void {
 }
 
 function stopRealtime(): void {
+  if (stopRealtimeTimer) {
+    clearTimeout(stopRealtimeTimer)
+    stopRealtimeTimer = null
+  }
   if (!trafficActive) return
   trafficActive = false
-  rendererVisible = false
   for (const off of unsubscribers) {
     try {
       off()
@@ -433,12 +475,13 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
     mitm: () => mitm.isRunning(),
   })
 
-  // 推送：状态变化统一走 pushState；渲染层不可见时不收 traffic（用 visibility 回调）
-  rendererVisible = options.isRendererVisible ? options.isRendererVisible() : false
+  // 推送：状态变化统一走 pushState；只有代理页且主窗口均可见时才保持 WS 实时流
+  windowVisible = options.isRendererVisible ? options.isRendererVisible() : true
+  pageVisible = false
 
   /** 核心停后补一帧「全部已关闭」的连接表：WS 断了不会再推，界面否则一直停在「活跃 6」 */
   const pushIdleConnections = () => {
-    if (!rendererVisible) return
+    if (!isEffectiveVisible()) return
     push({ type: 'connections', connections: clashApi.markAllConnectionsClosed(Date.now()) })
   }
 
@@ -669,12 +712,8 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
 
   /* ---- 推送订阅控制（渲染层进入 / 离开代理页时调用） ---- */
   ipcMain.handle('proxy:set-visible', (_event, visible: boolean) => {
-    if (visible) {
-      rendererVisible = true
-      startRealtime()
-    } else {
-      rendererVisible = false
-    }
+    pageVisible = Boolean(visible)
+    syncRealtimeSubscription()
   })
 
   // preload 通过 'proxy:subscribe' 注册一个 webContents，事件统一发到它
@@ -683,7 +722,7 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
     pushSink = (payload) => {
       if (!sender.isDestroyed()) sender.send(PUSH_CHANNEL, payload)
     }
-    startRealtime()
+    syncRealtimeSubscription()
     void pushState()
     return true
   })

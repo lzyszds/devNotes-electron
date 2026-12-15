@@ -281,6 +281,7 @@ interface Window {
       openPermission: (kind: 'accessibility' | 'input-monitoring') => Promise<{ ok: boolean }>
       scanPeers: () => Promise<DeskflowRuntimeState>
       stopDiscovery: () => Promise<{ ok: boolean }>
+      dismissPendingClient: (name: string) => Promise<{ ok: boolean }>
       deployGetState: () => Promise<DeskflowDeployState>
       deployCachePackage: (target: DeskflowDeployTarget, force?: boolean) => Promise<{ ok: boolean; error?: string }>
       deployStartServer: () => Promise<{ ok: boolean; port: number; error?: string }>
@@ -349,6 +350,8 @@ interface Window {
     onNotesFlushRequest?: (callback: () => void) => () => void
     /** 主进程要求卸载后台闲置的非当前工具实例（长时隐藏后回收内存） */
     onKeepAliveReleaseRequest?: (callback: () => void) => () => void
+    /** 主进程每秒推来的提醒节拍（主窗口开着后台节流，隐藏时渲染层定时器会被冻结） */
+    onReminderTick?: (callback: () => void) => () => void
 
     /** 全局快捷键配置：读 / 写。写会立刻在主进程重注册，返回注册失败的 id */
     getShortcuts?: () => Promise<Record<string, string>>
@@ -979,7 +982,13 @@ interface ClipboardEntry {
 
 type DeskflowRole = 'server' | 'client'
 type DeskflowDirection = 'left' | 'right' | 'up' | 'down'
-type DeskflowModifierPreset = 'default' | 'mac-to-win' | 'win-to-mac'
+type DeskflowModifierTarget = 'ctrl' | 'super' | 'alt' | 'meta' | 'shift' | 'none'
+interface DeskflowModifierMap {
+  ctrl?: DeskflowModifierTarget
+  super?: DeskflowModifierTarget
+  alt?: DeskflowModifierTarget
+}
+type DeskflowModifierPreset = 'default' | 'mac-to-win' | 'win-to-mac' | 'custom'
 type DeskflowCoreSource = 'custom' | 'cached' | 'system' | 'missing'
 
 interface DeskflowPeerSlot {
@@ -987,6 +996,7 @@ interface DeskflowPeerSlot {
   name: string
   aliases?: string[]
   modifierPreset: DeskflowModifierPreset
+  modifierMap?: DeskflowModifierMap
 }
 
 interface DeskflowConfig {
@@ -1019,6 +1029,13 @@ interface DeskflowDiscoveredPeer {
   lastSeen: number
 }
 
+interface DeskflowPendingClient {
+  name: string
+  firstSeen: number
+  lastSeen: number
+  count: number
+}
+
 interface DeskflowRuntimeState {
   coreInstalled: boolean
   coreSource: DeskflowCoreSource
@@ -1039,6 +1056,7 @@ interface DeskflowRuntimeState {
   accessibilityTrusted: boolean
   tlsFingerprint: string
   discoveredPeers: DeskflowDiscoveredPeer[]
+  pendingClients: DeskflowPendingClient[]
 }
 
 interface DeskflowLogEntry {

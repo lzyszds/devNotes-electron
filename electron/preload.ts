@@ -450,6 +450,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('deskflow:open-permission', kind),
     scanPeers: (): Promise<DeskflowRuntimeState> => ipcRenderer.invoke('deskflow:scan-peers'),
     stopDiscovery: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('deskflow:stop-discovery'),
+    dismissPendingClient: (name: string): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke('deskflow:dismiss-pending-client', name),
     deployGetState: (): Promise<DeskflowDeployState> => ipcRenderer.invoke('deskflow:deploy-state'),
     deployCachePackage: (target: DeskflowDeployTarget, force = false): Promise<{ ok: boolean; error?: string }> =>
       ipcRenderer.invoke('deskflow:deploy-cache-pkg', target, force),
@@ -620,6 +622,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('keepalive:release-request', listener)
     return () => {
       ipcRenderer.removeListener('keepalive:release-request', listener)
+    }
+  },
+
+  /**
+   * 主进程每秒推来的提醒节拍：渲染层收到才做一次日历 / 定时任务的到点检查。
+   * 主窗口开着后台节流，窗口隐藏时渲染层自己的定时器会被冻结，只有这条推送不受影响。
+   * 返回取消订阅函数，与其它 on* 一致。
+   */
+  onReminderTick: (callback: () => void) => {
+    const listener = () => callback()
+    void ipcRenderer.invoke('reminder:subscribe')
+    ipcRenderer.on('reminder:tick', listener)
+    return () => {
+      ipcRenderer.removeListener('reminder:tick', listener)
     }
   },
 
@@ -909,6 +925,7 @@ declare global {
         openPermission: (kind: 'accessibility' | 'input-monitoring') => Promise<{ ok: boolean }>
         scanPeers: () => Promise<DeskflowRuntimeState>
         stopDiscovery: () => Promise<{ ok: boolean }>
+        dismissPendingClient: (name: string) => Promise<{ ok: boolean }>
         deployGetState: () => Promise<DeskflowDeployState>
         deployCachePackage: (target: DeskflowDeployTarget, force?: boolean) => Promise<{ ok: boolean; error?: string }>
         deployStartServer: () => Promise<{ ok: boolean; port: number; error?: string }>

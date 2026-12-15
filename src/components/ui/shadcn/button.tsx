@@ -12,13 +12,14 @@ import { cn } from "@/lib/utils"
  * - ghost:       静止透明，悬停冰雾柔和填充
  * - destructive: 白底红描边，悬停浅红底
  *
- * 尺寸标尺（同心圆角对齐：标准档按钮 9px / 紧凑档 7px）：
- * - xs:      h-7 (28px) px-2.5 text-xs rounded-[7px]
- * - sm:      h-8 (32px) px-3.5 text-xs rounded-[9px]
- * - default: h-8 (32px) px-3.5 text-xs rounded-[9px]
- * - lg:      h-9 (36px) px-4 text-[13px] rounded-[10px]
- * - icon:    h-7 w-7 rounded-[8px]
- * - icon-sm: h-7 w-7 rounded-[8px]
+ * 尺寸标尺（全局四档高度：24 / 28 / 32 / 36px，同心圆角严格对齐）：
+ * - xs:      h-6 (24px) px-2 text-[11px] rounded-[6px]    — 列表行内、卡片角标
+ * - sm:      h-7 (28px) px-2.5 text-xs rounded-[7px]      — 顶栏 actions、控制坞、侧栏
+ * - default: h-8 (32px) px-3.5 text-xs rounded-[9px]      — 表单、弹窗主按钮
+ * - lg:      h-9 (36px) px-4 text-[13px] rounded-[10px]   — 强调主 CTA
+ * - icon-xs: h-6 w-6 rounded-[6px]
+ * - icon-sm: h-7 w-7 rounded-[7px]
+ * - icon:    h-8 w-8 rounded-[9px]
  */
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-semibold transition-all duration-150 ease-[var(--ease)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt/35 active:translate-y-[0.5px] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 cursor-pointer [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0",
@@ -38,12 +39,13 @@ const buttonVariants = cva(
         link: "text-cobalt underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-8 rounded-[9px] px-3.5 text-xs",
-        xs: "h-7 rounded-[7px] px-2.5 text-xs gap-1",
-        sm: "h-8 rounded-[9px] px-3.5 text-xs",
+        xs: "h-6 rounded-[6px] px-2 text-[11px] gap-1 [&_svg]:size-3",
+        sm: "h-7 rounded-[7px] px-2.5 text-xs gap-1.5",
+        default: "h-8 rounded-[9px] px-3.5 text-xs gap-1.5",
         lg: "h-9 rounded-[10px] px-4 text-[13px] gap-2",
-        icon: "h-7 w-7 rounded-[8px] p-0",
-        "icon-sm": "h-7 w-7 rounded-[8px] p-0",
+        "icon-xs": "h-6 w-6 rounded-[6px] p-0 [&_svg]:size-3",
+        "icon-sm": "h-7 w-7 rounded-[7px] p-0",
+        icon: "h-8 w-8 rounded-[9px] p-0",
       },
     },
     defaultVariants: {

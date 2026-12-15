@@ -579,6 +579,63 @@ export function loadRegistryNames(rootDir = process.cwd()) {
   return names
 }
 
+/* 标准控件标签列表：高度应走 size / inputSize 档位，而非在 className 里手写 h-* 覆写 */
+const SIZED_CONTROL_TAG_RE = /<(Button|Input|Select|InlineConfirm|Switch|TactileSwitch)(?=[\s>/])/g
+const HEIGHT_CLASS_RE = /(?:^|[\s"'`])(!?h-(?:\d+(?:\.\d+)?|\[[^\]]+\]))(?=[\s"'`]|$)/
+
+/**
+ * 扫描单个文件里对标准控件手写 `h-*` / `!h-*` 高度覆写的 JSX 标签（用于渐进收编统计）。
+ * 跳过公共件实现目录与设计系统展示页，避免把原语自身定义和演示用例算进来。
+ */
+export function findControlHeightOverrides(filename, rawSource) {
+  const file = normalizePath(filename)
+  if (inDir(file, DEEP_IMPORT_SKIP_DIRS)) return []
+  const source = stripComments(rawSource, { jsxText: /\.tsx$/.test(file) })
+  const hits = []
+  for (const match of source.matchAll(SIZED_CONTROL_TAG_RE)) {
+    const tagName = match[1]
+    // 从开标签起点向后找结束符 `>`，跳过嵌套花括号与字符串，避免截断在箭头函数 `=>` 上
+    let i = match.index + match[0].length
+    let depth = 0
+    let quote = null
+    while (i < source.length) {
+      const ch = source[i]
+      if (quote) {
+        if (ch === '\\') { i += 2; continue }
+        if (ch === quote) quote = null
+      } else if (ch === '"' || ch === "'" || ch === '`') {
+        quote = ch
+      } else if (ch === '{') {
+        depth++
+      } else if (ch === '}') {
+        if (depth > 0) depth--
+      } else if (ch === '>' && depth === 0) {
+        break
+      }
+      i++
+    }
+    const openTag = source.slice(match.index, i + 1)
+    const classMatch = /\bclassName\s*=\s*(?:"([^"]*)"|'([^']*)'|\{([\s\S]*?)\})/.exec(openTag)
+    const classBody = classMatch ? (classMatch[1] ?? classMatch[2] ?? classMatch[3] ?? '') : ''
+    const hMatch = HEIGHT_CLASS_RE.exec(classBody)
+    if (hMatch) {
+      const { line, col } = lineColAt(source, match.index)
+      hits.push({ file, line, col, component: tagName, token: hMatch[1] })
+    }
+  }
+  return hits
+}
+
+/** 「待后续收编」的统计：业务代码里手写 h-* 覆写标准控件高度的条数（信息项，不参与退出码） */
+export function countControlHeightOverrides(rootDir = process.cwd()) {
+  let count = 0
+  for (const file of walkSource(rootDir)) {
+    const rel = path.relative(rootDir, file).replace(/\\/g, '/')
+    count += findControlHeightOverrides(rel, fs.readFileSync(file, 'utf8')).length
+  }
+  return count
+}
+
 /** 「待后续收编」的统计：老设置页专用件条数（信息项，不参与退出码） */
 export function countSettingsLeftovers(rootDir = process.cwd()) {
   const dir = path.join(rootDir, 'src/components/settings')
@@ -635,9 +692,10 @@ function main() {
   }
 
   const leftovers = countSettingsLeftovers(rootDir)
+  const heightOverrides = countControlHeightOverrides(rootDir)
   console.log(
     `registry：覆盖 ${counts.covered} / 豁免 ${counts.allowlisted} / 缺失 ${counts.missing}（共 ${counts.total} 个公共件导出）；` +
-      `违规 ${violations.length} 处；待后续收编：${leftovers} 处 SettingButton|SettingSwitch|SettingInput`,
+      `违规 ${violations.length} 处；待后续收编：${leftovers} 处 SettingButton|SettingSwitch|SettingInput，${heightOverrides} 处控件手写高度覆写`,
   )
   if (violations.length > 0) process.exitCode = 1
 }

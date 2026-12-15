@@ -38,19 +38,27 @@
   --s-info: #60A5FA;
 }
 
-/* 外层胶囊壳：只做平滑色彩/边框/投影与弹性宽度形变 */
+/* 外层胶囊壳：对齐全站高度标尺（xs=24px / sm=28px 默认 / md=32px），只做平滑色彩/边框/投影与弹性宽度形变 */
 .ic-shell {
+  --ic-h: 28px;
+  --ic-px: 10px;
+  --ic-fs: 11.5px;
+  --ic-gap: 4px;
+  --ic-btn-h: 20px;
+  --ic-btn-px: 9px;
+  --ic-btn-fs: 11px;
   position: relative;
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
-  height: 34px;
+  height: var(--ic-h);
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--s-danger) 24%, var(--s-border));
   background: var(--s-surface);
   color: var(--s-danger);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.65) inset,
-    0 2px 8px -2px rgba(var(--s-shadow), 0.10);
+    0 2px 6px -2px rgba(var(--s-shadow), 0.08);
   overflow: hidden;
   vertical-align: middle;
   transition:
@@ -59,6 +67,24 @@
     border-color 320ms var(--ease),
     box-shadow 320ms var(--ease),
     transform 220ms var(--snappy);
+}
+.ic-shell[data-size="xs"] {
+  --ic-h: 24px;
+  --ic-px: 8px;
+  --ic-fs: 11px;
+  --ic-gap: 3.5px;
+  --ic-btn-h: 18px;
+  --ic-btn-px: 7px;
+  --ic-btn-fs: 10.5px;
+}
+.ic-shell[data-size="md"] {
+  --ic-h: 32px;
+  --ic-px: 12px;
+  --ic-fs: 12px;
+  --ic-gap: 5px;
+  --ic-btn-h: 24px;
+  --ic-btn-px: 10px;
+  --ic-btn-fs: 11.5px;
 }
 
 .ic-shell[data-phase="idle"]:hover {
@@ -148,13 +174,13 @@
 .ic-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--ic-gap);
   height: 100%;
-  padding: 0 13px;
+  padding: 0 var(--ic-px);
   border: 0;
   background: transparent;
   color: inherit;
-  font-size: 12px;
+  font-size: var(--ic-fs);
   font-weight: 600;
   cursor: pointer;
   transition: transform 180ms var(--snappy);
@@ -172,22 +198,22 @@
 .ic-armed-group {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px;
+  gap: 3px;
+  padding: 2px;
   height: 100%;
 }
 
 .ic-confirm-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 11px;
+  gap: 4px;
+  height: var(--ic-btn-h);
+  padding: 0 var(--ic-btn-px);
   border: 0;
   border-radius: 999px;
   background: var(--s-danger);
   color: #ffffff;
-  font-size: 11.5px;
+  font-size: var(--ic-btn-fs);
   font-weight: 600;
   cursor: pointer;
   box-shadow:
@@ -213,13 +239,13 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
-  height: 26px;
-  padding: 0 9px;
+  height: var(--ic-btn-h);
+  padding: 0 calc(var(--ic-btn-px) - 2px);
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--s-fg-muted);
-  font-size: 11.5px;
+  font-size: var(--ic-btn-fs);
   font-weight: 500;
   cursor: pointer;
   transition:
@@ -243,10 +269,10 @@
 .ic-confirmed-body {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--ic-gap);
   height: 100%;
-  padding: 0 13px;
-  font-size: 12px;
+  padding: 0 var(--ic-px);
+  font-size: var(--ic-fs);
   font-weight: 600;
   color: var(--s-ok);
 }

@@ -72,7 +72,7 @@ export default function SpringSegmented<T extends string>({
     const readTarget = (): PillRect | null => {
       const btn = bar.querySelector<HTMLButtonElement>(`[data-seg="${value}"]`)
       if (!btn) return null
-      return { left: btn.offsetLeft - 3, width: btn.offsetWidth }
+      return { left: btn.offsetLeft - 2, width: btn.offsetWidth }
     }
 
     const sync = (animateLiquid: boolean) => {

@@ -567,9 +567,15 @@ async function systemProxyOwnedByOther(store: Store, current: SystemProxyConfig)
       cwd: app.getPath('appData'),
       projectName: OTHER_INSTANCE_STORE,
     })
+    /*
+     * 只认「另一个实例确实在接管」的证据：接管模式标记存在，且端口对得上。
+     * 单看 proxy-client-local-port 不够 —— 它是旧版的遗留键，迁移后仍原样留在
+     * config.json 里（旧版端口，例如 20171），端口一旦与之相同就会被误判成「别人接管」，
+     * 本实例于是拒绝纠正系统代理，Wi-Fi 上的代理永远停在那个死端口。
+     */
+    const otherPort = Number(other.get('proxy-client-local-port'))
     const foreign =
-      other.get('proxy-system-proxy:mitm-system') === true ||
-      Number(other.get('proxy-client-local-port')) === current.port
+      other.get('proxy-system-proxy:mitm-system') === true && otherPort === current.port
     return foreign
   } catch {
     return true
@@ -966,6 +972,18 @@ export async function shutdownProxy(store?: Store): Promise<void> {
   await restoreSystemProxy().catch(() => undefined)
   if (child) await killChild(child, 1500)
   stopping = false
+}
+
+/** 退出兜底：同步强杀内核，不等它优雅退出（见 main.ts 的退出看门狗） */
+export function forceKillCore(): void {
+  const child = coreProcess
+  coreProcess = null
+  if (!child) return
+  try {
+    child.kill('SIGKILL')
+  } catch {
+    /* 已退出 */
+  }
 }
 
 /**

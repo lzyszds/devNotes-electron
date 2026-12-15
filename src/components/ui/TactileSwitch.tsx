@@ -12,6 +12,8 @@ export interface TactileSwitchProps {
   checked: boolean
   onChange: (next: boolean) => void
   disabled?: boolean
+  /** 尺寸档位：sm (38×20 控制坞/工具栏) | md (44×24 独立电源条，默认) */
+  size?: 'sm' | 'md'
   /** 读屏用的名称，必填：它通常是纯图标开关，没有可见文字 */
   label: string
   title?: string
@@ -22,6 +24,7 @@ export default function TactileSwitch({
   checked,
   onChange,
   disabled = false,
+  size = 'md',
   label,
   title,
   className,
@@ -35,13 +38,14 @@ export default function TactileSwitch({
       title={title ?? label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={cn('px-power px-well', checked && 'is-on', className)}
+      className={cn('px-power px-well', size === 'sm' && 'is-sm', checked && 'is-on', className)}
     >
       <span className="px-power-knob">
         <span
           aria-hidden
           className={cn(
-            'block h-1.5 w-1.5 rounded-full transition-colors',
+            'block rounded-full transition-colors',
+            size === 'sm' ? 'h-1 w-1' : 'h-1.5 w-1.5',
             checked ? 'bg-jade' : 'bg-faint',
           )}
         />

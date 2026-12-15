@@ -548,7 +548,16 @@ const LEGACY_PROTOCOLS: Record<string, ProxyProtocol | undefined> = {
  * 订阅同步时 syncGroupMembers 会把节点自动填进对应组。
  */
 export function ensureMigrated(store: Store): { migrated: boolean; legacy: LegacyNode[] } {
-  if (store.get(KEYS.migrated)) return { migrated: false, legacy: [] }
+  /*
+   * 遗留端口键要清掉，包括早已迁移过的 store：旧版端口留在 config.json 里会被
+   * systemProxyOwnedByOther 误当成「另一个实例在用的端口」，让系统代理归属判断持续误判
+   * （见 core.ts），Wi-Fi 上的代理也就一直停在那个死端口。
+   * 清理放在端口沿用之后，迁移中的用户仍能拿到旧值。
+   */
+  if (store.get(KEYS.migrated)) {
+    if (store.get(KEYS.legacyPort) !== undefined) store.delete(KEYS.legacyPort)
+    return { migrated: false, legacy: [] }
+  }
   const legacy = (store.get(KEYS.legacyNodes, []) as LegacyNode[]) ?? []
 
   const profiles = listProfiles(store)
@@ -573,6 +582,7 @@ export function ensureMigrated(store: Store): { migrated: boolean; legacy: Legac
   // 旧节点不再搬进来，所以「上次选中节点」也一并作废；出站模式与端口沿用旧值
   if (!store.get(KEYS.routeMode) && store.get(KEYS.legacyMode)) store.set(KEYS.routeMode, store.get(KEYS.legacyMode))
   if (!store.get(KEYS.localPort) && store.get(KEYS.legacyPort)) store.set(KEYS.localPort, store.get(KEYS.legacyPort))
+  if (store.get(KEYS.legacyPort) !== undefined) store.delete(KEYS.legacyPort)
 
   store.set(KEYS.migrated, true)
   return { migrated: true, legacy }
