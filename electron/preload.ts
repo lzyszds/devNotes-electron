@@ -563,6 +563,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   lanInboxImage: (id: string): Promise<LanImagePayload | null> => ipcRenderer.invoke('lan-inbox-image', id),
   lanRotateToken: (): Promise<LanStatus> => ipcRenderer.invoke('lan-rotate-token'),
   lanPeers: (): Promise<LanPeer[]> => ipcRenderer.invoke('lan-peers'),
+  lanPeerRename: (id: string, alias: string): Promise<LanPeer[]> => ipcRenderer.invoke('lan-peer-rename', id, alias),
+  lanPeerRemove: (id: string): Promise<LanPeer[]> => ipcRenderer.invoke('lan-peer-remove', id),
   lanInboxCopy: (id: string): Promise<boolean> => ipcRenderer.invoke('lan-inbox-copy', id),
   lanInboxReveal: (id: string): Promise<void> => ipcRenderer.invoke('lan-inbox-reveal', id),
   lanInboxUpdateText: (id: string, text: string): Promise<InboxEntry | null> =>

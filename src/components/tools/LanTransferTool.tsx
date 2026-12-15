@@ -2,12 +2,15 @@ import { platform } from '../../platform'
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type RefObject,
 } from 'react'
 import QRCode from 'qrcode'
 import { useReducedMotion } from 'framer-motion'
@@ -42,6 +45,7 @@ import {
   DialogTitle,
   DragDropOverlay,
   InlineConfirm,
+  Input,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -121,6 +125,11 @@ const DEVICE_LABEL: Record<LanDeviceKind, string> = {
   desktop: '电脑',
   bot: '脚本',
   unknown: '未知设备',
+}
+
+/** 设备显示名：本机备注优先，其次才是对方自己填的名字 / 推断出来的型号 */
+function peerLabel(peer: Pick<LanPeer, 'name' | 'alias'>): string {
+  return peer.alias?.trim() || peer.name
 }
 
 function deviceIcon(kind: LanDeviceKind) {
@@ -277,9 +286,27 @@ function DetailRow({ label, value, mono }: { label: string; value: string; mono?
   )
 }
 
-/** 对端设备详情：点设备右侧信息图标后弹出 */
-function PeerDetail({ peer }: { peer: LanPeer }) {
+/** 对端设备详情：点设备右侧信息图标后弹出。备注名与移除都收在这里，行内只留一颗信息图标 */
+function PeerDetail({
+  peer,
+  onRename,
+  onRemove,
+}: {
+  peer: LanPeer
+  onRename: (alias: string) => void
+  onRemove: () => void
+}) {
   const Icon = deviceIcon(peer.kind)
+  const saved = peer.alias ?? ''
+  const [alias, setAlias] = useState(saved)
+  // 设备列表每 3 秒整体刷新一遍，只有备注真的变了才把输入框拉回已保存的值
+  useEffect(() => setAlias(saved), [saved, peer.id])
+
+  const commit = () => {
+    const next = alias.trim()
+    if (next !== saved) onRename(next)
+  }
+
   return (
     <div className="w-[310px] p-3">
       <div className="flex items-center gap-2.5 border-b border-line-soft pb-2.5">
@@ -287,7 +314,7 @@ function PeerDetail({ peer }: { peer: LanPeer }) {
           <Icon size={16} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-semibold text-ink">{peer.name}</p>
+          <p className="truncate text-[13px] font-semibold text-ink">{peerLabel(peer)}</p>
           <p className="text-[11px] text-ink-muted">
             {DEVICE_LABEL[peer.kind]} · {peer.named ? '对方填写' : '自动识别'}
           </p>
@@ -297,7 +324,35 @@ function PeerDetail({ peer }: { peer: LanPeer }) {
           title={peer.online ? '在线' : '离线'}
         />
       </div>
+
+      <div className="mt-2.5 flex items-center gap-1.5">
+        <Input
+          value={alias}
+          maxLength={40}
+          placeholder={`备注名（默认：${peer.name}）`}
+          aria-label="设备备注名"
+          onChange={(e) => setAlias(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return
+            e.preventDefault()
+            // 中文输入法用回车上屏候选词，这一下不能当成保存
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return
+            commit()
+          }}
+        />
+        <Button
+          size="xs"
+          variant="outline"
+          className="shrink-0"
+          disabled={alias.trim() === saved}
+          onClick={commit}
+        >
+          保存
+        </Button>
+      </div>
+
       <dl className="mt-2">
+        <DetailRow label="原名" value={peer.alias ? peer.name : ''} />
         <DetailRow label="系统" value={peer.os} />
         <DetailRow label="浏览器" value={peer.browser} />
         <DetailRow label="机型" value={peer.model} />
@@ -312,6 +367,271 @@ function PeerDetail({ peer }: { peer: LanPeer }) {
         />
         <DetailRow label="UA" value={peer.ua} mono />
       </dl>
+
+      <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-line-soft pt-2.5">
+        <span className="text-[11px] text-ink-muted">移除后仍在线的设备会重新出现</span>
+        <InlineConfirm
+          label="移除"
+          confirmLabel="确认移除"
+          confirmedLabel="已移除"
+          onConfirm={onRemove}
+          className="shrink-0 !h-7 !rounded-[8px] !shadow-none [&_.ic-trigger]:!px-2.5 [&_.ic-trigger]:!text-[11.5px] [&_.ic-trigger]:!font-medium [&_.ic-armed-group]:!p-0.5 [&_.ic-confirm-btn]:!h-[22px] [&_.ic-confirm-btn]:!rounded-[6px] [&_.ic-confirm-btn]:!px-2 [&_.ic-confirm-btn]:!text-[11px] [&_.ic-cancel-btn]:!h-[22px] [&_.ic-cancel-btn]:!rounded-[6px] [&_.ic-cancel-btn]:!px-2 [&_.ic-cancel-btn]:!text-[11px] [&_.ic-confirmed-body]:!px-2.5 [&_.ic-confirmed-body]:!text-[11.5px]"
+        />
+      </div>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ *
+ * 设备列表刻度尺滚动
+ * ------------------------------------------------------------------ */
+
+interface RulerRow {
+  key: string
+  top: number
+  height: number
+}
+
+interface RulerMetrics {
+  /** 每行在内容坐标系里的位置（px），顺序与 DOM 一致 */
+  rows: RulerRow[]
+  scrollTop: number
+  /** 可视高度 / 内容总高（px） */
+  viewport: number
+  content: number
+}
+
+const EMPTY_RULER: RulerMetrics = { rows: [], scrollTop: 0, viewport: 0, content: 0 }
+
+/**
+ * 量测设备列表的滚动几何。行位置只在列表内容或容器尺寸变化时重量一次，
+ * 滚动过程中只更新 scrollTop —— 每个滚动帧都去 querySelectorAll 整张列表没必要。
+ *
+ * 列表能滚动时给末尾补一段留白，让最后一台设备也能对齐到列表顶部：
+ * 否则滚到底时顶部那行必然被切掉半截，刻度对不齐。
+ */
+function useDeviceRuler(
+  scrollerRef: RefObject<HTMLDivElement | null>,
+  version: string,
+  reducedMotion: boolean,
+): RulerMetrics {
+  const [metrics, setMetrics] = useState<RulerMetrics>(EMPTY_RULER)
+
+  const measure = useCallback(() => {
+    const el = scrollerRef.current
+    if (!el) return
+    const rows = Array.from(el.querySelectorAll<HTMLElement>('[data-ruler-row]')).map((row) => ({
+      key: row.dataset.rulerRow ?? '',
+      top: row.offsetTop,
+      height: row.offsetHeight,
+    }))
+    const last = rows[rows.length - 1]
+    const viewport = el.clientHeight
+    const pad = last && last.top + last.height > viewport ? viewport - last.height : 0
+    if (el.style.paddingBottom !== `${pad}px`) el.style.paddingBottom = `${pad}px`
+    setMetrics({ rows, scrollTop: el.scrollTop, viewport, content: el.scrollHeight })
+  }, [scrollerRef])
+
+  useLayoutEffect(() => {
+    measure()
+  }, [measure, version])
+
+  useEffect(() => {
+    const el = scrollerRef.current
+    if (!el) return
+    const observer = new ResizeObserver(() => measure())
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [scrollerRef, measure])
+
+  useEffect(() => {
+    const el = scrollerRef.current
+    if (!el) return
+    let frame = 0
+    const onScroll = () => {
+      if (frame) return
+      frame = window.requestAnimationFrame(() => {
+        frame = 0
+        setMetrics((prev) => ({ ...prev, scrollTop: el.scrollTop }))
+      })
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      if (frame) window.cancelAnimationFrame(frame)
+    }
+  }, [scrollerRef])
+
+  /*
+   * 滚动停下来后把顶部对齐到最近的设备行。CSS 的 proximity 吸附只在离吸附点够近时才生效，
+   * 滚轮或拖动滑块停下时仍可能停在半行上，这里补一次，保证每次停靠都落在整行上。
+   */
+  useEffect(() => {
+    const el = scrollerRef.current
+    if (!el) return
+    const settle = () => {
+      const tops = Array.from(el.querySelectorAll<HTMLElement>('[data-ruler-row]')).map((row) => row.offsetTop)
+      if (tops.length === 0) return
+      const current = el.scrollTop
+      const nearest = tops.reduce((best, top) => (Math.abs(top - current) < Math.abs(best - current) ? top : best))
+      if (Math.abs(nearest - current) < 1) return
+      el.scrollTo({ top: nearest, behavior: reducedMotion ? 'auto' : 'smooth' })
+    }
+    el.addEventListener('scrollend', settle)
+    return () => el.removeEventListener('scrollend', settle)
+  }, [scrollerRef, reducedMotion])
+
+  return metrics
+}
+
+interface RulerItem {
+  key: string
+  online: boolean
+  selected: boolean
+}
+
+/**
+ * 设备列表右侧的刻度尺：左边每一格对应一行（在线为翡翠色、当前筛选的设备为靛蓝），
+ * 右边滑块按真实滚动比例显示可视窗口的位置。点某一格直接把那台设备顶到列表顶部，
+ * 拖滑块就是滚动，聚焦后上下键逐台移动。
+ *
+ * 为什么自己画而不进 @/components/ui：原生滚动条在这张列表上被隐藏（太粗、样式不统一），
+ * 而刻度要知道「一格 = 一台设备」这种业务语义，是本模块专用的小部件。
+ */
+function DeviceRuler({
+  scrollerRef,
+  scrollerId,
+  metrics,
+  items,
+  reducedMotion,
+}: {
+  scrollerRef: RefObject<HTMLDivElement | null>
+  scrollerId: string
+  metrics: RulerMetrics
+  items: RulerItem[]
+  reducedMotion: boolean
+}) {
+  const railRef = useRef<HTMLDivElement>(null)
+  const dragRef = useRef<{ startY: number; startScrollTop: number } | null>(null)
+  const { rows, scrollTop, viewport, content } = metrics
+
+  const scrollToTop = useCallback(
+    (top: number) => {
+      scrollerRef.current?.scrollTo({ top, behavior: reducedMotion ? 'auto' : 'smooth' })
+    },
+    [scrollerRef, reducedMotion],
+  )
+
+  /**
+   * 离内容坐标最近的那一行（按行中线算）。刻度就画在行中线上，按「中线在落点之上」来判会
+   * 因为取整把点击落到上一行；键盘上下键同理，停靠位置正好是行顶时必须算成当前行。
+   */
+  const nearestRow = useCallback(
+    (contentY: number) => {
+      let index = 0
+      let best = Infinity
+      for (let i = 0; i < rows.length; i++) {
+        const distance = Math.abs(rows[i].top + rows[i].height / 2 - contentY)
+        if (distance < best) {
+          best = distance
+          index = i
+        }
+      }
+      return index
+    },
+    [rows],
+  )
+
+  /** 顶部边缘所在的那一行：刻度尺的上下键以它为基准逐台移动 */
+  const topRow = nearestRow(scrollTop + 1)
+
+  const handleRailPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const rail = railRef.current
+    if (!rail || content <= 0) return
+    const rect = rail.getBoundingClientRect()
+    const contentY = ((e.clientY - rect.top) / rect.height) * content
+    const row = rows[nearestRow(contentY)]
+    if (row) scrollToTop(row.top)
+  }
+
+  const handleThumbPointerDown = (e: ReactPointerEvent<HTMLSpanElement>) => {
+    const el = scrollerRef.current
+    if (!el) return
+    // 抓住滑块只是拖动，不能再触发轨道上的「跳到这一格」
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    dragRef.current = { startY: e.clientY, startScrollTop: el.scrollTop }
+  }
+
+  const handleThumbPointerMove = (e: ReactPointerEvent<HTMLSpanElement>) => {
+    const drag = dragRef.current
+    const el = scrollerRef.current
+    const rail = railRef.current
+    if (!drag || !el || !rail) return
+    el.scrollTop = drag.startScrollTop + ((e.clientY - drag.startY) / rail.clientHeight) * content
+  }
+
+  const handleThumbPointerUp = (e: ReactPointerEvent<HTMLSpanElement>) => {
+    dragRef.current = null
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+  }
+
+  const handleKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const max = content - viewport
+    let target: number | null = null
+    if (e.key === 'ArrowDown') target = rows[Math.min(rows.length - 1, topRow + 1)]?.top ?? null
+    else if (e.key === 'ArrowUp') target = rows[Math.max(0, topRow - 1)]?.top ?? null
+    else if (e.key === 'PageDown') target = rows[nearestRow(scrollTop + viewport + 1)]?.top ?? null
+    else if (e.key === 'PageUp') target = rows[nearestRow(Math.max(0, scrollTop - viewport) + 1)]?.top ?? null
+    else if (e.key === 'Home') target = rows[0]?.top ?? null
+    else if (e.key === 'End') target = rows[rows.length - 1]?.top ?? null
+    if (target === null) return
+    e.preventDefault()
+    scrollToTop(Math.max(0, Math.min(max, target)))
+  }
+
+  // 列表没溢出时不需要刻度尺：此时没有任何一行在视口之外
+  if (rows.length === 0 || content <= viewport + 1) return null
+
+  return (
+    <div
+      ref={railRef}
+      role="scrollbar"
+      tabIndex={0}
+      aria-controls={scrollerId}
+      aria-orientation="vertical"
+      aria-label="设备列表滚动位置"
+      aria-valuemin={0}
+      aria-valuemax={Math.round(content - viewport)}
+      aria-valuenow={Math.round(scrollTop)}
+      onPointerDown={handleRailPointerDown}
+      onKeyDown={handleKeyDown}
+      className="relative w-3.5 shrink-0 cursor-pointer select-none touch-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-cobalt/30"
+    >
+      {rows.map((row, i) => {
+        const item = items[i]
+        return (
+          <span
+            key={row.key}
+            aria-hidden="true"
+            style={{ top: `${((row.top + row.height / 2) / content) * 100}%` }}
+            className={`pointer-events-none absolute left-0 h-0.5 -translate-y-1/2 rounded-full transition-[width,background-color] duration-150 ${
+              item?.selected ? 'w-2 bg-cobalt' : item?.online ? 'w-1.5 bg-jade' : 'w-1 bg-faint/55'
+            }`}
+          />
+        )
+      })}
+      {/* 滑块轨道：末尾那段没有刻度的留白也是可滚动的范围，画出来才看得出滑块还能往下走 */}
+      <span aria-hidden="true" className="pointer-events-none absolute right-[2px] top-0 bottom-0 w-0.5 rounded-full bg-line-strong" />
+      <span
+        aria-hidden="true"
+        onPointerDown={handleThumbPointerDown}
+        onPointerMove={handleThumbPointerMove}
+        onPointerUp={handleThumbPointerUp}
+        onPointerCancel={handleThumbPointerUp}
+        style={{ top: `${(scrollTop / content) * 100}%`, height: `${(viewport / content) * 100}%` }}
+        className="absolute right-0 w-1.5 cursor-grab rounded-full bg-cobalt transition-colors duration-150 hover:bg-cobalt-deep active:cursor-grabbing"
+      />
     </div>
   )
 }
@@ -878,6 +1198,39 @@ function DesktopLanTransferTool({ isActive = true }: { isActive?: boolean }) {
     pending.then((list) => setPeers(list)).catch(() => { })
   }, [api])
 
+  const renamePeer = useCallback(
+    async (id: string, alias: string) => {
+      const next = await api?.lanPeerRename?.(id, alias)
+      if (next) setPeers(next)
+    },
+    [api],
+  )
+
+  const removePeer = useCallback(
+    async (id: string) => {
+      const next = await api?.lanPeerRemove?.(id)
+      if (!next) return
+      setPeers(next)
+      // 正筛着这台设备时把它移除，收件流要退回「全部设备」，否则会停在空列表上
+      setSelectedPeerId((prev) => (prev === id ? 'all' : prev))
+    },
+    [api],
+  )
+
+  const deviceListRef = useRef<HTMLDivElement>(null)
+  const deviceListId = useId()
+  const reducedMotion = Boolean(useReducedMotion())
+  // 只有设备增删才会改变行的几何；在线状态与选中项变化不影响量测
+  const rulerVersion = useMemo(() => peers.map((peer) => peer.id).join(','), [peers])
+  const rulerMetrics = useDeviceRuler(deviceListRef, rulerVersion, reducedMotion)
+  const rulerItems = useMemo<RulerItem[]>(
+    () => [
+      { key: 'all', online: false, selected: selectedPeerId === 'all' },
+      ...peers.map((peer) => ({ key: peer.id, online: peer.online, selected: selectedPeerId === peer.id })),
+    ],
+    [peers, selectedPeerId],
+  )
+
   // 进入工具就开启服务，离开就停止；发出去的列表只属于这一次会话
   useEffect(() => {
     if (!available || !api) return
@@ -1105,11 +1458,10 @@ function DesktopLanTransferTool({ isActive = true }: { isActive?: boolean }) {
 
   const openTextEditor = (entry: UnifiedEntry) => {
     if (entry.dir === 'in' && entry.inbox?.kind === 'text') {
-      const peerLabel = entry.inbox.peerId ? peerNameById.get(entry.inbox.peerId) ?? '未知设备' : '未知设备'
       setEditingText({
         dir: 'in',
         id: entry.inbox.id,
-        meta: `来自 ${peerLabel} · ${formatDateTime(entry.inbox.receivedAt)}`,
+        meta: `来自 ${inboxPeerLabel(entry.inbox)} · ${formatDateTime(entry.inbox.receivedAt)}`,
         draft: entry.inbox.text,
       })
       setEditOpen(true)
@@ -1181,12 +1533,18 @@ function DesktopLanTransferTool({ isActive = true }: { isActive?: boolean }) {
     }
   }
 
-  // 收件条目上的 peerId -> 设备名；老数据没有 peerId 时界面显示「未知设备」
+  // 收件条目上的 peerId -> 设备显示名（备注优先）；设备已被移除时退回条目上的名字快照
   const peerNameById = useMemo(() => {
     const map = new Map<string, string>()
-    for (const peer of peers) map.set(peer.id, peer.name)
+    for (const peer of peers) map.set(peer.id, peerLabel(peer))
     return map
   }, [peers])
+
+  const inboxPeerLabel = useCallback(
+    (entry: LanInboxEntry) =>
+      (entry.peerId ? peerNameById.get(entry.peerId) : undefined) ?? entry.peerName ?? '未知设备',
+    [peerNameById],
+  )
 
   // 每台设备的收件条数，用于左栏设备列表徽章
   const peerEntryCounts = useMemo(() => {
@@ -1225,13 +1583,13 @@ function DesktopLanTransferTool({ isActive = true }: { isActive?: boolean }) {
       }
       if (kw) {
         const item = entry.dir === 'in' ? entry.inbox! : entry.outbox!
-        const peerName = entry.dir === 'in' && entry.inbox?.peerId ? peerNameById.get(entry.inbox.peerId) ?? '' : ''
+        const peerName = entry.dir === 'in' && entry.inbox ? inboxPeerLabel(entry.inbox) : ''
         const hay = `${item.kind === 'text' ? item.text : item.name} ${peerName}`.toLowerCase()
         if (!hay.includes(kw)) return false
       }
       return true
     })
-  }, [inbox, outbox, filter, selectedPeerId, query, peerNameById])
+  }, [inbox, outbox, filter, selectedPeerId, query, inboxPeerLabel])
 
   // 按「今天 / 昨天 / 更早」归组
   const groupedEntries = useMemo(() => {
@@ -1466,121 +1824,144 @@ function DesktopLanTransferTool({ isActive = true }: { isActive?: boolean }) {
                   <span>{peers.length > 0 ? `${peers.length} 台` : '暂无'}</span>
                 </div>
 
-                <div className="flex flex-col gap-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                  {/* 全部设备选项 */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      captureRects()
-                      setSelectedPeerId('all')
-                    }}
-                    className={`flex w-full items-center gap-2 rounded-[11px] border px-2 py-1.5 text-left transition-all duration-150 ${
-                      selectedPeerId === 'all'
-                        ? 'border-cobalt-line bg-sheet shadow-tile'
-                        : 'border-transparent hover:bg-wash/80'
-                    }`}
+                <div className="flex min-h-0 flex-1 gap-1">
+                  {/* 整行吸附：proximity 让手势滚动保持顺滑，停靠时再由 scrollend 对齐到整行 */}
+                  <div
+                    id={deviceListId}
+                    ref={deviceListRef}
+                    role="region"
+                    aria-label="已接入设备"
+                    tabIndex={0}
+                    className="relative flex min-w-0 flex-1 flex-col gap-1 snap-y snap-proximity overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-cobalt/30 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                   >
-                    <span
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] ${
+                    {/* 全部设备选项 */}
+                    <button
+                      type="button"
+                      data-ruler-row="all"
+                      onClick={() => {
+                        captureRects()
+                        setSelectedPeerId('all')
+                      }}
+                      className={`flex w-full snap-start items-center gap-2 rounded-[11px] border px-2 py-1.5 text-left transition-all duration-150 ${
                         selectedPeerId === 'all'
-                          ? 'bg-cobalt-wash text-cobalt'
-                          : 'bg-wash text-ink-muted'
+                          ? 'border-cobalt-line bg-sheet shadow-tile'
+                          : 'border-transparent hover:bg-wash/80'
                       }`}
                     >
-                      <LayoutGrid size={13} />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[12px] font-medium text-ink">全部设备</p>
-                      <p className="truncate font-mono text-[10px] text-ink-muted">
-                        {onlinePeerCount > 0
-                          ? `${onlinePeerCount} 台在线`
-                          : peers.length > 0
-                            ? `共 ${peers.length} 台设备`
-                            : '等待扫码连接'}
-                      </p>
-                    </div>
-                    <span
-                      className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
-                        selectedPeerId === 'all'
-                          ? 'bg-cobalt-wash text-cobalt'
-                          : 'bg-wash text-ink-muted'
-                      }`}
-                    >
-                      {inbox.length + outbox.length}
-                    </span>
-                  </button>
-
-                  {peers.map((peer) => {
-                    const Icon = deviceIcon(peer.kind)
-                    const active = selectedPeerId === peer.id
-                    const count = peerEntryCounts.get(peer.id) ?? 0
-                    return (
-                      <div
-                        key={peer.id}
-                        className={`group/dev flex items-center gap-0.5 rounded-[11px] border pr-1 transition-all duration-150 ${
-                          active
-                            ? 'border-cobalt-line bg-sheet shadow-tile'
-                            : 'border-transparent hover:bg-wash/80'
+                      <span
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] ${
+                          selectedPeerId === 'all'
+                            ? 'bg-cobalt-wash text-cobalt'
+                            : 'bg-wash text-ink-muted'
                         }`}
                       >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            captureRects()
-                            setSelectedPeerId(active ? 'all' : peer.id)
-                          }}
-                          className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left"
-                        >
-                          <span
-                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] ${
-                              active ? 'bg-cobalt-wash text-cobalt' : 'bg-wash text-ink-muted'
-                            }`}
-                          >
-                            <Icon size={13} />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1">
-                              <span className="truncate text-[12px] font-medium text-ink">
-                                {peer.name}
-                              </span>
-                              {peer.online && (
-                                <span
-                                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-jade"
-                                  title="在线"
-                                />
-                              )}
-                            </div>
-                            <p className="truncate font-mono text-[10px] text-ink-muted">
-                              {peer.ip}
-                            </p>
-                          </div>
-                          <span
-                            className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
-                              active ? 'bg-cobalt-wash text-cobalt' : 'bg-wash text-ink-muted'
-                            }`}
-                          >
-                            {count}
-                          </span>
-                        </button>
-
-                        <Popover>
-                          <PopoverTrigger asChild>
-                            <button
-                              type="button"
-                              aria-label={`查看 ${peer.name} 设备详情`}
-                              title="设备详情"
-                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] text-ink-muted opacity-55 transition-opacity hover:bg-wash-strong hover:text-ink hover:opacity-100"
-                            >
-                              <Info size={12} />
-                            </button>
-                          </PopoverTrigger>
-                          <PopoverContent align="start" side="right" className="w-auto p-0">
-                            <PeerDetail peer={peer} />
-                          </PopoverContent>
-                        </Popover>
+                        <LayoutGrid size={13} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[12px] font-medium text-ink">全部设备</p>
+                        <p className="truncate font-mono text-[10px] text-ink-muted">
+                          {onlinePeerCount > 0
+                            ? `${onlinePeerCount} 台在线`
+                            : peers.length > 0
+                              ? `共 ${peers.length} 台设备`
+                              : '等待扫码连接'}
+                        </p>
                       </div>
-                    )
-                  })}
+                      <span
+                        className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                          selectedPeerId === 'all'
+                            ? 'bg-cobalt-wash text-cobalt'
+                            : 'bg-wash text-ink-muted'
+                        }`}
+                      >
+                        {inbox.length + outbox.length}
+                      </span>
+                    </button>
+
+                    {peers.map((peer) => {
+                      const Icon = deviceIcon(peer.kind)
+                      const active = selectedPeerId === peer.id
+                      const count = peerEntryCounts.get(peer.id) ?? 0
+                      return (
+                        <div
+                          key={peer.id}
+                          data-ruler-row={peer.id}
+                          className={`group/dev flex snap-start items-center gap-0.5 rounded-[11px] border pr-1 transition-all duration-150 ${
+                            active
+                              ? 'border-cobalt-line bg-sheet shadow-tile'
+                              : 'border-transparent hover:bg-wash/80'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              captureRects()
+                              setSelectedPeerId(active ? 'all' : peer.id)
+                            }}
+                            className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left"
+                          >
+                            <span
+                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] ${
+                                active ? 'bg-cobalt-wash text-cobalt' : 'bg-wash text-ink-muted'
+                              }`}
+                            >
+                              <Icon size={13} />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1">
+                                <span className="truncate text-[12px] font-medium text-ink">
+                                  {peerLabel(peer)}
+                                </span>
+                                {peer.online && (
+                                  <span
+                                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-jade"
+                                    title="在线"
+                                  />
+                                )}
+                              </div>
+                              <p className="truncate font-mono text-[10px] text-ink-muted">
+                                {peer.ip}
+                              </p>
+                            </div>
+                            <span
+                              className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                                active ? 'bg-cobalt-wash text-cobalt' : 'bg-wash text-ink-muted'
+                              }`}
+                            >
+                              {count}
+                            </span>
+                          </button>
+
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label={`查看 ${peerLabel(peer)} 设备详情`}
+                                title="设备详情"
+                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] text-ink-muted opacity-55 transition-opacity hover:bg-wash-strong hover:text-ink hover:opacity-100"
+                              >
+                                <Info size={12} />
+                              </button>
+                            </PopoverTrigger>
+                            <PopoverContent align="start" side="right" className="w-auto p-0">
+                              <PeerDetail
+                                peer={peer}
+                                onRename={(alias) => void renamePeer(peer.id, alias)}
+                                onRemove={() => void removePeer(peer.id)}
+                              />
+                            </PopoverContent>
+                          </Popover>
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <DeviceRuler
+                    scrollerRef={deviceListRef}
+                    scrollerId={deviceListId}
+                    metrics={rulerMetrics}
+                    items={rulerItems}
+                    reducedMotion={reducedMotion}
+                  />
                 </div>
               </div>
 
@@ -1673,11 +2054,7 @@ function DesktopLanTransferTool({ isActive = true }: { isActive?: boolean }) {
                               entry={entry}
                               thumb={entry.inbox ? thumbs[entry.inbox.id] : undefined}
                               fresh={freshId === entry.key}
-                              peerName={
-                                entry.inbox?.peerId
-                                  ? peerNameById.get(entry.inbox.peerId)
-                                  : undefined
-                              }
+                              peerName={entry.inbox ? inboxPeerLabel(entry.inbox) : undefined}
                               onEdit={
                                 (entry.dir === 'in' && entry.inbox?.kind === 'text') ||
                                 (entry.dir === 'out' && entry.outbox?.kind === 'text')

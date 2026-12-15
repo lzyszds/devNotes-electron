@@ -20,6 +20,7 @@ import {
   Image as ImageIcon,
   Link2,
   Loader2,
+  Pencil,
   QrCode,
   RefreshCw,
   Send,
@@ -46,6 +47,7 @@ import {
 import { useToast } from '../ui/Toast'
 
 const STORAGE_URL_KEY = 'mobile-lan-transfer-url'
+const STORAGE_NAME_KEY = 'mobile-lan-device-name'
 const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|avif)$/i
 
 interface RemoteOutboxItem {
@@ -82,6 +84,19 @@ function createQrDetector(): BarcodeDetectorLike | null {
   }
 }
 
+/**
+ * 本机型号：电脑端靠 UA 认机型，但 WebView 的 UA 里就带着型号，直接取它当默认名，
+ * 省得再引一个原生设备信息插件。认不出来时退到通用名。
+ */
+function detectDeviceModel(): string {
+  const ua = navigator.userAgent || ''
+  const android = /Android [\d.]+; ([^;)]+)/i.exec(ua)?.[1]
+  if (android) return android.replace(/\s*Build.*$/i, '').replace(/\s*wv$/i, '').trim()
+  if (/iPad/i.test(ua)) return 'iPad'
+  if (/iPhone/i.test(ua)) return 'iPhone'
+  return '我的手机'
+}
+
 function normalizeLanBaseUrl(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, '')
   if (!trimmed) return ''
@@ -102,14 +117,18 @@ function formatTime(ts: number): string {
 /** 统一 JSON 请求：移动端走 CapacitorHttp 原生网络栈（不触发混合内容拦截），Web 调试走 fetch */
 async function lanRequestJson<T>(
   url: string,
-  options: { method?: 'GET' | 'POST'; body?: unknown; timeoutMs?: number } = {},
+  options: { method?: 'GET' | 'POST'; body?: unknown; timeoutMs?: number; headers?: Record<string, string> } = {},
 ): Promise<T> {
   const method = options.method ?? 'GET'
+  const headers = {
+    ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    ...options.headers,
+  }
   if (platform.kind === 'mobile') {
     const res = await CapacitorHttp.request({
       url,
       method,
-      headers: options.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      headers,
       data: options.body,
       connectTimeout: options.timeoutMs ?? 6000,
       readTimeout: options.timeoutMs ?? 6000,
@@ -126,7 +145,7 @@ async function lanRequestJson<T>(
   const res = await fetch(url, {
     method,
     cache: 'no-store',
-    headers: options.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -179,6 +198,9 @@ export default function MobileLanTransferTool() {
   const { showToast } = useToast()
   const [savedUrl, setSavedUrl] = useState('')
   const [urlDraft, setUrlDraft] = useState('')
+  const [deviceName, setDeviceName] = useState(detectDeviceModel)
+  const [nameOpen, setNameOpen] = useState(false)
+  const [nameDraft, setNameDraft] = useState('')
   const [connected, setConnected] = useState(false)
   const [connecting, setConnecting] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
@@ -194,6 +216,8 @@ export default function MobileLanTransferTool() {
   const [scannerError, setScannerError] = useState('')
   const [cameraReady, setCameraReady] = useState(false)
 
+  // 轮询与发送都读这份引用：设备名改了不必重建定时器，下一次请求自然带上新名字
+  const deviceNameRef = useRef(detectDeviceModel())
   const albumInputRef = useRef<HTMLInputElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -220,6 +244,12 @@ export default function MobileLanTransferTool() {
     setCameraReady(false)
   }, [])
 
+  /** 电脑端设备列表显示的名字；非 ASCII 不能直接进请求头，落地页那边也是先编码再发 */
+  const deviceHeaders = useCallback((): Record<string, string> => {
+    const name = deviceNameRef.current.trim()
+    return name ? { 'X-Lan-Device': encodeURIComponent(name) } : {}
+  }, [])
+
   const fetchRemoteState = useCallback(async (baseUrl: string, silent = true): Promise<boolean> => {
     const url = normalizeLanBaseUrl(baseUrl)
     if (!url) return false
@@ -227,7 +257,7 @@ export default function MobileLanTransferTool() {
       const data = await lanRequestJson<{
         outbox?: RemoteOutboxItem[]
         inbox?: RemoteInboxItem[]
-      }>(`${url}/state`)
+      }>(`${url}/state`, { headers: deviceHeaders() })
       setOutbox(Array.isArray(data.outbox) ? data.outbox : [])
       setInbox(Array.isArray(data.inbox) ? data.inbox : [])
       setConnected(true)
@@ -241,7 +271,7 @@ export default function MobileLanTransferTool() {
       }
       return false
     }
-  }, [])
+  }, [deviceHeaders])
 
   // 启动时自动恢复上次连接的电脑地址
   useEffect(() => {
@@ -251,6 +281,12 @@ export default function MobileLanTransferTool() {
       setSavedUrl(stored)
       setUrlDraft(stored)
       void fetchRemoteState(stored, true)
+    })
+    void platform.store.get<string>(STORAGE_NAME_KEY).then((stored) => {
+      if (!alive) return
+      const name = stored?.trim() || detectDeviceModel()
+      deviceNameRef.current = name
+      setDeviceName(name)
     })
     return () => {
       alive = false
@@ -394,6 +430,21 @@ export default function MobileLanTransferTool() {
     }
   }, [scannerOpen, stopCamera, handleConnect])
 
+  const openNameDialog = () => {
+    setNameDraft(deviceName)
+    setNameOpen(true)
+  }
+
+  const saveDeviceName = async () => {
+    // 留空就退回手机型号：电脑端总能认出这台设备，而不是显示一个空名字
+    const next = nameDraft.trim() || detectDeviceModel()
+    deviceNameRef.current = next
+    setDeviceName(next)
+    setNameOpen(false)
+    await platform.store.set(STORAGE_NAME_KEY, next)
+    showToast('本机名称已更新', 'success')
+  }
+
   const handleDisconnect = async () => {
     setSavedUrl('')
     setConnected(false)
@@ -425,6 +476,7 @@ export default function MobileLanTransferTool() {
       await lanRequestJson(`${savedUrl}/text`, {
         method: 'POST',
         body: { text: content },
+        headers: deviceHeaders(),
       })
       setTextDraft('')
       showToast('已发送到电脑', 'success')
@@ -447,6 +499,7 @@ export default function MobileLanTransferTool() {
           headers: {
             'Content-Type': file.type || 'application/octet-stream',
             'X-Filename': encodeURIComponent(file.name),
+            ...deviceHeaders(),
           },
           body: file,
         })
@@ -542,6 +595,17 @@ export default function MobileLanTransferTool() {
                   </Button>
                 </div>
               </div>
+
+              <div className="flex items-center justify-between gap-2 rounded-[11px] border border-line-soft bg-wash/60 px-3 py-2">
+                <div className="min-w-0">
+                  <p className="text-[11px] text-ink-muted">本机名称（电脑端设备列表里显示）</p>
+                  <p className="truncate text-[13px] font-medium text-ink">{deviceName}</p>
+                </div>
+                <Button size="xs" variant="outline" className="shrink-0" onClick={openNameDialog}>
+                  <Pencil className="h-3.5 w-3.5" />
+                  修改
+                </Button>
+              </div>
             </div>
           </ToolCard>
 
@@ -563,6 +627,14 @@ export default function MobileLanTransferTool() {
               <ToolBadge tone="emerald" pulse>
                 已连
               </ToolBadge>
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={openNameDialog}
+                aria-label="修改本机名称"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </Button>
               <Button
                 size="xs"
                 variant="ghost"
@@ -733,6 +805,40 @@ export default function MobileLanTransferTool() {
           </div>
         </div>
       )}
+
+      {/* 本机名称：默认是手机型号，改完立刻随下一次请求告诉电脑端 */}
+      <Dialog open={nameOpen} onOpenChange={setNameOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogTitle>本机名称</DialogTitle>
+          <div className="mt-2 flex flex-col gap-3">
+            <p className="text-xs leading-relaxed text-ink-muted">
+              电脑端的设备列表会显示这个名字。留空则恢复为手机型号。
+            </p>
+            <Input
+              value={nameDraft}
+              maxLength={40}
+              placeholder={detectDeviceModel()}
+              aria-label="本机名称"
+              onChange={(e) => setNameDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return
+                e.preventDefault()
+                // 中文输入法用回车上屏候选词，这一下不能当成保存
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return
+                void saveDeviceName()
+              }}
+            />
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="ghost" onClick={() => setNameOpen(false)}>
+                取消
+              </Button>
+              <Button size="sm" onClick={() => void saveDeviceName()}>
+                保存
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* 扫一扫实时取景弹窗 */}
       <Dialog open={scannerOpen} onOpenChange={setScannerOpen}>

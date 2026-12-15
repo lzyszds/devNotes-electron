@@ -719,6 +719,8 @@ interface Window {
     lanInboxImage?: (id: string) => Promise<LanImagePayload | null>
     lanRotateToken?: () => Promise<LanStatus>
     lanPeers?: () => Promise<LanPeer[]>
+    lanPeerRename?: (id: string, alias: string) => Promise<LanPeer[]>
+    lanPeerRemove?: (id: string) => Promise<LanPeer[]>
     lanInboxCopy?: (id: string) => Promise<boolean>
     lanInboxReveal?: (id: string) => Promise<void>
     lanInboxUpdateText?: (id: string, text: string) => Promise<LanInboxEntry | null>
@@ -909,6 +911,8 @@ interface LanPeer {
   id: string
   /** 对方在落地页填的名字；没填就是按 UA 推断出来的型号 */
   name: string
+  /** 本机给这台设备起的备注名；优先于 name 显示，没有备注时不存在 */
+  alias?: string
   /** true = 名字是对方自己填的 */
   named: boolean
   kind: LanDeviceKind
@@ -938,8 +942,8 @@ interface LanImagePayload {
 
 /** 局域网中转台：对端发来的一条内容 */
 type LanInboxEntry =
-  | { kind: 'file'; id: string; name: string; size: number; mime: string; receivedAt: number; peerId?: string }
-  | { kind: 'text'; id: string; text: string; receivedAt: number; peerId?: string; edited?: boolean }
+  | { kind: 'file'; id: string; name: string; size: number; mime: string; receivedAt: number; peerId?: string; peerName?: string }
+  | { kind: 'text'; id: string; text: string; receivedAt: number; peerId?: string; peerName?: string; edited?: boolean }
 
 /** 局域网中转台：电脑发给对端的一条内容 */
 type LanOutboxEntry =

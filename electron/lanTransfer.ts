@@ -34,9 +34,13 @@ const EXT_BY_MIME: Record<string, string> = {
   'image/bmp': 'bmp',
 }
 
+/**
+ * peerName 是收到那一刻的设备显示名快照：设备被移除 / 换了 IP（peerId 跟着变）之后，
+ * 旧条目还能说出是谁发来的，而不是退化成「未知设备」。
+ */
 export type InboxEntry =
-  | { kind: 'file'; id: string; name: string; size: number; mime: string; receivedAt: number; peerId?: string }
-  | { kind: 'text'; id: string; text: string; receivedAt: number; peerId?: string; edited?: boolean }
+  | { kind: 'file'; id: string; name: string; size: number; mime: string; receivedAt: number; peerId?: string; peerName?: string }
+  | { kind: 'text'; id: string; text: string; receivedAt: number; peerId?: string; peerName?: string; edited?: boolean }
 
 export type OutboxEntry =
   | { kind: 'file'; id: string; name: string; size: number; path: string; addedAt: number }
@@ -56,6 +60,8 @@ export interface LanPeer {
   id: string
   /** 对方在落地页填的名字；没填就是按 UA / Client Hints 推断出来的型号 */
   name: string
+  /** 本机给这台设备起的备注名；优先于 name 显示，没有备注时不存在 */
+  alias?: string
   /** true = 名字是对方自己填的；false = 我们推断的 */
   named: boolean
   kind: LanDeviceKind
@@ -464,7 +470,7 @@ function touchPeer(req: http.IncomingMessage): StoredPeer {
   const now = Date.now()
   const prev = peers.get(id)
   const identity = (peer: StoredPeer) =>
-    JSON.stringify([peer.name, peer.named, peer.kind, peer.os, peer.browser, peer.model, peer.screen, peer.language])
+    JSON.stringify([peer.name, peer.alias, peer.named, peer.kind, peer.os, peer.browser, peer.model, peer.screen, peer.language])
   const before = prev ? identity(prev) : ''
 
   const peer: StoredPeer = prev ?? {
@@ -501,6 +507,34 @@ function touchPeer(req: http.IncomingMessage): StoredPeer {
   prunePeers(now)
   if (identity(peer) !== before) savePeers()
   return peer
+}
+
+/** 显示名：本机备注优先，其次才是对方自己填的名字 / 推断出来的型号 */
+export function peerDisplayName(peer: Pick<LanPeer, 'name' | 'alias'>): string {
+  return peer.alias?.trim() || peer.name
+}
+
+/** 给设备起备注名；传空串表示清掉备注，恢复成对方自己的名字 */
+export function renamePeer(id: string, alias: string): LanPeer[] {
+  loadPeers()
+  const peer = peers.get(id)
+  if (peer) {
+    const next = String(alias ?? '').trim().slice(0, 40)
+    if (next) peer.alias = next
+    else delete peer.alias
+    savePeers()
+  }
+  return listPeers()
+}
+
+/**
+ * 把设备从列表里忘掉。它发来的收件内容原样保留（靠条目上的 peerName 快照继续署名），
+ * 设备本身还在线的话，下一次请求会按新的 firstSeen 重新出现。
+ */
+export function removePeer(id: string): LanPeer[] {
+  loadPeers()
+  if (peers.delete(id)) savePeers()
+  return listPeers()
 }
 
 export function listPeers(): LanPeer[] {
@@ -588,7 +622,16 @@ function receiveFile(req: http.IncomingMessage, res: http.ServerResponse, peer: 
     fs.rename(tmp, target, (err) => {
       if (err) return fail(500, '保存失败')
       indexStoredFile(storedName)
-      const entry: InboxEntry = { kind: 'file', id, name: rawName || storedName, size: written, mime, receivedAt: Date.now(), peerId: peer.id }
+      const entry: InboxEntry = {
+        kind: 'file',
+        id,
+        name: rawName || storedName,
+        size: written,
+        mime,
+        receivedAt: Date.now(),
+        peerId: peer.id,
+        peerName: peerDisplayName(peer),
+      }
       peer.uploads += 1
       pushInbox(entry)
       if (autoCopy && mime.startsWith('image/')) void copyImageFile(target).catch(() => {})
@@ -604,7 +647,14 @@ async function receiveText(req: http.IncomingMessage, res: http.ServerResponse, 
     const text = String((JSON.parse(body) as { text?: unknown }).text ?? '')
     if (!text.trim()) return sendJson(res, 400, { ok: false, error: '内容为空' })
     if (text.length > MAX_TEXT_CHARS) return sendJson(res, 413, { ok: false, error: '文字太长' })
-    const entry: InboxEntry = { kind: 'text', id: newId(), text, receivedAt: Date.now(), peerId: peer.id }
+    const entry: InboxEntry = {
+      kind: 'text',
+      id: newId(),
+      text,
+      receivedAt: Date.now(),
+      peerId: peer.id,
+      peerName: peerDisplayName(peer),
+    }
     peer.uploads += 1
     pushInbox(entry)
     if (autoCopy) void clipboard.writeText(text)
@@ -644,7 +694,8 @@ function handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
   // 允许手机端 App（Capacitor WebView）跨域直连电脑局域网互传服务
   res.setHeader('Access-Control-Allow-Origin', '*')
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, HEAD, OPTIONS')
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Filename, X-Device-Name')
+  // X-Lan-Device：手机端 App 用 fetch 直传时要带本机名称，跨域预检得放行
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Filename, X-Device-Name, X-Lan-Device')
   if (req.method === 'OPTIONS') {
     res.writeHead(204).end()
     return

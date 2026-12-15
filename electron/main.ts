@@ -63,6 +63,8 @@ import {
   readInboxImage,
   readInboxThumb,
   removeOutbox,
+  removePeer,
+  renamePeer,
   rotateLanToken,
   revealInboxItem,
   setAutoCopy,
@@ -3595,6 +3597,8 @@ function setupIpc() {
   ipcMain.handle('lan-inbox-image', (_, id: string) => readInboxImage(id))
   ipcMain.handle('lan-rotate-token', () => rotateLanToken())
   ipcMain.handle('lan-peers', () => listPeers())
+  ipcMain.handle('lan-peer-rename', (_, id: string, alias: string) => renamePeer(id, alias))
+  ipcMain.handle('lan-peer-remove', (_, id: string) => removePeer(id))
   ipcMain.handle('lan-inbox-copy', (_, id: string) => copyInboxItem(id))
   ipcMain.handle('lan-inbox-reveal', (_, id: string) => revealInboxItem(id))
   ipcMain.handle('lan-inbox-update-text', (_, id: string, text: string) => updateInboxText(id, text))
