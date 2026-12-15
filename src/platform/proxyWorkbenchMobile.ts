@@ -806,17 +806,20 @@ function buildMobileSingBoxConfig(data: PersistedMobileProxy): { configJson: str
   const finalOutbound =
     data.routeMode === 'direct' ? 'direct' : 'proxy-select'
 
+  /*
+   * sing-box 1.14 的硬约束 —— 写错任何一条内核都会直接 FATAL 退出，现象就是「点了开启又立刻关掉」：
+   * - DNS 服务器的旧版 `address` 写法 1.12 起弃用、1.14 已移除，必须写成 `type` + `server`；
+   * - 出站拨号缺省用的域名解析器必须显式给 `route.default_domain_resolver`，否则同样拒绝启动；
+   * - `block` 出站 1.11 起就弃用了（1.14 只是告警），这里没有任何规则引用它，删掉免得内核再升级时又起不来。
+   */
   const cfg = {
     log: { level: 'info', timestamp: true },
     dns: {
       servers: [
-        { tag: 'dns-foreign', address: '1.1.1.1', detour: 'proxy-select' },
-        { tag: 'dns-local', address: '223.5.5.5', detour: 'direct' },
+        { type: 'udp', tag: 'dns-foreign', server: '1.1.1.1', detour: 'proxy-select' },
+        { type: 'udp', tag: 'dns-local', server: '223.5.5.5', detour: 'direct' },
       ],
-      rules:
-        data.routeMode === 'rule'
-          ? [{ rule_set: [], ip_is_private: true, server: 'dns-local' }]
-          : [],
+      rules: data.routeMode === 'rule' ? [{ ip_is_private: true, server: 'dns-local' }] : [],
       final: data.routeMode === 'direct' ? 'dns-local' : 'dns-foreign',
     },
     inbounds: [
@@ -836,7 +839,6 @@ function buildMobileSingBoxConfig(data: PersistedMobileProxy): { configJson: str
       },
       ...nodeOutbounds,
       { type: 'direct', tag: 'direct' },
-      { type: 'block', tag: 'block' },
     ],
     route: {
       rules: [
@@ -845,6 +847,7 @@ function buildMobileSingBoxConfig(data: PersistedMobileProxy): { configJson: str
       ],
       final: finalOutbound,
       auto_detect_interface: false,
+      default_domain_resolver: 'dns-local',
     },
     experimental: {
       clash_api: {
@@ -998,12 +1001,14 @@ export function createMobileProxyWorkbench(): ProxyWorkbenchApi {
         lastSampleAt = 0
         seenLogCount = 0
         lastRuntimeStatus = await MobileProxy.start({ configJson, socksPort })
-        const st = buildRuntimeState(data, lastRuntimeStatus)
-        emit({ type: 'state', state: st })
-        return st
+        // 原生侧等服务真正跑起来才返回；还带着错误就是启动失败，抛出去让界面弹原因，
+        // 否则用户只会看到一句「代理已启动」而状态灯是红的
+        if (!lastRuntimeStatus.running && lastRuntimeStatus.error) throw new Error(lastRuntimeStatus.error)
+        return buildRuntimeState(data, lastRuntimeStatus)
       } finally {
         busyState = false
         busyTextState = undefined
+        emit({ type: 'state', state: buildRuntimeState(data, lastRuntimeStatus) })
       }
     },
 

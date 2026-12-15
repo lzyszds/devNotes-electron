@@ -9,12 +9,15 @@ import android.content.pm.ServiceInfo;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
+import android.text.TextUtils;
 import androidx.core.app.NotificationCompat;
 
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStreamReader;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedList;
@@ -57,6 +60,21 @@ public class SingBoxVpnService extends VpnService {
 
     public static String getLastError() {
         return lastError == null ? "" : lastError;
+    }
+
+    /** 插件拉起服务前先清掉上一次失败的原因，这样「有错误」只可能来自这一次启动 */
+    public static void resetLastError() {
+        lastError = "";
+    }
+
+    /** 内核为什么退出全在它自己的日志里，取最后几行拼进错误信息，界面上不必再翻日志 */
+    private static String tailLogs() {
+        List<String> tail;
+        synchronized (logBuffer) {
+            int from = Math.max(0, logBuffer.size() - 3);
+            tail = new ArrayList<>(logBuffer.subList(from, logBuffer.size()));
+        }
+        return tail.isEmpty() ? "" : "：" + TextUtils.join(" | ", tail);
     }
 
     public static List<String> getLogs() {
@@ -179,10 +197,27 @@ public class SingBoxVpnService extends VpnService {
             logReaderThread.setDaemon(true);
             logReaderThread.start();
 
-            // 稍等内核初始化本地 SOCKS5 监听
-            Thread.sleep(300);
+            /*
+             * 等内核把本地 SOCKS5 端口监听起来再建隧道：固定睡 300ms 在慢机上可能还没起来，
+             * 内核提前退出（配置写错就是这种）则立刻报错，并把它最后几行日志带进错误信息。
+             */
+            boolean listening = false;
+            for (int i = 0; i < 30 && proc.isAlive(); i++) {
+                try (Socket probe = new Socket()) {
+                    probe.connect(new InetSocketAddress("127.0.0.1", socksPort), 100);
+                    listening = true;
+                    break;
+                } catch (Throwable ignored) {
+                    Thread.sleep(100);
+                }
+            }
             if (!proc.isAlive()) {
-                throw new IllegalStateException("sing-box 启动失败，退出码 " + proc.exitValue());
+                // 等日志线程把内核退出前的最后几行读完
+                logReaderThread.join(500);
+                throw new IllegalStateException("sing-box 启动失败，退出码 " + proc.exitValue() + tailLogs());
+            }
+            if (!listening) {
+                throw new IllegalStateException("sing-box 没有在 " + socksPort + " 端口监听");
             }
 
             Builder builder = new Builder();

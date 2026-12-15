@@ -25,8 +25,16 @@ import java.util.List;
  */
 @CapacitorPlugin(name = "MobileProxy")
 public class MobileProxyPlugin extends Plugin {
-    private String pendingConfigJson;
-    private int pendingSocksPort = 2080;
+    /** 等服务真正跑起来（或报错）再回前端；正常一两百毫秒，超时只是兜底 */
+    private static final long START_SETTLE_TIMEOUT_MS = 12_000L;
+    private static final long STOP_SETTLE_TIMEOUT_MS = 5_000L;
+
+    /*
+     * 授权弹窗期间 Activity 可能被重建、插件实例跟着换新：这两个字段必须是静态的，
+     * 否则授权回来时配置已经丢了，服务只会拿到一份空配置然后立刻退出。
+     */
+    private static volatile String pendingConfigJson;
+    private static volatile int pendingSocksPort = 2080;
 
     @PluginMethod
     public void start(PluginCall call) {
@@ -48,8 +56,7 @@ public class MobileProxyPlugin extends Plugin {
             return;
         }
 
-        launchVpnService(ctx, configJson, socksPort);
-        resolveWithStatus(call);
+        launchAndAwaitStart(call, configJson, socksPort);
     }
 
     @ActivityCallback
@@ -59,8 +66,33 @@ public class MobileProxyPlugin extends Plugin {
             call.reject("用户取消了 VPN 授权");
             return;
         }
-        launchVpnService(getContext(), pendingConfigJson, pendingSocksPort);
-        resolveWithStatus(call);
+        launchAndAwaitStart(call, pendingConfigJson, pendingSocksPort);
+    }
+
+    /**
+     * startForegroundService 只是把启动请求排进主线程队列，立刻读状态必然拿到「还没开」，
+     * 前端会以为没开起来。所以起一个后台线程等服务真正跑起来（或报错）再回结果。
+     */
+    private void launchAndAwaitStart(PluginCall call, String configJson, int socksPort) {
+        SingBoxVpnService.resetLastError();
+        try {
+            launchVpnService(getContext(), configJson, socksPort);
+        } catch (Throwable err) {
+            call.reject("无法启动 VPN 服务：" + (err.getMessage() != null ? err.getMessage() : err.toString()));
+            return;
+        }
+        new Thread(() -> {
+            long deadline = System.currentTimeMillis() + START_SETTLE_TIMEOUT_MS;
+            while (System.currentTimeMillis() < deadline) {
+                if (SingBoxVpnService.isRunning() || !SingBoxVpnService.getLastError().isEmpty()) break;
+                try {
+                    Thread.sleep(100);
+                } catch (InterruptedException ignored) {
+                    break;
+                }
+            }
+            resolveWithStatus(call);
+        }, "vpn-start-wait").start();
     }
 
     private void launchVpnService(Context ctx, String configJson, int socksPort) {
@@ -80,8 +112,24 @@ public class MobileProxyPlugin extends Plugin {
         Context ctx = getContext();
         Intent serviceIntent = new Intent(ctx, SingBoxVpnService.class);
         serviceIntent.setAction(SingBoxVpnService.ACTION_STOP);
-        ctx.startService(serviceIntent);
-        resolveWithStatus(call);
+        try {
+            ctx.startService(serviceIntent);
+        } catch (Throwable err) {
+            call.reject("无法停止 VPN 服务：" + (err.getMessage() != null ? err.getMessage() : err.toString()));
+            return;
+        }
+        // 停止请求同样排在主线程队列里：等 running 真的落下去再回，否则界面会先闪一下「还在运行」
+        new Thread(() -> {
+            long deadline = System.currentTimeMillis() + STOP_SETTLE_TIMEOUT_MS;
+            while (SingBoxVpnService.isRunning() && System.currentTimeMillis() < deadline) {
+                try {
+                    Thread.sleep(100);
+                } catch (InterruptedException ignored) {
+                    break;
+                }
+            }
+            resolveWithStatus(call);
+        }, "vpn-stop-wait").start();
     }
 
     @PluginMethod
