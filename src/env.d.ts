@@ -265,6 +265,28 @@ interface Window {
     trafficStats?: {
       get: (range: import('./types').TrafficRange) => Promise<import('./types').TrafficStatsSnapshot>
     }
+    /** 局域网键鼠与剪贴板共享（Deskflow Core Sidecar） */
+    deskflow?: {
+      getConfig: () => Promise<DeskflowConfig>
+      saveConfig: (patch: Partial<DeskflowConfig>) => Promise<DeskflowConfig>
+      getState: () => Promise<DeskflowRuntimeState>
+      installCore: (force?: boolean) => Promise<{ ok: boolean; error?: string }>
+      selectCoreBinary: () => Promise<{ canceled: true } | { canceled: false; path: string }>
+      start: () => Promise<{ ok: boolean; error?: string }>
+      stop: () => Promise<{ ok: boolean }>
+      restart: () => Promise<{ ok: boolean; error?: string }>
+      getLogs: () => Promise<DeskflowLogEntry[]>
+      clearLogs: () => Promise<{ ok: boolean }>
+      previewConf: () => Promise<string>
+      openPermission: (kind: 'accessibility' | 'input-monitoring') => Promise<{ ok: boolean }>
+      scanPeers: () => Promise<DeskflowRuntimeState>
+      stopDiscovery: () => Promise<{ ok: boolean }>
+      deployGetState: () => Promise<DeskflowDeployState>
+      deployCachePackage: (target: DeskflowDeployTarget, force?: boolean) => Promise<{ ok: boolean; error?: string }>
+      deployStartServer: () => Promise<{ ok: boolean; port: number; error?: string }>
+      deployStopServer: () => Promise<{ ok: boolean }>
+      onEvent: (callback: (event: DeskflowPushEvent) => void) => () => void
+    }
     getSystemProxy?: () => Promise<{
       enabled: boolean
       host: string
@@ -950,3 +972,101 @@ interface ClipboardEntry {
   /** 原文超长被截断 */
   truncated?: boolean
 }
+
+type DeskflowRole = 'server' | 'client'
+type DeskflowDirection = 'left' | 'right' | 'up' | 'down'
+type DeskflowModifierPreset = 'default' | 'mac-to-win' | 'win-to-mac'
+type DeskflowCoreSource = 'custom' | 'cached' | 'system' | 'missing'
+
+interface DeskflowPeerSlot {
+  direction: DeskflowDirection
+  name: string
+  aliases?: string[]
+  modifierPreset: DeskflowModifierPreset
+}
+
+interface DeskflowConfig {
+  role: DeskflowRole
+  computerName: string
+  port: number
+  bindInterface: string
+  remoteHost: string
+  peers: DeskflowPeerSlot[]
+  enableClipboard: boolean
+  clipboardSizeKb: number
+  tlsEnabled: boolean
+  preventSleep: boolean
+  relativeMouseMoves: boolean
+  enableSwitchDelay: boolean
+  switchDelayMs: number
+  invertYScroll: boolean
+  invertXScroll: boolean
+  languageSync: boolean
+  customBinaryPath: string
+}
+
+interface DeskflowDiscoveredPeer {
+  id: string
+  name: string
+  ip: string
+  port: number
+  role: DeskflowRole
+  platform: string
+  lastSeen: number
+}
+
+interface DeskflowRuntimeState {
+  coreInstalled: boolean
+  coreSource: DeskflowCoreSource
+  coreVersion: string
+  coreBinaryPath: string
+  downloading: boolean
+  downloadPct: number
+  downloadStage: string
+  running: boolean
+  role: DeskflowRole | null
+  pid: number | null
+  startedAt: number | null
+  connectedPeers: string[]
+  activeScreen: string
+  lastError: string
+  localIps: string[]
+  platform: string
+  accessibilityTrusted: boolean
+  tlsFingerprint: string
+  discoveredPeers: DeskflowDiscoveredPeer[]
+}
+
+interface DeskflowLogEntry {
+  id: number
+  ts: number
+  level: 'info' | 'warn' | 'error' | 'debug'
+  text: string
+}
+
+type DeskflowDeployTarget = 'win-x64' | 'win-arm64' | 'macos-arm64' | 'macos-x86_64'
+
+interface DeskflowDeployTargetInfo {
+  id: DeskflowDeployTarget
+  label: string
+  os: 'windows' | 'macos'
+  asset: string
+  cached: boolean
+  sizeBytes: number
+}
+
+interface DeskflowDeployState {
+  serverRunning: boolean
+  port: number
+  localIps: string[]
+  downloadingTarget: DeskflowDeployTarget | null
+  downloadPct: number
+  downloadStage: string
+  lastError: string
+  targets: DeskflowDeployTargetInfo[]
+}
+
+type DeskflowPushEvent =
+  | { type: 'state'; state: DeskflowRuntimeState }
+  | { type: 'log'; entry: DeskflowLogEntry }
+  | { type: 'deploy'; deploy: DeskflowDeployState }

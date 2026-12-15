@@ -31,6 +31,7 @@ export const tools: Tool[] = [
   { id: 'websocket', name: 'WS 测试工具', icon: 'Radio', description: 'WebSocket 连接和消息测试', category: 'dev' },
   { id: 'qr-code', name: '二维码', icon: 'QrCode', description: '二维码生成，以及从图片识别解码', category: 'image' },
   { id: 'lan-transfer', name: '局域网互传', icon: 'ArrowUpFromLine', description: '手机扫一次码，图片、文件、文字双向传，文字可一键复制', category: 'productivity' },
+  { id: 'deskflow', name: '键鼠共享', icon: 'MousePointerClick', description: '基于 Deskflow 核心的局域网跨电脑键鼠穿越与剪贴板共享', category: 'productivity' },
   { id: 'image-convert', name: '图片转换', icon: 'FileImage', description: 'PNG / JPEG / WebP 互转，可调画质与尺寸', category: 'image' },
   { id: 'timestamp', name: '时间戳', icon: 'Clock', description: '时间戳与日期互转', category: 'encode' },
   { id: 'regexp', name: '正则公式', icon: 'Regex', description: '常用正则表达式', category: 'dev' },

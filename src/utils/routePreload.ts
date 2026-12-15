@@ -47,6 +47,8 @@ export const NotesToolLazy = createEagerLazy(() => import('../components/tools/N
 export const JsonToolboxLazy = createEagerLazy(() => import('../components/tools/JsonToolbox'), 'JsonToolbox')
 export const QrCodeToolLazy = createEagerLazy(() => import('../components/tools/QrCodeTool'), 'QrCodeTool')
 export const LanTransferToolLazy = createEagerLazy(() => import('../components/tools/LanTransferTool'), 'LanTransferTool')
+export const DeskflowToolLazy = createEagerLazy(() => import('../components/tools/DeskflowTool'), 'DeskflowTool')
+export const MobileClipboardToolLazy = createEagerLazy(() => import('../components/tools/MobileClipboardTool'), 'MobileClipboardTool')
 export const FileHashToolLazy = createEagerLazy(() => import('../components/tools/FileHashTool'), 'FileHashTool')
 export const DataConvertToolLazy = createEagerLazy(() => import('../components/tools/DataConvertTool'), 'DataConvertTool')
 export const ImageConvertToolLazy = createEagerLazy(() => import('../components/tools/ImageConvertTool'), 'ImageConvertTool')
@@ -85,6 +87,8 @@ const routeLazyMap: Record<string, EagerLazyComponent<any>> = {
   'markdown-notes': NotesToolLazy,
   'json-toolbox': JsonToolboxLazy,
   'lan-transfer': LanTransferToolLazy,
+  deskflow: DeskflowToolLazy,
+  'mobile-clipboard': MobileClipboardToolLazy,
   'file-hash': FileHashToolLazy,
   'data-convert': DataConvertToolLazy,
   'text-translate': TextTranslateToolLazy,

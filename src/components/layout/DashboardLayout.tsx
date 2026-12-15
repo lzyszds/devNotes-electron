@@ -130,6 +130,7 @@ function getToolShortLabel(toolId: string): string {
     websocket: "WS",
     "qr-code": "扫码",
     "lan-transfer": "互传",
+    deskflow: "键鼠",
     "image-convert": "图片",
     "en-decode": "转码",
     timestamp: "时间",
@@ -306,12 +307,43 @@ function isFocusInsideNotesEditor(): boolean {
   );
 }
 
+/** 移动端精简导航：只保留用户指定的五项（笔记、翻译、剪贴板、互传、代理） */
+const MOBILE_NAV_ITEMS: Array<{ id: string; label: string }> = [
+  { id: "markdown-notes", label: "笔记" },
+  { id: "text-translate", label: "翻译" },
+  { id: "mobile-clipboard", label: "剪贴板" },
+  { id: "lan-transfer", label: "互传" },
+  { id: "network-proxy", label: "代理" },
+];
+const MOBILE_ALLOWED_ROUTES = new Set<string>([
+  ...MOBILE_NAV_ITEMS.map((item) => item.id),
+  "settings",
+]);
+
 export default function DashboardLayout({
   activeTabId,
   onOpenTool,
   onTallyTool,
 }: DashboardLayoutProps) {
   const isMobile = useIsMobile();
+  /** Capacitor 真机打包或 <768px 窄屏均进入移动端精简壳层，不渲染桌面侧栏与其他桌面工具 */
+  const isMobileShell = platform.kind === "mobile" || isMobile;
+  const [mobileNotesDrawerOpen, setMobileNotesDrawerOpen] = useState(false);
+
+  // 移动端路由兜底：任何不在精简五项 + 设置内的路由一律切回笔记，避免停在桌面专属页
+  useEffect(() => {
+    if (!isMobileShell) return;
+    if (!MOBILE_ALLOWED_ROUTES.has(activeTabId)) {
+      onOpenTool("markdown-notes");
+    }
+  }, [isMobileShell, activeTabId, onOpenTool]);
+
+  // 切离笔记页时自动收起移动端笔记抽屉
+  useEffect(() => {
+    if (activeTabId !== "markdown-notes") {
+      setMobileNotesDrawerOpen(false);
+    }
+  }, [activeTabId]);
   const { showToast } = useToast();
   const routeCanvasRef = useRef<HTMLDivElement>(null);
   const previousRouteRef = useRef(activeTabId);
@@ -1370,6 +1402,166 @@ export default function DashboardLayout({
     sidebarPanelRef.current?.expand();
     sidebarPanelRef.current?.resize(23);
   }, [resetSidebarWidthStore]);
+
+  /* ================= 移动端专属精简外壳（仅保留：笔记 / 翻译 / 剪贴板 / 互传 / 代理 + 设置） ================= */
+  if (isMobileShell) {
+    const mobileTitle =
+      activeTabId === "markdown-notes"
+        ? activeNote?.title || "笔记"
+        : activeTabId === "text-translate"
+          ? "翻译"
+          : activeTabId === "mobile-clipboard"
+            ? "剪贴板"
+            : activeTabId === "lan-transfer"
+              ? "局域网互传"
+              : activeTabId === "network-proxy"
+                ? "代理"
+                : activeTabId === "settings"
+                  ? "设置"
+                  : "devNotes";
+
+    return (
+      <div className="route-view-enter relative h-[100dvh] w-screen overflow-hidden bg-desk text-ink font-sans flex flex-col antialiased select-none">
+        {/* 顶部紧凑栏（预留刘海安全区） */}
+        <header className="relative z-30 flex-shrink-0 flex items-center justify-between gap-2 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 bg-glass-strong border-b border-line-soft backdrop-blur-[18px]">
+          <div className="flex items-center gap-2 min-w-0">
+            {isMarkdownActive && (
+              <button
+                type="button"
+                onClick={() => setMobileNotesDrawerOpen((v) => !v)}
+                className="w-8 h-8 rounded-[9px] flex items-center justify-center text-ink-muted hover:text-ink hover:bg-wash transition-colors"
+                aria-label="打开笔记目录"
+              >
+                <PanelLeft className="w-4 h-4" />
+              </button>
+            )}
+            <span className="text-sm font-semibold text-ink truncate">
+              {mobileTitle}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => openSettings("backup")}
+              className="w-8 h-8 rounded-[9px] flex items-center justify-center text-ink-muted hover:text-ink hover:bg-wash transition-colors"
+              aria-label="云端同步"
+            >
+              <Cloud className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                isSettingsActive ? closeSettings() : openSettings("general")
+              }
+              className={`w-8 h-8 rounded-[9px] flex items-center justify-center transition-colors ${
+                isSettingsActive
+                  ? "bg-cobalt-wash text-cobalt"
+                  : "text-ink-muted hover:text-ink hover:bg-wash"
+              }`}
+              aria-label="系统设置"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+          </div>
+        </header>
+
+        {/* 中间全宽内容画布：仅挂载移动端允许的五项与设置 */}
+        <main className="relative flex-1 min-h-0 overflow-hidden bg-sheet">
+          <div ref={routeCanvasRef} className="absolute inset-0">
+            <div
+              className="h-full w-full"
+              style={{
+                display: isProxyActive || isSettingsActive ? "none" : "block",
+              }}
+            >
+              <ToolPage
+                toolId={
+                  MOBILE_ALLOWED_ROUTES.has(activeTabId) &&
+                  activeTabId !== "network-proxy" &&
+                  activeTabId !== "settings"
+                    ? activeTabId
+                    : "markdown-notes"
+                }
+              />
+            </div>
+
+            {(proxyVisited || isProxyActive) && (
+              <div
+                className="absolute inset-0 flex flex-col"
+                style={{ display: isProxyActive ? "flex" : "none" }}
+              >
+                <div className="min-h-0 flex-1">
+                  <Suspense fallback={<LazyModuleFallback />}>
+                    <ProxyPanel />
+                  </Suspense>
+                </div>
+              </div>
+            )}
+
+            {(settingsVisited || isSettingsActive) && (
+              <div
+                className="absolute inset-0"
+                style={{ display: isSettingsActive ? "block" : "none" }}
+              >
+                <Suspense fallback={<LazyModuleFallback />}>
+                  <SettingsModal
+                    open={isSettingsActive}
+                    section={settingsSection}
+                    onSectionChange={setSettingsSection}
+                    onClose={closeSettings}
+                    onResetSidebarWidth={handleResetSidebarWidth}
+                  />
+                </Suspense>
+              </div>
+            )}
+          </div>
+
+          {/* 笔记侧栏抽屉：只在笔记页点左上角时滑出，选完笔记后可关闭 */}
+          {isMarkdownActive && mobileNotesDrawerOpen && (
+            <div
+              className="fixed inset-0 z-40 flex bg-ink/25 backdrop-blur-[2px]"
+              onClick={() => setMobileNotesDrawerOpen(false)}
+            >
+              <div
+                className="h-full w-[82vw] max-w-[320px] bg-sheet border-r border-line shadow-float overflow-hidden flex flex-col"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <NotesSidebar
+                  onCollapse={() => setMobileNotesDrawerOpen(false)}
+                  isFolderTreeOpen={false}
+                  onToggleFolderTree={() => {}}
+                />
+              </div>
+            </div>
+          )}
+        </main>
+
+        {/* 底部 5-Tab 固定导航栏（预留底部手势条安全区） */}
+        <nav
+          aria-label="移动端主导航"
+          className="relative z-30 flex-shrink-0 grid grid-cols-5 border-t border-line-soft bg-glass-strong backdrop-blur-[18px] px-1 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))]"
+        >
+          {MOBILE_NAV_ITEMS.map((item) => {
+            const active = activeTabId === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onOpenTool(item.id)}
+                className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-[9px] transition-colors ${
+                  active ? "text-cobalt font-semibold" : "text-ink-muted"
+                }`}
+              >
+                <ToolIcon toolId={item.id} className="w-[18px] h-[18px]" />
+                <span className="text-[11px] leading-tight">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+    );
+  }
 
   return (
     // 内联 100dvh/100vw 而不是 h-screen/w-screen：移动端 WebView 里 100vh 不扣状态栏与地址栏

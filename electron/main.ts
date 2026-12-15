@@ -27,6 +27,7 @@ import {
   proxyActions,
   copyTerminalCommand,
 } from './proxy'
+import { installDeskflowIpc, shutdownDeskflow } from './deskflow'
 import { buildProxyTrayItems } from './proxy/tray'
 import { registerTrafficStatsIpc } from './proxy/trafficStats'
 import { migrateUserDataIfNeeded } from './migrateUserData'
@@ -1823,6 +1824,7 @@ function buildTrayMenuTemplate(cfg: TrayStatusConfig, memStat?: MemoryQuickStat 
       submenu: [
         { label: '日历', click: () => openToolFromTray('calendar') },
         { label: '局域网互传', click: () => openToolFromTray('lan-transfer') },
+        { label: '键鼠共享', click: () => openToolFromTray('deskflow') },
         { label: '电脑配置检测', click: () => openToolFromTray('sys-suite', 'sys-inspector') },
         { label: '行情看板', click: () => navigateToMarketBoard() },
       ],
@@ -3381,6 +3383,10 @@ function setupIpc() {
   })
   /* 流量统计自成一摊：采样常驻主进程（工作台关着也要记），落盘走 bulkStore，不碰 proxy:* 通道 */
   registerTrafficStatsIpc()
+  /* 局域网键鼠与剪贴板共享（Deskflow Core Sidecar） */
+  installDeskflowIpc(store, {
+    getMainWindow: () => mainWindow,
+  })
 
   ipcMain.handle('test-proxy', async () => {
     return testGoogleTranslate(store)
@@ -3722,6 +3728,7 @@ app.on('will-quit', () => {
   clipboardStop?.()
   clipboardStop = null
   stopLanTransfer()
+  void shutdownDeskflow()
   // 两行仪表的离屏 painter，跟 OCR 子进程一样要主动收掉
   disposeTrayPainter()
   // OCR 引擎子进程是常驻的（模型占一百多 MB），退出时必须主动收掉，

@@ -1,5 +1,13 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { InboxEntry, LanImagePayload, LanPeer, LanStatus, OutboxEntry } from './lanTransfer'
+import type {
+  DeskflowConfig,
+  DeskflowDeployState,
+  DeskflowDeployTarget,
+  DeskflowLogEntry,
+  DeskflowPushEvent,
+  DeskflowRuntimeState,
+} from './deskflow/types'
 import type { HttpResult, PingEvent, TcpResult } from './netProbe'
 import type { LocalInterface, PublicIpResult } from './netInfo'
 import type { IpGeoLookupResult, IpGeoProbeBundle } from './ipGeo'
@@ -421,6 +429,38 @@ contextBridge.exposeInMainWorld('electronAPI', {
   /* 流量统计（小时/日/周/月/年）：独立命名空间，采样常驻主进程，与工作台是否打开无关 */
   trafficStats: {
     get: (range: TrafficRange) => ipcRenderer.invoke('traffic-stats:get', range),
+  },
+  /* 局域网键鼠与剪贴板共享（Deskflow Core Sidecar） */
+  deskflow: {
+    getConfig: (): Promise<DeskflowConfig> => ipcRenderer.invoke('deskflow:get-config'),
+    saveConfig: (patch: Partial<DeskflowConfig>): Promise<DeskflowConfig> =>
+      ipcRenderer.invoke('deskflow:save-config', patch),
+    getState: (): Promise<DeskflowRuntimeState> => ipcRenderer.invoke('deskflow:get-state'),
+    installCore: (force = false): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('deskflow:install-core', force),
+    selectCoreBinary: (): Promise<{ canceled: true } | { canceled: false; path: string }> =>
+      ipcRenderer.invoke('deskflow:select-core-binary'),
+    start: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('deskflow:start'),
+    stop: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('deskflow:stop'),
+    restart: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('deskflow:restart'),
+    getLogs: (): Promise<DeskflowLogEntry[]> => ipcRenderer.invoke('deskflow:get-logs'),
+    clearLogs: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('deskflow:clear-logs'),
+    previewConf: (): Promise<string> => ipcRenderer.invoke('deskflow:preview-conf'),
+    openPermission: (kind: 'accessibility' | 'input-monitoring'): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke('deskflow:open-permission', kind),
+    scanPeers: (): Promise<DeskflowRuntimeState> => ipcRenderer.invoke('deskflow:scan-peers'),
+    stopDiscovery: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('deskflow:stop-discovery'),
+    deployGetState: (): Promise<DeskflowDeployState> => ipcRenderer.invoke('deskflow:deploy-state'),
+    deployCachePackage: (target: DeskflowDeployTarget, force = false): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('deskflow:deploy-cache-pkg', target, force),
+    deployStartServer: (): Promise<{ ok: boolean; port: number; error?: string }> =>
+      ipcRenderer.invoke('deskflow:deploy-start-server'),
+    deployStopServer: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('deskflow:deploy-stop-server'),
+    onEvent: (callback: (event: DeskflowPushEvent) => void) => {
+      const listener = (_e: Electron.IpcRendererEvent, payload: DeskflowPushEvent) => callback(payload)
+      ipcRenderer.on('deskflow:push', listener)
+      return () => ipcRenderer.removeListener('deskflow:push', listener)
+    },
   },
   /** 订阅主进程实时推送（traffic / connections / log / mitm / state），返回取消函数 */
   onProxyEvent: (callback: (event: unknown) => void) => {
@@ -849,6 +889,29 @@ declare global {
       /** 流量统计：按维度取聚合好的序列（见 electron/proxy/trafficStats.ts） */
       trafficStats: {
         get: (range: TrafficRange) => Promise<TrafficStatsSnapshot>
+      }
+
+      /** 局域网键鼠与剪贴板共享（Deskflow Core Sidecar） */
+      deskflow: {
+        getConfig: () => Promise<DeskflowConfig>
+        saveConfig: (patch: Partial<DeskflowConfig>) => Promise<DeskflowConfig>
+        getState: () => Promise<DeskflowRuntimeState>
+        installCore: (force?: boolean) => Promise<{ ok: boolean; error?: string }>
+        selectCoreBinary: () => Promise<{ canceled: true } | { canceled: false; path: string }>
+        start: () => Promise<{ ok: boolean; error?: string }>
+        stop: () => Promise<{ ok: boolean }>
+        restart: () => Promise<{ ok: boolean; error?: string }>
+        getLogs: () => Promise<DeskflowLogEntry[]>
+        clearLogs: () => Promise<{ ok: boolean }>
+        previewConf: () => Promise<string>
+        openPermission: (kind: 'accessibility' | 'input-monitoring') => Promise<{ ok: boolean }>
+        scanPeers: () => Promise<DeskflowRuntimeState>
+        stopDiscovery: () => Promise<{ ok: boolean }>
+        deployGetState: () => Promise<DeskflowDeployState>
+        deployCachePackage: (target: DeskflowDeployTarget, force?: boolean) => Promise<{ ok: boolean; error?: string }>
+        deployStartServer: () => Promise<{ ok: boolean; port: number; error?: string }>
+        deployStopServer: () => Promise<{ ok: boolean }>
+        onEvent: (callback: (event: DeskflowPushEvent) => void) => () => void
       }
 
       /** 草稿纸置顶小窗 */

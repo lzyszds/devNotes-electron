@@ -32,6 +32,8 @@ import {
   CalendarDays,
   Globe2,
   LayoutDashboard,
+  MousePointerClick,
+  ClipboardList,
   type LucideProps,
 } from 'lucide-react'
 
@@ -51,6 +53,8 @@ const ICON_MAP: Record<string, React.ComponentType<LucideProps>> = {
   'websocket': Radio,
   'qr-code': QrCode,
   'lan-transfer': ArrowUpFromLine,
+  'deskflow': MousePointerClick,
+  'mobile-clipboard': ClipboardList,
   'net-probe': Activity,
   'file-hash': Fingerprint,
   'data-convert': Shuffle,

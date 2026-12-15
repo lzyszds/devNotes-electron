@@ -1,0 +1,66 @@
+name: Android APK
+
+# 只在手动触发时构建 Android APK，不影响桌面端 Release 流程
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: '构建类型（debug 自带调试签名，手机可直接安装）'
+        type: choice
+        options:
+          - debug
+        default: debug
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 安装 Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: 安装 JDK 21（AGP 8.13 / Capacitor 8 需要）
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: 安装前端依赖
+        run: bun install --frozen-lockfile || bun install
+
+      - name: 构建移动端 Web 产物并同步到 Android 工程
+        run: |
+          bun run build:mobile
+          npx cap sync android
+
+      - name: 编译 Android Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: 重命名 APK 产物
+        id: pkg
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          OUT="devNotes-${VERSION}-android-debug.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$OUT"
+          ls -lh "$OUT"
+          echo "apk=$OUT" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: 上传 APK 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: devNotes-${{ steps.pkg.outputs.version }}-android-debug
+          path: ${{ steps.pkg.outputs.apk }}
+          retention-days: 14
