@@ -22,6 +22,7 @@ import {
   PopoverTrigger,
   SpringSegmented,
 } from '@/components/ui'
+import { useIsMobile } from '@/hooks/useIsMobile'
 import { cn } from '@/lib/utils'
 import type { SubscriptionFormat } from '../proxyTypes'
 
@@ -60,6 +61,7 @@ export default function ImportDialog({
   onAddSubscription,
   onAddNodes,
 }: ImportDialogProps) {
+  const isMobile = useIsMobile()
   const [tab, setTab] = useState<'sub' | 'manual'>('sub')
   const [url, setUrl] = useState('')
   const [name, setName] = useState('')
@@ -97,7 +99,7 @@ export default function ImportDialog({
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent
-        className="tray-outer gap-0"
+        className="tray-outer gap-0 overflow-hidden"
         style={{ maxWidth: 492, width: 'calc(100vw - 2rem)' }}
         onOpenAutoFocus={(event) => {
           const target = tab === 'sub' ? urlRef.current : linksRef.current
@@ -107,9 +109,9 @@ export default function ImportDialog({
         }}
       >
         {/* 内层精装白卡（19px 同心圆角） */}
-        <div className="tray-inner flex flex-col gap-4">
-          {/* 标题 + 紧凑分段器 */}
-          <div className="flex items-center justify-between gap-3">
+        <div className="tray-inner flex min-w-0 w-full flex-col gap-4">
+          {/* 标题 + 紧凑分段器：窄屏竖排，避免副标题被分段器挤成单字折行 */}
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
             <div className="min-w-0">
               <AlertDialogTitle className="text-[14.5px] font-bold tracking-tight text-ink">
                 导入订阅与节点
@@ -119,7 +121,7 @@ export default function ImportDialog({
               </AlertDialogDescription>
             </div>
             <SpringSegmented
-              className="shrink-0"
+              className="shrink-0 self-start sm:self-auto"
               ariaLabel="导入模式"
               value={tab}
               onChange={setTab}
@@ -144,16 +146,17 @@ export default function ImportDialog({
                 }}
               />
 
-              {/* 行内属性胶囊：彻底去表单化 */}
+              {/* 行内属性胶囊：手机端隐藏「名称： / 格式：」前缀文字，只保留 icon + 紧凑值，避免折行 */}
               <div className="flex flex-wrap items-center gap-2">
-                <label className={cn('prop-pill', name.trim() && 'is-set')}>
+                <label className={cn('prop-pill', name.trim() && 'is-set')} title="名称">
                   <Tag size={12} className="shrink-0" />
                   <input
                     value={name}
                     onChange={(event) => setName(event.target.value)}
-                    placeholder="名称：自动识别"
+                    placeholder={isMobile ? '自动识别' : '名称：自动识别'}
+                    aria-label="订阅名称"
                     className={cn(
-                      'w-28 bg-transparent text-[11.5px] font-semibold outline-none',
+                      'w-16 sm:w-28 bg-transparent text-[11.5px] font-semibold outline-none',
                       name.trim() ? 'text-current placeholder:text-current/60' : 'text-ink placeholder:text-ink-muted',
                     )}
                   />
@@ -161,9 +164,12 @@ export default function ImportDialog({
 
                 <Popover open={formatOpen} onOpenChange={setFormatOpen}>
                   <PopoverTrigger asChild>
-                    <button type="button" className={cn('prop-pill', format !== 'auto' && 'is-set')}>
+                    <button type="button" className={cn('prop-pill', format !== 'auto' && 'is-set')} title="配置格式">
                       <Code2 size={12} className="shrink-0" />
-                      <span>格式：{formatLabel}</span>
+                      <span>
+                        <span className="hidden sm:inline">格式：</span>
+                        {formatLabel}
+                      </span>
                     </button>
                   </PopoverTrigger>
                   <PopoverContent align="start" sideOffset={6} className="w-40 rounded-xl border-line bg-sheet p-1 shadow-lg">
@@ -191,9 +197,13 @@ export default function ImportDialog({
                   type="button"
                   onClick={() => setAutoUpdateHours((h) => (h > 0 ? 0 : 12))}
                   className={cn('prop-pill', autoUpdateHours > 0 && 'is-set')}
+                  title={autoUpdateHours > 0 ? '定时更新：开' : '定时更新：关'}
                 >
                   <Clock size={12} className="shrink-0" />
-                  <span>{autoUpdateHours > 0 ? '定时更新：开' : '定时更新：关'}</span>
+                  <span>
+                    <span className="hidden sm:inline">定时更新：</span>
+                    {autoUpdateHours > 0 ? '开' : '关'}
+                  </span>
                 </button>
               </div>
             </>
@@ -211,14 +221,14 @@ export default function ImportDialog({
           )}
         </div>
 
-        {/* 外层托盘底部动作条 */}
-        <div className="tray-footer justify-between pt-2.5">
-          <span className="truncate pl-1 text-[11px] text-ink-muted">
+        {/* 外层托盘底部动作条：窄屏拆两行防止提示语与按钮互相挤压撑破外框 */}
+        <div className="tray-footer min-w-0 flex-col items-stretch gap-2 pt-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <span className="min-w-0 truncate pl-1 text-[11px] text-ink-muted">
             {tab === 'sub'
               ? '粘贴后自动识别机场名称与协议格式'
               : manualHint ?? '支持分享链接及 Clash / Surge / sing-box'}
           </span>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center justify-end gap-2">
             <AlertDialogCancel
               onClick={() => onOpenChange(false)}
               className="mt-0 h-8 rounded-xl border-line bg-white/80 px-3.5 text-[12px] font-semibold text-ink-muted hover:bg-white hover:text-ink dark:bg-white/10 dark:hover:bg-white/15"

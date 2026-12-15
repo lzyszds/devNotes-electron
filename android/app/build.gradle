@@ -1,5 +1,13 @@
 apply plugin: 'com.android.application'
 
+import groovy.json.JsonSlurper
+
+// 与根目录 package.json 同步版本号，避免 Android 安装包一直停留在 1.0 (versionCode 1)
+def rootPackageJson = new JsonSlurper().parse(file('../../package.json'))
+def appVersionName = (rootPackageJson.version ?: '1.0.0').toString()
+def verParts = appVersionName.tokenize('.').collect { it.isInteger() ? it.toInteger() : 0 }
+def appVersionCode = (verParts[0] ?: 0) * 10000 + (verParts[1] ?: 0) * 100 + (verParts[2] ?: 0)
+
 android {
     namespace = "com.devnotes.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +15,8 @@ android {
         applicationId "com.devnotes.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode Math.max(1, appVersionCode)
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
