@@ -3,15 +3,18 @@
  *
  * 工作方式：
  * 1. 电脑端打开「局域网互传」后会生成一个局域网地址（http://<电脑IP>:<端口>/u/<token>）和二维码；
- * 2. 手机端输入该地址，或直接拍照/选择二维码图片（内置 jsQR 本地解码）即可连上电脑并自动记住地址；
- * 3. 连上后每 2.5 秒同步电脑发出的文字、图片与文件（直接看到电脑内容、文字一键复制、图片内联预览与下载），
- *    同时支持手机端发文字、选图片/文件直传到电脑。
+ * 2. 手机端输入该地址，或点「扫一扫连接」打开实时取景器扫描电脑屏幕二维码（优先使用系统原生 BarcodeDetector，
+ *    自动回退 jsQR；也可从相册选二维码图片）；
+ * 3. 在 Capacitor 移动端使用 CapacitorHttp 原生请求绕开 WebView 限制，结合 allowMixedContent + usesCleartextTraffic
+ *    实现直连局域网 http 服务、实时查看电脑内容与上传手机图片/文件。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { CapacitorHttp } from '@capacitor/core'
 import jsQR from 'jsqr'
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
+  Camera,
   CheckCircle2,
   FileText,
   Image as ImageIcon,
@@ -28,6 +31,9 @@ import {
   BreathingEmptyState,
   Button,
   CopyButton,
+  Dialog,
+  DialogContent,
+  DialogTitle,
   Input,
   SpringSegmented,
   Textarea,
@@ -62,6 +68,20 @@ interface RemoteInboxItem {
   receivedAt: number
 }
 
+interface BarcodeDetectorLike {
+  detect(source: HTMLVideoElement | HTMLImageElement | ImageBitmap | HTMLCanvasElement): Promise<Array<{ rawValue?: string }>>
+}
+
+function createQrDetector(): BarcodeDetectorLike | null {
+  try {
+    const Ctor = (window as unknown as { BarcodeDetector?: new (opts: { formats: string[] }) => BarcodeDetectorLike })
+      .BarcodeDetector
+    return Ctor ? new Ctor({ formats: ['qr_code'] }) : null
+  } catch {
+    return null
+  }
+}
+
 function normalizeLanBaseUrl(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, '')
   if (!trimmed) return ''
@@ -79,41 +99,80 @@ function formatTime(ts: number): string {
   return new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
 }
 
-/** 从手机拍照或相册图片中本地解码二维码里的局域网互传链接 */
-function decodeQrFromFile(file: File): Promise<string | null> {
-  return new Promise((resolve) => {
-    const img = new Image()
-    const objectUrl = URL.createObjectURL(file)
-    img.onload = () => {
+/** 统一 JSON 请求：移动端走 CapacitorHttp 原生网络栈（不触发混合内容拦截），Web 调试走 fetch */
+async function lanRequestJson<T>(
+  url: string,
+  options: { method?: 'GET' | 'POST'; body?: unknown; timeoutMs?: number } = {},
+): Promise<T> {
+  const method = options.method ?? 'GET'
+  if (platform.kind === 'mobile') {
+    const res = await CapacitorHttp.request({
+      url,
+      method,
+      headers: options.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      data: options.body,
+      connectTimeout: options.timeoutMs ?? 6000,
+      readTimeout: options.timeoutMs ?? 6000,
+    })
+    if (res.status < 200 || res.status >= 300) {
+      throw new Error(`HTTP ${res.status}`)
+    }
+    if (typeof res.data === 'string') {
+      return JSON.parse(res.data) as T
+    }
+    return res.data as T
+  }
+
+  const res = await fetch(url, {
+    method,
+    cache: 'no-store',
+    headers: options.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return (await res.json()) as T
+}
+
+/** 从相册图片中解码二维码（优先原生 BarcodeDetector，回退 jsQR 反色+正常双向识别） */
+async function decodeQrFromImageFile(file: File): Promise<string | null> {
+  const objectUrl = URL.createObjectURL(file)
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image()
+      el.onload = () => resolve(el)
+      el.onerror = () => reject(new Error('图片加载失败'))
+      el.src = objectUrl
+    })
+
+    const detector = createQrDetector()
+    if (detector) {
       try {
-        const maxSide = 1200
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height))
-        const w = Math.max(1, Math.round(img.width * scale))
-        const h = Math.max(1, Math.round(img.height * scale))
-        const canvas = document.createElement('canvas')
-        canvas.width = w
-        canvas.height = h
-        const ctx = canvas.getContext('2d')
-        if (!ctx) {
-          resolve(null)
-          return
-        }
-        ctx.drawImage(img, 0, 0, w, h)
-        const imageData = ctx.getImageData(0, 0, w, h)
-        const code = jsQR(imageData.data, w, h)
-        resolve(code?.data?.trim() || null)
+        const list = await detector.detect(img)
+        const hit = list.find((item) => item.rawValue?.trim())?.rawValue?.trim()
+        if (hit) return hit
       } catch {
-        resolve(null)
-      } finally {
-        URL.revokeObjectURL(objectUrl)
+        /* 原生识别异常时回退到 jsQR */
       }
     }
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl)
-      resolve(null)
-    }
-    img.src = objectUrl
-  })
+
+    const maxSide = 1400
+    const scale = Math.min(1, maxSide / Math.max(img.width, img.height))
+    const w = Math.max(1, Math.round(img.width * scale))
+    const h = Math.max(1, Math.round(img.height * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    ctx.drawImage(img, 0, 0, w, h)
+    const imageData = ctx.getImageData(0, 0, w, h)
+    const code = jsQR(imageData.data, w, h, { inversionAttempts: 'attemptBoth' })
+    return code?.data?.trim() || null
+  } catch {
+    return null
+  } finally {
+    URL.revokeObjectURL(objectUrl)
+  }
 }
 
 export default function MobileLanTransferTool() {
@@ -130,36 +189,59 @@ export default function MobileLanTransferTool() {
   const [sending, setSending] = useState(false)
   const [uploading, setUploading] = useState(false)
 
-  const qrInputRef = useRef<HTMLInputElement | null>(null)
-  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  // 扫一扫取景器状态
+  const [scannerOpen, setScannerOpen] = useState(false)
+  const [scannerError, setScannerError] = useState('')
+  const [cameraReady, setCameraReady] = useState(false)
 
-  const fetchRemoteState = useCallback(
-    async (baseUrl: string, silent = true): Promise<boolean> => {
-      const url = normalizeLanBaseUrl(baseUrl)
-      if (!url) return false
-      try {
-        const res = await fetch(`${url}/state`, { cache: 'no-store' })
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const data = (await res.json()) as {
-          outbox?: RemoteOutboxItem[]
-          inbox?: RemoteInboxItem[]
-        }
-        setOutbox(Array.isArray(data.outbox) ? data.outbox : [])
-        setInbox(Array.isArray(data.inbox) ? data.inbox : [])
-        setConnected(true)
-        setErrorMsg('')
-        return true
-      } catch (err) {
-        setConnected(false)
-        if (!silent) {
-          const msg = err instanceof Error ? err.message : '无法连接电脑'
-          setErrorMsg(`连接失败：${msg}。请确认手机与电脑在同一 Wi-Fi，且电脑端已开启「局域网互传」。`)
-        }
-        return false
+  const albumInputRef = useRef<HTMLInputElement | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const streamRef = useRef<MediaStream | null>(null)
+  const scanTimerRef = useRef<number | null>(null)
+  const scanBusyRef = useRef(false)
+  const scanHandledRef = useRef(false)
+
+  const stopCamera = useCallback(() => {
+    if (scanTimerRef.current !== null) {
+      window.clearInterval(scanTimerRef.current)
+      scanTimerRef.current = null
+    }
+    if (streamRef.current) {
+      for (const track of streamRef.current.getTracks()) {
+        track.stop()
       }
-    },
-    [],
-  )
+      streamRef.current = null
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null
+    }
+    setCameraReady(false)
+  }, [])
+
+  const fetchRemoteState = useCallback(async (baseUrl: string, silent = true): Promise<boolean> => {
+    const url = normalizeLanBaseUrl(baseUrl)
+    if (!url) return false
+    try {
+      const data = await lanRequestJson<{
+        outbox?: RemoteOutboxItem[]
+        inbox?: RemoteInboxItem[]
+      }>(`${url}/state`)
+      setOutbox(Array.isArray(data.outbox) ? data.outbox : [])
+      setInbox(Array.isArray(data.inbox) ? data.inbox : [])
+      setConnected(true)
+      setErrorMsg('')
+      return true
+    } catch (err) {
+      setConnected(false)
+      if (!silent) {
+        const msg = err instanceof Error ? err.message : '无法连接电脑'
+        setErrorMsg(`连接失败：${msg}。请确认手机与电脑在同一 Wi-Fi，且电脑端已开启「局域网互传」。`)
+      }
+      return false
+    }
+  }, [])
 
   // 启动时自动恢复上次连接的电脑地址
   useEffect(() => {
@@ -186,26 +268,131 @@ export default function MobileLanTransferTool() {
     return () => window.clearInterval(timer)
   }, [savedUrl, fetchRemoteState])
 
-  const handleConnect = async (rawUrl = urlDraft) => {
-    const normalized = normalizeLanBaseUrl(rawUrl)
-    if (!normalized) {
-      showToast('请输入电脑端局域网互传链接', 'error')
+  const handleConnect = useCallback(
+    async (rawUrl?: string) => {
+      const target = rawUrl !== undefined ? rawUrl : urlDraft
+      const normalized = normalizeLanBaseUrl(target)
+      if (!normalized) {
+        showToast('请输入电脑端局域网互传链接', 'error')
+        return
+      }
+      setConnecting(true)
+      setErrorMsg('')
+      try {
+        const ok = await fetchRemoteState(normalized, false)
+        if (ok) {
+          setSavedUrl(normalized)
+          setUrlDraft(normalized)
+          await platform.store.set(STORAGE_URL_KEY, normalized)
+          showToast('已连接到电脑局域网互传', 'success')
+        }
+      } finally {
+        setConnecting(false)
+      }
+    },
+    [fetchRemoteState, showToast, urlDraft],
+  )
+
+  // 打开扫一扫弹窗时拉起实时相机并周期识码
+  useEffect(() => {
+    if (!scannerOpen) {
+      stopCamera()
       return
     }
-    setConnecting(true)
-    setErrorMsg('')
-    try {
-      const ok = await fetchRemoteState(normalized, false)
-      if (ok) {
-        setSavedUrl(normalized)
-        setUrlDraft(normalized)
-        await platform.store.set(STORAGE_URL_KEY, normalized)
-        showToast('已连接到电脑局域网互传', 'success')
+    let cancelled = false
+    scanHandledRef.current = false
+    setScannerError('')
+    setCameraReady(false)
+
+    const startScanner = async () => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setScannerError('当前系统环境不支持实时摄像头预览，请点击下方「从相册选图」或直接粘贴链接。')
+        return
       }
-    } finally {
-      setConnecting(false)
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+          audio: false,
+        })
+        if (cancelled) {
+          for (const t of stream.getTracks()) t.stop()
+          return
+        }
+        streamRef.current = stream
+        const video = videoRef.current
+        if (!video) return
+        video.srcObject = stream
+        await video.play()
+        setCameraReady(true)
+
+        const detector = createQrDetector()
+        scanTimerRef.current = window.setInterval(() => {
+          if (cancelled || scanBusyRef.current || scanHandledRef.current) return
+          const el = videoRef.current
+          if (!el || el.readyState < 2 || !el.videoWidth || !el.videoHeight) return
+
+          scanBusyRef.current = true
+          void (async () => {
+            try {
+              let found: string | null = null
+              if (detector) {
+                try {
+                  const codes = await detector.detect(el)
+                  found = codes.find((c) => c.rawValue?.trim())?.rawValue?.trim() ?? null
+                } catch {
+                  /* 回退 jsQR */
+                }
+              }
+              if (!found) {
+                const maxSide = 720
+                const scale = Math.min(1, maxSide / Math.max(el.videoWidth, el.videoHeight))
+                const w = Math.max(1, Math.round(el.videoWidth * scale))
+                const h = Math.max(1, Math.round(el.videoHeight * scale))
+                let canvas = canvasRef.current
+                if (!canvas) {
+                  canvas = document.createElement('canvas')
+                  canvasRef.current = canvas
+                }
+                canvas.width = w
+                canvas.height = h
+                const ctx = canvas.getContext('2d', { willReadFrequently: true })
+                if (ctx) {
+                  ctx.drawImage(el, 0, 0, w, h)
+                  const imgData = ctx.getImageData(0, 0, w, h)
+                  const res = jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' })
+                  found = res?.data?.trim() || null
+                }
+              }
+
+              if (found && !scanHandledRef.current) {
+                scanHandledRef.current = true
+                stopCamera()
+                setScannerOpen(false)
+                setUrlDraft(found)
+                void handleConnect(found)
+              }
+            } finally {
+              scanBusyRef.current = false
+            }
+          })()
+        }, 180)
+      } catch (err) {
+        if (cancelled) return
+        const msg = err instanceof Error ? err.message : '无法打开摄像头'
+        setScannerError(`无法启动摄像头（${msg}）。请检查相机权限，或点下方「从相册选图」。`)
+      }
     }
-  }
+
+    void startScanner()
+    return () => {
+      cancelled = true
+      stopCamera()
+    }
+  }, [scannerOpen, stopCamera, handleConnect])
 
   const handleDisconnect = async () => {
     setSavedUrl('')
@@ -217,13 +404,15 @@ export default function MobileLanTransferTool() {
     showToast('已断开电脑连接', 'info')
   }
 
-  const handleQrFileChange = async (file: File | undefined) => {
+  const handleAlbumQrFile = async (file: File | undefined) => {
     if (!file) return
-    const decoded = await decodeQrFromFile(file)
+    const decoded = await decodeQrFromImageFile(file)
     if (!decoded) {
-      showToast('未识别到二维码，请对准电脑屏幕二维码重拍', 'error')
+      showToast('未识别到有效二维码，请直接用扫一扫对准屏幕或手动粘贴链接', 'error')
       return
     }
+    stopCamera()
+    setScannerOpen(false)
     setUrlDraft(decoded)
     await handleConnect(decoded)
   }
@@ -233,12 +422,10 @@ export default function MobileLanTransferTool() {
     if (!content || !savedUrl || sending) return
     setSending(true)
     try {
-      const res = await fetch(`${savedUrl}/text`, {
+      await lanRequestJson(`${savedUrl}/text`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: content }),
+        body: { text: content },
       })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
       setTextDraft('')
       showToast('已发送到电脑', 'success')
       await fetchRemoteState(savedUrl, true)
@@ -293,15 +480,14 @@ export default function MobileLanTransferTool() {
       showHeader={false}
       scroll={false}
     >
-      {/* 隐藏的拍照扫二维码 input 与文件选择 input */}
+      {/* 隐藏的文件选择（上传到电脑）与相册二维码选图 */}
       <input
-        ref={qrInputRef}
+        ref={albumInputRef}
         type="file"
         accept="image/*"
-        capture="environment"
         className="hidden"
         onChange={(e) => {
-          void handleQrFileChange(e.target.files?.[0])
+          void handleAlbumQrFile(e.target.files?.[0])
           e.target.value = ''
         }}
       />
@@ -323,7 +509,7 @@ export default function MobileLanTransferTool() {
                   <span>连接电脑端局域网互传</span>
                 </div>
                 <p className="text-xs leading-relaxed text-ink-muted">
-                  在电脑版 devNotes 打开「局域网互传」，拍照扫描电脑上的二维码，或粘贴下方链接即可直连查看电脑发出的文字、图片与文件。
+                  在电脑版 devNotes 打开「局域网互传」，用下方「扫一扫」直接对准电脑二维码，或粘贴链接直连查看电脑发出的文字、图片与文件。
                 </p>
               </div>
 
@@ -349,10 +535,10 @@ export default function MobileLanTransferTool() {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => qrInputRef.current?.click()}
+                    onClick={() => setScannerOpen(true)}
                   >
                     <QrCode className="h-3.5 w-3.5" />
-                    拍二维码连接
+                    扫一扫连接
                   </Button>
                 </div>
               </div>
@@ -547,6 +733,54 @@ export default function MobileLanTransferTool() {
           </div>
         </div>
       )}
+
+      {/* 扫一扫实时取景弹窗 */}
+      <Dialog open={scannerOpen} onOpenChange={setScannerOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogTitle>扫描电脑端二维码</DialogTitle>
+          <div className="mt-2 flex flex-col gap-3">
+            <div className="relative aspect-square w-full overflow-hidden rounded-[14px] border border-line-soft bg-ink">
+              <video
+                ref={videoRef}
+                playsInline
+                muted
+                autoPlay
+                className="h-full w-full object-cover"
+              />
+              {/* 中心扫码对准框 */}
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div className="h-48 w-48 rounded-[14px] border-2 border-cobalt shadow-[0_0_0_9999px_rgba(17,21,28,0.45)]" />
+              </div>
+              {!cameraReady && !scannerError && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-ink/80 text-xs text-white">
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  <span>正在打开后置摄像头…</span>
+                </div>
+              )}
+              {scannerError && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-sheet p-4 text-center text-xs text-ink-muted">
+                  <Camera className="h-6 w-6 text-faint" />
+                  <span>{scannerError}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => albumInputRef.current?.click()}
+              >
+                <ImageIcon className="h-3.5 w-3.5" />
+                从相册选图
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setScannerOpen(false)}>
+                取消
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </ToolShell>
   )
 }
