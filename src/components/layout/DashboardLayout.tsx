@@ -307,11 +307,10 @@ function isFocusInsideNotesEditor(): boolean {
   );
 }
 
-/** 移动端精简导航：只保留用户指定的五项（笔记、翻译、剪贴板、互传、代理） */
+/** 移动端精简导航：只保留四项（笔记、翻译、互传、代理） */
 const MOBILE_NAV_ITEMS: Array<{ id: string; label: string }> = [
   { id: "markdown-notes", label: "笔记" },
   { id: "text-translate", label: "翻译" },
-  { id: "mobile-clipboard", label: "剪贴板" },
   { id: "lan-transfer", label: "互传" },
   { id: "network-proxy", label: "代理" },
 ];
@@ -1410,15 +1409,13 @@ export default function DashboardLayout({
         ? activeNote?.title || "笔记"
         : activeTabId === "text-translate"
           ? "翻译"
-          : activeTabId === "mobile-clipboard"
-            ? "剪贴板"
-            : activeTabId === "lan-transfer"
-              ? "局域网互传"
-              : activeTabId === "network-proxy"
-                ? "代理"
-                : activeTabId === "settings"
-                  ? "设置"
-                  : "devNotes";
+          : activeTabId === "lan-transfer"
+            ? "局域网互传"
+            : activeTabId === "network-proxy"
+              ? "代理"
+              : activeTabId === "settings"
+                ? "设置"
+                : "devNotes";
 
     return (
       <div className="route-view-enter relative h-[100dvh] w-screen overflow-hidden bg-desk text-ink font-sans flex flex-col antialiased select-none">
@@ -1537,10 +1534,10 @@ export default function DashboardLayout({
           )}
         </main>
 
-        {/* 底部 5-Tab 固定导航栏（预留底部手势条安全区） */}
+        {/* 底部 4-Tab 固定导航栏（预留底部手势条安全区） */}
         <nav
           aria-label="移动端主导航"
-          className="relative z-30 flex-shrink-0 grid grid-cols-5 border-t border-line-soft bg-glass-strong backdrop-blur-[18px] px-1 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))]"
+          className="relative z-30 flex-shrink-0 grid grid-cols-4 border-t border-line-soft bg-glass-strong backdrop-blur-[18px] px-1 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))]"
         >
           {MOBILE_NAV_ITEMS.map((item) => {
             const active = activeTabId === item.id;

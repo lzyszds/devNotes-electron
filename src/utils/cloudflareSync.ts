@@ -333,7 +333,6 @@ function applyUiPrefValue(key: string, value: unknown): boolean {
  */
 export async function collectSettings(): Promise<SettingsSnapshot> {
   const snapshot: SettingsSnapshot = {}
-  const api = platform.native
 
   for (const key of SYNCED_SETTING_KEYS) {
     try {
@@ -344,19 +343,17 @@ export async function collectSettings(): Promise<SettingsSnapshot> {
       }
       if (key === 'clipboard-history') {
         /*
-         * 剪贴板不让渲染层把整份历史拉回来再投影。
-         *
-         * 以前是 storeGet 拿全量（现在虽已是轻条目，但 3000 条 × 上千字符的
-         * 文本仍是几 MB 的数据，做一次 IPC 克隆只为了把图片字段换成【图片】），
-         * 改由主进程直接在源头投影：图片条目只回 {id,type:'text',text:'【图片】',at}，
-         * 文本条目原样回。IPC 传输量与条目数成正比但不再是全量。
+         * 桌面端由主进程在源头投影（把图片替换为【图片】占位）；
+         * 移动端没有主进程剪贴板历史，直接跳过。
          */
-        const projected = await api?.clipboardProjectForSync?.()
-        if (Array.isArray(projected)) snapshot[key] = projected
+        if (platform.kind === 'electron') {
+          const projected = await platform.native.clipboardProjectForSync?.()
+          if (Array.isArray(projected)) snapshot[key] = projected
+        }
         continue
       }
-      // fehelper-theme / fehelper-sidebar-width 等：仅 electron-store
-      const value = await api?.storeGet?.(key)
+      // 统一走 platform.store（桌面 electron-store / 移动端 Capacitor Preferences）
+      const value = await platform.store.get(key)
       if (value !== undefined && value !== null) {
         snapshot[key] = value
       }
@@ -370,16 +367,15 @@ export async function collectSettings(): Promise<SettingsSnapshot> {
 /**
  * 单独收集敏感（含密钥）设置项。
  *
- * 与普通设置分开读：只在用户显式开启「同步 API 密钥」后才会被调用，
- * 避免白名单一改、密钥就跟着普通设置悄悄上云。
+ * 与普通设置分开读：只在开启「同步 API 密钥」后才会被调用，
+ * 且上传前会用同步口令派生密钥独立加密。
  */
 async function collectSecretSettings(): Promise<SettingsSnapshot> {
   const snapshot: SettingsSnapshot = {}
-  const api = platform.native
 
   for (const key of SENSITIVE_SETTING_KEYS) {
     try {
-      const value = await api?.storeGet?.(key)
+      const value = await platform.store.get(key)
       if (value !== undefined && value !== null) snapshot[key] = value
     } catch {
       // 单项读失败不该拖垮整次同步，跳过即可
@@ -492,9 +488,9 @@ function mergeJournals(localList: any[], remoteList: any[]): any[] {
  * 整体替换会把本地已有但远端没有的设置抹掉。
  */
 export async function applySettings(snapshot: SettingsSnapshot): Promise<number> {
-  const api = platform.native
-
   let applied = 0
+  let aiChannelUpdated = false
+  let translateConfigUpdated = false
   for (const key of [...SYNCED_SETTING_KEYS, ...SENSITIVE_SETTING_KEYS]) {
     if (!(key in snapshot)) continue
     // null 表示云端已清空（例如用户关闭了密钥同步），不回写本地，
@@ -505,25 +501,22 @@ export async function applySettings(snapshot: SettingsSnapshot): Promise<number>
         if (!applyUiPrefValue(key, snapshot[key])) continue
       } else if (key === 'shortcut-bindings') {
         /*
-         * 快捷键不能只 storeSet：主进程还握着一份 OS 层的全局注册，
-         * setShortcuts 由主进程「写盘 + 全量注销重注册」一次完成；
-         * 走 storeSet 的话磁盘上是新键，OS 层注册的还是旧键，
-         * 表现为「在另一台设备同步了键位，这台要重启应用才生效」
+         * 桌面端快捷键需由主进程「写盘 + 全量注销重注册」一次完成；
+         * 移动端 / 网页端没有全局快捷键，退回 platform.store 写盘即可。
          */
-        if (api?.setShortcuts) {
-          await api.setShortcuts(snapshot[key] as Record<string, string>)
+        if (platform.kind === 'electron' && platform.native.setShortcuts) {
+          await platform.native.setShortcuts(snapshot[key] as Record<string, string>)
         } else {
-          // 没有桥（纯网页构建）时退回纯写盘，语义同其他设置项
-          await api?.storeSet?.(key, snapshot[key])
+          await platform.store.set(key, snapshot[key])
         }
       } else if (key === 'clipboard-history' && Array.isArray(snapshot[key])) {
         // 剪贴板历史采用安全合并，防止冲掉本地未脱敏的真实图片
-        const localCurrent = (await api?.storeGet?.(key)) || []
+        const localCurrent = (await platform.store.get(key)) || []
         const merged = mergeClipboardHistory(
           Array.isArray(localCurrent) ? localCurrent : [],
           snapshot[key] as any[]
         )
-        await api?.storeSet?.(key, merged)
+        await platform.store.set(key, merged)
       } else if (key === 'snippets-hub' && Array.isArray(snapshot[key])) {
         /*
          * 片段库按 id 合并而不是覆盖：直接 storeSet 会让两台设备互相冲掉对方新加的片段。
@@ -532,31 +525,50 @@ export async function applySettings(snapshot: SettingsSnapshot): Promise<number>
         const { mergeSnippets, reloadSnippets } = await import(
           '../components/modules/snippets/useSnippets'
         )
-        const localCurrent = (await api?.storeGet?.(key)) || []
+        const localCurrent = (await platform.store.get(key)) || []
         const merged = mergeSnippets(
           Array.isArray(localCurrent) ? (localCurrent as any[]) : [],
           snapshot[key] as any[]
         )
-        await api?.storeSet?.(key, merged)
+        await platform.store.set(key, merged)
         await reloadSnippets()
       } else if (key === 'fehelper-usage-journal' && Array.isArray(snapshot[key])) {
         /*
          * 操作流水按时间合并而不是覆盖：两台设备各自记各自的轨迹，
          * 覆盖会把对方那段历史冲掉。按 (t, tool, kind) 去重后按时间排序。
          */
-        const localCurrent = (await api?.storeGet?.(key)) || []
+        const localCurrent = (await platform.store.get(key)) || []
         const merged = mergeJournals(
           Array.isArray(localCurrent) ? (localCurrent as any[]) : [],
           snapshot[key] as any[]
         )
-        await api?.storeSet?.(key, merged)
+        await platform.store.set(key, merged)
       } else {
-        // fehelper-theme / fehelper-sidebar-width 等：仅 electron-store
-        await api?.storeSet?.(key, snapshot[key])
+        await platform.store.set(key, snapshot[key])
+        if (key === 'ai-channel-config') aiChannelUpdated = true
+        if (key === 'translate-api-config') translateConfigUpdated = true
       }
       applied++
     } catch {
       // 同上，单项失败不中断
+    }
+  }
+
+  // 同步写盘后立刻刷新内存中的 AI / 翻译配置缓存，无需重启应用即可生效
+  if (aiChannelUpdated) {
+    try {
+      const { loadAiChannel } = await import('./aiChannel')
+      await loadAiChannel()
+    } catch {
+      /* ignore */
+    }
+  }
+  if (translateConfigUpdated) {
+    try {
+      const { loadTranslateConfig } = await import('./translateConfig')
+      await loadTranslateConfig()
+    } catch {
+      /* ignore */
     }
   }
 
@@ -746,7 +758,8 @@ export const DEFAULT_CF_CONFIG: CloudflareSyncConfig = {
   workerToken: '',
   enableE2EE: true,
   encryptionPassword: '',
-  syncApiKeys: false,
+  // 整份云端信封已是强制 AES-256-GCM 端到端加密，默认开启密钥同步让手机端/新设备开箱即用 AI 与翻译
+  syncApiKeys: true,
   autoSync: false,
   autoSyncOnStartup: false,
   autoBackupEnabled: false,

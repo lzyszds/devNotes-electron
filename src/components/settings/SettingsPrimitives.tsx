@@ -162,7 +162,7 @@ export function SettingRow({
           className={cn(
             stack
               ? "w-full flex flex-col gap-2.5"
-              : "shrink-0 flex items-center justify-end gap-2",
+              : "max-w-full overflow-x-auto sm:overflow-visible sm:shrink-0 flex items-center justify-start sm:justify-end gap-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
             controlClassName
           )}
         >

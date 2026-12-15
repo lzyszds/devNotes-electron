@@ -641,6 +641,15 @@ function notFound(res: http.ServerResponse) {
 }
 
 function handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
+  // 允许手机端 App（Capacitor WebView）跨域直连电脑局域网互传服务
+  res.setHeader('Access-Control-Allow-Origin', '*')
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, HEAD, OPTIONS')
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Filename, X-Device-Name')
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204).end()
+    return
+  }
+
   const pathname = new URL(req.url ?? '/', 'http://localhost').pathname.replace(/\/+$/, '')
   const base = `/u/${token}`
   if (!token || !pathname.startsWith(base)) return notFound(res)
@@ -666,6 +675,11 @@ function handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
           ? { kind: 'file', id: item.id, name: item.name, size: item.size, addedAt: item.addedAt }
           : { kind: 'text', id: item.id, text: item.text, addedAt: item.addedAt, edited: Boolean(item.edited) },
       ),
+      inbox: inbox.slice(0, 50).map((item) =>
+        item.kind === 'file'
+          ? { kind: 'file', id: item.id, name: item.name, size: item.size, mime: item.mime, receivedAt: item.receivedAt }
+          : { kind: 'text', id: item.id, text: item.text, receivedAt: item.receivedAt },
+      ),
     })
     return
   }
@@ -688,15 +702,41 @@ async function copyImageFile(filePath: string): Promise<boolean> {
 
 /* ---------------- 服务生命周期 ---------------- */
 
+/** 排除虚拟/隧道/桥接网卡，避免开关代理 TUN、VPN 或虚拟机时把局域网 IP 顶掉 */
+const VIRTUAL_IFACE_RE =
+  /^(utun|tun|tap|bridge|awdl|llw|docker|br-|veth|vmnet|vboxnet|tailscale|wg|zt|lo|ap|p2p)|vethernet|virtual|loopback|hyper-v|wsl|vmware|virtualbox|zerotier|tailscale|clash|sing-box|mihomo/i
+
 function getLanAddress(): string | null {
-  const candidates: string[] = []
-  for (const infos of Object.values(os.networkInterfaces())) {
+  const physical: Array<{ name: string; ip: string; score: number }> = []
+  const fallback: string[] = []
+
+  const isPrivate = (ip: string) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)
+
+  for (const [name, infos] of Object.entries(os.networkInterfaces())) {
     for (const info of infos ?? []) {
-      if (info.family === 'IPv4' && !info.internal) candidates.push(info.address)
+      if (info.family !== 'IPv4' || info.internal) continue
+      const ip = info.address
+      if (ip.startsWith('169.254.')) continue
+      fallback.push(ip)
+      if (VIRTUAL_IFACE_RE.test(name)) continue
+      if (!isPrivate(ip)) continue
+
+      // 优先物理主网卡（en0 / Wi-Fi / WLAN / 以太网）与 192.168.x.x 段，保证重启前后 IP 稳定
+      let score = 0
+      if (/^(en0|eth0|wlan0|wi-fi|wlan|ethernet|以太网)$/i.test(name)) score += 100
+      else if (/^(en\d+|eth\d+|wlan\d+)$/i.test(name)) score += 60
+      if (ip.startsWith('192.168.')) score += 30
+      else if (ip.startsWith('10.')) score += 20
+      else score += 10
+      physical.push({ name, ip, score })
     }
   }
-  const isPrivate = (ip: string) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)
-  return candidates.find(isPrivate) ?? candidates[0] ?? null
+
+  if (physical.length > 0) {
+    physical.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+    return physical[0].ip
+  }
+  return fallback.find(isPrivate) ?? fallback[0] ?? null
 }
 
 function listen(preferred: number): Promise<http.Server> {
@@ -741,10 +781,7 @@ export async function startLanTransfer(): Promise<LanStatus> {
   next.on('error', () => {})
   server = next
   port = (next.address() as AddressInfo).port
-  if (pair.port !== port) {
-    pair.port = port
-    savePairing()
-  }
+  // 临时撞端口顺延（例如同时开正式版与开发版）不覆写 pairing.json，避免把首选固定端口冲掉
   return status()
 }
 

@@ -1,0 +1,552 @@
+/*
+ * 移动端局域网互传客户端（直连电脑端 devNotes 的局域网互传 HTTP 服务）。
+ *
+ * 工作方式：
+ * 1. 电脑端打开「局域网互传」后会生成一个局域网地址（http://<电脑IP>:<端口>/u/<token>）和二维码；
+ * 2. 手机端输入该地址，或直接拍照/选择二维码图片（内置 jsQR 本地解码）即可连上电脑并自动记住地址；
+ * 3. 连上后每 2.5 秒同步电脑发出的文字、图片与文件（直接看到电脑内容、文字一键复制、图片内联预览与下载），
+ *    同时支持手机端发文字、选图片/文件直传到电脑。
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import jsQR from 'jsqr'
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  CheckCircle2,
+  FileText,
+  Image as ImageIcon,
+  Link2,
+  Loader2,
+  QrCode,
+  RefreshCw,
+  Send,
+  Unplug,
+  Upload,
+} from 'lucide-react'
+import { platform } from '../../platform'
+import {
+  BreathingEmptyState,
+  Button,
+  CopyButton,
+  Input,
+  SpringSegmented,
+  Textarea,
+  ToolBadge,
+  ToolCard,
+  ToolNotice,
+  ToolShell,
+  ToolTag,
+} from '../ui'
+import { useToast } from '../ui/Toast'
+
+const STORAGE_URL_KEY = 'mobile-lan-transfer-url'
+const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|avif)$/i
+
+interface RemoteOutboxItem {
+  kind: 'file' | 'text'
+  id: string
+  name?: string
+  size?: number
+  text?: string
+  addedAt: number
+  edited?: boolean
+}
+
+interface RemoteInboxItem {
+  kind: 'file' | 'text'
+  id: string
+  name?: string
+  size?: number
+  mime?: string
+  text?: string
+  receivedAt: number
+}
+
+function normalizeLanBaseUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, '')
+  if (!trimmed) return ''
+  if (/^https?:\/\//i.test(trimmed)) return trimmed
+  return `http://${trimmed}`
+}
+
+function formatSize(bytes = 0): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 ** 2).toFixed(1)} MB`
+}
+
+function formatTime(ts: number): string {
+  return new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+}
+
+/** 从手机拍照或相册图片中本地解码二维码里的局域网互传链接 */
+function decodeQrFromFile(file: File): Promise<string | null> {
+  return new Promise((resolve) => {
+    const img = new Image()
+    const objectUrl = URL.createObjectURL(file)
+    img.onload = () => {
+      try {
+        const maxSide = 1200
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height))
+        const w = Math.max(1, Math.round(img.width * scale))
+        const h = Math.max(1, Math.round(img.height * scale))
+        const canvas = document.createElement('canvas')
+        canvas.width = w
+        canvas.height = h
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          resolve(null)
+          return
+        }
+        ctx.drawImage(img, 0, 0, w, h)
+        const imageData = ctx.getImageData(0, 0, w, h)
+        const code = jsQR(imageData.data, w, h)
+        resolve(code?.data?.trim() || null)
+      } catch {
+        resolve(null)
+      } finally {
+        URL.revokeObjectURL(objectUrl)
+      }
+    }
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl)
+      resolve(null)
+    }
+    img.src = objectUrl
+  })
+}
+
+export default function MobileLanTransferTool() {
+  const { showToast } = useToast()
+  const [savedUrl, setSavedUrl] = useState('')
+  const [urlDraft, setUrlDraft] = useState('')
+  const [connected, setConnected] = useState(false)
+  const [connecting, setConnecting] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
+  const [tab, setTab] = useState<'from-pc' | 'to-pc'>('from-pc')
+  const [outbox, setOutbox] = useState<RemoteOutboxItem[]>([])
+  const [inbox, setInbox] = useState<RemoteInboxItem[]>([])
+  const [textDraft, setTextDraft] = useState('')
+  const [sending, setSending] = useState(false)
+  const [uploading, setUploading] = useState(false)
+
+  const qrInputRef = useRef<HTMLInputElement | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+
+  const fetchRemoteState = useCallback(
+    async (baseUrl: string, silent = true): Promise<boolean> => {
+      const url = normalizeLanBaseUrl(baseUrl)
+      if (!url) return false
+      try {
+        const res = await fetch(`${url}/state`, { cache: 'no-store' })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const data = (await res.json()) as {
+          outbox?: RemoteOutboxItem[]
+          inbox?: RemoteInboxItem[]
+        }
+        setOutbox(Array.isArray(data.outbox) ? data.outbox : [])
+        setInbox(Array.isArray(data.inbox) ? data.inbox : [])
+        setConnected(true)
+        setErrorMsg('')
+        return true
+      } catch (err) {
+        setConnected(false)
+        if (!silent) {
+          const msg = err instanceof Error ? err.message : '无法连接电脑'
+          setErrorMsg(`连接失败：${msg}。请确认手机与电脑在同一 Wi-Fi，且电脑端已开启「局域网互传」。`)
+        }
+        return false
+      }
+    },
+    [],
+  )
+
+  // 启动时自动恢复上次连接的电脑地址
+  useEffect(() => {
+    let alive = true
+    void platform.store.get<string>(STORAGE_URL_KEY).then((stored) => {
+      if (!alive || !stored) return
+      setSavedUrl(stored)
+      setUrlDraft(stored)
+      void fetchRemoteState(stored, true)
+    })
+    return () => {
+      alive = false
+    }
+  }, [fetchRemoteState])
+
+  // 已配置电脑地址时，每 2.5 秒刷新电脑端最新内容
+  useEffect(() => {
+    if (!savedUrl) return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void fetchRemoteState(savedUrl, true)
+      }
+    }, 2500)
+    return () => window.clearInterval(timer)
+  }, [savedUrl, fetchRemoteState])
+
+  const handleConnect = async (rawUrl = urlDraft) => {
+    const normalized = normalizeLanBaseUrl(rawUrl)
+    if (!normalized) {
+      showToast('请输入电脑端局域网互传链接', 'error')
+      return
+    }
+    setConnecting(true)
+    setErrorMsg('')
+    try {
+      const ok = await fetchRemoteState(normalized, false)
+      if (ok) {
+        setSavedUrl(normalized)
+        setUrlDraft(normalized)
+        await platform.store.set(STORAGE_URL_KEY, normalized)
+        showToast('已连接到电脑局域网互传', 'success')
+      }
+    } finally {
+      setConnecting(false)
+    }
+  }
+
+  const handleDisconnect = async () => {
+    setSavedUrl('')
+    setConnected(false)
+    setOutbox([])
+    setInbox([])
+    setErrorMsg('')
+    await platform.store.delete(STORAGE_URL_KEY)
+    showToast('已断开电脑连接', 'info')
+  }
+
+  const handleQrFileChange = async (file: File | undefined) => {
+    if (!file) return
+    const decoded = await decodeQrFromFile(file)
+    if (!decoded) {
+      showToast('未识别到二维码，请对准电脑屏幕二维码重拍', 'error')
+      return
+    }
+    setUrlDraft(decoded)
+    await handleConnect(decoded)
+  }
+
+  const handleSendText = async () => {
+    const content = textDraft.trim()
+    if (!content || !savedUrl || sending) return
+    setSending(true)
+    try {
+      const res = await fetch(`${savedUrl}/text`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: content }),
+      })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      setTextDraft('')
+      showToast('已发送到电脑', 'success')
+      await fetchRemoteState(savedUrl, true)
+    } catch (err) {
+      showToast(err instanceof Error ? `发送失败：${err.message}` : '发送失败', 'error')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const handleUploadFiles = async (files: FileList | null) => {
+    if (!files?.length || !savedUrl || uploading) return
+    setUploading(true)
+    try {
+      let okCount = 0
+      for (const file of Array.from(files)) {
+        const res = await fetch(`${savedUrl}/upload`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': file.type || 'application/octet-stream',
+            'X-Filename': encodeURIComponent(file.name),
+          },
+          body: file,
+        })
+        if (res.ok) okCount++
+      }
+      if (okCount > 0) {
+        showToast(`已上传 ${okCount} 个文件到电脑`, 'success')
+        await fetchRemoteState(savedUrl, true)
+      } else {
+        showToast('上传失败，请检查与电脑的局域网连接', 'error')
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? `上传失败：${err.message}` : '上传失败', 'error')
+    } finally {
+      setUploading(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  const handleDownloadFromPc = async (id: string) => {
+    if (!savedUrl) return
+    const downloadUrl = `${savedUrl}/download/${id}`
+    await platform.shell.openExternal(downloadUrl)
+  }
+
+  return (
+    <ToolShell
+      icon={ArrowUpFromLine}
+      title="局域网互传"
+      /* 移动端壳层顶栏已有「局域网互传」标题，隐藏 ToolShell 通用标题条避免上下叠双层顶栏 */
+      showHeader={false}
+      scroll={false}
+    >
+      {/* 隐藏的拍照扫二维码 input 与文件选择 input */}
+      <input
+        ref={qrInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          void handleQrFileChange(e.target.files?.[0])
+          e.target.value = ''
+        }}
+      />
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={(e) => void handleUploadFiles(e.target.files)}
+      />
+
+      {!savedUrl || !connected ? (
+        <div className="flex h-full flex-col gap-3 overflow-y-auto p-3 sm:p-4">
+          <ToolCard fill={false}>
+            <div className="flex flex-col gap-3 p-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                  <Link2 className="h-4 w-4 text-cobalt" />
+                  <span>连接电脑端局域网互传</span>
+                </div>
+                <p className="text-xs leading-relaxed text-ink-muted">
+                  在电脑版 devNotes 打开「局域网互传」，拍照扫描电脑上的二维码，或粘贴下方链接即可直连查看电脑发出的文字、图片与文件。
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Input
+                  value={urlDraft}
+                  placeholder="http://192.168.x.x:端口/u/令牌"
+                  onChange={(e) => setUrlDraft(e.target.value)}
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => void handleConnect()}
+                    disabled={connecting || !urlDraft.trim()}
+                  >
+                    {connecting ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    )}
+                    {connecting ? '连接中…' : '立即连接'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => qrInputRef.current?.click()}
+                  >
+                    <QrCode className="h-3.5 w-3.5" />
+                    拍二维码连接
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </ToolCard>
+
+          {errorMsg && <ToolNotice tone="error">{errorMsg}</ToolNotice>}
+        </div>
+      ) : (
+        <div className="flex h-full flex-col overflow-hidden">
+          {/* 顶部方向切换 + 连接状态与操作 */}
+          <div className="flex flex-shrink-0 items-center justify-between gap-2 border-b border-line-soft px-3 py-2">
+            <SpringSegmented
+              value={tab}
+              onChange={(v) => setTab(v as 'from-pc' | 'to-pc')}
+              options={[
+                { value: 'from-pc', label: `电脑发来 (${outbox.length})` },
+                { value: 'to-pc', label: `发往电脑 (${inbox.length})` },
+              ]}
+            />
+            <div className="flex shrink-0 items-center gap-1">
+              <ToolBadge tone="emerald" pulse>
+                已连
+              </ToolBadge>
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => void fetchRemoteState(savedUrl, false)}
+                aria-label="刷新电脑内容"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                size="xs"
+                variant="ghost"
+                className="text-danger hover:text-danger"
+                onClick={() => void handleDisconnect()}
+                aria-label="断开连接"
+              >
+                <Unplug className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
+
+          {/* 列表区 */}
+          <div className="min-h-0 flex-1 overflow-y-auto p-3">
+            {tab === 'from-pc' ? (
+              outbox.length === 0 ? (
+                <div className="py-10">
+                  <BreathingEmptyState
+                    icon={ArrowDownToLine}
+                    title="电脑暂未发送内容"
+                    hint="在电脑端「局域网互传」发文字、图片或文件，这里会实时自动显示。"
+                  />
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  {outbox.map((item) => {
+                    const isImg = item.kind === 'file' && IMAGE_EXT_RE.test(item.name || '')
+                    const downloadUrl = `${savedUrl}/download/${item.id}`
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex flex-col gap-2 rounded-[14px] border border-line-soft bg-sheet/92 p-3"
+                      >
+                        {item.kind === 'text' ? (
+                          <>
+                            <div className="whitespace-pre-wrap break-all text-xs leading-relaxed text-ink">
+                              {item.text}
+                            </div>
+                            <div className="flex items-center justify-between border-t border-line-soft pt-2 text-[11px] text-ink-muted">
+                              <span>{formatTime(item.addedAt)}</span>
+                              <CopyButton value={item.text || ''} toast="已复制到手机剪贴板" />
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            {isImg && (
+                              <img
+                                src={downloadUrl}
+                                alt={item.name}
+                                className="max-h-56 w-full rounded-[9px] bg-wash object-contain"
+                                loading="lazy"
+                              />
+                            )}
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-2">
+                                {isImg ? (
+                                  <ImageIcon className="h-4 w-4 shrink-0 text-cobalt" />
+                                ) : (
+                                  <FileText className="h-4 w-4 shrink-0 text-cobalt" />
+                                )}
+                                <div className="min-w-0">
+                                  <div className="truncate text-xs font-medium text-ink">
+                                    {item.name}
+                                  </div>
+                                  <div className="text-[11px] text-ink-muted">
+                                    {formatSize(item.size)} · {formatTime(item.addedAt)}
+                                  </div>
+                                </div>
+                              </div>
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                onClick={() => void handleDownloadFromPc(item.id)}
+                              >
+                                <ArrowDownToLine className="h-3.5 w-3.5" />
+                                下载
+                              </Button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            ) : inbox.length === 0 ? (
+              <div className="py-10">
+                <BreathingEmptyState
+                  icon={ArrowUpFromLine}
+                  title="还没有发给电脑的内容"
+                  hint="在下方输入文字或选手机图片/文件，即可秒传到电脑。"
+                />
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {inbox.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-col gap-1.5 rounded-[14px] border border-line-soft bg-sheet/92 p-3"
+                  >
+                    {item.kind === 'text' ? (
+                      <div className="whitespace-pre-wrap break-all text-xs leading-relaxed text-ink">
+                        {item.text}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 text-xs font-medium text-ink">
+                        <FileText className="h-4 w-4 shrink-0 text-cobalt" />
+                        <span className="truncate">{item.name}</span>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between text-[11px] text-ink-muted">
+                      <span>{formatTime(item.receivedAt)}</span>
+                      <ToolTag tone="emerald">
+                        {item.kind === 'file' ? formatSize(item.size) : '已传至电脑'}
+                      </ToolTag>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 底部发送栏（发文字 + 传图片/文件到电脑） */}
+          <div className="flex-shrink-0 border-t border-line-soft bg-glass-strong p-2.5">
+            <div className="flex items-end gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={uploading}
+                onClick={() => fileInputRef.current?.click()}
+                aria-label="选择图片或文件上传"
+                className="shrink-0"
+              >
+                {uploading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Upload className="h-4 w-4" />
+                )}
+              </Button>
+              <Textarea
+                value={textDraft}
+                onChange={(e) => setTextDraft(e.target.value)}
+                placeholder="发文字给电脑…"
+                rows={1}
+                className="min-h-[36px] max-h-24 flex-1 resize-none py-2 text-xs"
+              />
+              <Button
+                size="sm"
+                disabled={sending || !textDraft.trim()}
+                onClick={() => void handleSendText()}
+                className="shrink-0"
+              >
+                {sending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </ToolShell>
+  )
+}

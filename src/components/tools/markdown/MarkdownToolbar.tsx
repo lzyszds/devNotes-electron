@@ -149,8 +149,8 @@ export default function MarkdownToolbar({
   }
 
   return (
-    <div className="relative z-40 flex flex-shrink-0 justify-center items-center overflow-x-auto scrollbar-hide px-3 pt-2 pb-1.5 select-none max-md:p-0 max-md:border-t max-md:border-line-soft">
-      <div className="inline-flex items-center gap-0.5 px-2 py-1 rounded-full bg-glass border border-line shadow-[0_1px_0_rgba(255,255,255,.9)_inset,0_1px_2px_rgba(17,21,28,.04)] backdrop-blur-md max-md:w-full max-md:rounded-none max-md:border-0 max-md:shadow-none max-md:bg-transparent max-md:px-2 max-md:h-10">
+    <div className="relative z-40 flex flex-shrink-0 justify-center max-md:justify-start items-center overflow-x-auto scrollbar-hide px-3 pt-2 pb-1.5 select-none max-md:p-0 max-md:border-t max-md:border-line-soft">
+      <div className="inline-flex items-center gap-0.5 px-2 py-1 rounded-full bg-glass border border-line shadow-[0_1px_0_rgba(255,255,255,.9)_inset,0_1px_2px_rgba(17,21,28,.04)] backdrop-blur-md max-md:w-max max-md:min-w-full max-md:rounded-none max-md:border-0 max-md:shadow-none max-md:bg-transparent max-md:px-2 max-md:h-10">
         {leading && (
           <>
             <span className="mr-0.5 flex flex-shrink-0 items-center">{leading}</span>

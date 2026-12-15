@@ -951,8 +951,8 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
       {/* 主画布：干净的纯白编辑面，彻底去掉多层嵌套边框 */}
       <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-white/45 dark:bg-[#191919]">
         {/* ================= 1. 顶部区域：正中「灵动语言岛」 + 右上角极简辅助图标 ================= */}
-        <div className="relative px-5 pt-4 pb-2 flex items-center justify-center shrink-0">
-          <div className="inline-flex items-center gap-1 p-1 rounded-full bg-notion-150 dark:bg-[#252524] border border-notion-300 dark:border-[#2E2E2C] shadow-[0_1px_2px_rgba(25,25,24,0.04)] sm:w-[448px] max-w-full">
+        <div className="relative px-3 md:px-5 pt-2.5 md:pt-4 pb-2 flex items-center justify-between md:justify-center gap-1.5 shrink-0">
+          <div className="inline-flex items-center gap-1 p-1 rounded-full bg-notion-150 dark:bg-[#252524] border border-notion-300 dark:border-[#2E2E2C] shadow-[0_1px_2px_rgba(25,25,24,0.04)] sm:w-[448px] min-w-0 max-w-full overflow-x-auto scrollbar-hide">
             {/* 源语言选择 Popover */}
             <Popover open={sourceMenuOpen} onOpenChange={setSourceMenuOpen}>
               <PopoverTrigger asChild>
@@ -1223,8 +1223,8 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
             </Popover>
           </div>
 
-          {/* 右上角极简辅助操作（朗读设置 + 轻量历史弹层），不另起顶栏 */}
-          <div className="flex items-center gap-1 absolute right-4 md:right-5 top-1/2 -translate-y-1/2 pt-2">
+          {/* 右上角极简辅助操作（朗读设置 + 轻量历史弹层），桌面端绝对居中定位，移动端走正常文档流避免与语言胶囊重叠 */}
+          <div className="flex items-center gap-0.5 md:gap-1 shrink-0 md:absolute md:right-5 md:top-1/2 md:-translate-y-1/2 md:pt-2">
             <Tooltip content="朗读设置（音色、语速、音调）">
               <button
                 type="button"
@@ -1402,10 +1402,10 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
         </div>
 
         {/* ================= 3. 底部居中「悬浮操作 Dock」（内置 OCR 滚翻槽位） ================= */}
-        <div className="absolute inset-x-0 bottom-4 md:bottom-5 px-4 flex justify-center pointer-events-none z-20">
-          <div className="pointer-events-auto w-fit max-w-full rounded-full border border-notion-300 dark:border-[#2E2E2C] bg-white/95 dark:bg-[#20201F]/95 backdrop-blur-md shadow-[0_12px_36px_rgba(25,25,24,0.08),0_2px_6px_rgba(25,25,24,0.04)] px-2 py-1.5">
+        <div className="absolute inset-x-0 bottom-3 md:bottom-5 px-2 sm:px-4 flex justify-center pointer-events-none z-20">
+          <div className="pointer-events-auto w-fit max-w-full overflow-x-auto scrollbar-hide rounded-full border border-notion-300 dark:border-[#2E2E2C] bg-white/95 dark:bg-[#20201F]/95 backdrop-blur-md shadow-[0_12px_36px_rgba(25,25,24,0.08),0_2px_6px_rgba(25,25,24,0.04)] px-1.5 sm:px-2 py-1.5">
             <OcrProgressBar run={ocrSnapshot.run}>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-0.5 sm:gap-1 w-max">
                 {/* 截图取字 + OCR 语言小触发器 */}
                 <div className="inline-flex items-center rounded-full hover:bg-notion-150 dark:hover:bg-[#2A2A29] transition-colors">
                   <Tooltip content="框选屏幕区域，识别其中的文字">

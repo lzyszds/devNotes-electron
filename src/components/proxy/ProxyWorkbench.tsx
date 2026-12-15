@@ -43,7 +43,7 @@ import {
 } from "./useProxyStore";
 import LiquidTabPill from "./motion/LiquidTabPill";
 import MorphButton, { type MorphState } from "./motion/MorphButton";
-import StatusShimmerPill from "../../components/ui/StatusShimmerPill";
+import { StatusShimmerPill } from "@/components/ui";
 import {
   pushProxyToast,
   testAllSummary,
@@ -51,7 +51,6 @@ import {
 } from "./motion/toastBridge";
 import { RegionBadge, regionFromFlag, stripEmoji } from "./components/TagLabel";
 import "./proxy-v2.css";
-import "./motion/px-motion.css";
 import OverviewView from "./views/OverviewView";
 import PoliciesView from "./views/PoliciesView";
 import ActivityView from "./views/ActivityView";
@@ -118,22 +117,36 @@ export default function ProxyWorkbench() {
   useEffect(() => startSubscription(), [startSubscription]);
 
   /*
-   * 可见性通知：本页保活在 DOM 里（切走 display:none），用 IntersectionObserver
-   * 告诉主进程当前是否在前台（后台降频推送），不强制重置用户停留在哪个子视图。
+   * 可见性通知：本页保活在 DOM 里（切走 display:none），同时主窗口也会被收进托盘。
+   * 联合 IntersectionObserver 与 document.visibilitychange 向主进程汇报真实可见态，
+   * 不可见时主进程会延迟断开 /connections /logs /traffic 实时流，避免后台空转。
    */
   useEffect(() => {
     const el = rootRef.current;
     const bridge = window.electronAPI?.proxySetVisible;
-    if (!el) return;
+    if (!el || !bridge) return;
+    let intersecting = false;
+    let lastSent: boolean | null = null;
+    const emit = () => {
+      const next = intersecting && !document.hidden;
+      if (next === lastSent) return;
+      lastSent = next;
+      void bridge(next);
+    };
     const observer = new IntersectionObserver(
       (entries) => {
-        const visible = entries.some((entry) => entry.isIntersecting);
-        void bridge?.(visible);
+        intersecting = entries.some((entry) => entry.isIntersecting);
+        emit();
       },
       { threshold: 0.2 }
     );
     observer.observe(el);
-    return () => observer.disconnect();
+    document.addEventListener("visibilitychange", emit);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", emit);
+      if (lastSent !== false) void bridge(false);
+    };
   }, []);
 
   // ⌘K：聚焦当前视图搜索框；没有就切到策略组再聚焦
@@ -299,11 +312,11 @@ export default function ProxyWorkbench() {
 
   return (
     <div ref={rootRef} className="proxy-v2 flex h-full min-h-0 flex-col">
-      {/* 视图 Tab 行 + 配置档下拉 + 导入入口 */}
-      <div className="flex shrink-0 items-center justify-between gap-2.5 px-5 pt-3 pb-2">
+      {/* 视图 Tab 行 + 配置档下拉 + 导入入口：窄屏拆两行避免视图 Tab 被压成一条缝 */}
+      <div className="flex shrink-0 flex-col gap-2 px-3 pt-2.5 pb-2 md:flex-row md:items-center md:justify-between md:gap-2.5 md:px-5 md:pt-3">
         <div
           ref={tabsRef}
-          className="flex min-w-0 flex-1 items-center overflow-x-auto scrollbar-hide"
+          className="flex min-w-0 w-full md:flex-1 items-center overflow-x-auto scrollbar-hide"
         >
           <LiquidTabPill
             value={view}

@@ -57,6 +57,7 @@ import {
 import Tooltip from '../ui/Tooltip'
 import { useToast } from '../ui/Toast'
 import { copyText } from '../../utils/clipboard'
+import MobileLanTransferTool from './MobileLanTransferTool'
 
 type FilterMode = 'all' | 'in' | 'out'
 
@@ -813,6 +814,13 @@ function ImageViewer({
 }
 
 export default function LanTransferTool({ isActive = true }: { isActive?: boolean }) {
+  if (platform.kind !== 'electron') {
+    return <MobileLanTransferTool />
+  }
+  return <DesktopLanTransferTool isActive={isActive} />
+}
+
+function DesktopLanTransferTool({ isActive = true }: { isActive?: boolean }) {
   const api = platform.native
   const available = platform.kind === 'electron' && Boolean(api?.lanStart)
   const { showToast } = useToast()

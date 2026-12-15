@@ -331,6 +331,15 @@ export default function SettingsModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose, searchQuery]);
 
+  // 窄屏下切换分类或从顶栏跳转进来时，自动把激活分类滚入视野内
+  useEffect(() => {
+    if (!open) return;
+    const activeBtn = dockRef.current?.querySelector<HTMLElement>(
+      `[role="tab"][aria-selected="true"]`
+    );
+    activeBtn?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }, [open, activeCategory]);
+
   // 搜索定位高亮 1.8s 后淡出
   useEffect(() => {
     if (!highlightedSettingId) return;
