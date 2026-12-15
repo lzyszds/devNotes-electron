@@ -307,12 +307,12 @@ function isFocusInsideNotesEditor(): boolean {
   );
 }
 
-/** 移动端精简导航：只保留四项（笔记、翻译、互传、代理） */
+/** 移动端精简导航：四项顺序为 代理 / 翻译 / 互传 / 笔记 */
 const MOBILE_NAV_ITEMS: Array<{ id: string; label: string }> = [
-  { id: "markdown-notes", label: "笔记" },
+  { id: "network-proxy", label: "代理" },
   { id: "text-translate", label: "翻译" },
   { id: "lan-transfer", label: "互传" },
-  { id: "network-proxy", label: "代理" },
+  { id: "markdown-notes", label: "笔记" },
 ];
 const MOBILE_ALLOWED_ROUTES = new Set<string>([
   ...MOBILE_NAV_ITEMS.map((item) => item.id),
@@ -329,11 +329,11 @@ export default function DashboardLayout({
   const isMobileShell = platform.kind === "mobile" || isMobile;
   const [mobileNotesDrawerOpen, setMobileNotesDrawerOpen] = useState(false);
 
-  // 移动端路由兜底：任何不在精简五项 + 设置内的路由一律切回笔记，避免停在桌面专属页
+  // 移动端路由兜底：任何不在精简四项 + 设置内的路由一律切回代理，避免停在桌面专属页
   useEffect(() => {
     if (!isMobileShell) return;
     if (!MOBILE_ALLOWED_ROUTES.has(activeTabId)) {
-      onOpenTool("markdown-notes");
+      onOpenTool("network-proxy");
     }
   }, [isMobileShell, activeTabId, onOpenTool]);
 

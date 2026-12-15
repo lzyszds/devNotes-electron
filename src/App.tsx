@@ -47,11 +47,11 @@ function normalizeUsageStats(raw: Record<string, unknown> | null | undefined): R
 }
 
 function App() {
-  // 移动端首屏直接落到「笔记」（移动端只保留代理/笔记/局域网互传/剪切板/翻译五项）；
+  // 移动端首屏直接落到「代理」（移动端底部四项顺序：代理 / 翻译 / 互传 / 笔记）；
   // 桌面端首屏落在「概览」，打开先看今天和最近在做什么
   const [activeTabId, setActiveTabId] = useState<string>(() => {
     const isNarrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
-    return platform.kind === 'mobile' || isNarrow ? 'markdown-notes' : 'overview'
+    return platform.kind === 'mobile' || isNarrow ? 'network-proxy' : 'overview'
   })
 
   /*

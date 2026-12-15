@@ -41,6 +41,26 @@ jobs:
           bun run build:mobile
           npx cap sync android
 
+      - name: 下载注入 Android 代理核心（sing-box + hev-socks5-tunnel）
+        shell: bash
+        run: |
+          mkdir -p android/app/libs android/app/src/main/jniLibs/arm64-v8a
+          curl -fsSL "https://github.com/heiher/hev-socks5-tunnel/releases/download/2.21.0/hev-socks5-tunnel.aar" \
+            -o android/app/libs/hev-socks5-tunnel.aar
+          TMP_SB=$(mktemp -d)
+          curl -fsSL "https://github.com/SagerNet/sing-box/releases/download/v1.14.2/sing-box-1.14.2-android-arm64.tar.gz" \
+            -o "$TMP_SB/sing-box.tar.gz"
+          tar -xzf "$TMP_SB/sing-box.tar.gz" -C "$TMP_SB"
+          SB_BIN=$(find "$TMP_SB" -type f -name "sing-box" | head -n 1)
+          if [ -z "$SB_BIN" ]; then
+            echo "未找到 android-arm64 sing-box 二进制" >&2
+            exit 1
+          fi
+          cp "$SB_BIN" android/app/src/main/jniLibs/arm64-v8a/libsingbox.so
+          chmod 755 android/app/src/main/jniLibs/arm64-v8a/libsingbox.so
+          rm -rf "$TMP_SB"
+          ls -lh android/app/libs/hev-socks5-tunnel.aar android/app/src/main/jniLibs/arm64-v8a/libsingbox.so
+
       - name: 编译 Android Debug APK
         working-directory: android
         run: |

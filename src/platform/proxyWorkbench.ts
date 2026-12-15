@@ -10,8 +10,10 @@
  * 实时事件走单独的 `onProxyEvent`：traffic / connections 是高频推送，
  * 不该塞进 invoke 通道。
  */
+import { platform } from './index'
 import { NotSupportedError } from './types'
 import { createMockProxyWorkbench, onMockProxyEvent } from './proxyWorkbenchMock'
+import { createMobileProxyWorkbench, onMobileProxyEvent } from './proxyWorkbenchMobile'
 import type {
   LatencyResult,
   LatencyTarget,
@@ -131,6 +133,10 @@ let cached: ProxyWorkbenchApi | null = null
 
 export function getProxyWorkbench(): ProxyWorkbenchApi {
   if (cached) return cached
+  if (platform.kind === 'mobile') {
+    cached = createMobileProxyWorkbench()
+    return cached
+  }
   if (useBrowserMock()) {
     cached = createMockProxyWorkbench()
     return cached
@@ -150,6 +156,7 @@ export function getProxyWorkbench(): ProxyWorkbenchApi {
  * 否则工作台一挂载就把浏览器预览整棵树卸载成白屏。
  */
 export function onProxyEvent(cb: (event: ProxyPushEvent) => void): () => void {
+  if (platform.kind === 'mobile') return onMobileProxyEvent(cb)
   const subscribe = bridge()?.onProxyEvent
   if (typeof subscribe === 'function') return subscribe(cb)
   if (useBrowserMock()) return onMockProxyEvent(cb)

@@ -54,3 +54,7 @@ native/win-capture/build/
 # 代理内核 sing-box 不再随包分发（发行版首次使用下载并缓存到 userData），
 # 仓库里的副本只作开发态离线兜底，不提交
 resources/proxy-core/
+
+# Android 代理原生二进制（CI 构建时按需下载注入，不提交进 Git）
+android/app/libs/*.aar
+android/app/src/main/jniLibs/
