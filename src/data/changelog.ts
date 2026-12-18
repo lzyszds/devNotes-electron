@@ -29,6 +29,14 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.4.0',
+    date: '2026-12-18',
+    summary: '自 v3.3.0 以来的更新',
+    entries: [
+      { tag: 'new', text: '代理登录自启、版本更新日志、翻译页液态药丸胶囊' },
+    ],
+  },
+  {
     version: '3.3.0',
     date: '2026-12-15',
     summary: '代理开机自启、手机端代理与局域网互传升级',
