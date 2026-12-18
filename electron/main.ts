@@ -47,6 +47,7 @@ import {
 } from './bulkStore'
 import {
   deleteImageFiles,
+  getImageFilePath,
   installClipProtocolHandler,
   loadImageDataUrl,
   removeOrphanImageFiles,
@@ -196,6 +197,16 @@ function loadNonactivating(): ((handle: Buffer) => void) | null {
   return nonactivatingFn
 }
 
+/**
+ * 剪贴板面板是否允许获取键盘焦点：
+ * - 原生 nonactivating addon 可用时：可收键盘且不激活 app；
+ * - 开发模式（isDevInstance）：本地未编译 nonactivating.node 时也放开聚焦，
+ *   避免搜索框与局域网互传输入框无法打字。
+ */
+function canClipboardWindowFocus(): boolean {
+  return Boolean(loadNonactivating()) || isDevInstance
+}
+
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 
@@ -259,6 +270,8 @@ let quitting = false
 let scratchWindow: BrowserWindow | null = null
 /** 剪贴板取词面板。同样是单例 */
 let clipboardWindow: BrowserWindow | null = null
+/** 剪贴板面板打开系统文件选择框时临时抑制 blur 自动隐藏 */
+let suppressClipboardBlurHide = false
 /**
  * 面板最近一次拿到的列表。
  *
@@ -1160,9 +1173,10 @@ function scheduleClipboardIdleDestroy(): void {
 }
 
 function openClipboardWindow(): void {
-  // 原生 addon 是否可用：可用则走「nonactivating mask + show/focus」的完整方案
-  // （不抢焦点、有 hover、有键盘）；不可用则退回 focusable: false + showInactive。
+  // 原生 addon 可用走「nonactivating mask + show/focus」；开发模式下即使未编译
+  // addon 也放开 focusable，保证搜索框与局域网互传输入框可正常打字。
   const nonactivating = loadNonactivating()
+  const focusable = canClipboardWindowFocus()
   // 唤起即取消闲置销毁
   cancelClipboardIdleDestroy()
 
@@ -1188,7 +1202,7 @@ function openClipboardWindow(): void {
      * 不会先闪一帧旧列表。send 本身是异步投递，缓存保证顺序不错。
      */
     clipboardWindow.webContents.send('clipboard:changed', clipboardEntries)
-    if (nonactivating) {
+    if (focusable) {
       clipboardWindow.show()
       clipboardWindow.focus()
     } else {
@@ -1206,12 +1220,10 @@ function openClipboardWindow(): void {
     /*
      * type: 'panel' 让窗口成为 NSPanel（nonactivating mask 只对它有效）。
      *
-     * focusable 跟着 addon 走：addon 可用则 true —— 窗口能成为 key window
-     * 收键盘，而 nonactivating mask 保证它不激活 app，两者叠加才是 Paste 的
-     * 完整效果（有键盘、有 hover、不抢焦点）。addon 不可用则 false 退回
-     * 「不抢焦点但没键盘」的过渡方案。
+     * focusable：addon 可用或开发模式为 true（允许成为 key window 收键盘）；
+     * 正式版无 addon 平台则 false 退回「不抢焦点但没键盘」的过渡方案。
      */
-    focusable: !!nonactivating,
+    focusable,
     type: 'panel',
     alwaysOnTop: true,
     fullscreenable: false,
@@ -1243,9 +1255,8 @@ function openClipboardWindow(): void {
   }
 
   window.once('ready-to-show', () => {
-    if (nonactivating) {
-      // nonactivating mask 已生效：show/focus 让它成为 key window（收键盘），
-      // 但不会激活 app —— 唤出面板前的应用保持焦点。
+    if (focusable) {
+      // 允许成为 key window 收键盘（有 nonactivating mask 时不会激活 app）。
       window.show()
       window.focus()
     } else {
@@ -1264,6 +1275,7 @@ function openClipboardWindow(): void {
    * 点面板内部的按钮（删除、复制）不会 blur，所以不会误收。
    */
   window.on('blur', () => {
+    if (suppressClipboardBlurHide) return
     /*
      * 必须走 hideClipboardWindow 而不是裸 hide()：它顺带调 scheduleClipboardIdleDestroy，
      * 10 分钟闲置后销毁整个渲染进程。失焦收起是最常见的收起路径，裸 hide 绕过了它，
@@ -2705,7 +2717,7 @@ function setupIpc() {
       panel === clipboardWindow &&
       !panel.isDestroyed()
     ) {
-      if (loadNonactivating()) {
+      if (canClipboardWindowFocus()) {
         panel.show()
         panel.focus()
       } else {
@@ -2806,7 +2818,7 @@ function setupIpc() {
         )
         // 粘贴前已经隐藏过面板，失败时要恢复它，否则渲染层的原因提示永远看不到。
         if (wasVisible && panel === clipboardWindow && !panel.isDestroyed()) {
-          if (loadNonactivating()) {
+          if (canClipboardWindowFocus()) {
             panel.show()
             panel.focus()
           } else {
@@ -3633,6 +3645,17 @@ function setupIpc() {
   )
 
   /* 局域网中转台：同一 Wi-Fi 下的设备扫一次码即可双向传（文件 / 图片 / 文字） */
+  const ensureLanRunning = async () => {
+    const st = lanStatus()
+    if (st.running) return st
+    return startLanTransfer()
+  }
+  const broadcastLanOutbox = (list: ReturnType<typeof listOutbox>) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send('lan:outbox-changed', list)
+    }
+  }
+
   setInboxListener(({ entry }) => {
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.isDestroyed()) win.webContents.send('lan:inbox-received', entry)
@@ -3657,17 +3680,93 @@ function setupIpc() {
   ipcMain.handle('lan-inbox-delete', (_, id: string) => deleteInboxItem(id))
   ipcMain.handle('lan-inbox-clear', () => clearInbox())
   ipcMain.handle('lan-outbox-list', () => listOutbox())
-  ipcMain.handle('lan-outbox-pick', async () => {
-    const result = await dialog.showOpenDialog({ title: '选择要发给手机的文件', properties: ['openFile', 'multiSelections'] })
-    if (result.canceled) return listOutbox()
-    return addOutboxFiles(result.filePaths)
+  ipcMain.handle('lan-outbox-pick', async (event) => {
+    const fromClipboard = Boolean(clipboardWindow && !clipboardWindow.isDestroyed() && event.sender === clipboardWindow.webContents)
+    if (fromClipboard) suppressClipboardBlurHide = true
+    try {
+      const result = await dialog.showOpenDialog({ title: '选择要发给手机的文件', properties: ['openFile', 'multiSelections'] })
+      if (result.canceled) return listOutbox()
+      await ensureLanRunning()
+      const next = addOutboxFiles(result.filePaths)
+      broadcastLanOutbox(next)
+      return next
+    } finally {
+      if (fromClipboard) {
+        suppressClipboardBlurHide = false
+        if (clipboardWindow && !clipboardWindow.isDestroyed()) {
+          if (canClipboardWindowFocus()) {
+            clipboardWindow.show()
+            clipboardWindow.focus()
+          } else {
+            clipboardWindow.showInactive()
+          }
+        }
+      }
+    }
   })
-  ipcMain.handle('lan-outbox-add-files', (_, paths: string[]) => addOutboxFiles(Array.isArray(paths) ? paths : []))
-  ipcMain.handle('lan-outbox-add-text', (_, text: string) => addOutboxText(text))
-  ipcMain.handle('lan-outbox-update-text', (_, id: string, text: string) => updateOutboxText(id, text))
-  ipcMain.handle('lan-outbox-remove', (_, id: string) => removeOutbox(id))
-  ipcMain.handle('lan-outbox-clear', () => clearOutbox())
+  ipcMain.handle('lan-outbox-add-files', async (_, paths: string[]) => {
+    await ensureLanRunning()
+    const next = addOutboxFiles(Array.isArray(paths) ? paths : [])
+    broadcastLanOutbox(next)
+    return next
+  })
+  ipcMain.handle('lan-outbox-add-text', async (_, text: string) => {
+    await ensureLanRunning()
+    const next = addOutboxText(text)
+    broadcastLanOutbox(next)
+    return next
+  })
+  ipcMain.handle('lan-outbox-update-text', (_, id: string, text: string) => {
+    const next = updateOutboxText(id, text)
+    broadcastLanOutbox(next)
+    return next
+  })
+  ipcMain.handle('lan-outbox-remove', (_, id: string) => {
+    const next = removeOutbox(id)
+    broadcastLanOutbox(next)
+    return next
+  })
+  ipcMain.handle('lan-outbox-clear', () => {
+    const next = clearOutbox()
+    broadcastLanOutbox(next)
+    return next
+  })
   ipcMain.handle('lan-set-auto-copy', (_, on: boolean) => setAutoCopy(!!on))
+
+  /** 剪贴板条目一键互传：自动拉起局域网中转台并推送文本/图片/文件 */
+  ipcMain.handle('clipboard-send-to-lan', async (_event, entryId: string) => {
+    const entry = clipboardEntries.find((item) => item.id === entryId)
+    if (!entry) return { ok: false, error: '未找到该剪贴板条目' }
+    try {
+      const status = await ensureLanRunning()
+      if (entry.type === 'text') {
+        const text = entry.text ?? ''
+        if (!text.trim()) return { ok: false, error: '内容为空' }
+        const outbox = addOutboxText(text)
+        broadcastLanOutbox(outbox)
+        return { ok: true, status, outbox }
+      }
+      if (entry.type === 'file') {
+        if (!entry.filePath || !fs.existsSync(entry.filePath)) {
+          return { ok: false, error: '原文件不存在或已移动' }
+        }
+        const outbox = addOutboxFiles([entry.filePath])
+        broadcastLanOutbox(outbox)
+        return { ok: true, status, outbox }
+      }
+      let filePath = getImageFilePath(entry.imageId || entry.id)
+      if (!filePath && entry.imageDataUrl) {
+        const saved = await saveImageEntryToDisk(entry)
+        filePath = getImageFilePath(saved.imageId || saved.id)
+      }
+      if (!filePath) return { ok: false, error: '图片文件不存在或已被清理' }
+      const outbox = addOutboxFiles([filePath])
+      broadcastLanOutbox(outbox)
+      return { ok: true, status, outbox }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  })
 
   ipcMain.handle('open-external', (_, url: string) => {
     if (!url) return

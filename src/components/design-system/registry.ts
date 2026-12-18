@@ -910,6 +910,16 @@ export const DS_COMPONENTS: DsComponent[] = [
     source: 'src/components/ui/FloatingPasswordInput.tsx',
     firstChoice: '密文',
   },
+  {
+    key: 'stacked-card-deck',
+    name: 'SpringCardDeck / StackedCardPocket',
+    group: 'tactile',
+    importPath: '@/components/ui  ·  SpringCardDeck / StackedCardPocket',
+    summary: '局域网互传左侧设备列表同款：在线项磁吸置顶，历史项默认折叠为 3D 立体叠牌，展开后支持弹簧滚轮翻页与动态胶囊指示点，告别生硬滚动条。',
+    variants: ['立体叠牌收起', '弹簧滚轮翻页', '行内清理槽位'],
+    source: 'src/components/ui/StackedCardDeck.tsx',
+    firstChoice: '立体叠牌',
+  },
 ]
 
 

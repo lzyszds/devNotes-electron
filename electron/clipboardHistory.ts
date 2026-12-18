@@ -37,8 +37,27 @@ export interface ClipboardEntry {
   truncated?: boolean
 }
 
-/** 文本单条上限。再长的多半是整篇文档，存进去既占地方又没检索价值 */
-const MAX_TEXT_LENGTH = 2000
+/** 文本单条上限：10,000 字节（UTF-8）以内完整保留不截断 */
+export const MAX_TEXT_BYTES = 10_000
+
+/**
+ * 按 UTF-8 字节数安全截断：不超过 maxBytes 时原样返回，超出时按完整码点截断，
+ * 绝不劈开多字节中文或 Emoji 代理对。
+ */
+function truncateUtf8Bytes(text: string, maxBytes: number): { text: string; truncated: boolean } {
+  if (Buffer.byteLength(text, 'utf8') <= maxBytes) {
+    return { text, truncated: false }
+  }
+  let used = 0
+  let endIndex = 0
+  for (const ch of text) {
+    const bytes = Buffer.byteLength(ch, 'utf8')
+    if (used + bytes > maxBytes) break
+    used += bytes
+    endIndex += ch.length
+  }
+  return { text: text.slice(0, endIndex), truncated: true }
+}
 
 /**
  * 图片单条上限（PNG 字节数）。图片已改为独立文件存储，JSON 里只有指针，
@@ -51,10 +70,9 @@ const MAX_IMAGE_BYTES = 12 * 1024 * 1024
  * 保留条数上限。
  *
  * 曾经设「接近无限」的 10000 条，那是图片走 JSON 的时代为「能留下来就算赢」
- * 定的；现在图片已外置成文件，限制变成 JSON 体积本身 —— 每条文本最多 2KB
- * （MAX_TEXT_LENGTH），10000 条 ≈ 20MB 的历史 JSON，读写都要全量序列化。
- * 3000 条（按每条 ~1KB 实际均量约 3MB）对「翻一个月前的复制记录」仍然绰绰
- * 有余，超出部分被淘汰时图片文件会连同清理（见 appendClipboardEntry）。
+ * 定的；现在图片已外置成文件，限制变成 JSON 体积本身 ——
+ * 3000 条对「翻一个月前的复制记录」绰绰有余，超出部分被淘汰时图片文件会连同清理
+ * （见 appendClipboardEntry）。
  */
 export const MAX_ENTRIES = 3000
 
@@ -73,16 +91,17 @@ export function shouldCapture(
   if (typeof text !== 'string') return false
   if (!text.trim()) return false
   if (latest && latest.text === text) return false
+  if (latest?.truncated && latest.text && text.startsWith(latest.text)) return false
   return true
 }
 
-/** 造一条文本记录。超长截断，并标记出来 */
+/** 造一条文本记录。10,000 字节以内完整保留，超出则按 UTF-8 字节安全截断并标记 */
 export function buildEntry(text: string): ClipboardEntry {
-  const truncated = text.length > MAX_TEXT_LENGTH
+  const { text: kept, truncated } = truncateUtf8Bytes(text, MAX_TEXT_BYTES)
   return {
     id: `clip_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
     type: 'text',
-    text: truncated ? text.slice(0, MAX_TEXT_LENGTH) : text,
+    text: kept,
     at: Date.now(),
     truncated: truncated || undefined,
   }

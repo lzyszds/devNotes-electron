@@ -1,21 +1,49 @@
 import { platform } from '../../platform'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronRight, ClipboardList, Copy, Eye, File, Search, Trash2, X } from 'lucide-react'
+import QRCode from 'qrcode'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import {
+  Check,
+  ChevronRight,
+  ClipboardList,
+  ClipboardPaste,
+  Copy,
+  Eye,
+  File,
+  Paperclip,
+  QrCode,
+  Search,
+  Send,
+  Trash2,
+  Upload,
+  Wifi,
+  X,
+} from 'lucide-react'
 import Tooltip from '../ui/Tooltip'
 import { confirmAction } from '../ui/ConfirmDialog'
 import { copyText } from '../../utils/clipboard'
 
 /**
- * 剪贴板历史面板。
+ * 剪贴板历史 + 快捷局域网互传面板。
  *
  * 与草稿纸共用分流入口（main.tsx 按 `?clipboard=1`），不挂 App 的 Provider。
  *
- * 选中一条 = 写进系统剪贴板 + 模拟 ⌘V，把值粘进「唤出面板前那个输入框」。
- * 面板是 non-activating 的，不抢焦点，所以外部应用的光标一直没丢，⌘V 粘得回去。
+ * - 「剪贴板」页：选中一条 = 写进系统剪贴板 + 模拟 ⌘V；每条均支持一键互传到局域网。
+ * - 「局域网互传」页：无需切到主窗口工具页，直接粘贴/输入文字、选文件或拖拽发送，并查看最近收发。
  */
 
-/** 列表里每条摘要显示多少字符，超出省略 */
+type PanelTab = 'clipboard' | 'lan'
+
+interface MiniLanFeedItem {
+  key: string
+  dir: 'in' | 'out'
+  timestamp: number
+  inbox?: LanInboxEntry
+  outbox?: LanOutboxEntry
+}
+
+/** 列表里每条摘要显示多少字符，超出省略（不影响复制/粘贴/互传的完整内容） */
 const PREVIEW_LENGTH = 200
 
 /** 虚拟滚动的固定行高：条目 / 日期分组标题。高度统一才好按偏移算可视范围 */
@@ -30,6 +58,12 @@ function relativeTime(at: number): string {
   if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`
   if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`
   return new Date(at).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
+}
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 ** 2).toFixed(1)} MB`
 }
 
 /** 某天的唯一标识（本地时区），用于分组 */
@@ -92,13 +126,20 @@ function Kbd({ children }: { children: React.ReactNode }) {
 }
 
 export default function ClipboardPanel() {
+  const [activeTab, setActiveTab] = useState<PanelTab>('clipboard')
   const [entries, setEntries] = useState<ClipboardEntry[]>([])
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   /** 刚注入成功的那条，给个原地反馈 */
   const [justSent, setJustSent] = useState<string | null>(null)
+  /** 刚一键互传成功的那条，给个原地反馈 */
+  const [lanSentId, setLanSentId] = useState<string | null>(null)
+  /** 正在一键互传中的条目 id */
+  const [lanSendingId, setLanSendingId] = useState<string | null>(null)
   /** 上次粘贴失败的原因，持续显示到下次成功 */
   const [failedReason, setFailedReason] = useState<string | null>(null)
+  /** 底部轻量状态提示（一键互传成功/失败、粘贴发送等） */
+  const [banner, setBanner] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
   /** 折叠的日期组。首次加载后默认折叠非今天，用户可手动折叠/展开任意组（含今天） */
   const [collapsedDays, setCollapsedDays] = useState<Set<string>>(() => new Set())
   /** 右键菜单状态（独立窗口不挂 App ContextMenuProvider，自带轻量浮层） */
@@ -106,25 +147,62 @@ export default function ClipboardPanel() {
   /** 图片高清预览 URL（dnclip://image/<imageId> 或旧格式 imageDataUrl） */
   const [previewImgSrc, setPreviewImgSrc] = useState<string | null>(null)
 
+  /* ---------------- 局域网互传状态 ---------------- */
+  const [lanStatus, setLanStatus] = useState<LanStatus>({ running: false, url: null })
+  const [lanStarting, setLanStarting] = useState(false)
+  const [lanPeers, setLanPeers] = useState<LanPeer[]>([])
+  const [lanInbox, setLanInbox] = useState<LanInboxEntry[]>([])
+  const [lanOutbox, setLanOutbox] = useState<LanOutboxEntry[]>([])
+  const [lanDraft, setLanDraft] = useState('')
+  const [lanQr, setLanQr] = useState('')
+  const [qrOpen, setQrOpen] = useState(false)
+  const [urlCopied, setUrlCopied] = useState(false)
+  const [copiedFeedKey, setCopiedFeedKey] = useState<string | null>(null)
+  const [draggingFiles, setDraggingFiles] = useState(false)
+
   const searchRef = useRef<HTMLInputElement>(null)
+  const lanComposerRef = useRef<HTMLTextAreaElement>(null)
+  const dragDepthRef = useRef(0)
+  const bannerTimerRef = useRef<number | null>(null)
+  const lanSentTimerRef = useRef<number | null>(null)
+  const urlCopyTimerRef = useRef<number | null>(null)
+  const feedCopyTimerRef = useRef<number | null>(null)
+  const reducedMotion = Boolean(useReducedMotion())
   const api = platform.native
 
-  /* ---------------- 数据 ---------------- */
+  const flashBanner = useCallback((text: string, tone: 'ok' | 'err' = 'ok') => {
+    setBanner({ tone, text })
+    if (bannerTimerRef.current !== null) window.clearTimeout(bannerTimerRef.current)
+    bannerTimerRef.current = window.setTimeout(() => setBanner(null), 2000)
+  }, [])
+
+  useEffect(
+    () => () => {
+      if (bannerTimerRef.current !== null) window.clearTimeout(bannerTimerRef.current)
+      if (lanSentTimerRef.current !== null) window.clearTimeout(lanSentTimerRef.current)
+      if (urlCopyTimerRef.current !== null) window.clearTimeout(urlCopyTimerRef.current)
+      if (feedCopyTimerRef.current !== null) window.clearTimeout(feedCopyTimerRef.current)
+    },
+    [],
+  )
+
+  /* ---------------- 剪贴板数据 ---------------- */
 
   useEffect(() => {
     let alive = true
     void api?.clipboardList?.().then((list) => {
       if (alive && list) setEntries(list)
     })
-    /*
-     * 主进程在面板隐藏期间不推全量（省掉上万条的克隆），改为「唤起时先写
-     * 同步缓存再 show」。面板聚焦/可见时立刻去主进程读缓存 —— 两条路径都
-     * 读同一份主进程真值，不会出现顺序错位。
-     */
     const syncOnShow = () => {
       if (document.visibilityState !== 'visible') return
       void api?.clipboardList?.().then((list) => {
         if (alive && list) setEntries(list)
+      })
+      void api?.lanStatus?.().then((st) => {
+        if (alive && st) setLanStatus(st)
+      })
+      void api?.lanPeers?.().then((ps) => {
+        if (alive && ps) setLanPeers(ps)
       })
     }
     window.addEventListener('focus', syncOnShow)
@@ -138,9 +216,142 @@ export default function ClipboardPanel() {
     }
   }, [api])
 
+  /* ---------------- 局域网互传数据与订阅 ---------------- */
+
   useEffect(() => {
-    searchRef.current?.focus()
-  }, [])
+    let alive = true
+    void api?.lanStatus?.().then((st) => {
+      if (alive && st) setLanStatus(st)
+    })
+    void api?.lanPeers?.().then((ps) => {
+      if (alive && ps) setLanPeers(ps)
+    })
+    void api?.lanInboxList?.().then((list) => {
+      if (alive && list) setLanInbox(list)
+    })
+    void api?.lanOutboxList?.().then((list) => {
+      if (alive && list) setLanOutbox(list)
+    })
+
+    const offInbox = api?.onLanInboxReceived?.((entry) => {
+      if (!alive) return
+      setLanInbox((prev) => [entry, ...prev.filter((item) => item.id !== entry.id)])
+      void api?.lanPeers?.().then((ps) => {
+        if (alive && ps) setLanPeers(ps)
+      })
+    })
+    const offOutbox = api?.onLanOutboxChanged?.((list) => {
+      if (!alive) return
+      setLanOutbox(list)
+    })
+    return () => {
+      alive = false
+      offInbox?.()
+      offOutbox?.()
+    }
+  }, [api])
+
+  // 切到「局域网互传」页时自动确保服务在线、同步列表并轮询在线设备
+  useEffect(() => {
+    if (activeTab !== 'lan') {
+      setQrOpen(false)
+      setDraggingFiles(false)
+      return
+    }
+    let alive = true
+    const initLan = async () => {
+      const current = await api?.lanStatus?.()
+      if (!alive) return
+      if (current?.running) {
+        setLanStatus(current)
+      } else if (api?.lanStart) {
+        setLanStarting(true)
+        try {
+          const started = await api.lanStart()
+          if (alive) setLanStatus(started)
+        } catch {
+          if (alive) flashBanner('无法开启局域网服务', 'err')
+        } finally {
+          if (alive) setLanStarting(false)
+        }
+      }
+      const [ps, inboxList, outboxList] = await Promise.all([
+        api?.lanPeers?.(),
+        api?.lanInboxList?.(),
+        api?.lanOutboxList?.(),
+      ])
+      if (!alive) return
+      if (ps) setLanPeers(ps)
+      if (inboxList) setLanInbox(inboxList)
+      if (outboxList) setLanOutbox(outboxList)
+    }
+    void initLan()
+
+    const timer = window.setInterval(() => {
+      void api?.lanPeers?.().then((ps) => {
+        if (alive && ps) setLanPeers(ps)
+      })
+    }, 3000)
+
+    const raf = window.requestAnimationFrame(() => lanComposerRef.current?.focus())
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+      window.cancelAnimationFrame(raf)
+    }
+  }, [activeTab, api, flashBanner])
+
+  // 切回剪贴板页时聚焦搜索框
+  useEffect(() => {
+    if (activeTab === 'clipboard') {
+      const raf = window.requestAnimationFrame(() => searchRef.current?.focus())
+      return () => window.cancelAnimationFrame(raf)
+    }
+  }, [activeTab])
+
+  // 生成局域网连接二维码
+  useEffect(() => {
+    if (!lanStatus.url) {
+      setLanQr('')
+      return
+    }
+    let cancelled = false
+    QRCode.toDataURL(lanStatus.url, {
+      width: 240,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#191918', light: '#FFFFFF' },
+    })
+      .then((url) => {
+        if (!cancelled) setLanQr(url)
+      })
+      .catch(() => {
+        if (!cancelled) setLanQr('')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [lanStatus.url])
+
+  const onlinePeerCount = useMemo(() => lanPeers.filter((p) => p.online).length, [lanPeers])
+
+  const lanFeed = useMemo<MiniLanFeedItem[]>(() => {
+    const inItems: MiniLanFeedItem[] = lanInbox.map((item) => ({
+      key: `in:${item.id}`,
+      dir: 'in',
+      timestamp: item.receivedAt,
+      inbox: item,
+    }))
+    const outItems: MiniLanFeedItem[] = lanOutbox.map((item) => ({
+      key: `out:${item.id}`,
+      dir: 'out',
+      timestamp: item.addedAt,
+      outbox: item,
+    }))
+    return [...inItems, ...outItems].sort((a, b) => b.timestamp - a.timestamp)
+  }, [lanInbox, lanOutbox])
+
+  /* ---------------- 剪贴板筛选与虚拟滚动 ---------------- */
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -150,12 +361,10 @@ export default function ClipboardPanel() {
     )
   }, [entries, query])
 
-  // 按日期分组。搜索时全展开，非搜索态由 collapsedDays 决定。
   const grouped = useMemo(() => groupByDate(filtered), [filtered])
   const todayKey = dayKey(Date.now())
   const isExpanded = (key: string) => query.trim() !== '' || !collapsedDays.has(key)
 
-  // 首次拿到数据后，默认折叠非今天；之后用户手动切换不受影响
   const initializedRef = useRef(false)
   useEffect(() => {
     if (initializedRef.current || entries.length === 0) return
@@ -164,7 +373,6 @@ export default function ClipboardPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entries.length])
 
-  /** 展开组的条目平铺成可见列表，键盘导航和 activeIndex 都以它为准 */
   const visibleEntries = useMemo(
     () => grouped.filter((g) => isExpanded(g.key)).flatMap((g) => g.entries),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -199,13 +407,12 @@ export default function ClipboardPanel() {
     })
   }
 
-  /* ---------------- 虚拟滚动 ---------------- */
-
   const scrollRef = useRef<HTMLDivElement>(null)
   const [scrollTop, setScrollTop] = useState(0)
   const [viewportH, setViewportH] = useState(0)
 
   useLayoutEffect(() => {
+    if (activeTab !== 'clipboard') return
     const el = scrollRef.current
     if (!el) return
     const measure = () => setViewportH(el.clientHeight)
@@ -213,7 +420,7 @@ export default function ClipboardPanel() {
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [])
+  }, [activeTab])
 
   const itemHeights = useMemo(
     () => renderItems.map((item) => (item.kind === 'header' ? HEADER_H : ENTRY_H)),
@@ -238,7 +445,6 @@ export default function ClipboardPanel() {
       if (itemOffsets[mid] + itemHeights[mid] <= scrollTop) lo = mid + 1
       else hi = mid
     }
-    // 往前回溯到「当前分组的标题」，让标题始终留在渲染范围里（sticky 依赖）
     let start = Math.max(0, lo - 1)
     while (start > 0 && renderItems[start].kind !== 'header') start--
     return Math.max(0, start - OVERSCAN)
@@ -265,18 +471,9 @@ export default function ClipboardPanel() {
     )
   }, [visibleEntries.length])
 
-  /* ---------------- 动作 ---------------- */
+  /* ---------------- 剪贴板动作 ---------------- */
 
-  /**
-   * 选中即粘贴。自动粘贴失败时面板先不关 —— 用户能看到「已复制，按 ⌘V」
-   * 的说明，再按一次回车就能再试（比如刚在系统设置里勾了辅助功能授权）。
-   * 以前不管成没成都报「已填入」并立刻收起，失败时看起来就像什么都没发生。
-   */
   const pick = async (entry: ClipboardEntry) => {
-    /*
-     * 图片走 clipboardPasteImage：原图已文件态存储，渲染层不再持有 base64，
-     * 由主进程读盘 → base64 → 写剪贴板 → 模拟 ⌘V，「贴出图」链路不变。
-     */
     const result =
       entry.type === 'image'
         ? await api?.clipboardPasteImage?.(entry.id)
@@ -305,6 +502,31 @@ export default function ClipboardPanel() {
     } else {
       await copyText(entry.text ?? '')
     }
+    flashBanner('已复制到剪贴板')
+  }
+
+  /** 一键将单条剪贴板内容（文字/图片/文件）发送到局域网互传 */
+  const sendEntryToLan = async (entry: ClipboardEntry, e?: React.MouseEvent) => {
+    e?.stopPropagation()
+    if (!api?.clipboardSendToLan || lanSendingId === entry.id) return
+    setLanSendingId(entry.id)
+    try {
+      const res = await api.clipboardSendToLan(entry.id)
+      if (!res?.ok) {
+        flashBanner(res?.error || '互传发送失败', 'err')
+        return
+      }
+      if (res.status) setLanStatus(res.status)
+      if (res.outbox) setLanOutbox(res.outbox)
+      setLanSentId(entry.id)
+      if (lanSentTimerRef.current !== null) window.clearTimeout(lanSentTimerRef.current)
+      lanSentTimerRef.current = window.setTimeout(() => setLanSentId(null), 1500)
+      flashBanner('已发送到局域网互传')
+    } catch {
+      flashBanner('互传发送失败', 'err')
+    } finally {
+      setLanSendingId(null)
+    }
   }
 
   const openImagePreview = (entry: ClipboardEntry) => {
@@ -316,14 +538,13 @@ export default function ClipboardPanel() {
   const openEntryContextMenu = (e: React.MouseEvent, entry: ClipboardEntry) => {
     e.preventDefault()
     e.stopPropagation()
-    const menuW = 160
-    const menuH = entry.type === 'image' ? 148 : 112
+    const menuW = 168
+    const menuH = entry.type === 'image' ? 184 : 148
     const x = Math.min(e.clientX, window.innerWidth - menuW - 8)
     const y = Math.min(e.clientY, window.innerHeight - menuH - 8)
     setCtxMenu({ x: Math.max(8, x), y: Math.max(8, y), entry })
   }
 
-  // 点击外部或窗口失焦时收起右键菜单
   useEffect(() => {
     if (!ctxMenu) return
     const close = () => setCtxMenu(null)
@@ -353,25 +574,133 @@ export default function ClipboardPanel() {
     if (list) setEntries(list)
   }
 
+  /* ---------------- 局域网互传动作 ---------------- */
+
+  const sendLanDraft = async () => {
+    const value = lanDraft.trim()
+    if (!value || !api?.lanOutboxAddText) return
+    const next = await api.lanOutboxAddText(value)
+    setLanOutbox(next)
+    setLanDraft('')
+    flashBanner('已发送到局域网')
+  }
+
+  const pasteAndSendToLan = async () => {
+    if (!api?.lanOutboxAddText) return
+    const text = (await api?.clipboardRead?.())?.trim()
+    if (!text) {
+      flashBanner('当前系统剪贴板没有可发送的文字', 'err')
+      return
+    }
+    const next = await api.lanOutboxAddText(text)
+    setLanOutbox(next)
+    flashBanner('已粘贴并发送到局域网')
+  }
+
+  const pickFilesToLan = async () => {
+    if (!api?.lanOutboxPick) return
+    const before = lanOutbox.length
+    const next = await api.lanOutboxPick()
+    setLanOutbox(next)
+    if (next.length > before) flashBanner(`已添加 ${next.length - before} 个文件到局域网`)
+  }
+
+  const dropFilesToLan = async (files: File[]) => {
+    if (!api?.lanOutboxAddFiles) return
+    const paths = api.filePathsFromFiles?.(files) ?? []
+    if (paths.length === 0) {
+      flashBanner('未能读取拖入文件的本地路径', 'err')
+      return
+    }
+    const next = await api.lanOutboxAddFiles(paths)
+    setLanOutbox(next)
+    flashBanner(`已发送 ${paths.length} 个文件到局域网`)
+  }
+
+  const copyLanUrl = async () => {
+    if (!lanStatus.url) return
+    const ok = await copyText(lanStatus.url)
+    if (!ok) return
+    setUrlCopied(true)
+    if (urlCopyTimerRef.current !== null) window.clearTimeout(urlCopyTimerRef.current)
+    urlCopyTimerRef.current = window.setTimeout(() => setUrlCopied(false), 1400)
+    flashBanner('已复制局域网访问地址')
+  }
+
+  const copyFeedItem = async (item: MiniLanFeedItem) => {
+    let ok = false
+    if (item.dir === 'in' && item.inbox) {
+      ok = Boolean(await api?.lanInboxCopy?.(item.inbox.id))
+    } else if (item.outbox?.kind === 'text') {
+      ok = await copyText(item.outbox.text)
+    }
+    if (!ok) {
+      flashBanner('该条目暂不支持复制', 'err')
+      return
+    }
+    setCopiedFeedKey(item.key)
+    if (feedCopyTimerRef.current !== null) window.clearTimeout(feedCopyTimerRef.current)
+    feedCopyTimerRef.current = window.setTimeout(() => setCopiedFeedKey(null), 1300)
+  }
+
+  const deleteFeedItem = async (item: MiniLanFeedItem) => {
+    if (item.dir === 'in' && item.inbox) {
+      if (await api?.lanInboxDelete?.(item.inbox.id)) {
+        setLanInbox((prev) => prev.filter((x) => x.id !== item.inbox!.id))
+      }
+    } else if (item.outbox && api?.lanOutboxRemove) {
+      setLanOutbox(await api.lanOutboxRemove(item.outbox.id))
+    }
+  }
+
   /* ---------------- 键盘 ---------------- */
 
-  /** 条目 id → 所在日期组的 key，左右键展开/收起分组时要用 */
   const groupKeyByEntry = useMemo(() => {
     const map = new Map<string, string>()
     grouped.forEach((g) => g.entries.forEach((entry) => map.set(entry.id, g.key)))
     return map
   }, [grouped])
 
-  /** 收起某个分组：选中项落到它前面那条，没有前面的就落到第一条 */
   const collapseGroup = (key: string) => {
     const idx = visibleEntries.findIndex((entry) => groupKeyByEntry.get(entry.id) === key)
     setCollapsedDays((prev) => new Set(prev).add(key))
     setActiveIndex(Math.max(0, idx - 1))
   }
 
-  // 键盘挂在 window 上：焦点在哪儿（比如鼠标点了列表空白处）都能上下选
   const keyHandlerRef = useRef<(event: KeyboardEvent) => void>(() => {})
   keyHandlerRef.current = (event: KeyboardEvent) => {
+    // ⌘1 / ⌘2 (或 Ctrl+1 / Ctrl+2) 快速切换「剪贴板 / 局域网互传」
+    if ((event.metaKey || event.ctrlKey) && event.key === '1') {
+      event.preventDefault()
+      setActiveTab('clipboard')
+      return
+    }
+    if ((event.metaKey || event.ctrlKey) && event.key === '2') {
+      event.preventDefault()
+      setActiveTab('lan')
+      return
+    }
+
+    if (event.key === 'Escape') {
+      if (previewImgSrc) {
+        event.preventDefault()
+        setPreviewImgSrc(null)
+      } else if (ctxMenu) {
+        event.preventDefault()
+        setCtxMenu(null)
+      } else if (qrOpen) {
+        event.preventDefault()
+        setQrOpen(false)
+      } else {
+        void api?.clipboardClose?.()
+      }
+      return
+    }
+
+    // 局域网互传页或在 textarea 中输入时，不接管方向键/回车/删除
+    if (activeTab !== 'clipboard') return
+    if (document.activeElement?.tagName === 'TEXTAREA') return
+
     const inSearch = document.activeElement === searchRef.current
     const current = visibleEntries[activeIndex]
     const searching = query.trim() !== ''
@@ -383,12 +712,10 @@ export default function ClipboardPanel() {
       event.preventDefault()
       setActiveIndex((prev) => Math.max(prev - 1, 0))
     } else if (event.key === 'ArrowRight' && !inSearch) {
-      // 右：展开当前条目所在的分组（搜索时全部展开，无需操作）
       event.preventDefault()
       const key = current && groupKeyByEntry.get(current.id)
       if (key && !searching && collapsedDays.has(key)) toggleGroup(key)
     } else if (event.key === 'ArrowLeft' && !inSearch) {
-      // 左：收起当前条目所在的分组
       event.preventDefault()
       const key = current && groupKeyByEntry.get(current.id)
       if (key && !searching) collapseGroup(key)
@@ -402,16 +729,6 @@ export default function ClipboardPanel() {
           if (list) setEntries(list)
         })
       }
-    } else if (event.key === 'Escape') {
-      if (previewImgSrc) {
-        event.preventDefault()
-        setPreviewImgSrc(null)
-      } else if (ctxMenu) {
-        event.preventDefault()
-        setCtxMenu(null)
-      } else {
-        void api?.clipboardClose?.()
-      }
     }
   }
 
@@ -421,8 +738,8 @@ export default function ClipboardPanel() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // 选中项移出可视区域时，把它滚进来（向上时带上分组标题，不被吸顶挡住）
   useEffect(() => {
+    if (activeTab !== 'clipboard') return
     const el = scrollRef.current
     if (!el) return
     const rIdx = renderItems.findIndex((item) => item.kind === 'entry' && item.index === activeIndex)
@@ -431,32 +748,93 @@ export default function ClipboardPanel() {
     const bottom = top + itemHeights[rIdx]
     if (top < el.scrollTop) el.scrollTop = Math.max(0, top - HEADER_H)
     else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight
-    // 只在选中项变化时滚动，列表数据更新时不去抢滚动位置
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeIndex])
+  }, [activeIndex, activeTab])
 
   return (
     <div className="h-screen w-screen bg-transparent">
       <div className="flex flex-col h-full bg-white text-notion-ink overflow-hidden">
-        {/* 标题条：整条可拖动 */}
-        <header className="drag-region flex items-center gap-2 pl-4 pr-2.5 h-12 shrink-0">
-          <span className="text-[13px] font-semibold tracking-tight">剪贴板历史</span>
-          <span className="text-[11px] font-normal text-notion-muted bg-notion-150 border border-notion-300 px-1.5 py-0.5 rounded-full">
-            {entries.length} 条 · 本机
-          </span>
+        {/* 标题条：整条可拖动 + 液态胶囊分页切换 */}
+        <header className="drag-region flex items-center gap-2 pl-3.5 pr-2.5 h-12 shrink-0 border-b border-notion-200/70">
+          <div
+            role="tablist"
+            aria-label="面板切换"
+            className="no-drag relative inline-flex items-center p-[3px] rounded-full bg-notion-150 border border-notion-300/80"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'clipboard'}
+              onClick={() => setActiveTab('clipboard')}
+              className={`relative z-10 inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-full text-[12px] font-medium transition-colors ${
+                activeTab === 'clipboard' ? 'text-notion-ink' : 'text-notion-muted hover:text-notion-ink'
+              }`}
+            >
+              {activeTab === 'clipboard' && (
+                <motion.span
+                  layoutId="clip-panel-tab-pill"
+                  transition={
+                    reducedMotion
+                      ? { duration: 0 }
+                      : { type: 'spring', stiffness: 460, damping: 34 }
+                  }
+                  className="absolute inset-0 -z-10 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08)] border border-black/[0.04]"
+                />
+              )}
+              <span>剪贴板</span>
+              <span className="text-[10px] font-mono tabular-nums text-notion-muted">
+                {entries.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'lan'}
+              onClick={() => setActiveTab('lan')}
+              className={`relative z-10 inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-full text-[12px] font-medium transition-colors ${
+                activeTab === 'lan' ? 'text-notion-ink' : 'text-notion-muted hover:text-notion-ink'
+              }`}
+            >
+              {activeTab === 'lan' && (
+                <motion.span
+                  layoutId="clip-panel-tab-pill"
+                  transition={
+                    reducedMotion
+                      ? { duration: 0 }
+                      : { type: 'spring', stiffness: 460, damping: 34 }
+                  }
+                  className="absolute inset-0 -z-10 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08)] border border-black/[0.04]"
+                />
+              )}
+              <span
+                className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                  lanStatus.running ? 'bg-emerald-500' : 'bg-notion-faint'
+                }`}
+              />
+              <span>局域网互传</span>
+              {onlinePeerCount > 0 && (
+                <span className="text-[10px] font-mono tabular-nums px-1 rounded-full bg-emerald-50 text-emerald-700">
+                  {onlinePeerCount}
+                </span>
+              )}
+            </button>
+          </div>
 
           <div className="flex-1" />
 
           <div className="no-drag flex items-center gap-1">
-            <Tooltip content="清空全部" placement="right">
-              <button
-                onClick={() => void clearAll()}
-                disabled={!entries.length}
-                className="inline-flex items-center justify-center h-6 w-6 rounded-md text-notion-muted hover:bg-notion-150 hover:text-notion-ink disabled:opacity-40 disabled:pointer-events-none transition-colors"
-              >
-                <Trash2 size={13} />
-              </button>
-            </Tooltip>
+            {activeTab === 'clipboard' && (
+              <Tooltip content="清空全部" placement="left">
+                <button
+                  onClick={() => void clearAll()}
+                  disabled={!entries.length}
+                  className="inline-flex items-center justify-center h-6 w-6 rounded-md text-notion-muted hover:bg-notion-150 hover:text-notion-ink disabled:opacity-40 disabled:pointer-events-none transition-colors"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </Tooltip>
+            )}
             <button
               onClick={() => void api?.clipboardClose?.()}
               title="关闭 (Esc)"
@@ -467,193 +845,479 @@ export default function ClipboardPanel() {
           </div>
         </header>
 
-        {/* 搜索：暖灰阶边框与聚焦环 */}
-        <div className="px-4 pb-3 shrink-0">
-          <div className="flex items-center gap-2.5 h-9 px-3 rounded-[7px] border border-notion-300 bg-notion-50 transition-all focus-within:bg-white focus-within:border-notion-char focus-within:ring-2 focus-within:ring-neutral-900/10">
-            <Search size={14} className="text-notion-muted shrink-0" />
-            <input
-              ref={searchRef}
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value)
-                setActiveIndex(0)
-              }}
-              placeholder="搜索历史内容 (支持色值、文本、图片)…"
-              className="flex-1 min-w-0 bg-transparent outline-none text-[13px] text-notion-ink placeholder:text-notion-faint"
-            />
-          </div>
-        </div>
-
-        {/* 列表：按日期分组，旧分组默认收起；虚拟滚动只渲染可视区 */}
-        <div
-          ref={scrollRef}
-          onScroll={(e) => {
-            setScrollTop(e.currentTarget.scrollTop)
-            if (ctxMenu) setCtxMenu(null)
-          }}
-          className="flex-1 min-h-0 overflow-y-auto px-3 pb-3"
-        >
-          {grouped.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 h-full text-center px-6">
-              <ClipboardList size={22} className="text-notion-faint" />
-              <p className="text-[11px] text-notion-muted">
-                {entries.length === 0 ? '还没有记录，复制点什么试试' : '没有匹配的内容'}
-              </p>
+        {activeTab === 'clipboard' ? (
+          <>
+            {/* 搜索：暖灰阶边框与聚焦环 */}
+            <div className="px-4 pt-3 pb-2.5 shrink-0">
+              <div className="flex items-center gap-2.5 h-9 px-3 rounded-[7px] border border-notion-300 bg-notion-50 transition-all focus-within:bg-white focus-within:border-notion-char focus-within:ring-2 focus-within:ring-neutral-900/10">
+                <Search size={14} className="text-notion-muted shrink-0" />
+                <input
+                  ref={searchRef}
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value)
+                    setActiveIndex(0)
+                  }}
+                  placeholder="搜索历史内容 (支持色值、文本、图片)…"
+                  className="flex-1 min-w-0 bg-transparent outline-none text-[13px] text-notion-ink placeholder:text-notion-faint"
+                />
+              </div>
             </div>
-          ) : (
-            <div style={{ paddingTop: topPad, paddingBottom: bottomPad }}>
-              {renderItems.slice(rangeStart, rangeEnd).map((item) => {
-                if (item.kind === 'header') {
-                  const expanded = isExpanded(item.key)
-                  return (
-                    <button
-                      key={`h-${item.key}`}
-                      type="button"
-                      onClick={() => toggleGroup(item.key)}
-                      style={{ height: HEADER_H }}
-                      className="sticky top-0 z-10 flex w-full items-center gap-1.5 px-2 rounded-md bg-notion-50 text-notion-muted hover:bg-notion-150 transition-colors text-left"
-                    >
-                      <ChevronRight
-                        size={13}
-                        className={`shrink-0 transition-transform ${expanded ? 'rotate-90' : ''}`}
-                      />
-                      <span className="text-[11px] font-semibold">{item.label}</span>
-                      <span className="text-[10px] text-notion-faint">{item.count} 条</span>
-                    </button>
-                  )
-                }
 
-                const { entry, index } = item
-                const active = index === activeIndex
-                const sent = justSent === entry.id
-                const color = entry.type === 'text' ? detectColor(entry.text ?? '') : null
+            {/* 列表：按日期分组，旧分组默认收起；虚拟滚动只渲染可视区 */}
+            <div
+              ref={scrollRef}
+              onScroll={(e) => {
+                setScrollTop(e.currentTarget.scrollTop)
+                if (ctxMenu) setCtxMenu(null)
+              }}
+              className="flex-1 min-h-0 overflow-y-auto px-3 pb-3"
+            >
+              {grouped.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-2 h-full text-center px-6">
+                  <ClipboardList size={22} className="text-notion-faint" />
+                  <p className="text-[11px] text-notion-muted">
+                    {entries.length === 0 ? '还没有记录，复制点什么试试' : '没有匹配的内容'}
+                  </p>
+                </div>
+              ) : (
+                <div style={{ paddingTop: topPad, paddingBottom: bottomPad }}>
+                  {renderItems.slice(rangeStart, rangeEnd).map((item) => {
+                    if (item.kind === 'header') {
+                      const expanded = isExpanded(item.key)
+                      return (
+                        <button
+                          key={`h-${item.key}`}
+                          type="button"
+                          onClick={() => toggleGroup(item.key)}
+                          style={{ height: HEADER_H }}
+                          className="sticky top-0 z-10 flex w-full items-center gap-1.5 px-2 rounded-md bg-notion-50 text-notion-muted hover:bg-notion-150 transition-colors text-left"
+                        >
+                          <ChevronRight
+                            size={13}
+                            className={`shrink-0 transition-transform ${expanded ? 'rotate-90' : ''}`}
+                          />
+                          <span className="text-[11px] font-semibold">{item.label}</span>
+                          <span className="text-[10px] text-notion-faint">{item.count} 条</span>
+                        </button>
+                      )
+                    }
 
-                return (
-                  <div
-                    key={entry.id}
-                    onMouseMove={() => setActiveIndex(index)}
-                    onClick={() => void pick(entry)}
-                    onContextMenu={(e) => openEntryContextMenu(e, entry)}
-                    style={{ height: ENTRY_H }}
-                    className={`group flex items-center gap-3 px-2.5 rounded-[8px] cursor-pointer transition-colors ${
-                      active ? 'bg-notion-200' : 'hover:bg-notion-150'
+                    const { entry, index } = item
+                    const active = index === activeIndex
+                    const sent = justSent === entry.id
+                    const lanSent = lanSentId === entry.id
+                    const lanSending = lanSendingId === entry.id
+                    const color = entry.type === 'text' ? detectColor(entry.text ?? '') : null
+
+                    return (
+                      <div
+                        key={entry.id}
+                        onMouseMove={() => setActiveIndex(index)}
+                        onClick={() => void pick(entry)}
+                        onContextMenu={(e) => openEntryContextMenu(e, entry)}
+                        style={{ height: ENTRY_H }}
+                        className={`group flex items-center gap-2.5 px-2.5 rounded-[8px] cursor-pointer transition-colors ${
+                          active ? 'bg-notion-200' : 'hover:bg-notion-150'
+                        }`}
+                      >
+                        <span
+                          className={`w-[18px] h-[18px] rounded text-[11px] font-semibold flex items-center justify-center shrink-0 transition-colors ${
+                            active
+                              ? 'bg-notion-char text-white'
+                              : 'bg-notion-150 border border-notion-300 text-notion-muted'
+                          }`}
+                        >
+                          {index + 1}
+                        </span>
+
+                        <div className="flex-1 min-w-0 flex items-center gap-2">
+                          {entry.type === 'image' ? (
+                            <img
+                              src={
+                                entry.imageId
+                                  ? `dnclip://thumb/${entry.imageId}`
+                                  : entry.imageDataUrl
+                              }
+                              onError={(e) => {
+                                const img = e.currentTarget
+                                if (entry.imageId && img.dataset.fallback !== '1') {
+                                  img.dataset.fallback = '1'
+                                  img.src = `dnclip://image/${entry.imageId}`
+                                }
+                              }}
+                              alt="图片"
+                              className="w-9 h-9 rounded-md object-cover border border-notion-300 shrink-0"
+                            />
+                          ) : entry.type === 'file' ? (
+                            <span className="w-8 h-8 rounded-md bg-notion-150 text-notion-muted flex items-center justify-center shrink-0">
+                              <File size={16} />
+                            </span>
+                          ) : color ? (
+                            <span
+                              className="w-3.5 h-3.5 rounded border border-black/10 shrink-0"
+                              style={{ backgroundColor: color.swatch }}
+                            />
+                          ) : null}
+
+                          <span className="truncate text-[13px] text-notion-ink">
+                            {entry.type === 'image'
+                              ? '图片'
+                              : entry.type === 'file'
+                                ? (entry.filePath ?? '').split('/').pop() || '文件'
+                                : (entry.text ?? '').slice(0, PREVIEW_LENGTH)}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {entry.type === 'image' ? (
+                            <span className="text-[10px] bg-notion-150 border border-notion-300 text-notion-ink px-1.5 py-0.5 rounded font-medium">
+                              图片
+                            </span>
+                          ) : entry.type === 'file' ? (
+                            <span className="text-[10px] bg-notion-150 border border-notion-300 text-notion-muted px-1.5 py-0.5 rounded font-medium">
+                              文件
+                            </span>
+                          ) : color ? (
+                            <span className="text-[10px] bg-notion-150 border border-notion-300 text-notion-muted px-1.5 py-0.5 rounded font-medium">
+                              {color.label}
+                            </span>
+                          ) : entry.truncated ? (
+                            <span className="text-[10px] text-amber-600 shrink-0">已截断</span>
+                          ) : null}
+
+                          <span className="text-[11px] text-notion-muted tabular-nums shrink-0">
+                            {relativeTime(entry.at)}
+                          </span>
+
+                          {lanSent ? (
+                            <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-0.5 shrink-0 px-1">
+                              <Check size={10} /> 已互传
+                            </span>
+                          ) : sent ? (
+                            <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-0.5 shrink-0 px-1">
+                              <Check size={10} /> 已填入
+                            </span>
+                          ) : (
+                            <div className="flex items-center gap-0.5">
+                              <Tooltip content="一键局域网互传" placement="left">
+                                <button
+                                  type="button"
+                                  disabled={lanSending}
+                                  onClick={(e) => void sendEntryToLan(entry, e)}
+                                  className="inline-flex items-center justify-center h-5 w-5 rounded text-notion-muted hover:text-[#3b6cf5] hover:bg-[#3b6cf5]/10 disabled:opacity-40 transition-colors"
+                                >
+                                  <Send size={11} />
+                                </button>
+                              </Tooltip>
+                              <Tooltip content="复制到剪贴板" placement="left">
+                                <button
+                                  type="button"
+                                  onClick={async (e) => {
+                                    e.stopPropagation()
+                                    await copyEntry(entry)
+                                  }}
+                                  className="inline-flex items-center justify-center h-5 w-5 rounded text-notion-muted hover:text-notion-ink hover:bg-notion-150 transition-colors"
+                                >
+                                  <Copy size={11} />
+                                </button>
+                              </Tooltip>
+                              <Tooltip content="删除这条" placement="left">
+                                <button
+                                  type="button"
+                                  onClick={(e) => void remove(entry.id, e)}
+                                  className="inline-flex items-center justify-center h-5 w-5 rounded text-notion-muted hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                >
+                                  <Trash2 size={11} />
+                                </button>
+                              </Tooltip>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </>
+        ) : (
+          /* ---------------- 局域网互传快捷发送页 ---------------- */
+          <div
+            className="relative flex-1 min-h-0 flex flex-col overflow-hidden"
+            onDragEnter={(e) => {
+              if (!e.dataTransfer?.types?.includes('Files')) return
+              e.preventDefault()
+              dragDepthRef.current += 1
+              setDraggingFiles(true)
+            }}
+            onDragOver={(e) => {
+              if (!e.dataTransfer?.types?.includes('Files')) return
+              e.preventDefault()
+              e.dataTransfer.dropEffect = 'copy'
+            }}
+            onDragLeave={(e) => {
+              if (!e.dataTransfer?.types?.includes('Files')) return
+              dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
+              if (dragDepthRef.current === 0) setDraggingFiles(false)
+            }}
+            onDrop={(e) => {
+              e.preventDefault()
+              dragDepthRef.current = 0
+              setDraggingFiles(false)
+              void dropFilesToLan(Array.from(e.dataTransfer.files ?? []))
+            }}
+          >
+            {/* 顶部连接状态条 */}
+            <div className="shrink-0 px-3.5 pt-2.5 pb-2">
+              <div className="flex items-center gap-2 rounded-[10px] border border-notion-300/90 bg-notion-50 px-2.5 py-1.5">
+                <span
+                  className={`h-2 w-2 rounded-full shrink-0 ${
+                    lanStatus.running
+                      ? 'bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.16)]'
+                      : 'bg-amber-400'
+                  }`}
+                />
+                <span className="text-[11.5px] font-medium text-notion-ink shrink-0">
+                  {lanStarting
+                    ? '启动中…'
+                    : lanStatus.running
+                      ? onlinePeerCount > 0
+                        ? `${onlinePeerCount} 台在线`
+                        : '服务在线'
+                      : '未连接'}
+                </span>
+
+                {lanStatus.url && (
+                  <button
+                    type="button"
+                    onClick={() => void copyLanUrl()}
+                    title={`${lanStatus.url}（点击复制）`}
+                    className="min-w-0 flex-1 flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-notion-300/80 hover:border-[#3b6cf5]/50 text-left transition-colors"
+                  >
+                    <code className="truncate font-mono text-[10.5px] text-notion-muted flex-1">
+                      {lanStatus.url.replace(/^https?:\/\//, '')}
+                    </code>
+                    {urlCopied ? (
+                      <Check size={11} className="text-emerald-600 shrink-0" />
+                    ) : (
+                      <Copy size={11} className="text-notion-faint shrink-0" />
+                    )}
+                  </button>
+                )}
+
+                <Tooltip content={qrOpen ? '收起二维码' : '手机扫码连接'} placement="left">
+                  <button
+                    type="button"
+                    disabled={!lanQr}
+                    onClick={() => setQrOpen((v) => !v)}
+                    className={`inline-flex items-center justify-center h-6 w-6 rounded-md border transition-colors shrink-0 disabled:opacity-40 ${
+                      qrOpen
+                        ? 'border-[#3b6cf5]/40 bg-[#3b6cf5]/10 text-[#3b6cf5]'
+                        : 'border-notion-300 bg-white text-notion-muted hover:text-notion-ink'
                     }`}
                   >
-                    <span
-                      className={`w-[18px] h-[18px] rounded text-[11px] font-semibold flex items-center justify-center shrink-0 transition-colors ${
-                        active
-                          ? 'bg-notion-char text-white'
-                          : 'bg-notion-150 border border-notion-300 text-notion-muted'
-                      }`}
-                    >
-                      {index + 1}
-                    </span>
+                    <QrCode size={13} />
+                  </button>
+                </Tooltip>
+              </div>
 
-                    <div className="flex-1 min-w-0 flex items-center gap-2">
-                      {entry.type === 'image' ? (
-                        <img
-                          /*
-                           * 缩略图走 dnclip://thumb/<imageId> —— 由主进程的 dnclip 协议
-                           * 直接回磁盘上的缩略图字节（见 electron/clipboardImages.ts），
-                           * 不经过 IPC/JSON 搬运。这里曾误写成 appdata://clipboard-images/…，
-                           * 该协议并不存在，导致所有图片显示成裂图。
-                           * 旧格式 entry（尚未迁移、无 imageId）仍有 inline dataURL 兜底。
-                           */
-                          src={
-                            entry.imageId
-                              ? `dnclip://thumb/${entry.imageId}`
-                              : entry.imageDataUrl
-                          }
-                          onError={(e) => {
-                            // 缩略图可能因写入失败缺失：仅回退一次到原图，避免 onError 死循环
-                            const img = e.currentTarget
-                            if (entry.imageId && img.dataset.fallback !== '1') {
-                              img.dataset.fallback = '1'
-                              img.src = `dnclip://image/${entry.imageId}`
-                            }
-                          }}
-                          alt="图片"
-                          className="w-9 h-9 rounded-md object-cover border border-notion-300 shrink-0"
-                        />
-                      ) : entry.type === 'file' ? (
-                        <span className="w-8 h-8 rounded-md bg-notion-150 text-notion-muted flex items-center justify-center shrink-0">
-                          <File size={16} />
-                        </span>
-                      ) : color ? (
-                        <span
-                          className="w-3.5 h-3.5 rounded border border-black/10 shrink-0"
-                          style={{ backgroundColor: color.swatch }}
-                        />
-                      ) : null}
-
-                      <span className="truncate text-[13px] text-notion-ink">
-                        {entry.type === 'image'
-                          ? '图片'
-                          : entry.type === 'file'
-                            ? (entry.filePath ?? '').split('/').pop() || '文件'
-                            : (entry.text ?? '').slice(0, PREVIEW_LENGTH)}
-                      </span>
+              {/* 展开式扫码浮层 */}
+              <AnimatePresence initial={false}>
+                {qrOpen && lanQr && (
+                  <motion.div
+                    initial={reducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                    animate={reducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
+                    exit={reducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                    className="overflow-hidden"
+                  >
+                    <div className="mt-2 flex items-center gap-3 rounded-[11px] border border-notion-300 bg-white p-2.5 shadow-[0_6px_20px_rgba(0,0,0,0.06)]">
+                      <img
+                        src={lanQr}
+                        alt="局域网扫码连接"
+                        className="w-[88px] h-[88px] rounded-lg border border-notion-200 shrink-0"
+                        draggable={false}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[12px] font-semibold text-notion-ink">同局域网扫码即传</p>
+                        <p className="mt-0.5 text-[11px] text-notion-muted leading-relaxed">
+                          手机或其他设备打开链接即可双向收发文字、图片和文件。
+                        </p>
+                        {lanStatus.url && (
+                          <button
+                            type="button"
+                            onClick={() => void copyLanUrl()}
+                            className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-[#3b6cf5] hover:underline"
+                          >
+                            {urlCopied ? <Check size={11} /> : <Copy size={11} />}
+                            <span>{urlCopied ? '已复制链接' : '复制完整链接'}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      {entry.type === 'image' ? (
-                        <span className="text-[10px] bg-notion-150 border border-notion-300 text-notion-ink px-1.5 py-0.5 rounded font-medium">
-                          图片
-                        </span>
-                      ) : entry.type === 'file' ? (
-                        <span className="text-[10px] bg-notion-150 border border-notion-300 text-notion-muted px-1.5 py-0.5 rounded font-medium">
-                          文件
-                        </span>
-                      ) : color ? (
-                        <span className="text-[10px] bg-notion-150 border border-notion-300 text-notion-muted px-1.5 py-0.5 rounded font-medium">
-                          {color.label}
-                        </span>
-                      ) : entry.truncated ? (
-                        <span className="text-[10px] text-amber-600 shrink-0">已截断</span>
-                      ) : null}
+            {/* 快捷发送框 */}
+            <div className="shrink-0 px-3.5 pb-2.5">
+              <div className="rounded-[11px] border border-notion-300 bg-notion-50 p-2.5 transition-all focus-within:bg-white focus-within:border-notion-char focus-within:ring-2 focus-within:ring-neutral-900/10">
+                <textarea
+                  ref={lanComposerRef}
+                  rows={3}
+                  value={lanDraft}
+                  onChange={(e) => setLanDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault()
+                      void sendLanDraft()
+                    }
+                  }}
+                  placeholder="输入文字发送给局域网设备，或将文件拖入窗口…"
+                  className="block w-full resize-none bg-transparent text-[12.5px] leading-[1.55] text-notion-ink placeholder:text-notion-faint outline-none"
+                />
 
-                      <span className="text-[12px] text-notion-muted tabular-nums shrink-0">
-                        {relativeTime(entry.at)}
-                      </span>
+                <div className="mt-2 pt-2 border-t border-notion-200/80 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void pasteAndSendToLan()}
+                      className="inline-flex items-center gap-1 h-7 px-2 rounded-[7px] border border-notion-300 bg-white text-[11.5px] font-medium text-notion-ink hover:bg-notion-150 transition-colors"
+                    >
+                      <ClipboardPaste size={12} className="text-notion-muted" />
+                      <span>粘贴并发送</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void pickFilesToLan()}
+                      className="inline-flex items-center gap-1 h-7 px-2 rounded-[7px] border border-notion-300 bg-white text-[11.5px] font-medium text-notion-ink hover:bg-notion-150 transition-colors"
+                    >
+                      <Paperclip size={12} className="text-notion-muted" />
+                      <span>添加文件</span>
+                    </button>
+                  </div>
 
-                      {sent ? (
-                        <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-0.5 shrink-0">
-                          <Check size={10} /> 已填入
+                  <button
+                    type="button"
+                    disabled={!lanDraft.trim()}
+                    onClick={() => void sendLanDraft()}
+                    className="inline-flex items-center gap-1 h-7 px-3 rounded-[7px] bg-notion-char text-white text-[11.5px] font-medium hover:opacity-90 disabled:opacity-35 disabled:pointer-events-none transition-opacity"
+                  >
+                    <span>发送</span>
+                    <Send size={11} />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* 最近收发记录 */}
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden px-3.5 pb-2">
+              <div className="flex items-center justify-between px-1 pb-1.5 text-[11px] font-semibold text-notion-muted shrink-0">
+                <span>最近互传</span>
+                <span className="font-mono font-normal text-notion-faint">{lanFeed.length} 条</span>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto space-y-1 pr-0.5">
+                {lanFeed.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center gap-1.5 h-full text-center px-4 py-6">
+                    <Wifi size={20} className="text-notion-faint" />
+                    <p className="text-[11.5px] text-notion-muted">还没有互传记录</p>
+                    <p className="text-[10.5px] text-notion-faint">
+                      可在上方直接发送，或在「剪贴板」页点击每条右侧的发送图标
+                    </p>
+                  </div>
+                ) : (
+                  lanFeed.map((item) => {
+                    const data = item.dir === 'in' ? item.inbox! : item.outbox!
+                    const copied = copiedFeedKey === item.key
+                    return (
+                      <div
+                        key={item.key}
+                        className="group flex items-center gap-2 rounded-[8px] border border-transparent bg-notion-50/70 hover:bg-notion-150/80 hover:border-notion-300/70 px-2.5 py-2 transition-colors"
+                      >
+                        <span
+                          className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                            item.dir === 'in'
+                              ? 'bg-[#3b6cf5]/10 text-[#3b6cf5]'
+                              : 'bg-emerald-50 text-emerald-700'
+                          }`}
+                        >
+                          {item.dir === 'in' ? '收到' : '发出'}
                         </span>
-                      ) : (
-                        <div className="flex items-center gap-0.5">
-                          <Tooltip content="复制到剪贴板" placement="left">
+
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[12.5px] text-notion-ink leading-snug">
+                            {data.kind === 'file' ? data.name : data.text}
+                          </p>
+                          <p className="text-[10.5px] text-notion-faint tabular-nums">
+                            {data.kind === 'file' ? formatSize(data.size) : `${data.text.length} 字`} ·{' '}
+                            {relativeTime(item.timestamp)}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-0.5 shrink-0 opacity-75 group-hover:opacity-100 transition-opacity">
+                          {(item.dir === 'in' || data.kind !== 'file') && (
+                            <Tooltip content={copied ? '已复制' : '复制'} placement="left">
+                              <button
+                                type="button"
+                                onClick={() => void copyFeedItem(item)}
+                                className="inline-flex items-center justify-center h-6 w-6 rounded text-notion-muted hover:text-notion-ink hover:bg-white transition-colors"
+                              >
+                                {copied ? (
+                                  <Check size={11.5} className="text-emerald-600" />
+                                ) : (
+                                  <Copy size={11.5} />
+                                )}
+                              </button>
+                            </Tooltip>
+                          )}
+                          <Tooltip content={item.dir === 'in' ? '删除' : '撤回'} placement="left">
                             <button
-                              onClick={async (e) => {
-                                e.stopPropagation()
-                                await copyEntry(entry)
-                              }}
-                              className="inline-flex items-center justify-center h-5 w-5 rounded text-notion-muted hover:text-notion-ink hover:bg-notion-150"
+                              type="button"
+                              onClick={() => void deleteFeedItem(item)}
+                              className="inline-flex items-center justify-center h-6 w-6 rounded text-notion-muted hover:text-rose-600 hover:bg-rose-50 transition-colors"
                             >
-                              <Copy size={11} />
-                            </button>
-                          </Tooltip>
-                          <Tooltip content="删除这条" placement="left">
-                            <button
-                              onClick={(e) => void remove(entry.id, e)}
-                              className="inline-flex items-center justify-center h-5 w-5 rounded text-notion-muted hover:text-rose-600 hover:bg-rose-50"
-                            >
-                              <Trash2 size={11} />
+                              <Trash2 size={11.5} />
                             </button>
                           </Tooltip>
                         </div>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
+                      </div>
+                    )
+                  })
+                )}
+              </div>
             </div>
-          )}
-        </div>
 
-        {/* 底栏：粘贴失败时换成原因说明，高度写死成同一行，切换时不跳动 */}
+            {/* 拖拽文件浮层 */}
+            {draggingFiles && (
+              <div className="pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#3b6cf5] bg-white/90 backdrop-blur-sm">
+                <Upload size={22} className="text-[#3b6cf5]" />
+                <p className="text-[12.5px] font-semibold text-notion-ink">松手发送到局域网</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 底栏：粘贴失败/操作提示 或 快捷键说明，固定高度不跳动 */}
         <footer className="shrink-0 px-4 py-2 border-t border-notion-300 bg-notion-50 flex items-center justify-between gap-3 min-h-[37px]">
-          {failedReason ? (
+          {banner ? (
+            <div className="flex items-center gap-1.5 min-w-0 text-[11.5px]">
+              <span
+                className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                  banner.tone === 'ok' ? 'bg-emerald-500' : 'bg-rose-500'
+                }`}
+              />
+              <span
+                className={`truncate font-medium ${
+                  banner.tone === 'ok' ? 'text-emerald-700' : 'text-rose-600'
+                }`}
+              >
+                {banner.text}
+              </span>
+            </div>
+          ) : activeTab === 'clipboard' && failedReason ? (
             <div className="flex items-center gap-2 min-w-0 text-[11px]">
               <span className="font-semibold text-amber-600 shrink-0">未自动粘贴</span>
               <span className="text-notion-muted truncate">
@@ -672,37 +1336,52 @@ export default function ClipboardPanel() {
                 </button>
               )}
             </div>
-          ) : (
-            <div className="flex items-center gap-3.5">
+          ) : activeTab === 'clipboard' ? (
+            <div className="flex items-center gap-3">
               <span className="flex items-center gap-1">
                 <Kbd>↑</Kbd>
                 <Kbd>↓</Kbd>
-                <span className="text-[11px] text-notion-muted ml-1">导航</span>
+                <span className="text-[11px] text-notion-muted ml-0.5">导航</span>
               </span>
               <span className="flex items-center gap-1">
                 <Kbd>↵</Kbd>
-                <span className="text-[11px] text-notion-muted ml-1">粘贴</span>
+                <span className="text-[11px] text-notion-muted ml-0.5">粘贴</span>
               </span>
               <span className="flex items-center gap-1">
-                <Kbd>Del</Kbd>
-                <span className="text-[11px] text-notion-muted ml-1">删除</span>
+                <Kbd>⌘2</Kbd>
+                <span className="text-[11px] text-notion-muted ml-0.5">互传</span>
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <span className="flex items-center gap-1">
+                <Kbd>↵</Kbd>
+                <span className="text-[11px] text-notion-muted ml-0.5">发送</span>
+              </span>
+              <span className="flex items-center gap-1">
+                <Kbd>⇧↵</Kbd>
+                <span className="text-[11px] text-notion-muted ml-0.5">换行</span>
+              </span>
+              <span className="flex items-center gap-1">
+                <Kbd>⌘1</Kbd>
+                <span className="text-[11px] text-notion-muted ml-0.5">剪贴板</span>
               </span>
             </div>
           )}
           <span className="flex items-center gap-1 shrink-0">
             <Kbd>Esc</Kbd>
-            <span className="text-[11px] text-notion-muted ml-1">退出</span>
+            <span className="text-[11px] text-notion-muted ml-0.5">退出</span>
           </span>
         </footer>
       </div>
 
-      {/* 右键菜单：图片条目提供「预览图片」入口 */}
+      {/* 右键菜单：图片预览 + 一键局域网互传 + 复制 + 删除 */}
       {ctxMenu &&
         createPortal(
           <div
             style={{ left: ctxMenu.x, top: ctxMenu.y }}
             onClick={(e) => e.stopPropagation()}
-            className="fixed z-[85] w-[156px] rounded-xl border border-notion-300 bg-white/95 backdrop-blur-md p-1 shadow-[0_12px_32px_rgba(25,25,24,0.14)] animate-in fade-in-0 zoom-in-95 duration-100"
+            className="fixed z-[85] w-[164px] rounded-xl border border-notion-300 bg-white/95 backdrop-blur-md p-1 shadow-[0_12px_32px_rgba(25,25,24,0.14)] animate-in fade-in-0 zoom-in-95 duration-100"
           >
             {ctxMenu.entry.type === 'image' && (
               <>
@@ -721,6 +1400,18 @@ export default function ClipboardPanel() {
                 <div className="h-px bg-[#EFEFED] my-1 mx-1" />
               </>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                const target = ctxMenu.entry
+                setCtxMenu(null)
+                void sendEntryToLan(target)
+              }}
+              className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12px] font-medium text-[#3b6cf5] hover:bg-[#3b6cf5]/10 transition-colors"
+            >
+              <Send size={13} />
+              <span>一键局域网互传</span>
+            </button>
             <button
               type="button"
               onClick={() => {

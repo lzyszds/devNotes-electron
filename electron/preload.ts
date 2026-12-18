@@ -138,6 +138,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     entryId: string
   ): Promise<{ ok: boolean; reason?: 'no-module' | 'no-permission' | 'failed' }> =>
     ipcRenderer.invoke('clipboard-paste-image', entryId),
+  /** 剪贴板条目一键互传到局域网中转台 */
+  clipboardSendToLan: (
+    entryId: string
+  ): Promise<{ ok: boolean; status?: LanStatus; outbox?: OutboxEntry[]; error?: string }> =>
+    ipcRenderer.invoke('clipboard-send-to-lan', entryId),
 
   /* 释放可回收内存（macOS：/usr/sbin/purge，走管理员权限弹窗） */
   memoryRelease: (): Promise<{ ok: boolean; message: string; cancelled?: boolean }> =>
@@ -588,6 +593,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('lan:inbox-received', listener)
     return () => {
       ipcRenderer.removeListener('lan:inbox-received', listener)
+    }
+  },
+  onLanOutboxChanged: (callback: (entries: OutboxEntry[]) => void) => {
+    const listener = (_: unknown, entries: OutboxEntry[]) => callback(entries)
+    ipcRenderer.on('lan:outbox-changed', listener)
+    return () => {
+      ipcRenderer.removeListener('lan:outbox-changed', listener)
     }
   },
 

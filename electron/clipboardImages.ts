@@ -99,6 +99,17 @@ export async function saveImageEntryToDisk(entry: ClipboardEntry): Promise<Clipb
   }
 }
 
+/** 获取磁盘原图绝对路径（供局域网互传一键发图直接复用） */
+export function getImageFilePath(imageId: string): string | null {
+  try {
+    assertSafeId(imageId)
+  } catch {
+    return null
+  }
+  const file = imageFile(imageId)
+  return fs.existsSync(file) ? file : null
+}
+
 /** 读原图回 base64 dataURL（粘贴/复制链路用） */
 export async function loadImageDataUrl(imageId: string): Promise<string | null> {
   assertSafeId(imageId)

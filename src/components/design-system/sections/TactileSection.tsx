@@ -9,7 +9,7 @@
  * 不接主进程，也不会因为展示页被打开就去测速。
  */
 import { useEffect, useState } from 'react'
-import { Activity, AlignLeft, BarChart3, Bold, Code, FileText, Globe, Italic, Link2, Sparkles, Waypoints } from 'lucide-react'
+import { Activity, AlignLeft, BarChart3, Bold, Code, FileText, Globe, Italic, LayoutGrid, Link2, Monitor, RotateCcw, Smartphone, Sparkles, Tablet, Waypoints } from 'lucide-react'
 import appLogo from '@/assets/logo.png'
 import {
   AnimatedBreadcrumb,
@@ -42,7 +42,9 @@ import {
   SegmentedProgress,
   SharedToolbarTooltip,
   SkeletonCrossfade,
+  SpringCardDeck,
   SpringSegmented,
+  StackedCardPocket,
   StarRating,
   StatusShimmerPill,
   Switch,
@@ -98,6 +100,7 @@ const ITEMS = {
   sharedToolbarTooltip: byKey('shared-toolbar-tooltip'),
   floatingInput: byKey('floating-input'),
   floatingPasswordInput: byKey('floating-password-input'),
+  stackedCardDeck: byKey('stacked-card-deck'),
 }
 
 export default function TactileSection() {
@@ -107,6 +110,7 @@ export default function TactileSection() {
       title="质感控件"
       hint="弹簧、流光、悬浮毛玻璃、粒子微闪与零跳动展开的旗舰原子控件。"
     >
+      <StackedCardDeckDemo item={ITEMS.stackedCardDeck} />
       <MorphSubmitDemo item={ITEMS.morphSubmit} />
       <CopyMorphDemo item={ITEMS.copyMorph} />
       <UndoToastDemo item={ITEMS.undoToast} />
@@ -1024,6 +1028,202 @@ function LiquidTabDemo({ item }: { item: DsComponent }) {
               ]}
             />
           </DsRow>
+        </div>
+      )}
+    />
+  )
+}
+
+interface DemoDevice {
+  id: string
+  name: string
+  kind: 'desktop' | 'phone' | 'tablet'
+  ip: string
+  online: boolean
+  lastSeen?: string
+  count: number
+}
+
+const INITIAL_DEMO_DEVICES: DemoDevice[] = [
+  { id: 'd1', name: 'Windows 电脑', kind: 'desktop', ip: '192.168.110.12', online: true, count: 4 },
+  { id: 'd2', name: 'iPhone 16 Pro', kind: 'phone', ip: '192.168.110.21', online: true, count: 2 },
+  { id: 'd3', name: 'Pixel 10', kind: 'phone', ip: '192.168.110.12', online: false, lastSeen: '12 分钟前', count: 3 },
+  { id: 'd4', name: '小米 14', kind: 'phone', ip: '192.168.110.3', online: false, lastSeen: '1 小时前', count: 7 },
+  { id: 'd5', name: 'iPad Air', kind: 'tablet', ip: '192.168.110.18', online: false, lastSeen: '3 小时前', count: 1 },
+  { id: 'd6', name: 'MacBook Air', kind: 'desktop', ip: '192.168.110.9', online: false, lastSeen: '昨天', count: 5 },
+  { id: 'd7', name: '23127PN0CC', kind: 'phone', ip: '192.168.110.3', online: false, lastSeen: '2 天前', count: 1 },
+]
+
+/** 磁吸卡匣 + 立体叠牌收纳舱：局域网互传左侧设备列表同款 */
+function StackedCardDeckDemo({ item }: { item: DsComponent }) {
+  const [devices, setDevices] = useState<DemoDevice[]>(INITIAL_DEMO_DEVICES)
+  const [selectedId, setSelectedId] = useState<string>('all')
+  const [offlineOpen, setOfflineOpen] = useState(false)
+
+  const onlineDevices = devices.filter((d) => d.online)
+  const offlineDevices = devices.filter((d) => !d.online)
+  const totalCount = devices.reduce((sum, d) => sum + d.count, 0)
+  const previewNames = (() => {
+    const names = offlineDevices.slice(0, 2).map((d) => d.name)
+    return offlineDevices.length > 2 ? `${names.join('、')} 等` : names.join('、')
+  })()
+
+  const renderDeviceRow = (dev: DemoDevice) => {
+    const Icon = dev.kind === 'desktop' ? Monitor : dev.kind === 'tablet' ? Tablet : Smartphone
+    const active = selectedId === dev.id
+    return (
+      <button
+        type="button"
+        onClick={() => setSelectedId(active ? 'all' : dev.id)}
+        className={`flex w-full items-center gap-2 rounded-[12px] border px-2 py-1.5 text-left transition-all duration-150 ${
+          active
+            ? 'border-cobalt-line bg-sheet shadow-tile'
+            : dev.online
+              ? 'border-line-soft bg-sheet/85 hover:border-line hover:bg-sheet hover:shadow-tile'
+              : 'border-transparent bg-wash/45 hover:border-line-soft hover:bg-sheet/85'
+        }`}
+      >
+        <span
+          className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] transition-colors ${
+            active
+              ? 'bg-cobalt-wash text-cobalt'
+              : dev.online
+                ? 'bg-jade-wash/80 text-jade'
+                : 'bg-wash text-ink-muted'
+          }`}
+        >
+          <Icon size={13} />
+          {dev.online && (
+            <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-jade opacity-55" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-jade ring-[1.5px] ring-sheet" />
+            </span>
+          )}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[12px] font-medium text-ink">{dev.name}</p>
+          <p className="truncate font-mono text-[10px] text-ink-muted">
+            {dev.online ? dev.ip : `${dev.lastSeen ?? ''} · ${dev.ip}`}
+          </p>
+        </div>
+        <span
+          className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+            active ? 'bg-cobalt-wash text-cobalt' : 'bg-wash text-ink-muted'
+          }`}
+        >
+          {dev.count}
+        </span>
+      </button>
+    )
+  }
+
+  return (
+    <DsItem
+      item={item}
+      stacked
+      body={() => (
+        <div className="flex w-full flex-col gap-3">
+          <DsRow label="点击底部立体叠牌展开，在卡片区滑动滚轮或点圆点弹簧翻页；支持行内二次确认清理">
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={() => {
+                setDevices(INITIAL_DEMO_DEVICES)
+                setSelectedId('all')
+                setOfflineOpen(false)
+              }}
+            >
+              <RotateCcw size={11.5} />
+              <span>重置示例</span>
+            </Button>
+            <span className="text-xs text-ink-muted">
+              当前筛选：{selectedId === 'all' ? '全部设备' : devices.find((d) => d.id === selectedId)?.name ?? '全部设备'}
+            </span>
+          </DsRow>
+
+          <div className="w-full max-w-[276px] rounded-[18px] border border-line bg-sheet/95 p-3 shadow-float">
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[11px] font-semibold text-ink-muted">已接入设备</span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-jade-wash px-1.5 py-0.5 font-mono text-[10px] font-semibold text-jade">
+                  <span className="h-1.5 w-1.5 rounded-full bg-jade" />
+                  {onlineDevices.length} 在线
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedId('all')}
+                className={`flex w-full items-center gap-2 rounded-[12px] border px-2 py-1.5 text-left transition-all duration-150 ${
+                  selectedId === 'all'
+                    ? 'border-cobalt-line bg-sheet shadow-tile'
+                    : 'border-line-soft bg-sheet/65 hover:border-line hover:bg-sheet'
+                }`}
+              >
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] ${
+                    selectedId === 'all' ? 'bg-cobalt-wash text-cobalt' : 'bg-wash text-ink-muted'
+                  }`}
+                >
+                  <LayoutGrid size={13} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[12px] font-medium text-ink">全部设备</p>
+                  <p className="truncate font-mono text-[10px] text-ink-muted">{onlineDevices.length} 台在线</p>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                    selectedId === 'all' ? 'bg-cobalt-wash text-cobalt' : 'bg-wash text-ink-muted'
+                  }`}
+                >
+                  {totalCount}
+                </span>
+              </button>
+
+              {onlineDevices.length > 0 && (
+                <SpringCardDeck
+                  items={onlineDevices}
+                  pageSize={3}
+                  keyExtractor={(d) => d.id}
+                  renderItem={renderDeviceRow}
+                />
+              )}
+
+              {offlineDevices.length > 0 && (
+                <StackedCardPocket
+                  title="离线历史"
+                  count={offlineDevices.length}
+                  preview={previewNames}
+                  open={offlineOpen}
+                  onOpenChange={setOfflineOpen}
+                  action={
+                    <InlineConfirm
+                      size="sm"
+                      label="清理"
+                      confirmLabel="确认清理"
+                      confirmedLabel="已清理"
+                      icon={null}
+                      onConfirm={() => {
+                        setDevices((prev) => prev.filter((d) => d.online))
+                        setSelectedId((prev) =>
+                          offlineDevices.some((d) => d.id === prev) ? 'all' : prev,
+                        )
+                        setOfflineOpen(false)
+                      }}
+                      className="shrink-0 !rounded-[8px] !shadow-none"
+                    />
+                  }
+                >
+                  <SpringCardDeck
+                    items={offlineDevices}
+                    pageSize={3}
+                    keyExtractor={(d) => d.id}
+                    renderItem={renderDeviceRow}
+                  />
+                </StackedCardPocket>
+              )}
+            </div>
+          </div>
         </div>
       )}
     />

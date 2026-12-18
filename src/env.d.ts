@@ -679,6 +679,10 @@ interface Window {
     clipboardPasteImage?: (
       entryId: string
     ) => Promise<{ ok: boolean; reason?: 'no-module' | 'no-permission' | 'failed' }>
+    /** 剪贴板条目一键互传到局域网中转台 */
+    clipboardSendToLan?: (
+      entryId: string
+    ) => Promise<{ ok: boolean; status?: LanStatus; outbox?: LanOutboxEntry[]; error?: string }>
 
     /* 文件局域网分享 */
 
@@ -739,6 +743,7 @@ interface Window {
     lanOutboxClear?: () => Promise<LanOutboxEntry[]>
     lanSetAutoCopy?: (on: boolean) => Promise<void>
     onLanInboxReceived?: (callback: (entry: LanInboxEntry) => void) => () => void
+    onLanOutboxChanged?: (callback: (entries: LanOutboxEntry[]) => void) => () => void
 
     /* 端口占用排查 */
     portsCommon?: () => Promise<number[]>

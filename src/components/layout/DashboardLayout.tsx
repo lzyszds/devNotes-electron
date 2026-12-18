@@ -1699,6 +1699,19 @@ export default function DashboardLayout({
 
           {/* 右侧：集成全局搜索框 (⌘K) 与快捷操作 */}
           <div className="no-drag flex items-center gap-2 flex-shrink-0">
+            {/* 开发模式专属：无需全局快捷键直接唤起剪贴板小窗 */}
+            {import.meta.env.DEV && platform.kind === "electron" && (
+              <button
+                type="button"
+                onClick={() => void platform.native.clipboardOpen?.()}
+                className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full bg-cobalt-wash/80 border border-cobalt-line text-cobalt hover:bg-cobalt-wash transition-colors cursor-pointer text-[11.5px] font-medium"
+                title="开发模式：打开剪贴板与互传小窗"
+              >
+                <ClipboardList className="w-3.5 h-3.5" />
+                <span>剪贴板</span>
+              </button>
+            )}
+
             {/* 全局命令搜索（⌘K） */}
             <button
               type="button"
