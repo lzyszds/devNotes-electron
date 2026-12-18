@@ -29,6 +29,14 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.4.1',
+    date: '2026-12-18',
+    summary: '自 v3.4.0 以来的更新',
+    entries: [
+      { tag: 'fix', text: 'Windows 部署脚本按 Deskflow 1.27 daemon 新配置拉起 core' },
+    ],
+  },
+  {
     version: '3.4.0',
     date: '2026-12-18',
     summary: '自 v3.3.0 以来的更新',
