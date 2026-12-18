@@ -33,6 +33,7 @@ const KEYS = {
   activeProfile: 'proxy-active-profile',
   routeMode: 'proxy-route-mode',
   localPort: 'proxy-local-port',
+  autoStart: 'proxy-auto-start',
   migrated: 'proxy-v2-migrated',
   // 旧版 key：迁移完保留不动，方便回退排查
   legacyNodes: 'proxy-client-nodes',
@@ -511,6 +512,22 @@ export function persistLocalPort(store: Store, port: number): number {
   const next = Math.trunc(Number(port))
   if (!Number.isInteger(next) || next < 1024 || next > 65535) throw new Error('端口需要是 1024~65535 之间的整数')
   store.set(KEYS.localPort, next)
+  return next
+}
+
+/**
+ * 登录时自动开启代理。
+ *
+ * 是独立开关而不是「记住上次开没开」：用户关机前手动停掉代理（例如切到别的客户端），
+ * 仍然希望下次登录后本应用自己把代理拉起来。
+ */
+export function getAutoStart(store: Store): boolean {
+  return store.get(KEYS.autoStart) === true
+}
+
+export function persistAutoStart(store: Store, enabled: boolean): boolean {
+  const next = Boolean(enabled)
+  store.set(KEYS.autoStart, next)
   return next
 }
 

@@ -20,6 +20,7 @@ import { getSystemProxy, restoreSystemDnsSync, setSystemProxy, type SystemProxyC
 import {
   installProxyIpc,
   initializeProxySystem,
+  autoStartProxyIfEnabled,
   shutdownProxySystem,
   getTraySnapshot,
   getTraySpeed,
@@ -3782,6 +3783,8 @@ app.whenReady().then(async () => {
     console.error('Failed to initialize tray:', err)
   }
   createMainWindow()
+  // 登录时自动开启代理（有开关才拉起）：放在窗口/托盘建好之后，状态变化才能推到界面与托盘
+  autoStartProxyIfEnabled(store)
 
   // 处理启动参数中的文件(Windows 关联启动 / 命令行直接传路径)
   extractFilePaths(process.argv).forEach(queueOpenFile)

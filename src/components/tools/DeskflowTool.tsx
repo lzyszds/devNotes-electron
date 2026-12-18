@@ -662,7 +662,7 @@ export default function DeskflowTool() {
 
   const deployUninstallCmd = useMemo(() => {
     if (deployTarget.startsWith('win-')) {
-      return 'Stop-ScheduledTask -TaskName "devNotes-Deskflow-Client" -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName "devNotes-Deskflow-Client" -Confirm:$false -ErrorAction SilentlyContinue; Stop-Process -Name "deskflow-core" -Force -ErrorAction SilentlyContinue'
+      return 'Stop-Service -Name "Deskflow" -Force -ErrorAction SilentlyContinue; sc.exe delete Deskflow; Stop-ScheduledTask -TaskName "devNotes-Deskflow-Client" -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName "devNotes-Deskflow-Client" -Confirm:$false -ErrorAction SilentlyContinue; Stop-Process -Name "deskflow-daemon", "deskflow-core" -Force -ErrorAction SilentlyContinue'
     }
     return 'sudo launchctl bootout "gui/$(stat -f %u /dev/console)" /Library/LaunchAgents/com.devnotes.deskflow-client.plist 2>/dev/null; sudo rm -f /Library/LaunchAgents/com.devnotes.deskflow-client.plist'
   }, [deployTarget])
@@ -2169,7 +2169,7 @@ export default function DeskflowTool() {
             <div className="rounded-[11px] bg-wash/60 px-3 py-2 text-[11px] leading-relaxed text-ink-muted">
               {deployTarget.startsWith('win-') ? (
                 <>
-                  Windows 脚本会拉取免安装便携包（自带运行库，无需 MSI 或 VC++ 运行库）并注册高权限交互式登录任务，登录后无黑窗后台运行并可操作管理员 UAC 弹窗。部署完成后记得把子机屏幕名添加到主机拓扑里。
+                  Windows 脚本会拉取官方 MSI 并纯文件解包（绕开 1603 安装报错），注册 <span className="font-mono text-ink">Deskflow</span> 系统服务（LocalSystem）开机自启，重启后在 Windows 锁屏/输入密码界面及 UAC 提权弹窗均可直接控制。部署完成后记得把子机屏幕名添加到主机拓扑里。
                 </>
               ) : (
                 <>

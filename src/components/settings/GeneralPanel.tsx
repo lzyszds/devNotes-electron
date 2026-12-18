@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  History,
   RefreshCw,
   Sparkles,
   Zap,
 } from "lucide-react";
 import { Button, FilterChips, Select, Switch } from "../ui";
+import ChangelogDialog from "../modals/ChangelogDialog";
 import {
   CODE_BLOCK_THEMES,
   getCachedCodeBlockTheme,
@@ -178,6 +180,9 @@ export default function GeneralPanel({
   onResetSidebarWidth,
 }: GeneralPanelProps) {
   const [version, setVersion] = useState("");
+  const [changelogOpen, setChangelogOpen] = useState(false);
+  /** 从「发现新版本 / 下载完成」点进来时强调对应版本，普通打开为 null */
+  const [changelogVersion, setChangelogVersion] = useState<string | null>(null);
   // 在线更新状态
   type UpdateStatusInfo = {
     state:
@@ -365,6 +370,7 @@ export default function GeneralPanel({
   };
 
   return (
+    <>
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
       {/* ================= 1. 外观主题（5 列） ================= */}
       <div
@@ -595,7 +601,7 @@ export default function GeneralPanel({
             </p>
           </div>
 
-          <div className="shrink-0">
+          <div className="shrink-0 flex flex-wrap items-center justify-end gap-2">
             {updateStatus?.state === "downloaded" ? (
               <Button variant="default" size="sm" onClick={handleInstallNow}>
                 <Sparkles size={13} />
@@ -617,6 +623,18 @@ export default function GeneralPanel({
                 检查更新
               </Button>
             )}
+            <Button
+              variant="ghost"
+              size="sm"
+              data-setting-id="app-update-changelog"
+              onClick={() => {
+                setChangelogVersion(null);
+                setChangelogOpen(true);
+              }}
+            >
+              <History size={12} />
+              更新日志
+            </Button>
           </div>
         </div>
 
@@ -644,10 +662,47 @@ export default function GeneralPanel({
             )}
 
             {updateStatus.state === "available" && (
-              <SettingFeedback tone="warn">
+              <SettingFeedback
+                tone="warn"
+                right={
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChangelogVersion(updateStatus.version ?? null);
+                      setChangelogOpen(true);
+                    }}
+                    className="font-semibold hover:underline cursor-pointer"
+                  >
+                    查看更新内容
+                  </button>
+                }
+              >
                 <span className="inline-flex items-center gap-1.5">
                   <Sparkles size={12} />
                   发现新版本 v{updateStatus.version}，正在准备差量更新…
+                </span>
+              </SettingFeedback>
+            )}
+
+            {updateStatus.state === "downloaded" && (
+              <SettingFeedback
+                tone="ok"
+                right={
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChangelogVersion(updateStatus.version ?? null);
+                      setChangelogOpen(true);
+                    }}
+                    className="font-semibold hover:underline cursor-pointer"
+                  >
+                    查看更新内容
+                  </button>
+                }
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Sparkles size={13} />
+                  新版本 v{updateStatus.version} 已下载完成，重启后生效
                 </span>
               </SettingFeedback>
             )}
@@ -841,5 +896,11 @@ export default function GeneralPanel({
         </div>
       )}
     </div>
+    <ChangelogDialog
+      open={changelogOpen}
+      onClose={() => setChangelogOpen(false)}
+      highlightVersion={changelogVersion}
+    />
+    </>
   );
 }

@@ -234,6 +234,7 @@ interface Window {
     proxyStop?: (...args: any[]) => Promise<any>
     proxyRestart?: (...args: any[]) => Promise<any>
     proxySetRouteMode?: (...args: any[]) => Promise<any>
+    proxySetAutoStart?: (...args: any[]) => Promise<any>
     proxyAddNodes?: (...args: any[]) => Promise<any>
     proxyRemoveNode?: (...args: any[]) => Promise<any>
     proxyAddSubscription?: (...args: any[]) => Promise<any>

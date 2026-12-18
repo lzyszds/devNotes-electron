@@ -1,12 +1,16 @@
 /*
  * 液态 Tab 药丸（设计稿的 Liquid Tab Pill）：滑块像橡皮筋一样先拉伸再回弹。
  *
+ * 从代理页收编到公共件：圆角胶囊轨道 + 浮起白色药丸滑块，药丸里可放图标与两行小字。
  * 切项时把滑块先摆到「横向拉长 1.18、纵向压扁 0.88」，140ms 后再放回 1:1。
  * 只在「值真的变了」时拉伸：窗口缩放导致的重测不该触发弹跳。
+ *
+ * 样式在 ./LiquidTabPill.css（已从 .proxy-v2 作用域解出，任何页面都能用）。
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentType } from 'react'
 import { cn } from '@/lib/utils'
+import './LiquidTabPill.css'
 
 export interface LiquidTabOption<T extends string> {
   value: T

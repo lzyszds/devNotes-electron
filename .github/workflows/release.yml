@@ -31,7 +31,41 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.set.outputs.version }}
+      target_sha: ${{ steps.changelog.outputs.target_sha }}
     steps:
+      # 更新日志脚本要找「上一个 tag」来圈定提交范围，浅克隆的默认深度 1 拿不到历史 tag
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 写入本版本的更新日志
+        id: changelog
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          # 与本地打包同一个入口：从上一个已发布 tag..HEAD 的提交里自动生成条目并写进
+          # src/data/changelog.ts；已存在则跳过（幂等）。有变化就提交并推回仓库 ——
+          # 这一步必须在各平台 build 之前，新版本客户端才能带上这条更新日志。
+          # 先校验版本号，格式不对就别动 changelog（后面 set 也会拦，但这里先挡住更直白）。
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "版本号格式不对，应为 x.y.z，例如 1.0.8"
+            exit 1
+          fi
+          node scripts/changelog.cjs --version "$VERSION" --date "$(date +%F)"
+          if git diff --quiet -- src/data/changelog.ts; then
+            echo "更新日志无变化，跳过提交"
+            echo "target_sha=${{ github.sha }}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/data/changelog.ts
+          git commit -m "chore(changelog): 更新日志写入 v${VERSION}"
+          git push
+          # 推上去之后 HEAD 是新提交：Draft Release 的 target 与各平台 checkout 都由此 SHA 决定
+          echo "target_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: 校验版本号并准备 Draft Release
         id: set
         shell: bash
@@ -39,7 +73,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ inputs.version }}
-          TARGET_SHA: ${{ github.sha }}
+          TARGET_SHA: ${{ steps.changelog.outputs.target_sha }}
         run: |
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "版本号格式不对，应为 x.y.z，例如 1.0.8"
@@ -70,7 +104,11 @@ jobs:
     if: inputs.platform == 'all' || inputs.platform == 'macos'
     runs-on: macos-latest
     steps:
+      # 按 prepare 给的 target_sha checkout：prepare 里写完更新日志后可能刚提交过一个
+      # chore(changelog) 提交，这里必须落到那个提交上，新版本客户端才带得上更新日志
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.target_sha }}
 
       - uses: oven-sh/setup-bun@v2
 
@@ -133,7 +171,10 @@ jobs:
     if: inputs.platform == 'all' || inputs.platform == 'windows'
     runs-on: windows-latest
     steps:
+      # 同 build-macos：落到 prepare 输出的 target_sha，带上刚写入的更新日志
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.target_sha }}
 
       - uses: oven-sh/setup-bun@v2
 

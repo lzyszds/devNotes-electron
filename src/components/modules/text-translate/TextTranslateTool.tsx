@@ -952,24 +952,27 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
       <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-white/45 dark:bg-[#191919]">
         {/* ================= 1. 顶部区域：正中「灵动语言岛」 + 右上角极简辅助图标 ================= */}
         <div className="relative px-3 md:px-5 pt-2.5 md:pt-4 pb-2 flex items-center justify-between md:justify-center gap-1.5 shrink-0">
-          <div className="inline-flex items-center gap-1 p-1 rounded-full bg-notion-150 dark:bg-[#252524] border border-notion-300 dark:border-[#2E2E2C] shadow-[0_1px_2px_rgba(25,25,24,0.04)] sm:w-[448px] min-w-0 max-w-full overflow-x-auto scrollbar-hide">
-            {/* 源语言选择 Popover */}
-            <Popover open={sourceMenuOpen} onOpenChange={setSourceMenuOpen}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  className="h-7 px-3 sm:w-[120px] justify-center rounded-full text-[12.5px] font-medium text-notion-ink dark:text-[#ECECEB] hover:bg-white dark:hover:bg-[#1B1B1A] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                  title="选择源语言"
-                >
-                  <span>{sourceLabel}</span>
-                  {sourceDetectedHint && (
-                    <span className="text-[11px] font-normal text-notion-muted">
-                      {sourceDetectedHint}
-                    </span>
-                  )}
-                  <ChevronDown size={12} className="text-notion-faint" />
-                </button>
-              </PopoverTrigger>
+          {/* 顶部灵动语言岛：与代理页同款液态药丸（LiquidTabPill 视觉）：圆角轨道 + 白色浮起药丸 */}
+          <div className="min-w-0 max-w-full overflow-x-auto scrollbar-hide">
+            <div className="inline-flex items-center gap-0.5 p-1 rounded-full bg-notion-200/80 dark:bg-[#252524]/85 shadow-[inset_0_1px_2px_rgba(25,25,24,0.05)]">
+              {/* 源语言选择 Popover */}
+              <Popover open={sourceMenuOpen} onOpenChange={setSourceMenuOpen}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className={`h-7 px-3 justify-center rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-all duration-200 whitespace-nowrap shrink-0 bg-white dark:bg-[#1B1B1A] text-notion-ink dark:text-[#ECECEB] shadow-[0_2px_8px_-2px_rgba(25,25,24,0.14)] ${sourceMenuOpen ? 'ring-1 ring-notion-300 dark:ring-[#353533]' : ''}`}
+                    title="选择源语言"
+                  >
+                    <Languages size={13} className="shrink-0" />
+                    <span>{sourceLabel}</span>
+                    {sourceDetectedHint && (
+                      <span className="text-[11px] font-normal text-notion-muted">
+                        {sourceDetectedHint}
+                      </span>
+                    )}
+                    <ChevronDown size={12} className="text-notion-faint" />
+                  </button>
+                </PopoverTrigger>
               <PopoverContent align="start" className="w-[260px] p-2">
                 <div className="px-2 py-1 text-[10.5px] font-medium text-notion-muted">常用源语言</div>
                 <div className="flex flex-wrap gap-1 px-1 pb-2">
@@ -1032,12 +1035,12 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
                 type="button"
                 onClick={handleSwap}
                 disabled={targetLang === AUTO_TARGET}
-                className={`h-7 w-7 rounded-full border inline-flex items-center justify-center shrink-0 transition-all duration-200 ${targetLang === AUTO_TARGET
-                  ? 'border-dashed border-[#D4D4D0] dark:border-[#3A3A38] text-notion-faint cursor-default'
-                  : 'bg-white dark:bg-[#1B1B1A] border-notion-300 dark:border-[#2E2E2C] text-notion-muted hover:text-notion-ink dark:hover:text-[#ECECEB] hover:rotate-180'
+                className={`h-7 w-7 rounded-full inline-flex items-center justify-center shrink-0 transition-all duration-200 ${targetLang === AUTO_TARGET
+                  ? 'text-notion-faint cursor-default opacity-50'
+                  : 'text-notion-muted hover:text-notion-ink dark:hover:text-[#ECECEB] hover:bg-white/70 dark:hover:bg-[#1B1B1A]/70 hover:rotate-180'
                   }`}
               >
-                <ArrowRightLeft size={12.5} />
+                <ArrowRightLeft size={13} />
               </button>
             </Tooltip>
 
@@ -1046,7 +1049,10 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  className="h-7 px-3 sm:w-[144px] justify-center rounded-full text-[12.5px] font-medium text-notion-ink dark:text-[#ECECEB] hover:bg-white dark:hover:bg-[#1B1B1A] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                  className={`h-7 px-3 justify-center rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-all duration-200 whitespace-nowrap shrink-0 ${targetMenuOpen
+                    ? 'bg-white dark:bg-[#1B1B1A] text-notion-ink dark:text-[#ECECEB] shadow-[0_2px_8px_-2px_rgba(25,25,24,0.14)]'
+                    : 'text-[#686764] dark:text-[#A1A09C] hover:text-notion-ink dark:hover:text-[#ECECEB] hover:bg-white/70 dark:hover:bg-[#1B1B1A]/70'
+                    }`}
                   title="选择目标语言"
                 >
                   <span>{targetLabel}</span>
@@ -1149,14 +1155,15 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
               </PopoverContent>
             </Popover>
 
-            {/* 竖向微分隔线 + 引擎状态切换 */}
-            <span className="hidden sm:inline-block w-px h-4 bg-notion-300 dark:bg-[#353533] mx-1 shrink-0" />
-
+            {/* 引擎状态切换（与其余标签同一颗液态药丸） */}
             <Popover open={engineMenuOpen} onOpenChange={setEngineMenuOpen}>
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  className="hidden sm:inline-flex flex-1 min-w-0 justify-center h-7 px-2.5 rounded-full text-[11.5px] font-medium text-[#686764] dark:text-[#A1A09C] hover:text-notion-ink dark:hover:text-[#ECECEB] hover:bg-white dark:hover:bg-[#1B1B1A] items-center gap-1.5 transition-colors whitespace-nowrap"
+                  className={`hidden sm:inline-flex flex-1 min-w-0 justify-center h-7 px-2.5 rounded-full text-[12px] font-semibold items-center gap-1.5 transition-all duration-200 whitespace-nowrap ${engineMenuOpen
+                    ? 'bg-white dark:bg-[#1B1B1A] text-notion-ink dark:text-[#ECECEB] shadow-[0_2px_8px_-2px_rgba(25,25,24,0.14)]'
+                    : 'text-[#686764] dark:text-[#A1A09C] hover:text-notion-ink dark:hover:text-[#ECECEB] hover:bg-white/70 dark:hover:bg-[#1B1B1A]/70'
+                    }`}
                   title={engineSummary}
                 >
                   <span
@@ -1221,6 +1228,7 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
                 </button>
               </PopoverContent>
             </Popover>
+            </div>
           </div>
 
           {/* 右上角极简辅助操作（朗读设置 + 轻量历史弹层），桌面端绝对居中定位，移动端走正常文档流避免与语言胶囊重叠 */}

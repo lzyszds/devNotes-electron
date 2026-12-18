@@ -581,6 +581,16 @@ export const DS_COMPONENTS: DsComponent[] = [
     firstChoice: 'liquid 液态粘滞',
   },
   {
+    key: 'liquid-tab-pill',
+    name: 'LiquidTabPill',
+    group: 'tactile',
+    importPath: '@/components/ui  ·  LiquidTabPill',
+    summary: '圆角胶囊轨道 + 浮起白色药丸滑块：带图标标签切换，切换时滑块先横向拉伸再回弹。代理页视图 Tab、翻译页语言栏同款。',
+    variants: ['带图标', '带 hint 小字'],
+    source: 'src/components/ui/LiquidTabPill.tsx',
+    firstChoice: '带图标',
+  },
+  {
     key: 'toolbar-search',
     name: 'ToolbarSearch',
     group: 'tactile',

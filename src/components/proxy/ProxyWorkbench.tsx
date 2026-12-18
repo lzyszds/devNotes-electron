@@ -41,7 +41,7 @@ import {
   useProxyStore,
   type NodeLatency,
 } from "./useProxyStore";
-import LiquidTabPill from "./motion/LiquidTabPill";
+import { LiquidTabPill } from "@/components/ui";
 import MorphButton, { type MorphState } from "./motion/MorphButton";
 import { StatusShimmerPill } from "@/components/ui";
 import {

@@ -1,0 +1,59 @@
+/*
+ * 液态 Tab 药丸样式（已从 .proxy-v2 作用域解出，挂在 @/components/ui 的 LiquidTabPill 上）。
+ *
+ * 轨道是半透明墨色药丸，滑块是浮起的白色药丸；--px-spring 在 tactile.css 的 :root 里。
+ */
+.px-liq {
+  position: relative;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cf-ink) 5.5%, transparent);
+}
+.px-liq-pill {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  border-radius: 999px;
+  background: var(--cf-sheet);
+  box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--cf-ink) 14%, transparent);
+  pointer-events: none;
+  transition:
+    transform 0.44s var(--px-spring),
+    width 0.44s var(--px-spring);
+}
+.px-liq button {
+  position: relative;
+  z-index: 1;
+  min-height: 26px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cf-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: color 0.2s;
+}
+.px-liq button.is-on {
+  color: var(--cf-ink);
+}
+/* 药丸里带两行小字（组名 + 已选节点）时：按钮更高、滑块上下边距跟着让 */
+.px-liq.has-hint button {
+  padding-top: 4px;
+  padding-bottom: 3px;
+}
+.px-liq.has-hint .px-liq-pill {
+  top: 3px;
+  bottom: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .px-liq-pill {
+    transition-duration: 0.001ms !important;
+  }
+}

@@ -89,6 +89,14 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     description: "查看当前版本号并检查 GitHub Release Blockmap 差量更新",
     keywords: "版本 关于 更新 blockmap github release",
   },
+  {
+    id: "app-update-changelog",
+    section: "general",
+    sectionLabel: "通用与保存",
+    label: "更新日志",
+    description: "按版本查看新增、优化与修复，以及新版本带来了什么",
+    keywords: "更新日志 更新记录 版本说明 新功能 改动 changelog whats new release notes",
+  },
 
   // 快捷键
   {

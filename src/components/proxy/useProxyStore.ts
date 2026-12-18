@@ -36,6 +36,7 @@ const EMPTY_STATE: ProxyRuntimeState = {
   tunActive: false,
   mitmActive: false,
   localPort: 7891,
+  autoStart: false,
 }
 
 const EMPTY_CONFIG: ProxyConfigSummary = {

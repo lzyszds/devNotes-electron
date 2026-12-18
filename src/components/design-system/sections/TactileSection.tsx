@@ -9,7 +9,7 @@
  * 不接主进程，也不会因为展示页被打开就去测速。
  */
 import { useEffect, useState } from 'react'
-import { AlignLeft, Bold, Code, Globe, Italic, Link2, Sparkles, Waypoints } from 'lucide-react'
+import { Activity, AlignLeft, BarChart3, Bold, Code, FileText, Globe, Italic, Link2, Sparkles, Waypoints } from 'lucide-react'
 import appLogo from '@/assets/logo.png'
 import {
   AnimatedBreadcrumb,
@@ -33,6 +33,7 @@ import {
   InlineEdit,
   IntentHoverCard,
   LatencyChip,
+  LiquidTabPill,
   MorphSubmitButton,
   OdometerStepper,
   PasteField,
@@ -64,6 +65,7 @@ const ITEMS = {
   shimmer: byKey('status-shimmer-pill'),
   power: byKey('tactile-switch'),
   seg: byKey('spring-segmented'),
+  liquidTab: byKey('liquid-tab-pill'),
   search: byKey('toolbar-search'),
   paste: byKey('paste-field'),
   latency: byKey('latency-chip'),
@@ -132,6 +134,7 @@ export default function TactileSection() {
       <PowerDemo item={ITEMS.power} />
       <FloatingDockDemo item={ITEMS.floatingDock} />
       <SegmentedDemo item={ITEMS.seg} />
+      <LiquidTabDemo item={ITEMS.liquidTab} />
       <ExpandablePanelDemo item={ITEMS.expandablePanel} />
       <ShimmerDemo item={ITEMS.shimmer} />
       <SearchDemo item={ITEMS.search} />
@@ -981,6 +984,47 @@ function FloatingPasswordInputDemo({ item }: { item: DsComponent }) {
             />
           </div>
         </DsRow>
+      )}
+    />
+  )
+}
+
+/** 液态药丸 Tab：切换时滑块先横向拉伸再回弹；带图标与两行 hint 两种用法 */
+function LiquidTabDemo({ item }: { item: DsComponent }) {
+  const [view, setView] = useState<'overview' | 'policies' | 'activity' | 'rules'>('policies')
+  const [withHint, setWithHint] = useState<'hk' | 'sg' | 'jp'>('sg')
+  return (
+    <DsItem
+      item={item}
+      stacked
+      body={() => (
+        <div className="flex w-full flex-col gap-4">
+          <DsRow label="带图标（代理页同款）" className="w-full">
+            <LiquidTabPill
+              ariaLabel="液态药丸演示"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: 'overview', label: '概览', icon: BarChart3 },
+                { value: 'policies', label: '策略组', icon: Waypoints },
+                { value: 'activity', label: '活动连接', icon: Activity },
+                { value: 'rules', label: '规则', icon: FileText },
+              ]}
+            />
+          </DsRow>
+          <DsRow label="带 hint 小字（翻译语言栏同款：主文案 + 副文案）" className="w-full">
+            <LiquidTabPill
+              ariaLabel="带 hint 液态药丸演示"
+              value={withHint}
+              onChange={setWithHint}
+              options={[
+                { value: 'hk', label: '香港', hint: '12 ms' },
+                { value: 'sg', label: '新加坡', hint: '28 ms' },
+                { value: 'jp', label: '日本', hint: '45 ms' },
+              ]}
+            />
+          </DsRow>
+        </div>
       )}
     />
   )

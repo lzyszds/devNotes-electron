@@ -75,6 +75,16 @@ export default function SettingsView() {
     void run(() => getProxyWorkbench().setLocalPort(next), `本地端口已改为 ${next}`)
   }
 
+  const toggleAutoStart = async (enabled: boolean) => {
+    try {
+      await getProxyWorkbench().setAutoStart(enabled)
+      // 状态由主进程推回来，这里只负责提示；是否在下次启动生效说清楚，避免用户以为立刻切换
+      showToast(enabled ? '下次登录时将自动开启代理' : '已关闭登录时自动开启代理')
+    } catch (error) {
+      showErrorToast(error)
+    }
+  }
+
   const saveDns = async (patch: Partial<DnsConfig>) => {
     if (!profile) return
     try {
@@ -149,6 +159,18 @@ export default function SettingsView() {
             保存
           </Button>
         </form>
+      </ToolCard>
+
+      <ToolCard fill={false}>
+        <ToolCardHeader title="启动行为" meta="登录或启动 devNotes 时自动拉起代理" />
+        <div className="p-4">
+          <Switch
+            checked={runtime.autoStart}
+            onChange={(enabled) => void toggleAutoStart(enabled)}
+            label="登录时自动开启代理"
+            description="开启后，devNotes 随系统启动时会自动拉起内核并接管系统代理；不依赖于上次退出时代理是否开着"
+          />
+        </div>
       </ToolCard>
 
       {profile && (

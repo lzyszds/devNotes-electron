@@ -364,48 +364,6 @@
   pointer-events: none;
 }
 
-/* ================= 液态 Tab 药丸（橡皮筋拉伸） ================= */
-.proxy-v2 .px-liq {
-  position: relative;
-  display: inline-flex;
-  padding: 3px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--cf-ink) 5.5%, transparent);
-}
-.proxy-v2 .px-liq-pill {
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 3px;
-  border-radius: 999px;
-  background: var(--cf-sheet);
-  box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--cf-ink) 14%, transparent);
-  pointer-events: none;
-  transition:
-    transform 0.44s var(--px-spring),
-    width 0.44s var(--px-spring);
-}
-.proxy-v2 .px-liq button {
-  position: relative;
-  z-index: 1;
-  min-height: 26px;
-  padding: 0 12px;
-  border: 0;
-  background: none;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--cf-muted);
-  cursor: pointer;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  transition: color 0.2s;
-}
-.proxy-v2 .px-liq button.is-on {
-  color: var(--cf-ink);
-}
-
 /* ================= 弹簧筛选芯片（对勾展开） ================= */
 .proxy-v2 .px-chip {
   height: 27px;
@@ -754,7 +712,6 @@
   .proxy-v2 .px-search-clr,
   .proxy-v2 .px-morph,
   .proxy-v2 .px-morph-ly,
-  .proxy-v2 .px-liq-pill,
   .proxy-v2 .px-chip,
   .proxy-v2 .px-chip-ck,
   .proxy-v2 .px-row,
@@ -782,12 +739,3 @@
   }
 }
 
-/* 药丸里带两行小字（组名 + 已选节点）时：按钮更高、滑块上下边距跟着让 */
-.proxy-v2 .px-liq.has-hint button {
-  padding-top: 4px;
-  padding-bottom: 3px;
-}
-.proxy-v2 .px-liq.has-hint .px-liq-pill {
-  top: 3px;
-  bottom: 3px;
-}

@@ -399,6 +399,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   proxyStop: () => ipcRenderer.invoke('proxy:stop'),
   proxyRestart: () => ipcRenderer.invoke('proxy:restart'),
   proxySetRouteMode: (mode: string) => ipcRenderer.invoke('proxy:set-route-mode', mode),
+  proxySetAutoStart: (enabled: boolean) => ipcRenderer.invoke('proxy:set-auto-start', enabled),
   proxyAddNodes: (links: string) => ipcRenderer.invoke('proxy:add-nodes', links),
   proxyRemoveNode: (id: string) => ipcRenderer.invoke('proxy:remove-node', id),
   proxyAddSubscription: (input: unknown) => ipcRenderer.invoke('proxy:add-subscription', input),
@@ -875,6 +876,7 @@ declare global {
       proxyStop: () => Promise<unknown>
       proxyRestart: () => Promise<unknown>
       proxySetRouteMode: (mode: string) => Promise<unknown>
+      proxySetAutoStart: (enabled: boolean) => Promise<unknown>
       proxyAddNodes: (links: string) => Promise<unknown>
       proxyRemoveNode: (id: string) => Promise<unknown>
       proxyAddSubscription: (input: unknown) => Promise<unknown>

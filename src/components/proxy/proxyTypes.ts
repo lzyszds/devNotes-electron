@@ -202,6 +202,8 @@ export interface ProxyRuntimeState {
   tunActive: boolean
   mitmActive: boolean
   localPort: number
+  /** 登录时自动开启代理（持久化开关，启动时据此拉起核心） */
+  autoStart: boolean
   /** 当前活动节点 id（节点选择组的选中项） */
   activeNodeId?: string
   /** 最近一次错误（单行摘要） */

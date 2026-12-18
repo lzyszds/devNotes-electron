@@ -5,7 +5,7 @@
  * 两边对照才能看出流量到底有没有出去。浏览器预览没有这条通道时按钮给提示。
  */
 import { useState } from 'react'
-import { Activity, ArrowDown, ArrowUp, Globe, Radar, Shield, Timer, Wifi } from 'lucide-react'
+import { Activity, ArrowDown, ArrowUp, Globe, Power, Radar, Shield, Timer, Wifi } from 'lucide-react'
 import { Button, StatTile, Switch, ToolCard, ToolCardHeader } from '@/components/ui'
 import { useToast } from '@/components/ui/Toast'
 import { cn } from '@/lib/utils'
@@ -112,6 +112,19 @@ export default function OverviewView() {
       on: online && runtime.mitmActive,
       disabled: runtime.busy || !online,
       onChange: (on) => void toggle(() => getProxyWorkbench().setMitmEnabled(on), on ? '抓包已开启' : '抓包已关闭'),
+    },
+    {
+      key: 'auto-start',
+      icon: Power,
+      title: '登录自动开启',
+      hint: runtime.autoStart ? '下次登录系统时自动拉起代理' : '登录系统时不自动开启代理',
+      on: runtime.autoStart,
+      disabled: false,
+      onChange: (on) =>
+        void toggle(
+          () => getProxyWorkbench().setAutoStart(on),
+          on ? '下次登录时将自动开启代理' : '已关闭登录时自动开启代理',
+        ),
     },
   ]
 

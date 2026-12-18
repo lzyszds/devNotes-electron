@@ -241,6 +241,7 @@ let runtime: ProxyRuntimeState = {
   tunActive: false,
   mitmActive: true,
   localPort: 7891,
+  autoStart: false,
   activeNodeId: 'jp-01',
 }
 
@@ -530,6 +531,11 @@ export function createMockProxyWorkbench(): ProxyWorkbenchApi {
       mitmStatus = { ...mitmStatus, enabled }
       emit({ type: 'state', state: { ...runtime } })
       return { ...mitmStatus }
+    },
+    async setAutoStart(enabled) {
+      runtime = { ...runtime, autoStart: enabled }
+      emit({ type: 'state', state: { ...runtime } })
+      return { ...runtime }
     },
     async getMitmStatus() {
       return { ...mitmStatus }

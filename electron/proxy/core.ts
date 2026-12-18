@@ -23,6 +23,7 @@ import { buildConfigFor, resolveChain } from './configBuilder'
 import {
   activeProfile,
   getActiveNodeTag,
+  getAutoStart,
   getLocalPort,
   getRouteMode,
   GROUP,
@@ -1083,6 +1084,7 @@ export async function getRuntimeState(store: Store): Promise<ProxyRuntimeState> 
     tunActive: running && (tunProvider ? tunProvider() : Boolean(tunActive || profile?.tun?.enabled)),
     mitmActive: mitmProvider ? mitmProvider() : mitmActive,
     localPort: getLocalPort(store),
+    autoStart: getAutoStart(store),
     ...(activeNodeId ? { activeNodeId } : {}),
     ...(lastError ? { error: lastError } : {}),
     log: logTail(),
@@ -1107,6 +1109,7 @@ export function getRuntimeStateSync(store: Store): ProxyRuntimeState {
     tunActive: running && (tunProvider ? tunProvider() : Boolean(tunActive || profile?.tun?.enabled)),
     mitmActive: mitmProvider ? mitmProvider() : mitmActive,
     localPort: getLocalPort(store),
+    autoStart: getAutoStart(store),
     ...(storedNode ? { activeNodeId: storedNode.id } : {}),
     ...(lastError ? { error: lastError } : {}),
   }

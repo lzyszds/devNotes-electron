@@ -523,6 +523,10 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
   ipcMain.handle('proxy:restart', wrap(() => core.restartProxy(store)))
   ipcMain.handle('proxy:set-route-mode', wrap((mode: ProxyRouteMode) => core.updateRouteMode(store, mode)))
   ipcMain.handle('proxy:set-local-port', wrap((port: number) => core.updateLocalPort(store, Number(port))))
+  ipcMain.handle('proxy:set-auto-start', wrap((enabled: boolean) => {
+    storeApi.persistAutoStart(store, Boolean(enabled))
+    return core.getRuntimeState(store)
+  }))
   ipcMain.handle('proxy:set-tun-enabled', wrap(async (enabled: boolean) => {
     // TUN 需要 setuid 的二进制路径；先确保核心就绪再提权
     const binary = await core.ensureCore()
@@ -970,6 +974,27 @@ export function initializeProxySystem(): void {
   // 两个实例同时开着时，系统代理可能指向对方。所有改了「会重载内核」的设置都以 get-state
   // 收尾，在这里补一次归属检查，工作台和托盘展示的「是否接管系统流量」就不会骗人
   core.refreshSystemProxyOwnership().catch(() => undefined)
+}
+
+/**
+ * 登录时自动开启代理：应用就绪后在后台拉起核心，不阻塞窗口与托盘创建。
+ *
+ * 只认持久化开关，不看「上次退出时代理是否在跑」—— 用户关机前手动停掉（例如切到其他客户端）
+ * 是常见操作，但下次登录仍希望本应用按开关自己拉起。启动失败只记日志、不抛，
+ * core 自己会在退出时还原系统代理，不会把系统代理留在死端口。
+ */
+export function autoStartProxyIfEnabled(store: Store): void {
+  if (!storeApi.getAutoStart(store) || core.isProxyRunning()) return
+  void (async () => {
+    try {
+      // 与 proxy:start / 托盘启动保持一致：MITM 挂好、直连模式切回规则后再拉核心
+      await startMitmWithProfileIfEnabled(store)
+      if (storeApi.getRouteMode(store) === 'direct') await core.updateRouteMode(store, 'rule')
+      await core.startProxy(store)
+    } catch (error) {
+      console.error(`[proxy] 登录自动开启失败：${describe(error)}`)
+    }
+  })()
 }
 
 export type { ProxyNode, MitmConfig }

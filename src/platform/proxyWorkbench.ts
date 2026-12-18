@@ -38,6 +38,8 @@ export interface ProxyWorkbenchApi {
   stop(): Promise<ProxyRuntimeState>
   restart(): Promise<ProxyRuntimeState>
   setRouteMode(mode: ProxyRouteMode): Promise<ProxyRuntimeState>
+  /** 登录时自动开启代理：只写持久化开关，立即生效靠下次启动 */
+  setAutoStart(enabled: boolean): Promise<ProxyRuntimeState>
   /** 粘贴的分享链接 / Clash YAML / Surge 配置 / base64 订阅文本，主进程自动探测格式 */
   addNodes(links: string): Promise<ProxyConfigSummary>
   removeNode(id: string): Promise<ProxyConfigSummary>
@@ -80,6 +82,7 @@ const METHOD_LABELS: Record<BridgeMethod, string> = {
   stop: 'proxyStop',
   restart: 'proxyRestart',
   setRouteMode: 'proxySetRouteMode',
+  setAutoStart: 'proxySetAutoStart',
   addNodes: 'proxyAddNodes',
   removeNode: 'proxyRemoveNode',
   addSubscription: 'proxyAddSubscription',

@@ -878,6 +878,7 @@ function buildRuntimeState(data: PersistedMobileProxy, status: MobileProxyStatus
     tunActive: Boolean(status.running),
     mitmActive: false,
     localPort: data.localPort,
+    autoStart: false,
     activeNodeId,
     error: status.error || undefined,
   }
@@ -1315,6 +1316,11 @@ export function createMobileProxyWorkbench(): ProxyWorkbenchApi {
     },
 
     async setTunEnabled() {
+      return api.getState()
+    },
+
+    async setAutoStart() {
+      // Android 系统不允许普通应用给自己挂开机自启，这里只回显当前状态
       return api.getState()
     },
 

@@ -170,6 +170,7 @@ async function readProxySection() {
     running: state.running,
     routeMode: state.routeMode,
     localPort: state.localPort,
+    autoStart: state.autoStart,
     systemProxy: state.systemProxy,
     tunActive: state.tunActive,
     lastError: state.error,

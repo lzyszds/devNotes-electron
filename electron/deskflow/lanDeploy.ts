@@ -2,12 +2,13 @@
  * 子机局域网一键部署服务（主机预缓存安装包 + 本地 HTTP 分发 + 开机自启脚本）。
  *
  * 解决两个痛点：
- * 1. 子机无需访问 GitHub 或配置代理：主机先利用本机网络/镜像下载好便携包/DMG 缓存到
+ * 1. 子机无需访问 GitHub 或配置代理：主机先利用本机网络/镜像下载好 MSI/DMG 缓存到
  *    userData/deskflow-core/dist/，子机通过千兆局域网秒速拉取；
- * 2. 开机自动接管键鼠：
- *    - Windows 侧直接拉取官方自带运行库的 portable.zip（绕开 MSI 的 VC++ 运行库/防火墙 CA 1603 失败），
- *      解压到 C:\ProgramData\Deskflow\runtime，并通过 wscript 静默包装注册高权限登录自动启动任务
- *      （Session 0 下普通应用无法 OpenInputDesktop，因此采用交互会话高权限任务，支持桌面与提权 UAC 窗口）；
+ * 2. 开机自动接管键鼠（含登录输密码界面）：
+ *    - Windows 侧拉取官方 MSI，用 `msiexec /a` 纯文件解包绕开 MSI Custom Action 的 1603 失败，
+ *      提取包含 deskflow-daemon.exe 与 deskflow-core.exe 的完整运行时到 C:\ProgramData\Deskflow\runtime，
+ *      注册 LocalSystem 系统服务（Deskflow），并预写入 systemprofile 下的 `[daemon]` 启动指令：
+ *      开机未进桌面（Winlogon 锁屏/密码界面）、桌面会话及 UAC 提权弹窗均可直接接管键鼠；
  *    - macOS 侧安装到 /Applications/Deskflow.app，写入 /Library/Deskflow/Deskflow.conf，
  *      注册同时覆盖 LoginWindow 与 Aqua 的 LaunchAgent（注：FileVault 冷开机预启动界面除外）。
  */
@@ -46,12 +47,12 @@ export const DEPLOY_TARGETS: Record<
   'win-x64': {
     label: 'Windows (x64)',
     os: 'windows',
-    asset: `deskflow-${DESKFLOW_VERSION}-win-x64-portable.zip`,
+    asset: `deskflow-${DESKFLOW_VERSION}-win-x64.msi`,
   },
   'win-arm64': {
     label: 'Windows (ARM64)',
     os: 'windows',
-    asset: `deskflow-${DESKFLOW_VERSION}-win-arm64-portable.zip`,
+    asset: `deskflow-${DESKFLOW_VERSION}-win-arm64.msi`,
   },
   'macos-arm64': {
     label: 'macOS (Apple Silicon)',
@@ -313,9 +314,9 @@ export interface DeployScriptParams {
 
 /**
  * 生成 Windows 子机 PowerShell 一键安装脚本：
- * 1. 纯局域网从主机下载已缓存的 portable.zip（自带 MSVC 运行库），解压到 C:\ProgramData\Deskflow\runtime；
- * 2. 写入系统级 C:\ProgramData\Deskflow\Deskflow.conf 与无黑窗 run-client.vbs 启动包装；
- * 3. 注册当前用户的高权限登录触发计划任务（Interactive + Highest），登录后自动静默运行并可操作提权 UAC 窗口。
+ * 1. 纯局域网从主机下载已缓存的官方 MSI，通过 `msiexec /a` 管理解包提取完整运行时（含 deskflow-daemon.exe，绕开 MSI 安装器 1603）；
+ * 2. 写入系统级客户端配置 C:\ProgramData\Deskflow\Deskflow.conf 与 SYSTEM 账户的 daemon 配置（[daemon] command / elevate=true）；
+ * 3. 注册开机自启的 Deskflow 系统服务（LocalSystem + 失败自动重启），在进入桌面前（Winlogon 密码/锁屏界面）与 UAC 弹窗中均可直接控制。
  */
 export function buildWindowsInstallScript(params: DeployScriptParams): string {
   const pkgUrl = `http://${params.serverIp}:${params.deployPort}/pkg/${params.target}`
@@ -350,63 +351,68 @@ export function buildWindowsInstallScript(params: DeployScriptParams): string {
   return [
     '$ErrorActionPreference = "Stop"',
     '$ProgressPreference = "SilentlyContinue"',
-    'Write-Host "[devNotes] 开始从局域网主机部署 Deskflow 子机（便携免安装 + 高权限登录自启）..." -ForegroundColor Cyan',
+    'Write-Host "[devNotes] 开始从局域网主机部署 Deskflow 子机（系统服务模式 · 支持登录输密码界面）..." -ForegroundColor Cyan',
     '',
-    '# 校验管理员权限：写入 ProgramData、配置防火墙及注册高权限计划任务必须提权',
+    '# 校验管理员权限：写入 ProgramData、配置防火墙及注册 Windows 系统服务必须提权',
     '$isAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)',
     'if (-not $isAdmin) {',
     '  Write-Error "请使用【以管理员身份运行】的 PowerShell 执行此命令。"; exit 1',
     '}',
     '',
-    '# 部署前清理旧任务、进程与可能残留的原版 Deskflow 系统服务，释放 DLL 文件锁',
-    '$taskName = "devNotes-Deskflow-Client"',
-    'Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue',
-    'Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue',
-    'Stop-Process -Name "deskflow-core", "deskflow" -Force -ErrorAction SilentlyContinue',
-    'Stop-Service -Name "Deskflow" -Force -ErrorAction SilentlyContinue',
-    'Set-Service -Name "Deskflow" -StartupType Disabled -ErrorAction SilentlyContinue',
-    'Start-Sleep -Milliseconds 500',
+    '# 部署前清理旧版计划任务、已有 Deskflow 服务与残留进程，释放 DLL 文件锁',
+    '$legacyTaskName = "devNotes-Deskflow-Client"',
+    '$svcName = "Deskflow"',
+    'Stop-ScheduledTask -TaskName $legacyTaskName -ErrorAction SilentlyContinue',
+    'Unregister-ScheduledTask -TaskName $legacyTaskName -Confirm:$false -ErrorAction SilentlyContinue',
+    'Stop-Service -Name $svcName -Force -ErrorAction SilentlyContinue',
+    'Stop-Process -Name "deskflow-daemon", "deskflow-core", "deskflow" -Force -ErrorAction SilentlyContinue',
+    'Start-Sleep -Milliseconds 600',
     '',
     `$pkgUrl = "${pkgUrl}"`,
-    '$zipPath = Join-Path $env:TEMP "devnotes-deskflow.zip"',
-    'Write-Host "[1/4] 正在从局域网拉取便携安装包：$pkgUrl"',
-    'Invoke-WebRequest -Uri $pkgUrl -OutFile $zipPath -UseBasicParsing',
+    '$msiPath = Join-Path $env:TEMP "devnotes-deskflow.msi"',
+    'Write-Host "[1/4] 正在从局域网拉取官方 MSI 安装包：$pkgUrl"',
+    'Invoke-WebRequest -Uri $pkgUrl -OutFile $msiPath -UseBasicParsing',
     '',
-    'Write-Host "[2/4] 正在解压并部署 Deskflow 核心（自带运行库）..."',
+    'Write-Host "[2/4] 正在解包提取 Deskflow 核心与系统守护进程（msiexec /a，不触发 1603）..."',
     '$confDir = "C:\\ProgramData\\Deskflow"',
     '$runtimeDir = Join-Path $confDir "runtime"',
     '$tmpExtract = Join-Path $env:TEMP ("devnotes-deskflow-ext-" + [guid]::NewGuid().ToString("N"))',
     'New-Item -ItemType Directory -Path $tmpExtract -Force | Out-Null',
     'try {',
-    '  Expand-Archive -Path $zipPath -DestinationPath $tmpExtract -Force',
+    '  $extractProc = Start-Process -FilePath "msiexec.exe" -ArgumentList "/a `"$msiPath`" /qn TARGETDIR=`"$tmpExtract`"" -Wait -PassThru -NoNewWindow',
+    '  if ($extractProc.ExitCode -ne 0) {',
+    '    Write-Error "MSI 解包失败（退出码 $($extractProc.ExitCode)），请检查主机缓存包是否完整"; exit 1',
+    '  }',
+    '  $daemonFound = Get-ChildItem -Path $tmpExtract -Filter "deskflow-daemon.exe" -Recurse -File | Select-Object -First 1',
     '  $coreFound = Get-ChildItem -Path $tmpExtract -Filter "deskflow-core.exe" -Recurse -File | Select-Object -First 1',
-    '  if (-not $coreFound) {',
-    '    Write-Error "压缩包中未找到 deskflow-core.exe，请检查主机缓存包是否完整"; exit 1',
+    '  if (-not $daemonFound -or -not $coreFound) {',
+    '    Write-Error "MSI 包中未找到 deskflow-daemon.exe 或 deskflow-core.exe，请先在主机重新缓存 Windows 安装包"; exit 1',
     '  }',
     '  if (Test-Path $runtimeDir) {',
     '    Remove-Item $runtimeDir -Recurse -Force',
     '  }',
     '  New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null',
     '  Copy-Item -Path (Join-Path $coreFound.DirectoryName "*") -Destination $runtimeDir -Recurse -Force',
-    '  # 移除便携包自带的空白 settings/Deskflow.conf，防止干扰 --settings 参数',
+    '  # 移除可能存在的便携 settings/Deskflow.conf，保证 daemon 统一读取系统级配置',
     '  $portableSettings = Join-Path $runtimeDir "settings\\Deskflow.conf"',
     '  if (Test-Path $portableSettings) {',
     '    Remove-Item $portableSettings -Force -ErrorAction SilentlyContinue',
     '  }',
     '} finally {',
-    '  Remove-Item $zipPath -Force -ErrorAction SilentlyContinue',
+    '  Remove-Item $msiPath -Force -ErrorAction SilentlyContinue',
     '  Remove-Item $tmpExtract -Recurse -Force -ErrorAction SilentlyContinue',
     '}',
     '$coreExe = Join-Path $runtimeDir "deskflow-core.exe"',
-    'if (-not (Test-Path $coreExe)) {',
-    '  Write-Error "未找到 deskflow-core.exe，请检查部署目录：$runtimeDir"; exit 1',
+    '$daemonExe = Join-Path $runtimeDir "deskflow-daemon.exe"',
+    'if (-not (Test-Path $coreExe) -or -not (Test-Path $daemonExe)) {',
+    '  Write-Error "部署目录缺少核心可执行文件：$runtimeDir"; exit 1',
     '}',
     'try {',
     '  Remove-NetFirewallRule -DisplayName "devNotes-Deskflow-Client" -ErrorAction SilentlyContinue',
     '  New-NetFirewallRule -DisplayName "devNotes-Deskflow-Client" -Direction Inbound -Program $coreExe -Action Allow -Profile Any -ErrorAction Stop | Out-Null',
     '} catch {}',
     '',
-    'Write-Host "[3/4] 写入系统级配置与静默启动包装（C:\\ProgramData\\Deskflow\\Deskflow.conf）..."',
+    'Write-Host "[3/4] 写入系统级客户端配置与 Daemon 开机配置..."',
     `$clientName = "${fixedName}"`,
     'if ([string]::IsNullOrWhiteSpace($clientName)) { $clientName = ($env:COMPUTERNAME -replace "[^a-zA-Z0-9._-]", "-") }',
     'New-Item -ItemType Directory -Path $confDir -Force | Out-Null',
@@ -415,28 +421,37 @@ export function buildWindowsInstallScript(params: DeployScriptParams): string {
     '$iniContent = $iniTemplate.Replace("__CLIENT_NAME__", $clientName)',
     '[System.IO.File]::WriteAllText($confPath, $iniContent, (New-Object System.Text.UTF8Encoding($false)))',
     '',
-    '# deskflow-core.exe 是控制台子系统程序，通过 wscript.exe 以隐藏窗口（0）且等待退出（True）拉起，兼顾无黑窗与任务重启',
-    '$vbsPath = Join-Path $confDir "run-client.vbs"',
-    '$vbsTemplate = @\'',
-    'Set sh = CreateObject("WScript.Shell")',
-    'sh.Run """__CORE_EXE__"" client --new-instance --settings ""__CONF_PATH__""", 0, True',
-    '\'@',
-    '$vbsContent = $vbsTemplate.Replace("__CORE_EXE__", $coreExe).Replace("__CONF_PATH__", $confPath)',
-    '[System.IO.File]::WriteAllText($vbsPath, $vbsContent, (New-Object System.Text.UTF8Encoding($false)))',
+    '# 写入 LocalSystem 账户的 Deskflow.conf，让 deskflow-daemon 开机即自动拉起客户端（含 Winlogon 锁屏/密码界面）',
+    '$sysConfDir = "C:\\Windows\\System32\\config\\systemprofile\\AppData\\Roaming\\Deskflow"',
+    'New-Item -ItemType Directory -Path $sysConfDir -Force | Out-Null',
+    '$sysConfPath = Join-Path $sysConfDir "Deskflow.conf"',
+    '$coreExePosix = $coreExe.Replace("\\", "/")',
+    '$confPathPosix = $confPath.Replace("\\", "/")',
+    '$daemonIni = "[daemon]`r`ncommand=`"$coreExePosix`" client --settings $confPathPosix`r`nelevate=true`r`n"',
+    '[System.IO.File]::WriteAllText($sysConfPath, $daemonIni, (New-Object System.Text.UTF8Encoding($false)))',
     '',
-    'Write-Host "[4/4] 注册高权限交互式登录自启任务（静默后台运行）..."',
-    '$currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name',
-    '$action = New-ScheduledTaskAction -Execute "wscript.exe" -Argument "//B //Nologo `"$vbsPath`"" -WorkingDirectory $runtimeDir',
-    '$trigger = New-ScheduledTaskTrigger -AtLogOn -User $currentUser',
-    '$principal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interactive -RunLevel Highest',
-    '$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit (New-TimeSpan -Days 3650)',
-    'Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null',
-    'Start-ScheduledTask -TaskName $taskName',
-    'Start-Sleep -Seconds 1',
-    'if (Get-Process -Name "deskflow-core" -ErrorAction SilentlyContinue) {',
-    `  Write-Host "部署完成！子机屏幕名：$clientName，已自动连向主机 ${params.serverIp}:${params.deskflowPort}（登录后自动静默运行）。" -ForegroundColor Green`,
+    'Write-Host "[4/4] 注册并启动 Deskflow Windows 系统服务（开机自动运行）..."',
+    '$existingSvc = Get-Service -Name $svcName -ErrorAction SilentlyContinue',
+    'if ($existingSvc) {',
+    '  & sc.exe config $svcName binPath= $daemonExe start= auto DisplayName= "Deskflow" | Out-Null',
     '} else {',
-    '  Write-Warning "计划任务已注册，但未检测到 deskflow-core 进程运行，可手动执行调试：& `"$coreExe`" client --new-instance --settings `"$confPath`""',
+    '  & sc.exe create $svcName binPath= $daemonExe start= auto DisplayName= "Deskflow" | Out-Null',
+    '}',
+    '& sc.exe description $svcName "devNotes Deskflow background daemon (enables keyboard/mouse sharing at Windows login screen and UAC prompts)" | Out-Null',
+    '& sc.exe failure $svcName reset= 86400 actions= restart/3000/restart/5000/restart/10000 | Out-Null',
+    'Start-Service -Name $svcName',
+    'Start-Sleep -Seconds 2',
+    '$svcRunning = (Get-Service -Name $svcName -ErrorAction SilentlyContinue).Status -eq "Running"',
+    '$coreRunning = [bool](Get-Process -Name "deskflow-core" -ErrorAction SilentlyContinue)',
+    'if ($svcRunning -and $coreRunning) {',
+    `  Write-Host "部署完成！子机屏幕名：$clientName，已通过系统服务连向主机 ${params.serverIp}:${params.deskflowPort}（重启后在 Windows 密码界面即可直接控制）。" -ForegroundColor Green`,
+    '} else {',
+    '  Write-Warning "服务状态：$((Get-Service -Name $svcName -ErrorAction SilentlyContinue).Status)，core 运行：$coreRunning"',
+    '  $daemonLog = "C:\\ProgramData\\Deskflow\\deskflow-daemon.log"',
+    '  if (Test-Path $daemonLog) {',
+    '    Write-Host "--- deskflow-daemon.log 最近日志 ---" -ForegroundColor Yellow',
+    '    Get-Content -Path $daemonLog -Tail 20',
+    '  }',
     '}',
     '',
   ].join('\r\n')
