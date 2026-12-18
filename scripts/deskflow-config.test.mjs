@@ -84,3 +84,17 @@ test('buildDeskflowSettingsIni deduplicates colliding aliases and omits [compute
   })
   assert.doesNotMatch(clientIni, /^\[computer_/m)
 })
+
+test('buildDeskflowSettingsIni writes [core] coreMode for the Windows daemon (1 = client, 2 = server)', () => {
+  const serverIni = mod.buildDeskflowSettingsIni(sampleConfig, {
+    serverTopologyConfPath: '/tmp/deskflow-server.conf',
+    tlsCertPath: '/tmp/deskflow.pem',
+  })
+  assert.match(serverIni, /^coreMode=2$/m)
+
+  const clientIni = mod.buildDeskflowSettingsIni({ ...sampleConfig, role: 'client' }, {
+    serverTopologyConfPath: '/tmp/deskflow-server.conf',
+    tlsCertPath: '/tmp/deskflow.pem',
+  })
+  assert.match(clientIni, /^coreMode=1$/m)
+})

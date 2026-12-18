@@ -165,12 +165,21 @@ export function buildDeskflowSettingsIni(config: DeskflowConfig, paths: Deskflow
   const remoteHost = config.remoteHost.trim()
   const bindInterface = config.bindInterface.trim()
 
+  /*
+   * coreMode：Deskflow 1.27.0 的 Windows daemon 拉起 core 时会读客户端配置里的
+   * [core] coreMode（1 = 客户端，2 = 服务端）来决定 <mode> 参数；不写会被 daemon 判成
+   * invalid core mode 直接拒绝启动 core。`deskflow-core <mode> --settings` 本身不依赖它，
+   * 所以 macOS 上多这一行没有副作用。
+   */
+  const coreMode = config.role === 'client' ? 1 : 2
+
   const lines: string[] = [
     '[core]',
     `computerName=${hostName}`,
     `port=${port}`,
     `interface=${bindInterface}`,
     `preventSleep=${config.preventSleep ? 'true' : 'false'}`,
+    `coreMode=${coreMode}`,
     '',
     '[server]',
     'externalConfig=true',
