@@ -29,6 +29,14 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.4.2',
+    date: '2026-12-18',
+    summary: '自 v3.4.1 以来的更新',
+    entries: [
+      { tag: 'new', text: '剪贴板面板与局域网互传卡片收纳，翻译页胶囊颜色调浅' },
+    ],
+  },
+  {
     version: '3.4.1',
     date: '2026-12-18',
     summary: '自 v3.4.0 以来的更新',
