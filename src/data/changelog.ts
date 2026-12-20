@@ -29,6 +29,14 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.4.3',
+    date: '2026-12-20',
+    summary: '自 v3.4.2 以来的更新',
+    entries: [
+      { tag: 'fix', text: '修复 macOS 系统代理备份与关闭还原逻辑' },
+    ],
+  },
+  {
     version: '3.4.2',
     date: '2026-12-18',
     summary: '自 v3.4.1 以来的更新',
