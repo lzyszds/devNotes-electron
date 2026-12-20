@@ -644,29 +644,29 @@ export async function refreshSystemProxyOwnership(): Promise<boolean> {
 /**
  * 还原系统代理。比对的是「当前用户设置里是不是指向我们自己」——端口可能被改过、
  * 也可能被 MITM override 改过，两种都要认，否则核心崩了用户就断网。
+ *
+ * 之前这里还额外查了 `proxy-system-proxy:mitm-system` 和旧版废弃键 `proxy-client-route-mode`，
+ * 这两个键在新版里都不存在，导致 activelyOwned 恒为 false、关闭代理永远直接提前返回。
+ * 现在只要系统代理不是由另一个实例接管，且有备份或当前端口属于本实例，就正常还原。
  */
 async function restoreSystemProxy(): Promise<void> {
   const store = activeStore
   if (!store) return
   // DNS 先还原：它和系统代理是独立的两套开关，这里一并收回
   await syncSystemDns(store, false)
+  if (activeStoreHeldByOther) return
   const current = await getSystemProxySafe(store)
-  if (!current) return
+  const hasBackup = Boolean(store.get('system-proxy-state'))
   const ours = [getLocalPort(store), systemProxyOverride?.(store)?.port].filter((port): port is number => Boolean(port))
-  if (current.host !== '127.0.0.1' || !ours.includes(current.port)) return
-  // 端口对得上也不一定是自己写的（默认端口/连开两个开发实例会撞）：确认是本实例接管的才还原
-  try {
-    const own = new Store()
-    const activelyOwned =
-      own.get('proxy-system-proxy:mitm-system') === true ||
-      own.get('proxy-client-route-mode') === 'rule' ||
-      own.get('proxy-client-route-mode') === 'global' ||
-      own.get('proxy-client-route-mode') === 'direct'
-    if (!activelyOwned) return
-  } catch {
-    return
-  }
-  await setSystemProxy(store, { ...current, enabled: false }).catch(() => undefined)
+  const pointsToUs = Boolean(current && current.host === '127.0.0.1' && ours.includes(current.port))
+  if (!hasBackup && !pointsToUs) return
+  const targetPort = (pointsToUs && current?.port) || desiredSystemProxyPort(store)
+  await setSystemProxy(store, {
+    ...(current ?? {}),
+    enabled: false,
+    host: '127.0.0.1',
+    port: targetPort,
+  }).catch(() => undefined)
 }
 
 /* ---------------- 进程控制 ---------------- */

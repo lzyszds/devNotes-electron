@@ -80,13 +80,27 @@ function macProxyEnabled(output: string): boolean {
   return /Enabled:\s*Yes/i.test(output)
 }
 
+function parseMacEndpoint(output: string): { host: string; port: number } | null {
+  const host = output.match(/Server:\s*(\S+)/i)?.[1]
+  const port = parsePort(output.match(/Port:\s*(\S+)/i)?.[1] ?? '')
+  if (!host || !port) return null
+  return { host, port }
+}
+
+function isSameLocalProxy(output: string, host: string, port: number): boolean {
+  if (!macProxyEnabled(output)) return false
+  const endpoint = parseMacEndpoint(output)
+  return Boolean(endpoint && endpoint.host === host && endpoint.port === port)
+}
+
 async function macActiveServices(): Promise<string[]> {
   const services = await macServices()
   const active: string[] = []
   for (const service of services) {
     try {
       const info = await run('/usr/sbin/networksetup', ['-getinfo', service])
-      if (/IP address:\s*(?!在使用 DHCP 时|若使用 DHCP)/i.test(info) || /IP address:\s*\d+\.\d+\.\d+\.\d+/i.test(info)) {
+      // 只认真正拿到 IPv4 地址的网卡；之前负向先行断言后面没有约束字符，会把空值也误算进去
+      if (/IP address:\s*\d+\.\d+\.\d+\.\d+/i.test(info)) {
         active.push(service)
       }
     } catch {
@@ -97,27 +111,69 @@ async function macActiveServices(): Promise<string[]> {
 }
 
 /*
- * 读状态必须覆盖所有活动服务。之前只读第一个启用的服务（通常是有 IP 的 Ethernet），
- * 实际出网走 Wi-Fi 时，Wi-Fi 上那个已经漂到别的端口的代理完全看不见：
- * 调用方以为系统代理还指着自己，切端口时就不会去改 Wi-Fi，浏览器继续走死端口。
- * 这里把每个启用服务都读出来，只要有一个跟第一个不一致就按「未启用」上报，
- * 让调用方走一遍 setSystemProxy 把它们统一纠正。
+ * 读状态必须覆盖所有活动服务的 web / secure / socks 三项。
+ * 之前只读 web 且跳过未启用的服务，导致「Ethernet 的 HTTP 关着、HTTPS/SOCKS 开着、
+ * Wi-Fi 的 HTTP 开着」这种半残状态被误判成已正确启用，ensureSystemProxy 直接早退不纠正。
+ *
+ * 现在只有所有活动服务都一致处于「HTTP/HTTPS 开启且指向同一 host:port、SOCKS 关闭」时，
+ * 才上报 enabled: true；只要有一项不一致就上报 enabled: false，同时尽量带回检测到的
+ * host:port，方便关闭路径判断它是不是指向本机代理。
  */
 async function getMacStatus(): Promise<SystemProxyConfig> {
   const services = await macActiveServices()
-  const states: Array<{ host: string; port: number }> = []
+  if (!services.length) return { ...DEFAULT_CONFIG, enabled: false }
+  let candidate: { host: string; port: number } | null = null
+  let allHttpUniform = true
+  let anyEnabled = false
+
   for (const service of services) {
-    const output = await macProxy(service, 'web')
-    if (!macProxyEnabled(output)) continue
-    states.push({
-      host: output.match(/Server:\s*(\S+)/i)?.[1] ?? DEFAULT_CONFIG.host,
-      port: parsePort(output.match(/Port:\s*(\S+)/i)?.[1] ?? '') ?? DEFAULT_CONFIG.port,
-    })
+    const [webOut, secureOut, socksOut] = await Promise.all([
+      macProxy(service, 'web'),
+      macProxy(service, 'secure'),
+      macProxy(service, 'socks'),
+    ])
+    const webOn = macProxyEnabled(webOut)
+    const secureOn = macProxyEnabled(secureOut)
+    const socksOn = macProxyEnabled(socksOut)
+    const webEp = webOn ? parseMacEndpoint(webOut) : null
+    const secureEp = secureOn ? parseMacEndpoint(secureOut) : null
+    const socksEp = socksOn ? parseMacEndpoint(socksOut) : null
+
+    if (webOn || secureOn || socksOn) {
+      anyEnabled = true
+      candidate = candidate ?? webEp ?? secureEp ?? socksEp
+    }
+
+    if (!webOn || !secureOn || socksOn || !webEp || !secureEp) {
+      allHttpUniform = false
+      continue
+    }
+    if (webEp.host !== secureEp.host || webEp.port !== secureEp.port) {
+      allHttpUniform = false
+      continue
+    }
+    if (candidate && (webEp.host !== candidate.host || webEp.port !== candidate.port)) {
+      allHttpUniform = false
+    }
   }
-  if (!states.length) return { ...DEFAULT_CONFIG, enabled: false }
-  const [first] = states
-  const uniform = states.every((state) => state.host === first.host && state.port === first.port)
-  return { ...DEFAULT_CONFIG, enabled: uniform, host: first.host, port: first.port, protocol: 'http' }
+
+  if (!anyEnabled || !candidate) return { ...DEFAULT_CONFIG, enabled: false }
+  return {
+    ...DEFAULT_CONFIG,
+    enabled: allHttpUniform,
+    host: candidate.host,
+    port: candidate.port,
+    protocol: 'http',
+  }
+}
+
+function sanitizeMacBackupOutput(output: string, host: string, port: number): string {
+  // 如果开代理时该项已经指着我们自己的 host:port（常见于上次异常退出残留），
+  // 按「原为关闭」记录，绝不能把死端口存成用户原始设置，否则关闭时会重新开回去。
+  if (isSameLocalProxy(output, host, port)) {
+    return 'Enabled: No\nServer: \nPort: 0\nAuthenticated Proxy Enabled: 0'
+  }
+  return output
 }
 
 async function setMacProxy(store: Store, config: SystemProxyConfig): Promise<void> {
@@ -134,10 +190,15 @@ async function setMacProxy(store: Store, config: SystemProxyConfig): Promise<voi
     if (!(saved?.platform === 'darwin' && saved.mac)) {
       const existing: MacProxyBackup = { services: {} }
       for (const service of services) {
+        const [web, secure, socks] = await Promise.all([
+          macProxy(service, 'web'),
+          macProxy(service, 'secure'),
+          macProxy(service, 'socks'),
+        ])
         existing.services[service] = {
-          web: await macProxy(service, 'web'),
-          secure: await macProxy(service, 'secure'),
-          socks: await macProxy(service, 'socks'),
+          web: sanitizeMacBackupOutput(web, config.host, config.port),
+          secure: sanitizeMacBackupOutput(secure, config.host, config.port),
+          socks: sanitizeMacBackupOutput(socks, config.host, config.port),
         }
       }
       store.set(STORE_KEY, { platform: process.platform, mac: existing } satisfies ProxyBackup)
@@ -164,18 +225,35 @@ async function setMacProxy(store: Store, config: SystemProxyConfig): Promise<voi
   }
 
   const backup = store.get(STORE_KEY) as ProxyBackup | undefined
+  const restoredServices = new Set<string>()
   if (backup?.platform === 'darwin' && backup.mac) {
     for (const [service, values] of Object.entries(backup.mac.services)) {
-      await restoreMacProxy(service, 'web', values.web)
-      await restoreMacProxy(service, 'secure', values.secure)
-      await restoreMacProxy(service, 'socks', values.socks)
+      restoredServices.add(service)
+      await restoreMacProxy(service, 'web', sanitizeMacBackupOutput(values.web, config.host, config.port))
+      await restoreMacProxy(service, 'secure', sanitizeMacBackupOutput(values.secure, config.host, config.port))
+      await restoreMacProxy(service, 'socks', sanitizeMacBackupOutput(values.socks, config.host, config.port))
     }
     store.delete(STORE_KEY)
-  } else {
-    for (const service of services) {
-      await run('/usr/sbin/networksetup', ['-setwebproxystate', service, 'off'])
-      await run('/usr/sbin/networksetup', ['-setsecurewebproxystate', service, 'off'])
-      await run('/usr/sbin/networksetup', ['-setsocksfirewallproxystate', service, 'off'])
+  }
+
+  // 兜底：对于备份里没有覆盖到的活动服务（例如开代理期间新插了网线/切了 Wi-Fi，
+  // 或备份已丢失），把仍指向本机目标端口的协议一并关掉，避免留下死端口。
+  for (const service of services) {
+    if (restoredServices.has(service)) continue
+    const [web, secure, socks] = await Promise.all([
+      macProxy(service, 'web'),
+      macProxy(service, 'secure'),
+      macProxy(service, 'socks'),
+    ])
+    const noBackup = !(backup?.platform === 'darwin' && backup.mac)
+    if (noBackup || isSameLocalProxy(web, config.host, config.port)) {
+      await run('/usr/sbin/networksetup', ['-setwebproxystate', service, 'off']).catch(() => undefined)
+    }
+    if (noBackup || isSameLocalProxy(secure, config.host, config.port)) {
+      await run('/usr/sbin/networksetup', ['-setsecurewebproxystate', service, 'off']).catch(() => undefined)
+    }
+    if (noBackup || isSameLocalProxy(socks, config.host, config.port)) {
+      await run('/usr/sbin/networksetup', ['-setsocksfirewallproxystate', service, 'off']).catch(() => undefined)
     }
   }
 }
