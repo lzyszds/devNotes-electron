@@ -19,8 +19,9 @@ import {
   type TranslateProvider,
 } from "./translateConfig";
 import { translateWithLibreTranslate, translateWithOpenAI } from "./translateProviders";
+import { translateWithTencent, translateWithVolcengine } from "./translateCloud";
 
-export type TranslationAPI = "gtx" | "mymemory" | "openai" | "libretranslate";
+export type TranslationAPI = "gtx" | "mymemory" | "openai" | "libretranslate" | "tencent" | "volcengine";
 
 export const LANG_CODE_MAP: Record<string, string> = {
   zh: "zh-CN",
@@ -451,13 +452,29 @@ async function translateBatchWithProvider(
       const outcome =
         provider === "openai"
           ? await translateWithOpenAI(t, sourceLang, targetLang, config.openai, signal)
-          : await translateWithLibreTranslate(
-              t,
-              sourceLang,
-              targetLang,
-              config.libretranslate,
-              signal
-            );
+          : provider === "tencent"
+            ? await translateWithTencent(
+                t,
+                sourceLang,
+                targetLang,
+                config.tencent ?? { secretId: "", secretKey: "" },
+                signal
+              )
+            : provider === "volcengine"
+              ? await translateWithVolcengine(
+                  t,
+                  sourceLang,
+                  targetLang,
+                  config.volcengine ?? { accessKeyId: "", secretAccessKey: "" },
+                  signal
+                )
+              : await translateWithLibreTranslate(
+                  t,
+                  sourceLang,
+                  targetLang,
+                  config.libretranslate,
+                  signal
+                );
 
       if (!outcome.ok || !outcome.text) {
         failed++;

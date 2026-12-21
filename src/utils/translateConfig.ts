@@ -2,8 +2,9 @@
 
 import { peekLegacyLocalJson, purgeLegacyLocalKeys } from "../store/migrateLocalKey";
 import { platform } from "../platform";
+import { aiChannelLabel, getCachedAiChannel, isAiChannelConfigured } from "./aiChannel";
 
-export type TranslateProvider = "openai" | "libretranslate";
+export type TranslateProvider = "openai" | "libretranslate" | "tencent" | "volcengine";
 
 export interface OpenAICompatibleConfig {
   /** 含版本段的 Base URL，如 https://api.siliconflow.cn/v1 */
@@ -118,28 +119,51 @@ export interface LibreTranslateConfig {
   apiKey: string;
 }
 
+export interface TencentTranslateConfig {
+  secretId: string;
+  secretKey: string;
+  region?: string;
+}
+
+export interface VolcengineTranslateConfig {
+  accessKeyId: string;
+  secretAccessKey: string;
+}
+
 export interface TranslateApiConfig {
   provider: TranslateProvider;
+  /** 开启后，OpenAI 兼容翻译直接复用「设置 → AI 渠道」的 Base URL / Key / 模型 */
+  useAiChannel?: boolean;
+  /** 失败时自动按国内/海外网络互补顺序切换备用引擎（默认开启） */
+  autoFallback?: boolean;
   openai: OpenAICompatibleConfig;
   libretranslate: LibreTranslateConfig;
+  tencent?: TencentTranslateConfig;
+  volcengine?: VolcengineTranslateConfig;
 }
 
 export const TRANSLATE_CONFIG_STORAGE_KEY = "translate-api-config";
 
 export const DEFAULT_TRANSLATE_CONFIG: TranslateApiConfig = {
   provider: "openai",
+  useAiChannel: false,
+  autoFallback: true,
   openai: { baseUrl: "", apiKey: "", model: "" },
   libretranslate: { baseUrl: "", apiKey: "" },
+  tencent: { secretId: "", secretKey: "", region: "ap-guangzhou" },
+  volcengine: { accessKeyId: "", secretAccessKey: "" },
 };
 
 const PROVIDER_LABELS: Record<TranslateProvider, string> = {
   openai: "OpenAI 兼容",
   libretranslate: "LibreTranslate",
+  tencent: "腾讯云 TMT",
+  volcengine: "火山翻译",
 };
 
 /** 引擎下拉里属于「自定义接口」的取值 */
 export function isProvider(api: string): api is TranslateProvider {
-  return api === "openai" || api === "libretranslate";
+  return api === "openai" || api === "libretranslate" || api === "tencent" || api === "volcengine";
 }
 
 export function providerLabel(provider: TranslateProvider): string {
@@ -157,20 +181,82 @@ export function mergeTranslateConfig(
 
   return {
     provider,
+    useAiChannel: partial?.useAiChannel === true,
+    // 默认开启容灾，避免国内/海外网络切换时频繁报错中断翻译
+    autoFallback: partial?.autoFallback !== false,
     openai: { ...DEFAULT_TRANSLATE_CONFIG.openai, ...(partial?.openai || {}) },
     libretranslate: {
       ...DEFAULT_TRANSLATE_CONFIG.libretranslate,
       ...(partial?.libretranslate || {}),
     },
+    tencent: {
+      ...DEFAULT_TRANSLATE_CONFIG.tencent!,
+      ...(partial?.tencent || {}),
+    },
+    volcengine: {
+      ...DEFAULT_TRANSLATE_CONFIG.volcengine!,
+      ...(partial?.volcengine || {}),
+    },
   };
+}
+
+/**
+ * 解析当前实际生效的 OpenAI 兼容翻译配置：
+ * 若开启了「复用 AI 渠道」，则直接读取全局 AI 渠道的 Base URL / Key / 模型，
+ * 同时保留翻译场景专属的 disableThinking / thinkingParam 设置。
+ */
+export function resolveEffectiveOpenAI(
+  config: TranslateApiConfig | null | undefined
+): OpenAICompatibleConfig {
+  const own = config?.openai ?? DEFAULT_TRANSLATE_CONFIG.openai;
+  if (!config?.useAiChannel) return own;
+  const ai = getCachedAiChannel();
+  return {
+    ...own,
+    baseUrl: ai.baseUrl,
+    apiKey: ai.apiKey,
+    model: ai.model,
+  };
+}
+
+/**
+ * 生成失败时的备用引擎链：
+ * - gtx（海外代理快、免 Key）与 mymemory（国内通常可直连、免 Key）互补；
+ * - 若用户已配好 OpenAI 兼容或 AI 渠道，也会纳入兜底。
+ */
+export function buildFallbackChain(
+  primary: "gtx" | "mymemory" | "openai" | "libretranslate" | "tencent" | "volcengine",
+  config: TranslateApiConfig | null | undefined
+): Array<"gtx" | "mymemory" | "openai" | "libretranslate" | "tencent" | "volcengine"> {
+  if (config?.autoFallback === false) return [];
+  const base = config ?? DEFAULT_TRANSLATE_CONFIG;
+  const hasTencent = isProviderConfigured({ ...base, provider: "tencent" });
+  const hasVolc = isProviderConfigured({ ...base, provider: "volcengine" });
+  const hasOpenAI = isProviderConfigured({ ...base, provider: "openai" });
+
+  // 优先级：国内直连官方云（毫秒级） > 免 Key 互补引擎（GTX / MyMemory） > 已配置的 LLM
+  const candidates: Array<"gtx" | "mymemory" | "openai" | "libretranslate" | "tencent" | "volcengine"> = [];
+  if (hasTencent) candidates.push("tencent");
+  if (hasVolc) candidates.push("volcengine");
+  candidates.push("gtx", "mymemory");
+  if (hasOpenAI) candidates.push("openai");
+
+  return candidates.filter((item, idx) => item !== primary && candidates.indexOf(item) === idx);
 }
 
 /** 当前选中的接口是否已填写必填项 */
 export function isProviderConfigured(config: TranslateApiConfig | null | undefined): boolean {
   if (!config) return false;
   if (config.provider === "openai") {
+    if (config.useAiChannel) return isAiChannelConfigured(getCachedAiChannel());
     const { baseUrl, apiKey, model } = config.openai;
     return !!(baseUrl.trim() && apiKey.trim() && model.trim());
+  }
+  if (config.provider === "tencent") {
+    return !!(config.tencent?.secretId?.trim() && config.tencent?.secretKey?.trim());
+  }
+  if (config.provider === "volcengine") {
+    return !!(config.volcengine?.accessKeyId?.trim() && config.volcengine?.secretAccessKey?.trim());
   }
   return !!config.libretranslate.baseUrl.trim();
 }
@@ -189,8 +275,20 @@ function hostOf(url: string): string {
 export function describeProvider(config: TranslateApiConfig | null | undefined): string {
   if (!config) return "";
   if (config.provider === "openai") {
+    if (config.useAiChannel) {
+      const ai = getCachedAiChannel();
+      const label = aiChannelLabel(ai, ai.activeChannel || "");
+      return `复用 AI 渠道 · ${label}${ai.model ? ` · ${ai.model}` : ""}`;
+    }
     const model = config.openai.model.trim() || "未填模型";
     return `OpenAI 兼容 · ${model}`;
+  }
+  if (config.provider === "tencent") {
+    const region = config.tencent?.region?.trim() || "ap-guangzhou";
+    return `腾讯云 TMT · ${region}`;
+  }
+  if (config.provider === "volcengine") {
+    return "火山翻译 · 国内直连";
   }
   return `LibreTranslate · ${hostOf(config.libretranslate.baseUrl)}`;
 }
@@ -268,6 +366,8 @@ export async function saveTranslateConfig(
   const normalized = mergeTranslateConfig(config);
   const next: TranslateApiConfig = {
     provider: normalized.provider,
+    useAiChannel: normalized.useAiChannel === true,
+    autoFallback: normalized.autoFallback !== false,
     openai: {
       baseUrl: normalized.openai.baseUrl.trim(),
       apiKey: normalized.openai.apiKey.trim(),
@@ -275,10 +375,22 @@ export async function saveTranslateConfig(
       disableThinking: normalized.openai.disableThinking === true,
       // 没选就落回默认写法，免得存成 undefined 后读取端还要判空
       thinkingParam: normalized.openai.thinkingParam ?? "enable_thinking",
+      // 保留各服务商预设与独立 Key/Model，防止保存后切换渠道时配置丢失
+      ...(normalized.openai.activePreset ? { activePreset: normalized.openai.activePreset } : {}),
+      ...(normalized.openai.presets ? { presets: normalized.openai.presets } : {}),
     },
     libretranslate: {
       baseUrl: normalized.libretranslate.baseUrl.trim(),
       apiKey: normalized.libretranslate.apiKey.trim(),
+    },
+    tencent: {
+      secretId: (normalized.tencent?.secretId || "").trim(),
+      secretKey: (normalized.tencent?.secretKey || "").trim(),
+      region: (normalized.tencent?.region || "ap-guangzhou").trim() || "ap-guangzhou",
+    },
+    volcengine: {
+      accessKeyId: (normalized.volcengine?.accessKeyId || "").trim(),
+      secretAccessKey: (normalized.volcengine?.secretAccessKey || "").trim(),
     },
   };
 

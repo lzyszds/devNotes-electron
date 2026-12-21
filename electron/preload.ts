@@ -107,11 +107,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   clipboardList: (): Promise<
     { id: string; text: string; at: number; truncated?: boolean }[]
   > => ipcRenderer.invoke('clipboard-list'),
+  clipboardUpdate: (id: string, text: string) => ipcRenderer.invoke('clipboard-update', id, text),
   clipboardRemove: (id: string) => ipcRenderer.invoke('clipboard-remove', id),
   clipboardClear: () => ipcRenderer.invoke('clipboard-clear'),
   clipboardRestore: (text: string) => ipcRenderer.invoke('clipboard-restore', text),
   clipboardCopyImage: (imageDataUrl: string): Promise<boolean> =>
     ipcRenderer.invoke('clipboard-copy-image', imageDataUrl),
+  clipboardCopyFile: (filePath: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('clipboard-copy-file', filePath),
 
   /* 选中即粘贴到当前聚焦的外部应用（需要辅助功能授权） */
   clipboardPasteAvailable: (): Promise<boolean> =>
@@ -417,7 +420,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   proxyDeleteProfile: (id: string) => ipcRenderer.invoke('proxy:delete-profile', id),
   proxySelectNode: (groupTag: string, nodeTag: string) => ipcRenderer.invoke('proxy:select-node', groupTag, nodeTag),
   proxyTestLatency: (target: string) => ipcRenderer.invoke('proxy:test-latency', target),
-  proxyTestLatencyAll: () => ipcRenderer.invoke('proxy:test-latency-all'),
+  proxyTestLatencyAll: (targets?: string[], runId?: string) => ipcRenderer.invoke('proxy:test-latency-all', targets, runId),
+  proxyCancelLatencyTest: (runId?: string) => ipcRenderer.invoke('proxy:cancel-latency-test', runId),
   proxyCloseAllConnections: () => ipcRenderer.invoke('proxy:close-all-connections'),
   proxyTestRule: (input: unknown) => ipcRenderer.invoke('proxy:test-rule', input),
   proxySetLocalPort: (port: number) => ipcRenderer.invoke('proxy:set-local-port', port),

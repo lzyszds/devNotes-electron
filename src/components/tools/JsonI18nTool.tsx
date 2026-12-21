@@ -102,6 +102,8 @@ const API_LABELS: Record<TranslationAPI, string> = {
   mymemory: "MyMemory",
   openai: "OpenAI",
   libretranslate: "LibreTranslate",
+  tencent: "腾讯云",
+  volcengine: "火山翻译",
 };
 
 const ToolbarDivider = () => <div className={UI.divider} />;

@@ -478,17 +478,26 @@ export function createMockProxyWorkbench(): ProxyWorkbenchApi {
       const tag = typeof target === 'string' ? target : target.nodeTag ?? ''
       const base = INITIAL_LATENCY[tag] ?? 95
       const ms = Math.max(18, Math.round(base + (Math.random() - 0.5) * 18))
-      return { ok: true, ms }
+      return { ok: true, ms, kind: runtime.running ? 'real' : 'tcp' }
     },
-    async testLatencyAll() {
-      await delay(360)
+    async testLatencyAll(targets?: string[], runId?: string) {
+      const allowedSet = Array.isArray(targets) && targets.length > 0
+        ? new Set(targets.map((item) => (item.startsWith('node-') ? item : `node-${item}`)))
+        : null
+      const list = allowedSet ? config.nodes.filter((n) => allowedSet.has(`node-${n.id}`)) : config.nodes
       const results: Record<string, LatencyResult> = {}
-      for (const node of config.nodes) {
+      for (const node of list) {
         const tag = `node-${node.id}`
         const base = INITIAL_LATENCY[tag] ?? 110
-        results[tag] = { ok: true, ms: Math.max(18, Math.round(base + (Math.random() - 0.5) * 20)) }
+        const res: LatencyResult = { ok: true, ms: Math.max(18, Math.round(base + (Math.random() - 0.5) * 20)), kind: runtime.running ? 'real' : 'tcp' }
+        results[tag] = res
+        if (runId) emit({ type: 'latency', runId, tag, result: res })
       }
+      await delay(120)
       return results
+    },
+    async cancelLatencyTest() {
+      return false
     },
     async closeAllConnections() {
       await delay(180)

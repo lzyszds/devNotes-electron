@@ -145,6 +145,8 @@ export function buildServerTopologyConf(config: DeskflowConfig): string {
 export interface DeskflowIniPaths {
   serverTopologyConfPath: string
   tlsCertPath: string
+  /** 使用 devNotes 自建局域网剪贴板同步时置为 true，关闭 deskflow-core 原生剪贴板避免冲突 */
+  disableNativeClipboard?: boolean
 }
 
 /**
@@ -184,7 +186,7 @@ export function buildDeskflowSettingsIni(config: DeskflowConfig, paths: Deskflow
     '[server]',
     'externalConfig=true',
     `externalConfigFile=${normalizeIniPath(paths.serverTopologyConfPath)}`,
-    `enableClipboard=${config.enableClipboard ? 'true' : 'false'}`,
+    `enableClipboard=${config.enableClipboard && !paths.disableNativeClipboard ? 'true' : 'false'}`,
     `clipboardSize=${Math.max(256, Math.round(config.clipboardSizeKb))}`,
     `relativeMouseMoves=${config.relativeMouseMoves ? 'true' : 'false'}`,
     `enableSwitchDelay=${config.enableSwitchDelay ? 'true' : 'false'}`,

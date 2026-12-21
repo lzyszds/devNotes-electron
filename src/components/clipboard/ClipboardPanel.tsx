@@ -12,6 +12,7 @@ import {
   Eye,
   File,
   Paperclip,
+  Pencil,
   QrCode,
   Search,
   Send,
@@ -146,6 +147,13 @@ export default function ClipboardPanel() {
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; entry: ClipboardEntry } | null>(null)
   /** 图片高清预览 URL（dnclip://image/<imageId> 或旧格式 imageDataUrl） */
   const [previewImgSrc, setPreviewImgSrc] = useState<string | null>(null)
+  /** 图片缩略图 hover 放大预览浮层 */
+  const [hoverImg, setHoverImg] = useState<{ src: string; left: number; top: number } | null>(null)
+  const hoverImgTimerRef = useRef<number | null>(null)
+  /** 文字条目编辑弹窗 */
+  const [editingEntry, setEditingEntry] = useState<{ id: string; text: string } | null>(null)
+  const [editingSaving, setEditingSaving] = useState(false)
+  const editTextareaRef = useRef<HTMLTextAreaElement>(null)
 
   /* ---------------- 局域网互传状态 ---------------- */
   const [lanStatus, setLanStatus] = useState<LanStatus>({ running: false, url: null })
@@ -182,6 +190,7 @@ export default function ClipboardPanel() {
       if (lanSentTimerRef.current !== null) window.clearTimeout(lanSentTimerRef.current)
       if (urlCopyTimerRef.current !== null) window.clearTimeout(urlCopyTimerRef.current)
       if (feedCopyTimerRef.current !== null) window.clearTimeout(feedCopyTimerRef.current)
+      if (hoverImgTimerRef.current !== null) window.clearTimeout(hoverImgTimerRef.current)
     },
     [],
   )
@@ -497,12 +506,23 @@ export default function ClipboardPanel() {
       } else {
         await api?.clipboardCopyImage?.(entry.imageDataUrl ?? '')
       }
+      flashBanner('已复制到剪贴板')
     } else if (entry.type === 'file') {
-      await copyText(entry.filePath ?? '')
+      if (api?.clipboardCopyFile) {
+        const res = await api.clipboardCopyFile(entry.filePath ?? '')
+        if (!res?.ok) {
+          flashBanner(res?.error || '文件复制失败', 'err')
+          return
+        }
+        flashBanner('已复制文件到剪贴板')
+      } else {
+        await copyText(entry.filePath ?? '')
+        flashBanner('已复制文件路径')
+      }
     } else {
       await copyText(entry.text ?? '')
+      flashBanner('已复制到剪贴板')
     }
-    flashBanner('已复制到剪贴板')
   }
 
   /** 一键将单条剪贴板内容（文字/图片/文件）发送到局域网互传 */
@@ -534,6 +554,72 @@ export default function ClipboardPanel() {
     const src = entry.imageId ? `dnclip://image/${entry.imageId}` : entry.imageDataUrl
     if (src) setPreviewImgSrc(src)
   }
+
+  const clearHoverImg = useCallback(() => {
+    if (hoverImgTimerRef.current !== null) {
+      window.clearTimeout(hoverImgTimerRef.current)
+      hoverImgTimerRef.current = null
+    }
+    setHoverImg(null)
+  }, [])
+
+  const scheduleHoverImg = (entry: ClipboardEntry, el: HTMLImageElement) => {
+    if (entry.type !== 'image') return
+    const src = entry.imageId ? `dnclip://image/${entry.imageId}` : entry.imageDataUrl
+    if (!src) return
+    if (hoverImgTimerRef.current !== null) window.clearTimeout(hoverImgTimerRef.current)
+    const rect = el.getBoundingClientRect()
+    const popW = 280
+    const popH = 220
+    const gap = 10
+    const left =
+      rect.right + gap + popW <= window.innerWidth - 8
+        ? rect.right + gap
+        : Math.max(8, rect.left - gap - popW)
+    const top = Math.max(8, Math.min(rect.top - 12, window.innerHeight - popH - 8))
+    hoverImgTimerRef.current = window.setTimeout(() => {
+      hoverImgTimerRef.current = null
+      setHoverImg({ src, left, top })
+    }, 120)
+  }
+
+  const openTextEditor = (entry: ClipboardEntry, e?: React.MouseEvent) => {
+    e?.stopPropagation()
+    if (entry.type !== 'text') return
+    clearHoverImg()
+    setEditingEntry({ id: entry.id, text: entry.text ?? '' })
+  }
+
+  const saveEditedText = async (alsoCopy = false) => {
+    if (!editingEntry || editingSaving) return
+    setEditingSaving(true)
+    try {
+      const next = await api?.clipboardUpdate?.(editingEntry.id, editingEntry.text)
+      if (next) setEntries(next)
+      if (alsoCopy) {
+        await copyText(editingEntry.text)
+        flashBanner('已保存并复制到剪贴板')
+      } else {
+        flashBanner('已保存修改')
+      }
+      setEditingEntry(null)
+    } catch {
+      flashBanner('保存失败，请重试', 'err')
+    } finally {
+      setEditingSaving(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!editingEntry) return
+    const raf = window.requestAnimationFrame(() => {
+      const el = editTextareaRef.current
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+    })
+    return () => window.cancelAnimationFrame(raf)
+  }, [editingEntry])
 
   const openEntryContextMenu = (e: React.MouseEvent, entry: ClipboardEntry) => {
     e.preventDefault()
@@ -682,7 +768,10 @@ export default function ClipboardPanel() {
     }
 
     if (event.key === 'Escape') {
-      if (previewImgSrc) {
+      if (editingEntry) {
+        event.preventDefault()
+        setEditingEntry(null)
+      } else if (previewImgSrc) {
         event.preventDefault()
         setPreviewImgSrc(null)
       } else if (ctxMenu) {
@@ -697,7 +786,8 @@ export default function ClipboardPanel() {
       return
     }
 
-    // 局域网互传页或在 textarea 中输入时，不接管方向键/回车/删除
+    // 编辑弹窗打开、局域网互传页或在 textarea 中输入时，不接管方向键/回车/删除
+    if (editingEntry) return
     if (activeTab !== 'clipboard') return
     if (document.activeElement?.tagName === 'TEXTAREA') return
 
@@ -870,6 +960,7 @@ export default function ClipboardPanel() {
               onScroll={(e) => {
                 setScrollTop(e.currentTarget.scrollTop)
                 if (ctxMenu) setCtxMenu(null)
+                if (hoverImg || hoverImgTimerRef.current !== null) clearHoverImg()
               }}
               className="flex-1 min-h-0 overflow-y-auto px-3 pb-3"
             >
@@ -946,8 +1037,10 @@ export default function ClipboardPanel() {
                                   img.src = `dnclip://image/${entry.imageId}`
                                 }
                               }}
+                              onMouseEnter={(e) => scheduleHoverImg(entry, e.currentTarget)}
+                              onMouseLeave={clearHoverImg}
                               alt="图片"
-                              className="w-9 h-9 rounded-md object-cover border border-notion-300 shrink-0"
+                              className="w-9 h-9 rounded-md object-cover border border-notion-300 shrink-0 transition-transform duration-150 hover:scale-105"
                             />
                           ) : entry.type === 'file' ? (
                             <span className="w-8 h-8 rounded-md bg-notion-150 text-notion-muted flex items-center justify-center shrink-0">
@@ -960,7 +1053,18 @@ export default function ClipboardPanel() {
                             />
                           ) : null}
 
-                          <span className="truncate text-[13px] text-notion-ink">
+                          <span
+                            title={
+                              entry.type === 'text'
+                                ? (entry.text ?? '').length > 1500
+                                  ? `${(entry.text ?? '').slice(0, 1500)}…`
+                                  : entry.text ?? ''
+                                : entry.type === 'file'
+                                  ? entry.filePath ?? ''
+                                  : undefined
+                            }
+                            className="truncate text-[13px] text-notion-ink"
+                          >
                             {entry.type === 'image'
                               ? '图片'
                               : entry.type === 'file'
@@ -1000,6 +1104,17 @@ export default function ClipboardPanel() {
                             </span>
                           ) : (
                             <div className="flex items-center gap-0.5">
+                              {entry.type === 'text' && (
+                                <Tooltip content="编辑文字" placement="left">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => openTextEditor(entry, e)}
+                                    className="inline-flex items-center justify-center h-5 w-5 rounded text-notion-muted hover:text-notion-ink hover:bg-notion-150 transition-colors"
+                                  >
+                                    <Pencil size={11} />
+                                  </button>
+                                </Tooltip>
+                              )}
                               <Tooltip content="一键局域网互传" placement="left">
                                 <button
                                   type="button"
@@ -1383,7 +1498,7 @@ export default function ClipboardPanel() {
             onClick={(e) => e.stopPropagation()}
             className="fixed z-[85] w-[164px] rounded-xl border border-notion-300 bg-white/95 backdrop-blur-md p-1 shadow-[0_12px_32px_rgba(25,25,24,0.14)] animate-in fade-in-0 zoom-in-95 duration-100"
           >
-            {ctxMenu.entry.type === 'image' && (
+            {ctxMenu.entry.type === 'image' ? (
               <>
                 <button
                   type="button"
@@ -1399,7 +1514,23 @@ export default function ClipboardPanel() {
                 </button>
                 <div className="h-px bg-[#EFEFED] my-1 mx-1" />
               </>
-            )}
+            ) : ctxMenu.entry.type === 'text' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = ctxMenu.entry
+                    setCtxMenu(null)
+                    openTextEditor(target)
+                  }}
+                  className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12px] font-medium text-notion-ink hover:bg-notion-150 transition-colors"
+                >
+                  <Pencil size={13} className="text-notion-muted" />
+                  <span>编辑文字</span>
+                </button>
+                <div className="h-px bg-[#EFEFED] my-1 mx-1" />
+              </>
+            ) : null}
             <button
               type="button"
               onClick={() => {
@@ -1422,8 +1553,22 @@ export default function ClipboardPanel() {
               className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12px] text-notion-ink hover:bg-notion-150 transition-colors"
             >
               <Copy size={13} className="text-notion-muted" />
-              <span>复制到剪贴板</span>
+              <span>{ctxMenu.entry.type === 'file' ? '复制文件' : '复制到剪贴板'}</span>
             </button>
+            {ctxMenu.entry.type === 'file' && ctxMenu.entry.filePath && (
+              <button
+                type="button"
+                onClick={() => {
+                  const p = ctxMenu.entry.filePath ?? ''
+                  setCtxMenu(null)
+                  void copyText(p).then(() => flashBanner('已复制文件路径'))
+                }}
+                className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12px] text-notion-ink hover:bg-notion-150 transition-colors"
+              >
+                <File size={13} className="text-notion-muted" />
+                <span>复制文件路径</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -1436,6 +1581,103 @@ export default function ClipboardPanel() {
               <Trash2 size={13} />
               <span>删除</span>
             </button>
+          </div>,
+          document.body,
+        )}
+
+      {/* 图片封面 hover 放大悬浮窗：走 portal 避免被虚拟滚动容器裁切 */}
+      {hoverImg &&
+        !previewImgSrc &&
+        !editingEntry &&
+        createPortal(
+          <div
+            style={{ left: hoverImg.left, top: hoverImg.top }}
+            className="pointer-events-none fixed z-[88] w-[280px] max-h-[220px] rounded-xl border border-notion-300 bg-white/95 p-1.5 shadow-[0_14px_38px_rgba(25,25,24,0.18)] backdrop-blur-md animate-in fade-in-0 zoom-in-95 duration-120 flex items-center justify-center"
+          >
+            <img
+              src={hoverImg.src}
+              alt="图片放大预览"
+              className="max-w-full max-h-[206px] rounded-lg object-contain"
+            />
+          </div>,
+          document.body,
+        )}
+
+      {/* 文字编辑弹窗：Esc 关闭，⌘/Ctrl+Enter 保存 */}
+      {editingEntry &&
+        createPortal(
+          <div
+            onClick={() => setEditingEntry(null)}
+            className="fixed inset-0 z-[94] flex items-center justify-center bg-[#121211]/45 backdrop-blur-[2px] p-4 animate-in fade-in-0 duration-120"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-[460px] rounded-xl border border-notion-300 bg-white shadow-[0_20px_50px_rgba(25,25,24,0.22)] overflow-hidden animate-in zoom-in-95 duration-150"
+            >
+              <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-notion-200 bg-notion-50">
+                <div className="flex items-center gap-2">
+                  <Pencil size={13} className="text-notion-muted" />
+                  <span className="text-[12.5px] font-semibold text-notion-ink">编辑剪贴板内容</span>
+                  <span className="text-[10.5px] text-notion-faint tabular-nums">
+                    {editingEntry.text.length} 字
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingEntry(null)}
+                  aria-label="关闭编辑弹窗"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-notion-muted hover:text-notion-ink hover:bg-notion-150 transition-colors"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+              <div className="p-3">
+                <textarea
+                  ref={editTextareaRef}
+                  rows={8}
+                  value={editingEntry.text}
+                  onChange={(e) =>
+                    setEditingEntry((prev) => (prev ? { ...prev, text: e.target.value } : null))
+                  }
+                  onKeyDown={(e) => {
+                    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                      e.preventDefault()
+                      void saveEditedText(false)
+                    }
+                  }}
+                  placeholder="输入内容…"
+                  className="w-full resize-none rounded-lg border border-notion-300 bg-notion-50 px-3 py-2 text-[12.5px] leading-relaxed text-notion-ink outline-none transition-colors focus:border-notion-char focus:bg-white"
+                />
+              </div>
+              <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-notion-200 bg-notion-50">
+                <span className="text-[10.5px] text-notion-faint">⌘/Ctrl + Enter 快速保存</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingEntry(null)}
+                    className="h-7 px-2.5 rounded-md border border-notion-300 bg-white text-[11.5px] font-medium text-notion-ink hover:bg-notion-150 transition-colors"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    disabled={editingSaving}
+                    onClick={() => void saveEditedText(true)}
+                    className="h-7 px-2.5 rounded-md border border-notion-300 bg-white text-[11.5px] font-medium text-notion-ink hover:bg-notion-150 disabled:opacity-50 transition-colors"
+                  >
+                    保存并复制
+                  </button>
+                  <button
+                    type="button"
+                    disabled={editingSaving}
+                    onClick={() => void saveEditedText(false)}
+                    className="h-7 px-3 rounded-md bg-notion-char text-[11.5px] font-medium text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
+                  >
+                    保存
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>,
           document.body,
         )}

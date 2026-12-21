@@ -427,9 +427,11 @@ interface Window {
     clipboardOpen?: () => Promise<void>
     clipboardClose?: () => Promise<void>
     clipboardList?: () => Promise<ClipboardEntry[]>
+    clipboardUpdate?: (id: string, text: string) => Promise<ClipboardEntry[]>
     clipboardRemove?: (id: string) => Promise<ClipboardEntry[]>
     clipboardClear?: () => Promise<ClipboardEntry[]>
     clipboardCopyImage?: (imageDataUrl: string) => Promise<boolean>
+    clipboardCopyFile?: (filePath: string) => Promise<{ ok: boolean; error?: string }>
     /** 按条目 id 复制图片（原图在磁盘，主进程按需读） */
     clipboardCopyImageById?: (entryId: string) => Promise<boolean>
     /** 上云用的剪贴板投影：图片已脱敏成【图片】，只回轻条目 */

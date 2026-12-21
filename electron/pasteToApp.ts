@@ -11,7 +11,9 @@
  */
 
 import { app, clipboard, ClipboardItem, dialog, systemPreferences, shell } from 'electron'
-import { pathToFileURL } from 'url'
+import { execFile } from 'child_process'
+import fs from 'fs'
+import { fileURLToPath, pathToFileURL } from 'url'
 import path from 'path'
 
 /**
@@ -228,26 +230,152 @@ export async function pasteImageToFocusedApp(imageDataUrl: string): Promise<{
   }
 }
 
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+}
+
+function buildMacFilenamesPlist(filePaths: string[]): Buffer {
+  const items = filePaths.map((fp) => `<string>${escapeXml(fp)}</string>`).join('')
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><array>${items}</array></plist>`
+  return Buffer.from(xml, 'utf8')
+}
+
+/**
+ * 跨平台把本地文件对象写入系统剪贴板（而不是仅复制路径文字）。
+ * - macOS：优先写 NSFilenamesPboardType（XML plist）+ public.file-url，Finder/微信/常见应用均识别；
+ * - Windows：用 PowerShell Set-Clipboard -LiteralPath 写入 CF_HDROP，安全兼容中文与空格路径。
+ */
+export async function writeFileToClipboard(filePath: string): Promise<boolean> {
+  if (!filePath) return false
+  try {
+    if (!fs.existsSync(filePath)) return false
+  } catch {
+    return false
+  }
+
+  const resolved = path.resolve(filePath)
+
+  if (process.platform === 'darwin') {
+    try {
+      clipboard.clear()
+      clipboard.writeBuffer('NSFilenamesPboardType', buildMacFilenamesPlist([resolved]))
+      clipboard.writeBuffer('public.file-url', Buffer.from(pathToFileURL(resolved).toString(), 'utf8'))
+      return true
+    } catch {
+      try {
+        const fileUrl = pathToFileURL(resolved).toString()
+        const fileName = path.basename(resolved)
+        await clipboard.write([
+          new ClipboardItem({
+            'electron application/bookmark': { title: fileName, url: fileUrl },
+          }),
+        ])
+        return true
+      } catch (err) {
+        lastPasteError = err instanceof Error ? err.message : String(err)
+        return false
+      }
+    }
+  }
+
+  if (process.platform === 'win32') {
+    return new Promise((resolve) => {
+      // 通过环境变量传递路径，避免特殊字符/引号引发 PowerShell 命令注入
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', 'Set-Clipboard -LiteralPath $env:DEVNOTES_CLIP_FILE'],
+        {
+          env: { ...process.env, DEVNOTES_CLIP_FILE: resolved },
+          windowsHide: true,
+          timeout: 5000,
+        },
+        (error) => {
+          if (error) {
+            lastPasteError = error.message
+            resolve(false)
+            return
+          }
+          resolve(true)
+        },
+      )
+    })
+  }
+
+  return false
+}
+
+/**
+ * 同步读取系统剪贴板里的第一个本地文件路径（仅返回存在的普通文件）。
+ * - macOS：读 NSFilenamesPboardType 或 public.file-url；
+ * - Windows：读 FileNameW（UTF-16LE）。
+ */
+export function readFileFromClipboard(): string | null {
+  try {
+    const formats = clipboard.availableFormats()
+    if (process.platform === 'darwin') {
+      if (formats.includes('NSFilenamesPboardType')) {
+        const raw = clipboard.readBuffer('NSFilenamesPboardType').toString('utf8')
+        const match = raw.match(/<string>([\s\S]*?)<\/string>/)
+        if (match?.[1]) {
+          const decoded = match[1]
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/&quot;/g, '"')
+            .replace(/&apos;/g, "'")
+            .replace(/&amp;/g, '&')
+            .trim()
+          if (decoded && fs.existsSync(decoded) && fs.statSync(decoded).isFile()) {
+            return decoded
+          }
+        }
+      }
+      if (formats.includes('public.file-url')) {
+        const raw = clipboard.readBuffer('public.file-url').toString('utf8').replace(/\0/g, '').trim()
+        if (raw.startsWith('file://')) {
+          const decoded = fileURLToPath(raw)
+          if (decoded && fs.existsSync(decoded) && fs.statSync(decoded).isFile()) {
+            return decoded
+          }
+        }
+      }
+      return null
+    }
+
+    if (process.platform === 'win32') {
+      if (formats.includes('FileNameW')) {
+        const raw = clipboard.readBuffer('FileNameW').toString('utf16le').split('\0')[0]?.trim()
+        if (raw && fs.existsSync(raw) && fs.statSync(raw).isFile()) {
+          return raw
+        }
+      }
+      return null
+    }
+  } catch {
+    /* 剪贴板占用或格式异常时静默返回 null */
+  }
+  return null
+}
+
 /**
  * 把文件粘贴进当前聚焦的外部应用。
  *
- * 文件剪贴板在 macOS 上走 bookmark 类型：把绝对路径转回 file:// URL 写进
- * 剪贴板，再模拟 ⌘V。焦点处理与文本/图片一致，由调用方先收起面板。
- * 文件只是路径引用，若已移动/删除，粘贴目标会收不到。
+ * 写入本地文件对象到系统剪贴板后再模拟粘贴按键；焦点处理与文本/图片一致，由调用方先收起面板。
+ * 文件只是路径引用，若已移动/删除，写入会返回失败。
  */
 export async function pasteFileToFocusedApp(filePath: string): Promise<{
   ok: boolean
   reason?: 'no-module' | 'no-permission' | 'failed'
 }> {
   lastPasteError = null
-  if (!filePath) return { ok: false, reason: 'failed' }
-  const fileUrl = pathToFileURL(filePath).toString()
-  const fileName = path.basename(filePath)
-  await clipboard.write([
-    new ClipboardItem({
-      'electron application/bookmark': { title: fileName, url: fileUrl },
-    }),
-  ])
+  const written = await writeFileToClipboard(filePath)
+  if (!written) return { ok: false, reason: 'failed' }
 
   const paste = loadNativeModule()?.paste
   if (!paste) return { ok: false, reason: 'no-module' }
@@ -280,16 +408,7 @@ export async function writeClipboardPayload(payload: {
 }): Promise<boolean> {
   if (payload.type === 'image') return copyImageToClipboard(payload.imageDataUrl ?? '')
   if (payload.type === 'file') {
-    if (!payload.filePath) return false
-    // 与 pasteFileToFocusedApp 同款：macOS 文件剪贴板走 bookmark 类型
-    const fileUrl = pathToFileURL(payload.filePath).toString()
-    const fileName = path.basename(payload.filePath)
-    await clipboard.write([
-      new ClipboardItem({
-        'electron application/bookmark': { title: fileName, url: fileUrl },
-      }),
-    ])
-    return true
+    return writeFileToClipboard(payload.filePath ?? '')
   }
   // Electron 44 起 writeText 也是异步的，await 一下别留下竞态
   await clipboard.writeText(payload.text ?? '')

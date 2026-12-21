@@ -164,6 +164,7 @@ import {
   pasteImageToFocusedApp,
   pasteFileToFocusedApp,
   copyImageToClipboard,
+  writeFileToClipboard,
   writeClipboardPayload,
 } from './pasteToApp'
 import type { IpcMainInvokeEvent } from 'electron'
@@ -2615,6 +2616,16 @@ function setupIpc() {
     })
   )
 
+  /** 更新单条文字记录内容（剪贴板面板编辑弹窗保存） */
+  ipcMain.handle('clipboard-update', (_event, id: string, text: string) => {
+    if (typeof id !== 'string' || typeof text !== 'string') return clipboardEntries
+    const next = clipboardEntries.map((entry) =>
+      entry.id === id && entry.type === 'text' ? { ...entry, text, truncated: false } : entry
+    )
+    commitClipboardEntries(next)
+    return next
+  })
+
   /** 删单条。被删的图片条目连磁盘文件一起清，不留垃圾 */
   ipcMain.handle('clipboard-remove', (_event, id: string) => {
     const target = clipboardEntries.find((entry) => entry.id === id)
@@ -2635,6 +2646,14 @@ function setupIpc() {
   /** 图片只写回剪贴板，不模拟粘贴 —— 面板图片条目的「复制」按钮 */
   ipcMain.handle('clipboard-copy-image', (_event, imageDataUrl: string) => {
     return copyImageToClipboard(imageDataUrl)
+  })
+
+  /** 文件只写回系统剪贴板（真实文件对象，而非仅复制路径字符串） */
+  ipcMain.handle('clipboard-copy-file', async (_event, filePath: string) => {
+    if (typeof filePath !== 'string' || !filePath) return { ok: false, error: '文件路径无效' }
+    if (!fs.existsSync(filePath)) return { ok: false, error: '原文件不存在或已移动' }
+    const ok = await writeFileToClipboard(filePath)
+    return ok ? { ok: true } : { ok: false, error: lastPasteFailure() || '写入文件剪贴板失败' }
   })
 
   /**

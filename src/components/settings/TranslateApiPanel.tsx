@@ -18,15 +18,16 @@ import {
 import {
   getCachedTranslateConfig,
   loadTranslateConfig,
+  resolveEffectiveOpenAI,
   saveTranslateConfig,
   type TranslateApiConfig,
   type TranslateProvider,
 } from "../../utils/translateConfig";
+import { aiChannelLabel, getCachedAiChannel, isAiChannelConfigured } from "../../utils/aiChannel";
 import { probeProvider } from "../../utils/translateProviders";
 import {
   SegmentedControl,
   SETTING_SELECT_CLS,
-  SettingFeedback,
   SettingsHeaderSlot,
   SettingGroup,
   SettingPill,
@@ -34,6 +35,8 @@ import {
 } from "./SettingsPrimitives";
 
 const PROVIDER_OPTIONS: { value: TranslateProvider; label: string }[] = [
+  { value: "tencent", label: "腾讯云 TMT" },
+  { value: "volcengine", label: "火山翻译" },
   { value: "openai", label: "OpenAI 兼容" },
   { value: "libretranslate", label: "LibreTranslate" },
 ];
@@ -63,13 +66,6 @@ export default function TranslateApiPanel() {
     { value: "enable_thinking", label: "enable_thinking: false" },
     { value: "chat_template_kwargs", label: "chat_template_kwargs" },
   ];
-  const [testResult, setTestResult] = useState<{
-    ok: boolean;
-    message: string;
-    elapsedMs: number;
-    firstTokenMs?: number;
-    at: number;
-  } | null>(null);
 
   useEffect(() => {
     loadTranslateConfig().then((latest) => {
@@ -116,7 +112,6 @@ export default function TranslateApiPanel() {
   const handleSelectPreset = (presetId: string) => {
     setModelOptions([]);
     setFetchModelsError("");
-    setTestResult(null);
 
     const currentId = formConfig.openai.activePreset || activePresetId;
     const presets = { ...(formConfig.openai.presets || {}) };
@@ -189,47 +184,57 @@ export default function TranslateApiPanel() {
       patchOpenAI({ model: result.models[0].id });
   };
 
+  const patchTencent = (patch: Partial<NonNullable<TranslateApiConfig["tencent"]>>) =>
+    setFormConfig((prev) => ({
+      ...prev,
+      tencent: {
+        secretId: prev.tencent?.secretId ?? "",
+        secretKey: prev.tencent?.secretKey ?? "",
+        region: prev.tencent?.region ?? "ap-guangzhou",
+        ...patch,
+      },
+    }));
+
+  const patchVolc = (patch: Partial<NonNullable<TranslateApiConfig["volcengine"]>>) =>
+    setFormConfig((prev) => ({
+      ...prev,
+      volcengine: {
+        accessKeyId: prev.volcengine?.accessKeyId ?? "",
+        secretAccessKey: prev.volcengine?.secretAccessKey ?? "",
+        ...patch,
+      },
+    }));
+
   const handleTest = async () => {
     setIsTesting(true);
-    setTestResult(null);
 
-    const startedAt = Date.now();
-    const outcome = await probeProvider(
-      formConfig.provider,
+    const payload =
       formConfig.provider === "openai"
-        ? formConfig.openai
-        : formConfig.libretranslate
-    );
+        ? resolveEffectiveOpenAI(formConfig)
+        : formConfig.provider === "tencent"
+          ? (formConfig.tencent ?? { secretId: "", secretKey: "" })
+          : formConfig.provider === "volcengine"
+            ? (formConfig.volcengine ?? { accessKeyId: "", secretAccessKey: "" })
+            : formConfig.libretranslate;
 
-    setTestResult({
-      ok: outcome.ok,
-      message: outcome.ok
-        ? `连接成功，接口返回：${outcome.text}`
-        : outcome.error || "测试失败",
-      elapsedMs: outcome.elapsedMs,
-      firstTokenMs: outcome.firstTokenMs,
-      at: startedAt,
-    });
+    const outcome = await probeProvider(formConfig.provider, payload);
+
+    const fmt = (ms: number) =>
+      ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(2)} s`;
+    if (outcome.ok) {
+      const head =
+        outcome.firstTokenMs !== undefined
+          ? `首字 ${fmt(outcome.firstTokenMs)} · `
+          : "";
+      showToast(
+        `测试成功（${head}总计 ${fmt(outcome.elapsedMs)}）：${outcome.text ?? ""}`,
+        "success"
+      );
+    } else {
+      showToast(outcome.error || "测试失败", "error");
+    }
     setIsTesting(false);
   };
-
-  const fmtMs = (ms: number) =>
-    ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(2)} s`;
-
-  const testSummary = (() => {
-    if (!testResult) return null;
-    if (!testResult.ok) return { ok: false, text: testResult.message };
-    const head =
-      testResult.firstTokenMs !== undefined
-        ? `首字 ${fmtMs(testResult.firstTokenMs)}`
-        : undefined;
-    return {
-      ok: true,
-      text: [head, `总计 ${fmtMs(testResult.elapsedMs)}`]
-        .filter(Boolean)
-        .join(" · "),
-    };
-  })();
 
   const handleSave = async () => {
     await saveTranslateConfig(formConfig);
@@ -258,13 +263,67 @@ export default function TranslateApiPanel() {
             options={PROVIDER_OPTIONS}
             onChange={(provider) => {
               setFormConfig((prev) => ({ ...prev, provider }));
-              setTestResult(null);
-            }}
+                      }}
           />
         </SettingRow>
+        <SettingRow
+          settingId="translate-auto-fallback"
+          label="失败时自动切换备用引擎"
+          description="主渠道超时、断网或限流时，自动在国内/海外互补引擎（GTX / MyMemory / 已配置 AI）间容灾"
+        >
+          <Switch
+            checked={formConfig.autoFallback !== false}
+            onChange={(checked) =>
+              setFormConfig((prev) => ({ ...prev, autoFallback: checked }))
+            }
+          />
+        </SettingRow>
+        {formConfig.provider === "openai" && (
+          <SettingRow
+            settingId="translate-reuse-ai"
+            label="复用「AI 渠道」配置"
+            description={
+              isAiChannelConfigured(getCachedAiChannel())
+                ? `当前跟随：${aiChannelLabel(getCachedAiChannel(), getCachedAiChannel().activeChannel || "")} · ${getCachedAiChannel().model || "未设模型"}`
+                : "开启后无需重复填写 Key 和模型；请先在「AI 渠道」完成配置"
+            }
+          >
+            <Switch
+              checked={formConfig.useAiChannel === true}
+              onChange={(checked) => {
+                setFormConfig((prev) => ({ ...prev, useAiChannel: checked }));
+                          }}
+            />
+          </SettingRow>
+        )}
       </SettingGroup>
 
-      {formConfig.provider === "openai" ? (
+      {formConfig.provider === "openai" && formConfig.useAiChannel ? (
+        <SettingGroup title="已复用 AI 渠道">
+          {formConfig.provider === "openai" ? (
+            <SettingRow
+              label="当前连接"
+              description={getCachedAiChannel().baseUrl || "尚未在「AI 渠道」填写 Base URL"}
+            >
+              <div className="flex items-center gap-2">
+                <SettingPill>
+                  {getCachedAiChannel().model || "未设模型"}
+                </SettingPill>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isTesting || !isAiChannelConfigured(getCachedAiChannel())}
+                  onClick={() => void handleTest()}
+                >
+                  {isTesting ? <Loader2 size={13} className="animate-spin" /> : null}
+                  <span>测试连接</span>
+                </Button>
+              </div>
+            </SettingRow>
+          ) : null}
+        </SettingGroup>
+      ) : formConfig.provider === "openai" ? (
         <div className="flex flex-col lg:flex-row gap-4 items-start">
           {/* 左侧服务商预设列表（与 AI 渠道保持同一主从视觉语言） */}
           <section
@@ -511,14 +570,92 @@ export default function TranslateApiPanel() {
                 />
               </SettingRow>
             </SettingGroup>
-
-            {testSummary && (
-              <SettingFeedback tone={testSummary.ok ? "ok" : "err"}>
-                {testSummary.text}
-              </SettingFeedback>
-            )}
           </div>
         </div>
+      ) : formConfig.provider === "tencent" ? (
+        <SettingGroup title="腾讯云机器翻译（TMT）">
+          <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-line-soft">
+            <SettingRow
+              stack
+              label="SecretId"
+              description="国内直连，每月 500 万字符免费额度；在腾讯云访问管理获取"
+            >
+              <FloatingInput
+                mono
+                label="SecretId"
+                value={formConfig.tencent?.secretId ?? ""}
+                onChange={(secretId) => patchTencent({ secretId })}
+                placeholder="AKID..."
+                spellCheck={false}
+                aria-label="腾讯云 SecretId"
+              />
+            </SettingRow>
+            <SettingRow
+              stack
+              label="SecretKey"
+              description="与 SecretId 配对使用"
+            >
+              <FloatingPasswordInput
+                label="SecretKey"
+                value={formConfig.tencent?.secretKey ?? ""}
+                onChange={(secretKey) => patchTencent({ secretKey })}
+                placeholder="填入 SecretKey"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label="腾讯云 SecretKey"
+              />
+            </SettingRow>
+          </div>
+          <SettingRow
+            label="区域（Region）"
+            description="默认 ap-guangzhou，国内访问延迟最低"
+          >
+            <FloatingInput
+              mono
+              label="区域"
+              value={formConfig.tencent?.region ?? "ap-guangzhou"}
+              onChange={(region) => patchTencent({ region })}
+              placeholder="ap-guangzhou"
+              spellCheck={false}
+              aria-label="腾讯云区域"
+            />
+          </SettingRow>
+        </SettingGroup>
+      ) : formConfig.provider === "volcengine" ? (
+        <SettingGroup title="火山翻译（字节跳动）">
+          <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-line-soft">
+            <SettingRow
+              stack
+              label="AccessKey ID"
+              description="国内直连，每月 200 万字符免费额度；在火山引擎访问控制获取"
+            >
+              <FloatingInput
+                mono
+                label="AccessKey ID"
+                value={formConfig.volcengine?.accessKeyId ?? ""}
+                onChange={(accessKeyId) => patchVolc({ accessKeyId })}
+                placeholder="AKLT..."
+                spellCheck={false}
+                aria-label="火山翻译 AccessKey ID"
+              />
+            </SettingRow>
+            <SettingRow
+              stack
+              label="Secret Access Key"
+              description="与 AccessKey ID 配对使用"
+            >
+              <FloatingPasswordInput
+                label="Secret Access Key"
+                value={formConfig.volcengine?.secretAccessKey ?? ""}
+                onChange={(secretAccessKey) => patchVolc({ secretAccessKey })}
+                placeholder="填入 Secret Access Key"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label="火山翻译 Secret Access Key"
+              />
+            </SettingRow>
+          </div>
+        </SettingGroup>
       ) : (
         <>
           <SettingGroup title="LibreTranslate 服务">
@@ -556,12 +693,6 @@ export default function TranslateApiPanel() {
               </SettingRow>
             </div>
           </SettingGroup>
-
-          {testSummary && (
-            <SettingFeedback tone={testSummary.ok ? "ok" : "err"}>
-              {testSummary.text}
-            </SettingFeedback>
-          )}
         </>
       )}
 

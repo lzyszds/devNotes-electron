@@ -8,6 +8,7 @@ import { dialog, ipcMain, type BrowserWindow } from 'electron'
 import type Store from 'electron-store'
 import { buildDeskflowSettingsIni, buildServerTopologyConf, sanitizeScreenName } from './configBuilder'
 import * as core from './core'
+import * as clipboardSync from './clipboardSync'
 import * as lanDeploy from './lanDeploy'
 import type { DeskflowConfig, DeskflowDeployTarget, DeskflowPushEvent } from './types'
 
@@ -45,6 +46,7 @@ function saveConfig(store: Store, patch: Partial<DeskflowConfig>): DeskflowConfi
   }
   store.set(STORE_KEY, next)
   core.setCurrentConfig(next)
+  clipboardSync.updateClipboardSyncConfig(next)
   return next
 }
 

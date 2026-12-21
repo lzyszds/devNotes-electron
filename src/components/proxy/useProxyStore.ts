@@ -10,6 +10,7 @@ import { create } from 'zustand'
 import { getProxyWorkbench, onProxyEvent } from '@/platform/proxyWorkbench'
 import type {
   CoreLogEntry,
+  LatencyKind,
   LatencyResult,
   MitmSessionSummary,
   ProxyConfigSummary,
@@ -24,7 +25,25 @@ const LOG_LIMIT = 300
 const MITM_LIMIT = 500
 
 /** 单节点测速的瞬时状态。放在 store 里是因为 MasterBar 的「全部测速」和策略组页共用 */
-export type NodeLatency = { state: 'testing' | 'ok' | 'fail'; ms?: number }
+export type NodeLatency = {
+  state: 'testing' | 'ok' | 'fail'
+  ms?: number
+  kind?: LatencyKind
+  error?: string
+}
+
+export interface LatencyBatchSummary {
+  seq: number
+  scope: 'all' | 'group'
+  total: number
+  done: number
+  ok: number
+  fail: number
+  bestTag?: string
+  bestMs?: number
+  kind?: LatencyKind
+  cancelled?: boolean
+}
 
 const EMPTY_STATE: ProxyRuntimeState = {
   running: false,
@@ -57,6 +76,9 @@ interface ProxyStore {
   /** 按出站 tag（node-<id>）索引的测速结果，MasterBar 与策略组页共享 */
   latency: Record<string, NodeLatency>
   testingAll: boolean
+  testingScope: 'all' | 'group' | null
+  latencyRunId: string | null
+  lastBatchSummary: LatencyBatchSummary | null
   refresh(): Promise<void>
   /** 只刷新配置（改规则 / 订阅后调用，不动运行时状态） */
   refreshConfig(): Promise<void>
@@ -66,8 +88,10 @@ interface ProxyStore {
   clearMitmSessions(): void
   /** 测单个节点（tag 为 node-<id>） */
   testLatency(tag: string): Promise<void>
-  /** 对全部节点批量测速 */
-  testAllLatency(): Promise<void>
+  /** 对全部节点或指定 tag 列表进行流式批量测速 */
+  testAllLatency(targets?: string[]): Promise<void>
+  /** 中止当前批量测速 */
+  cancelLatencyTest(): Promise<void>
 }
 
 /** 这一帧攒下来的推送，下一次 rAF 一次性落进 store */
@@ -77,11 +101,19 @@ interface PendingFrame {
   connections?: ProxyConnection[]
   logs: CoreLogEntry[]
   mitm: MitmSessionSummary[]
+  latency: Array<{ runId: string; tag: string; result: LatencyResult }>
 }
 
 let unsubscribe: (() => void) | null = null
 let frameHandle = 0
 let pending: PendingFrame | null = null
+let batchSeq = 0
+
+function toNodeLatency(result: LatencyResult | undefined): NodeLatency {
+  if (!result) return { state: 'fail', error: '未收到测速结果' }
+  if (result.ok) return { state: 'ok', ms: result.ms, kind: result.kind }
+  return { state: 'fail', kind: result.kind, error: result.error || '测速超时' }
+}
 
 function applyFrame(set: (partial: Partial<ProxyStore> | ((s: ProxyStore) => Partial<ProxyStore>)) => void) {
   frameHandle = 0
@@ -105,12 +137,21 @@ function applyFrame(set: (partial: Partial<ProxyStore> | ((s: ProxyStore) => Par
       for (const session of frame.mitm) byId.set(session.id, session)
       next.mitmSessions = [...byId.values()].slice(-MITM_LIMIT)
     }
+    if (frame.latency.length && current.latencyRunId) {
+      let updated: Record<string, NodeLatency> | null = null
+      for (const item of frame.latency) {
+        if (item.runId !== current.latencyRunId) continue
+        if (!updated) updated = { ...current.latency }
+        updated[item.tag] = toNodeLatency(item.result)
+      }
+      if (updated) next.latency = updated
+    }
     return next
   })
 }
 
 function enqueue(event: ProxyPushEvent, set: Parameters<typeof applyFrame>[0]) {
-  if (!pending) pending = { logs: [], mitm: [] }
+  if (!pending) pending = { logs: [], mitm: [], latency: [] }
   switch (event.type) {
     case 'state':
       pending.runtime = event.state
@@ -127,6 +168,9 @@ function enqueue(event: ProxyPushEvent, set: Parameters<typeof applyFrame>[0]) {
     case 'mitm':
       pending.mitm.push(event.session)
       break
+    case 'latency':
+      pending.latency.push({ runId: event.runId, tag: event.tag, result: event.result })
+      break
   }
   if (!frameHandle) frameHandle = requestAnimationFrame(() => applyFrame(set))
 }
@@ -141,6 +185,9 @@ export const useProxyStore = create<ProxyStore>((set, get) => ({
   loaded: false,
   latency: {},
   testingAll: false,
+  testingScope: null,
+  latencyRunId: null,
+  lastBatchSummary: null,
 
   async refresh() {
     const api = getProxyWorkbench()
@@ -180,57 +227,149 @@ export const useProxyStore = create<ProxyStore>((set, get) => ({
   async testLatency(tag) {
     const applyResult = (result: LatencyResult | undefined) =>
       set((state) => ({
-        latency: { ...state.latency, [tag]: result?.ok ? { state: 'ok', ms: result.ms } : { state: 'fail' } },
+        latency: { ...state.latency, [tag]: toNodeLatency(result) },
       }))
     set((state) => ({ latency: { ...state.latency, [tag]: { state: 'testing' } } }))
     try {
       applyResult(await getProxyWorkbench().testLatency(tag))
-    } catch {
-      applyResult(undefined)
+    } catch (error) {
+      applyResult({ ok: false, ms: -1, error: error instanceof Error ? error.message : String(error) })
     }
   },
 
-  async testAllLatency() {
+  async testAllLatency(targets) {
     if (get().testingAll) return
     const cfg = get().config
     const profile = activeProfileOf(cfg)
     const allowed = profile ? new Set(profile.subscriptionIds) : null
-    const nodes = allowed
+    const allNodes = allowed
       ? cfg.nodes.filter((node) => node.sourceId === 'local' || allowed.has(node.sourceId))
       : cfg.nodes
+    const scopeSet = Array.isArray(targets) && targets.length > 0
+      ? new Set(targets.map((item) => (item.startsWith('node-') ? item : `node-${item}`)))
+      : null
+    const nodes = scopeSet ? allNodes.filter((node) => scopeSet.has(`node-${node.id}`)) : allNodes
     if (nodes.length === 0) return
-    set({ testingAll: true })
+
+    const scope: 'all' | 'group' = scopeSet ? 'group' : 'all'
+    const runId = `lat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
     // 用与策略组成员一致的 node-<id> tag：测速结果按 tag 回填，用 node.id 会对不上高亮
     const tags = nodes.map((node) => `node-${node.id}`)
     set((state) => {
       const next = { ...state.latency }
       for (const tag of tags) next[tag] = { state: 'testing' }
-      return { latency: next }
-    })
-    const applyResult = (tag: string, result: LatencyResult | undefined) =>
-      set((state) => ({
-        latency: { ...state.latency, [tag]: result?.ok ? { state: 'ok', ms: result.ms } : { state: 'fail' } },
-      }))
-    try {
-      // 主进程有批量接口就一次拿回全部；按节点顺序递进回填，触发波浪式数字翻转
-      const batch = await getProxyWorkbench().testLatencyAll()
-      const entries = Object.entries(batch)
-      const stepMs = entries.length > 0 ? Math.min(35, Math.max(12, Math.floor(600 / entries.length))) : 0
-      for (let i = 0; i < entries.length; i++) {
-        const [tag, result] = entries[i]
-        applyResult(tag, result)
-        if (i < entries.length - 1 && stepMs > 0) {
-          await new Promise((resolve) => window.setTimeout(resolve, stepMs))
-        }
+      return {
+        testingAll: true,
+        testingScope: scope,
+        latencyRunId: runId,
+        latency: next,
       }
+    })
+
+    const finalize = (batch: Record<string, LatencyResult>, cancelled: boolean) => {
+      let ok = 0
+      let fail = 0
+      let bestTag: string | undefined
+      let bestMs: number | undefined
+      let kind: LatencyKind | undefined
+      set((state) => {
+        const next = { ...state.latency }
+        for (const tag of tags) {
+          const item = batch[tag]
+          if (item) {
+            next[tag] = toNodeLatency(item)
+            if (!kind && item.kind) kind = item.kind
+          } else if (next[tag]?.state === 'testing') {
+            // 中止时尚未返回的节点清空 testing 态，避免一直转圈
+            delete next[tag]
+          }
+          const resolved = next[tag]
+          if (!resolved || resolved.state === 'testing') continue
+          if (!kind && resolved.kind) kind = resolved.kind
+          if (resolved.state === 'ok' && typeof resolved.ms === 'number') {
+            ok += 1
+            if (bestMs === undefined || resolved.ms < bestMs) {
+              bestMs = resolved.ms
+              bestTag = tag
+            }
+          } else if (resolved.state === 'fail') {
+            fail += 1
+          }
+        }
+        batchSeq += 1
+        return {
+          latency: next,
+          testingAll: false,
+          testingScope: null,
+          latencyRunId: null,
+          lastBatchSummary: {
+            seq: batchSeq,
+            scope,
+            total: tags.length,
+            done: ok + fail,
+            ok,
+            fail,
+            bestTag,
+            bestMs,
+            kind,
+            cancelled,
+          },
+        }
+      })
+    }
+
+    try {
+      // 主进程每测完一个节点会通过 proxy:push 的 latency 事件流式回填；返回值作为收尾兜底
+      const batch = await getProxyWorkbench().testLatencyAll(scopeSet ? tags : undefined, runId)
+      const cancelled = get().latencyRunId !== runId
+      finalize(batch, cancelled)
     } catch {
       const queue = [...tags]
+      const fallbackBatch: Record<string, LatencyResult> = {}
       const worker = async () => {
-        for (let tag = queue.shift(); tag; tag = queue.shift()) await get().testLatency(tag)
+        while (queue.length && get().latencyRunId === runId) {
+          const tag = queue.shift()
+          if (!tag) return
+          try {
+            const res = await getProxyWorkbench().testLatency(tag)
+            fallbackBatch[tag] = res
+            if (get().latencyRunId === runId) {
+              set((state) => ({ latency: { ...state.latency, [tag]: toNodeLatency(res) } }))
+            }
+          } catch (error) {
+            const failRes: LatencyResult = { ok: false, ms: -1, error: error instanceof Error ? error.message : String(error) }
+            fallbackBatch[tag] = failRes
+            if (get().latencyRunId === runId) {
+              set((state) => ({ latency: { ...state.latency, [tag]: toNodeLatency(failRes) } }))
+            }
+          }
+        }
       }
       await Promise.all(Array.from({ length: Math.min(8, queue.length) }, worker))
+      finalize(fallbackBatch, get().latencyRunId !== runId)
     }
-    set({ testingAll: false })
+  },
+
+  async cancelLatencyTest() {
+    const runId = get().latencyRunId
+    if (!runId) return
+    set((state) => {
+      const next = { ...state.latency }
+      for (const [tag, entry] of Object.entries(next)) {
+        if (entry.state === 'testing') delete next[tag]
+      }
+      return {
+        latency: next,
+        testingAll: false,
+        testingScope: null,
+        latencyRunId: null,
+      }
+    })
+    try {
+      await getProxyWorkbench().cancelLatencyTest?.(runId)
+    } catch {
+      /* 忽略取消失败 */
+    }
   },
 }))
 

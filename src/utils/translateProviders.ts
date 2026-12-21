@@ -7,7 +7,10 @@ import {
   buildThinkingOffParams,
   type LibreTranslateConfig,
   type OpenAICompatibleConfig,
+  type TencentTranslateConfig,
+  type VolcengineTranslateConfig,
 } from "./translateConfig";
+import { translateWithTencent, translateWithVolcengine } from "./translateCloud";
 
 export interface AdapterOutcome {
   ok: boolean;
@@ -349,8 +352,8 @@ export interface ProbeOutcome extends AdapterOutcome {
  * 又能拿到首字延迟。LibreTranslate 没有流式能力，只能测总耗时。
  */
 export async function probeProvider(
-  provider: "openai" | "libretranslate",
-  config: OpenAICompatibleConfig | LibreTranslateConfig
+  provider: "openai" | "libretranslate" | "tencent" | "volcengine",
+  config: OpenAICompatibleConfig | LibreTranslateConfig | TencentTranslateConfig | VolcengineTranslateConfig
 ): Promise<ProbeOutcome> {
   const sample = "Hello, world!";
   const startedAt = Date.now();
@@ -374,6 +377,26 @@ export async function probeProvider(
       elapsedMs: Date.now() - startedAt,
       firstTokenMs,
     };
+  }
+
+  if (provider === "tencent") {
+    const outcome = await translateWithTencent(
+      sample,
+      "en",
+      "zh",
+      config as TencentTranslateConfig
+    );
+    return { ...outcome, elapsedMs: Date.now() - startedAt };
+  }
+
+  if (provider === "volcengine") {
+    const outcome = await translateWithVolcengine(
+      sample,
+      "en",
+      "zh",
+      config as VolcengineTranslateConfig
+    );
+    return { ...outcome, elapsedMs: Date.now() - startedAt };
   }
 
   const outcome = await translateWithLibreTranslate(

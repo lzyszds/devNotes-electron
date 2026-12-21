@@ -32,14 +32,17 @@ import { copyText } from '../../../utils/clipboard'
 import { useToast } from '../../ui/Toast'
 import { useUiPrefsStore } from '../../../store/uiPrefsStore'
 import {
+  buildFallbackChain,
   describeProvider,
   isProvider,
   isProviderConfigured,
   loadTranslateConfig,
   providerLabel,
+  resolveEffectiveOpenAI,
   subscribeTranslateConfig,
   type TranslateApiConfig,
 } from '../../../utils/translateConfig'
+import { loadAiChannel, subscribeAiChannel } from '../../../utils/aiChannel'
 import { translateTextBatch, type TranslationAPI } from '../../../utils/jsonI18nTranslate'
 import { openAppSettings } from '../../../utils/settingsBus'
 import { speak } from '../../../utils/speechSettings'
@@ -79,6 +82,8 @@ import TranslateHistoryPopover from './TranslateHistoryPopover'
 import LiveTranslateTimer from './LiveTranslateTimer'
 
 const API_OPTIONS: SelectOption<TranslationAPI>[] = [
+  { value: 'tencent', label: '腾讯云 TMT' },
+  { value: 'volcengine', label: '火山翻译' },
   { value: 'gtx', label: 'GTX' },
   { value: 'mymemory', label: 'MyMemory' },
   { value: 'openai', label: 'OpenAI 兼容' },
@@ -539,10 +544,18 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
     onRemove: removeHistoryItem,
   })
 
-  // 跟随设置弹窗里的接口配置
+  // 跟随设置弹窗里的接口配置与 AI 渠道配置（开启「复用 AI 渠道」时改 AI 渠道立即生效）
   useEffect(() => {
     loadTranslateConfig().then(setTranslateConfig)
-    return subscribeTranslateConfig(setTranslateConfig)
+    void loadAiChannel()
+    const offTranslate = subscribeTranslateConfig(setTranslateConfig)
+    const offAi = subscribeAiChannel(() => {
+      setTranslateConfig((prev) => (prev ? { ...prev } : prev))
+    })
+    return () => {
+      offTranslate()
+      offAi()
+    }
   }, [])
 
   // 自动双向时方向随输入走；手动选了语言就照手动来
@@ -574,13 +587,136 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
    * 不做分段 —— 流式本身就解决了「长文本等太久」，再切段反而会得到一堆
    * 各自不连贯的片段（模型看不到上下文）。整段丢给它，逐字吐出来。
    */
+  const fallbackLabelOf = (engine: TranslationAPI): string =>
+    API_OPTIONS.find((item) => item.value === engine)?.label ?? engine
+
+  const inferSourceForMyMemory = (text: string): string => {
+    if (sourceLang !== AUTO_LANG) return sourceLang
+    // MyMemory 不接受 auto，简单按是否含中文字符推断，避免直接报错跳过
+    return /[\u4e00-\u9fff]/.test(text) ? 'zh' : 'en'
+  }
+
+  /**
+   * 主渠道失败时并发竞速兜底：
+   * 所有候选备用引擎同时发起，单个 5s 超时熔断，谁先成功就立刻采纳并中止其余请求，
+   * 彻底避免串行轮换「一个超时等完再试下一个」的卡顿体感。
+   */
+  const tryFallbackTranslate = async (
+    primary: TranslationAPI,
+    text: string,
+    myId: number,
+    startedAt: number,
+    target: string,
+    primaryError: string,
+  ): Promise<boolean> => {
+    const chain = buildFallbackChain(primary, translateConfig)
+    if (chain.length === 0) return false
+    const effectiveOpenAI = resolveEffectiveOpenAI(translateConfig)
+    const effectiveConfig: TranslateApiConfig | undefined = translateConfig
+      ? { ...translateConfig, provider: 'openai', openai: effectiveOpenAI }
+      : undefined
+
+    const runnable = chain.filter((candidate) => {
+      if (candidate !== 'mymemory') return true
+      return inferSourceForMyMemory(text) !== target
+    })
+    if (runnable.length === 0) return false
+
+    const raceControllers: AbortController[] = []
+    const cancelOthers = (winner?: AbortController) => {
+      for (const ctrl of raceControllers) {
+        if (ctrl !== winner) ctrl.abort()
+      }
+    }
+
+    const winner = await new Promise<{ api: TranslationAPI; output: string } | null>((resolve) => {
+      let settled = false
+      let pending = runnable.length
+      const doneFail = () => {
+        pending -= 1
+        if (pending === 0 && !settled) {
+          settled = true
+          resolve(null)
+        }
+      }
+
+      for (const candidate of runnable) {
+        const controller = new AbortController()
+        raceControllers.push(controller)
+        const timer = window.setTimeout(() => controller.abort(), 5000)
+        const resolvedSource =
+          candidate === 'mymemory' ? inferSourceForMyMemory(text) : sourceLang
+        const segments = toSegments(
+          unwrapLines ? unwrapHardBreaks(text) : text,
+          CHUNK_BYTE_LIMIT[candidate],
+        )
+        const indexes = segments
+          .map((segment, index) => (segment.translate ? index : -1))
+          .filter((index) => index >= 0)
+
+        void translateTextBatch({
+          texts: indexes.map((index) => segments[index].text),
+          sourceLang: resolvedSource,
+          targetLang: target,
+          api: candidate,
+          providerConfig: candidate === 'openai' ? effectiveConfig : (translateConfig ?? undefined),
+          shouldStop: () => settled || myId !== runIdRef.current,
+          signal: controller.signal,
+        })
+          .then((result) => {
+            window.clearTimeout(timer)
+            if (settled || myId !== runIdRef.current) return
+            if (result.ok) {
+              settled = true
+              cancelOthers(controller)
+              const merged = segments.slice()
+              indexes.forEach((segmentIndex, order) => {
+                merged[segmentIndex] = {
+                  text: result.results[order] ?? segments[segmentIndex].text,
+                  translate: false,
+                }
+              })
+              resolve({ api: candidate, output: merged.map((segment) => segment.text).join('') })
+              return
+            }
+            doneFail()
+          })
+          .catch(() => {
+            window.clearTimeout(timer)
+            doneFail()
+          })
+      }
+    })
+
+    cancelOthers()
+    if (myId !== runIdRef.current) return true
+    if (winner) {
+      setOutput(winner.output)
+      reportTranslateTime(Math.round(performance.now() - startedAt))
+      setError('')
+      showToast(
+        `${fallbackLabelOf(primary)} 不可用，已快速切换至 ${fallbackLabelOf(winner.api)}`,
+        'info',
+      )
+      const from = sourceLang === AUTO_LANG ? '自动检测' : langName(sourceLang)
+      saveHistory(text, `翻译: ${from} → ${langName(target)}`)
+      return true
+    }
+
+    if (primaryError && myId === runIdRef.current) {
+      setError(`${primaryError}\n\n已并发尝试备用引擎（${runnable.map(fallbackLabelOf).join(' / ')}），均未在 5s 内成功。`)
+    }
+    return false
+  }
+
   const runStreaming = async (
     text: string,
     myId: number,
     startedAt: number,
     target: string,
   ) => {
-    if (!translateConfig?.openai) return
+    const effectiveOpenAI = resolveEffectiveOpenAI(translateConfig)
+    if (!effectiveOpenAI.baseUrl.trim()) return
     // 上一轮还没结束就开新的，会让两股译文交错着写进结果区
     streamAbortRef.current?.abort()
     const controller = new AbortController()
@@ -595,7 +731,7 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
         text,
         sourceLang,
         targetLang: target,
-        config: translateConfig.openai,
+        config: effectiveOpenAI,
         signal: controller.signal,
         onDelta: (_delta, full) => {
           // 已经有更新的请求在跑，这次的结果丢掉
@@ -606,19 +742,38 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
 
       if (myId !== runIdRef.current) return
       outputBuffer.flush()
-      if (result.ok) setOutput(result.text)
-      if (!result.ok && result.error && result.error !== '已取消') {
-        setError(result.error)
-        // 部分译文也留着，比清空更有用
-        if (result.text) setOutput(result.text)
-      }
-      reportTranslateTime(Math.round(performance.now() - startedAt))
       if (result.ok) {
+        setOutput(result.text)
+        reportTranslateTime(Math.round(performance.now() - startedAt))
         const from = sourceLang === AUTO_LANG ? '自动检测' : langName(sourceLang)
         saveHistory(text, `翻译: ${from} → ${langName(target)}`)
+        return
+      }
+      if (result.error === '已取消') return
+      const recovered = await tryFallbackTranslate(
+        'openai',
+        text,
+        myId,
+        startedAt,
+        target,
+        result.error || 'AI 翻译失败',
+      )
+      if (!recovered && myId === runIdRef.current) {
+        if (!buildFallbackChain('openai', translateConfig).length) {
+          setError(result.error || 'AI 翻译失败')
+        }
+        // 部分译文也留着，比清空更有用
+        if (result.text) setOutput(result.text)
+        reportTranslateTime(Math.round(performance.now() - startedAt))
       }
     } catch (e) {
-      if (myId === runIdRef.current) setError('翻译过程中出错: ' + (e as Error).message)
+      if (myId === runIdRef.current) {
+        const msg = '翻译过程中出错: ' + (e as Error).message
+        const recovered = await tryFallbackTranslate('openai', text, myId, startedAt, target, msg)
+        if (!recovered && !buildFallbackChain('openai', translateConfig).length) {
+          setError(msg)
+        }
+      }
     } finally {
       outputBuffer.cancel()
       controller.signal.removeEventListener('abort', outputBuffer.cancel)
@@ -670,6 +825,31 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
     window.clearTimeout(ocrTranslateWatchdogRef.current)
 
     if (needsConfig) {
+      // 开启自动容灾时，主渠道未配置不直接拦死，自动降级到免配置引擎
+      if (translateConfig?.autoFallback !== false) {
+        const myId = ++runIdRef.current
+        const text = input
+        const startedAt = performance.now()
+        setError('')
+        busyRef.current = true
+        setIsTranslating(true)
+        try {
+          await tryFallbackTranslate(
+            api,
+            text,
+            myId,
+            startedAt,
+            effectiveTarget,
+            `尚未配置「${providerLabel(api as 'openai' | 'libretranslate')}」接口`,
+          )
+        } finally {
+          if (myId === runIdRef.current) {
+            busyRef.current = false
+            setIsTranslating(false)
+          }
+        }
+        return
+      }
       setError(
         `尚未配置「${providerLabel(api as 'openai' | 'libretranslate')}」接口。\n\n` +
         '请点击顶部的「未配置」按钮，或从顶栏进入设置填写后重试。'
@@ -691,7 +871,7 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
      * OpenAI 兼容接口走流式：文字边生成边显示，不用干等整段翻译完。
      * LibreTranslate 之类的接口没有流式能力，保持原来的整段返回。
      */
-    if (api === 'openai' && translateConfig?.openai) {
+    if (api === 'openai' && resolveEffectiveOpenAI(translateConfig).baseUrl.trim()) {
       await runStreaming(text, myId, startedAt, effectiveTarget)
       return
     }
@@ -720,6 +900,18 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
       // 已经有更新的请求在跑，这次的结果直接丢掉，免得旧译文盖掉新的
       if (myId !== runIdRef.current) return
 
+      if (!result.ok) {
+        const recovered = await tryFallbackTranslate(
+          api,
+          text,
+          myId,
+          startedAt,
+          effectiveTarget,
+          result.error || '翻译失败',
+        )
+        if (recovered) return
+      }
+
       const merged = segments.slice()
       indexes.forEach((segmentIndex, order) => {
         merged[segmentIndex] = {
@@ -731,14 +923,22 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
       setOutput(merged.map((segment) => segment.text).join(''))
       reportTranslateTime(Math.round(performance.now() - startedAt))
       // 即使部分失败也把已拿到的译文显示出来（失败块回落原文）
-      if (!result.ok && result.error) setError(result.error)
+      if (!result.ok && result.error && !buildFallbackChain(api, translateConfig).length) {
+        setError(result.error)
+      }
 
       if (result.ok) {
         const from = sourceLang === AUTO_LANG ? '自动检测' : langName(sourceLang)
         saveHistory(text, `翻译: ${from} → ${langName(effectiveTarget)}`)
       }
     } catch (e) {
-      if (myId === runIdRef.current) setError('翻译过程中出错: ' + (e as Error).message)
+      if (myId === runIdRef.current) {
+        const msg = '翻译过程中出错: ' + (e as Error).message
+        const recovered = await tryFallbackTranslate(api, text, myId, startedAt, effectiveTarget, msg)
+        if (!recovered && !buildFallbackChain(api, translateConfig).length) {
+          setError(msg)
+        }
+      }
     } finally {
       if (requestAbortRef.current === controller) requestAbortRef.current = null
       if (myId === runIdRef.current) {

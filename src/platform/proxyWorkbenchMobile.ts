@@ -1259,28 +1259,39 @@ export function createMobileProxyWorkbench(): ProxyWorkbenchApi {
           })
           const payload = typeof res.data === 'string' ? JSON.parse(res.data) : res.data
           if (res.status === 200 && typeof payload?.delay === 'number') {
-            return { ok: true, ms: payload.delay }
+            return { ok: true, ms: payload.delay, kind: 'real' }
           }
         } catch {
           /* 运行期测速失败时回退原生 TCP 握手测速 */
         }
       }
 
-      if (!node) return { ok: false, ms: -1, error: '节点不存在' }
-      return MobileProxy.testTcpLatency({ host: node.server, port: node.port, timeoutMs: 3500 })
+      if (!node) return { ok: false, ms: -1, error: '节点不存在', kind: 'tcp' }
+      const tcpRes = await MobileProxy.testTcpLatency({ host: node.server, port: node.port, timeoutMs: 3500 })
+      return { ...tcpRes, kind: 'tcp' }
     },
 
-    async testLatencyAll(): Promise<Record<string, LatencyResult>> {
+    async testLatencyAll(targets?: string[], runId?: string): Promise<Record<string, LatencyResult>> {
       const data = await ensureLoaded()
+      const allowedSet = Array.isArray(targets) && targets.length > 0
+        ? new Set(targets.map((item) => (item.startsWith('node-') ? item : `node-${item}`)))
+        : null
+      const nodes = allowedSet ? data.nodes.filter((n) => allowedSet.has(`node-${n.id}`)) : data.nodes
       const results: Record<string, LatencyResult> = {}
-      const queue = [...data.nodes]
+      const queue = [...nodes]
       const worker = async () => {
         for (let node = queue.shift(); node; node = queue.shift()) {
-          results[`node-${node.id}`] = await api.testLatency(`node-${node.id}`)
+          const tag = `node-${node.id}`
+          const res = await api.testLatency(tag)
+          results[tag] = res
+          if (runId) emit({ type: 'latency', runId, tag, result: res })
         }
       }
       await Promise.all(Array.from({ length: Math.min(6, queue.length) }, worker))
       return results
+    },
+    async cancelLatencyTest() {
+      return false
     },
 
     async closeAllConnections() {

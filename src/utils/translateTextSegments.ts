@@ -9,6 +9,8 @@ export const CHUNK_BYTE_LIMIT: Record<TranslationAPI, number> = {
   mymemory: 480,
   openai: 3600,
   libretranslate: 3600,
+  tencent: 3600,
+  volcengine: 3600,
 }
 
 /** for...of 保留完整代理对；孤立代理项按 TextEncoder 的替换字符计为三字节。 */

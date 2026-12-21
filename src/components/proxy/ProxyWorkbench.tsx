@@ -39,14 +39,12 @@ import { getProxyWorkbench } from "@/platform/proxyWorkbench";
 import {
   activeProfileOf,
   useProxyStore,
-  type NodeLatency,
 } from "./useProxyStore";
 import { LiquidTabPill } from "@/components/ui";
 import MorphButton, { type MorphState } from "./motion/MorphButton";
 import { StatusShimmerPill } from "@/components/ui";
 import {
   pushProxyToast,
-  testAllSummary,
   useToastBridge,
 } from "./motion/toastBridge";
 import { RegionBadge, regionFromFlag, stripEmoji } from "./components/TagLabel";
@@ -98,9 +96,12 @@ export default function ProxyWorkbench() {
   const config = useProxyStore((s) => s.config);
   const latency = useProxyStore((s) => s.latency);
   const testingAll = useProxyStore((s) => s.testingAll);
+  const testingScope = useProxyStore((s) => s.testingScope);
+  const lastBatchSummary = useProxyStore((s) => s.lastBatchSummary);
   const refresh = useProxyStore((s) => s.refresh);
   const refreshConfig = useProxyStore((s) => s.refreshConfig);
   const testAllLatency = useProxyStore((s) => s.testAllLatency);
+  const cancelLatencyTest = useProxyStore((s) => s.cancelLatencyTest);
   const { showToast, showErrorToast } = useToast();
 
   const [view, setView] = useState<ViewId>("policies");
@@ -241,44 +242,31 @@ export default function ProxyWorkbench() {
     }
   };
 
-  /* 全部测速按钮的三态：开测即 loading，结束后亮 2.6 秒「✓ 最优延迟」再回 idle */
+  /* 全部测速按钮的三态：只统计本轮 lastBatchSummary，不混入历史单测记录 */
   const [testState, setTestState] = useState<MorphState>("idle");
   const bestMsRef = useRef<number | null>(null);
   const testResetRef = useRef<number | null>(null);
-  const prevTestingRef = useRef(false);
+  const shownBatchSeqRef = useRef(0);
   useEffect(() => {
-    if (testingAll) {
-      setTestState("loading");
-      prevTestingRef.current = true;
-      return;
+    if (!lastBatchSummary || lastBatchSummary.seq === shownBatchSeqRef.current) return;
+    shownBatchSeqRef.current = lastBatchSummary.seq;
+    bestMsRef.current = lastBatchSummary.bestMs ?? null;
+    const scopeText = lastBatchSummary.scope === "group" ? "当前分组测速" : "全部测速";
+    const kindText = lastBatchSummary.kind === "tcp" ? "（TCP 握手）" : "";
+    if (lastBatchSummary.cancelled) {
+      pushProxyToast(`${scopeText}已停止（已完成 ${lastBatchSummary.done}/${lastBatchSummary.total}）`, "info");
+    } else if (lastBatchSummary.bestTag && lastBatchSummary.bestMs != null) {
+      const node = config.nodes.find((n) => `node-${n.id}` === lastBatchSummary.bestTag);
+      const label = node ? stripEmoji(node.name) : lastBatchSummary.bestTag;
+      pushProxyToast(`${scopeText}完成${kindText}，最快 ${label} ${lastBatchSummary.bestMs} ms`, "success");
+    } else {
+      pushProxyToast(`${scopeText}完成${kindText}，${lastBatchSummary.fail} 个节点失败`, "error");
     }
-    if (!prevTestingRef.current) return;
-    prevTestingRef.current = false;
-    const best = Math.min(
-      ...Object.values(latency)
-        .filter((item: NodeLatency) => item.state === "ok" && item.ms != null)
-        .map((item) => item.ms as number),
-      Number.POSITIVE_INFINITY
-    );
-    bestMsRef.current = Number.isFinite(best) ? best : null;
-    const summary = testAllSummary(
-      Object.fromEntries(
-        Object.entries(latency).map(([tag, item]) => [
-          tag,
-          { ok: item.state === "ok", ms: item.ms ?? 0 },
-        ])
-      ),
-      (tag) => {
-        const node = config.nodes.find((n) => `node-${n.id}` === tag);
-        return node ? stripEmoji(node.name) : tag;
-      }
-    );
-    if (summary) pushProxyToast(summary.message, summary.kind);
     setTestState("done");
     if (testResetRef.current !== null)
       window.clearTimeout(testResetRef.current);
     testResetRef.current = window.setTimeout(() => setTestState("idle"), 2600);
-  }, [testingAll, latency, config.nodes]);
+  }, [lastBatchSummary, config.nodes]);
   useEffect(
     () => () => {
       if (testResetRef.current !== null)
@@ -615,24 +603,38 @@ export default function ProxyWorkbench() {
               ariaLabel="分流模式"
               className="shrink-0"
             />
-            <MorphButton
-              state={testingAll ? "loading" : testState}
-              idleWidth={96}
-              loadingWidth={44}
-              doneWidth={116}
-              idle={
-                <>
-                  <Zap size={14} />
-                  <span>全部测速</span>
-                </>
-              }
-              done={<span>{testDoneText}</span>}
-              onClick={() =>
-                void testAllLatency().catch((error) => showErrorToast(error))
-              }
-              disabled={testingAll || config.nodes.length === 0}
-              ariaLabel="全部测速"
-            />
+            {testingAll ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void cancelLatencyTest()}
+                aria-label="停止测速"
+                className="shrink-0 gap-1.5"
+              >
+                <Zap size={13} className="text-cobalt" />
+                <span>{testingScope === "group" ? "停止分组测速" : "停止测速"}</span>
+              </Button>
+            ) : (
+              <MorphButton
+                state={testState}
+                idleWidth={96}
+                loadingWidth={44}
+                doneWidth={116}
+                idle={
+                  <>
+                    <Zap size={14} />
+                    <span>全部测速</span>
+                  </>
+                }
+                done={<span>{testDoneText}</span>}
+                onClick={() =>
+                  void testAllLatency().catch((error) => showErrorToast(error))
+                }
+                disabled={config.nodes.length === 0}
+                ariaLabel="全部测速"
+              />
+            )}
           </div>
         </div>
       </div>

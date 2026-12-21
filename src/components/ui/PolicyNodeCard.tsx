@@ -7,8 +7,9 @@
  * 测速按钮的点击必须 stopPropagation：不拦的话点测速会顺带把节点选中并跳走。
  */
 import type { ReactNode } from 'react'
-import { Zap } from 'lucide-react'
+import { AlertCircle, Zap } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { Popover, PopoverContent, PopoverTrigger } from './shadcn/popover'
 import { iconButtonClass } from './ToolKit'
 import { RegionBadge } from './TagLabel'
 import LatencyChip, { type LatencyState } from './LatencyChip'
@@ -73,11 +74,45 @@ export default function PolicyNodeCard({
             {name}
           </span>
         </div>
-        <LatencyChip
-          latency={latency}
-          pop={latencyPop}
-          className={cn('shrink-0', testing && 'opacity-70')}
-        />
+        <div className="flex shrink-0 items-center gap-1.5">
+          {(latency?.state === 'fail' || latency?.state === 'timeout' || latency?.state === 'error') && latency.error && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={`查看 ${name} 测速错误详情`}
+                  title="查看错误详情"
+                  onClick={(event) => event.stopPropagation()}
+                  className={iconButtonClass('neutral', 'text-danger hover:text-danger')}
+                >
+                  <AlertCircle size={12} />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                className="w-64 p-3 text-[12px]"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <div className="mb-1 flex items-center justify-between gap-2 font-semibold text-danger">
+                  <span>测速失败详情</span>
+                  {latency.kind && (
+                    <span className="rounded bg-wash px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-muted">
+                      {latency.kind === 'tcp' ? 'TCP 握手' : '真实代理'}
+                    </span>
+                  )}
+                </div>
+                <p className="break-words font-mono text-[11px] leading-relaxed text-ink-muted">
+                  {latency.error}
+                </p>
+              </PopoverContent>
+            </Popover>
+          )}
+          <LatencyChip
+            latency={latency}
+            pop={latencyPop}
+            className={cn('shrink-0', testing && 'opacity-70')}
+          />
+        </div>
       </div>
       <div className="flex items-center justify-between gap-2 text-[10.5px]">
         <div className="flex min-w-0 items-center gap-1.5">

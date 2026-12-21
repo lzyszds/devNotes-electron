@@ -16,11 +16,11 @@ import './tactile.css'
  * 这样页面不需要每次往组件里再包一层映射。
  */
 export type LatencyState =
-  | { state: 'ok'; ms?: number | null }
+  | { state: 'ok'; ms?: number | null; kind?: 'real' | 'tcp'; error?: string }
   | { state: 'testing' }
-  | { state: 'fail' }
-  | { state: 'timeout' }
-  | { state: 'error' }
+  | { state: 'fail'; kind?: 'real' | 'tcp'; error?: string }
+  | { state: 'timeout'; kind?: 'real' | 'tcp'; error?: string }
+  | { state: 'error'; kind?: 'real' | 'tcp'; error?: string }
   | undefined
 
 export interface LatencyChipProps {
@@ -40,8 +40,11 @@ export function latencyTone(ms: number): 'fast' | 'mid' | 'slow' {
 export function latencyText(latency?: LatencyState): string {
   if (!latency) return '未测'
   if (latency.state === 'testing') return '…'
-  if (latency.state === 'ok') return latency.ms == null ? '超时' : `${latency.ms}ms`
-  return '超时'
+  if (latency.state === 'ok') {
+    if (latency.ms == null) return '失败'
+    return latency.kind === 'tcp' ? `TCP ${latency.ms}ms` : `${latency.ms}ms`
+  }
+  return latency.kind === 'tcp' ? 'TCP 失败' : '失败'
 }
 
 export function latencyClass(latency?: LatencyState): 'fast' | 'mid' | 'slow' | 'idle' {
@@ -60,8 +63,16 @@ export function latencyColorOf(latency?: LatencyState): string {
 
 export default function LatencyChip({ latency, pop = false, className }: LatencyChipProps) {
   const ms = latency?.state === 'ok' ? latency.ms ?? -1 : -1
+  const tip =
+    latency?.state === 'ok'
+      ? latency.kind === 'tcp'
+        ? '仅 TCP 握手延迟（代理未运行，不代表实际可用）'
+        : '真实代理握手延迟'
+      : latency && latency.state !== 'testing' && latency.error
+        ? `测速失败：${latency.error}`
+        : undefined
   return (
-    <span className={cn('px-lat', latencyClass(latency), pop && 'pop', className)}>
+    <span className={cn('px-lat', latencyClass(latency), pop && 'pop', className)} title={tip}>
       <NumericRoll
         value={ms}
         format={() => latencyText(latency)}

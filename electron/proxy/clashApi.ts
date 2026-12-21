@@ -102,27 +102,43 @@ export async function selectProxy(groupTag: string, target: string): Promise<boo
  * GET /proxies/:tag/delay：经过完整代理协议握手的真实延迟。
  * 核心返回 { delay } 或 { message }；超时 / 连不上统一成 ok:false。
  */
-export async function testDelay(tag: string, url = 'https://www.gstatic.com/generate_204', timeout = 5000): Promise<{ ok: boolean; ms: number; error?: string }> {
+export async function testDelay(
+  tag: string,
+  url = 'https://www.gstatic.com/generate_204',
+  timeout = 5000,
+): Promise<{ ok: boolean; ms: number; error?: string; kind: 'real' }> {
   const path = `/proxies/${encodeURIComponent(tag)}/delay?url=${encodeURIComponent(url)}&timeout=${timeout}`
   const data = await request<{ delay?: number; message?: string }>(path, {}, timeout + 2000)
-  if (!data) return { ok: false, ms: -1, error: '核心未运行或测速超时' }
-  if (typeof data.delay === 'number' && data.delay > 0) return { ok: true, ms: data.delay }
-  return { ok: false, ms: -1, error: data.message || '测速失败' }
+  if (!data) return { ok: false, ms: -1, error: '核心未运行或测速超时', kind: 'real' }
+  if (typeof data.delay === 'number' && data.delay > 0) return { ok: true, ms: data.delay, kind: 'real' }
+  return { ok: false, ms: -1, error: data.message || '测速失败', kind: 'real' }
 }
 
-/** 测延迟但不断开正在使用的连接（Clash 默认测速会临时切组，这里仅对节点单独测） */
-export async function testAllDelay(tags: string[], url = 'https://www.gstatic.com/generate_204'): Promise<Record<string, { ok: boolean; ms: number; error?: string }>> {
-  const result: Record<string, { ok: boolean; ms: number; error?: string }> = {}
-  // 并发 8 个，避免瞬间打满核心的连接数
+/** 测延迟但不断开正在使用的连接（每完成一个立刻回调，支持 AbortSignal 中止） */
+export async function testAllDelay(
+  tags: string[],
+  url = 'https://www.gstatic.com/generate_204',
+  options?: {
+    concurrency?: number
+    signal?: AbortSignal
+    onResult?: (tag: string, result: { ok: boolean; ms: number; error?: string; kind: 'real' }) => void
+  },
+): Promise<Record<string, { ok: boolean; ms: number; error?: string; kind: 'real' }>> {
+  const result: Record<string, { ok: boolean; ms: number; error?: string; kind: 'real' }> = {}
+  const concurrency = options?.concurrency ?? 8
+  const signal = options?.signal
   const queue = [...tags]
   const worker = async () => {
-    while (queue.length) {
+    while (queue.length && !signal?.aborted) {
       const tag = queue.shift()
       if (!tag) return
-      result[tag] = await testDelay(tag, url)
+      const entry = await testDelay(tag, url)
+      if (signal?.aborted) return
+      result[tag] = entry
+      options?.onResult?.(tag, entry)
     }
   }
-  await Promise.all(Array.from({ length: Math.min(8, tags.length) }, () => worker()))
+  await Promise.all(Array.from({ length: Math.min(concurrency, tags.length) }, () => worker()))
   return result
 }
 

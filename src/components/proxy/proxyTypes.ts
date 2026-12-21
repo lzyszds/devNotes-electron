@@ -274,6 +274,7 @@ export type ProxyPushEvent =
   | { type: 'connections'; connections: ProxyConnection[] }
   | { type: 'log'; entry: CoreLogEntry }
   | { type: 'mitm'; session: MitmSessionSummary }
+  | { type: 'latency'; runId: string; tag: string; result: LatencyResult }
 
 export interface MitmSessionSummary {
   id: string
@@ -314,7 +315,9 @@ export type MitmStatus = {
   certFingerprint?: string
 }
 
-export type LatencyResult = { ok: boolean; ms: number; error?: string }
+export type LatencyKind = 'real' | 'tcp'
+
+export type LatencyResult = { ok: boolean; ms: number; error?: string; kind?: LatencyKind }
 
 export type SubscriptionInput = {
   url: string

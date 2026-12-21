@@ -54,7 +54,7 @@ function mitmPort(store: Store): number {
  * 让用户在启动代理前就能筛选低延迟节点。
  */
 function tcpPingNode(node: ProxyNode, timeoutMs = 3500): Promise<LatencyResult> {
-  if (!node.server || !node.port) return Promise.resolve({ ok: false, ms: -1, error: '节点地址无效' })
+  if (!node.server || !node.port) return Promise.resolve({ ok: false, ms: -1, error: '节点地址无效', kind: 'tcp' })
   return new Promise((resolve) => {
     const start = Date.now()
     let settled = false
@@ -66,24 +66,41 @@ function tcpPingNode(node: ProxyNode, timeoutMs = 3500): Promise<LatencyResult> 
       resolve(result)
     }
     socket.setTimeout(timeoutMs)
-    socket.once('connect', () => finish({ ok: true, ms: Math.max(1, Date.now() - start) }))
-    socket.once('timeout', () => finish({ ok: false, ms: -1, error: '连接超时' }))
-    socket.once('error', (error) => finish({ ok: false, ms: -1, error: error.message }))
+    socket.once('connect', () => finish({ ok: true, ms: Math.max(1, Date.now() - start), kind: 'tcp' }))
+    socket.once('timeout', () => finish({ ok: false, ms: -1, error: 'TCP 连接超时', kind: 'tcp' }))
+    socket.once('error', (error) => finish({ ok: false, ms: -1, error: error.message || 'TCP 连接失败', kind: 'tcp' }))
   })
 }
 
-/** 限并发批量 TCP 测速：避免一次性开几百个 socket 触发系统句柄或路由器限流 */
-async function tcpPingAllNodes(nodes: ProxyNode[], concurrency = 12): Promise<Record<string, LatencyResult>> {
+/** 限并发批量 TCP 测速：每完成一个立刻回调，支持 AbortSignal 中止 */
+async function tcpPingAllNodes(
+  nodes: ProxyNode[],
+  options?: {
+    concurrency?: number
+    signal?: AbortSignal
+    onResult?: (tag: string, result: LatencyResult) => void
+  },
+): Promise<Record<string, LatencyResult>> {
   const results: Record<string, LatencyResult> = {}
+  const concurrency = options?.concurrency ?? 12
+  const signal = options?.signal
   const queue = [...nodes]
   const worker = async () => {
-    for (let node = queue.shift(); node; node = queue.shift()) {
-      results[`node-${node.id}`] = await tcpPingNode(node)
+    while (queue.length && !signal?.aborted) {
+      const node = queue.shift()
+      if (!node) return
+      const tag = `node-${node.id}`
+      const entry = await tcpPingNode(node)
+      if (signal?.aborted) return
+      results[tag] = entry
+      options?.onResult?.(tag, entry)
     }
   }
-  await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker))
+  await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, () => worker()))
   return results
 }
+
+let activeLatencyTest: { runId: string; controller: AbortController } | null = null
 
 let currentStore: Store | null = null
 let pushSink: ((event: ProxyPushEvent) => void) | null = null
@@ -665,16 +682,48 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
   ipcMain.handle('proxy:test-latency', wrap(async (target: string) => {
     const tag = target.startsWith('node-') ? target : `node-${target}`
     if (core.isProxyRunning()) return clashApi.testDelay(tag)
-    // 未开启代理时退回 TCP 握手测速，让用户在启动代理前也能先挑出低延迟节点
+    // 未开启代理时退回 TCP 握手测速，并显式标出 kind: 'tcp'
     const id = tag.slice(5)
     const node = storeApi.listNodes(store).find((item) => item.id === id)
-    if (!node) return { ok: false, ms: -1, error: '找不到该节点' }
+    if (!node) return { ok: false, ms: -1, error: '找不到该节点', kind: 'tcp' as const }
     return tcpPingNode(node)
   }))
-  ipcMain.handle('proxy:test-latency-all', wrap(async () => {
-    const nodes = storeApi.filterNodesForProfile(storeApi.listNodes(store), storeApi.activeProfile(store))
-    if (core.isProxyRunning()) return clashApi.testAllDelay(nodeTagsOf(nodes))
-    return tcpPingAllNodes(nodes)
+  ipcMain.handle('proxy:test-latency-all', wrap(async (targets?: string[], runId?: string) => {
+    const allNodes = storeApi.filterNodesForProfile(storeApi.listNodes(store), storeApi.activeProfile(store))
+    const allowedSet = Array.isArray(targets) && targets.length > 0
+      ? new Set(targets.map((item) => (item.startsWith('node-') ? item : `node-${item}`)))
+      : null
+    const nodes = allowedSet ? allNodes.filter((node) => allowedSet.has(`node-${node.id}`)) : allNodes
+    if (nodes.length === 0) return {}
+
+    // 开启新一轮批量测速前中止上一轮，防止并发的两批结果互相覆盖
+    if (activeLatencyTest) {
+      activeLatencyTest.controller.abort()
+      activeLatencyTest = null
+    }
+    const id = typeof runId === 'string' && runId ? runId : `lat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+    const controller = new AbortController()
+    activeLatencyTest = { runId: id, controller }
+
+    const onResult = (tag: string, result: LatencyResult) => {
+      if (controller.signal.aborted) return
+      push({ type: 'latency', runId: id, tag, result })
+    }
+    try {
+      if (core.isProxyRunning()) {
+        return await clashApi.testAllDelay(nodeTagsOf(nodes), undefined, { signal: controller.signal, onResult })
+      }
+      return await tcpPingAllNodes(nodes, { signal: controller.signal, onResult })
+    } finally {
+      if (activeLatencyTest?.runId === id) activeLatencyTest = null
+    }
+  }))
+  ipcMain.handle('proxy:cancel-latency-test', wrap((runId?: string) => {
+    if (!activeLatencyTest) return false
+    if (runId && activeLatencyTest.runId !== runId) return false
+    activeLatencyTest.controller.abort()
+    activeLatencyTest = null
+    return true
   }))
   ipcMain.handle('proxy:test-rule', wrap((input: RuleTestInput) => runRuleTest(store, input)))
   /* 断开全部活跃连接：活动连接页「长按断开全部」用，走 Clash API 的 DELETE /connections */

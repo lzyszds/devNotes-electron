@@ -28,6 +28,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { buildDeskflowSettingsIni, buildServerTopologyConf, sanitizeScreenName } from './configBuilder'
+import * as clipboardSync from './clipboardSync'
 import type {
   DeskflowConfig,
   DeskflowCoreSource,
@@ -1027,6 +1028,8 @@ export async function startCore(config: DeskflowConfig): Promise<{ ok: boolean; 
     buildDeskflowSettingsIni(config, {
       serverTopologyConfPath: topoPath,
       tlsCertPath: tlsCertPath(),
+      // 由 devNotes 自建局域网剪贴板通道接管文本与标准 PNG 图片同步
+      disableNativeClipboard: true,
     }),
     'utf8',
   )
@@ -1108,10 +1111,13 @@ export async function startCore(config: DeskflowConfig): Promise<{ ok: boolean; 
       } else {
         pushLog('info', 'Deskflow 核心已停止')
       }
+      void clipboardSync.stopClipboardSync()
       stopping = false
       emitState()
     })
 
+    // 与键鼠共享同启同停：由 devNotes 双向同步 UTF-8 文本与标准 PNG 图片
+    void clipboardSync.startClipboardSync(config, pushLog)
     return { ok: true }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
@@ -1123,6 +1129,7 @@ export async function startCore(config: DeskflowConfig): Promise<{ ok: boolean; 
 }
 
 export async function stopCore(): Promise<void> {
+  await clipboardSync.stopClipboardSync()
   if (!coreProcess) return
   const proc = coreProcess
   stopping = true

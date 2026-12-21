@@ -10,9 +10,9 @@
  * 配色全部走语义 token（--cf-*），glass / macaron 两套主题各自成立。
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDownUp, ChevronDown, LayoutGrid, List, Loader2, Zap } from 'lucide-react'
+import { AlertCircle, ArrowDownUp, ChevronDown, LayoutGrid, List, Loader2, Square, Zap } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { iconButtonClass } from '@/components/ui'
+import { iconButtonClass, Popover, PopoverContent, PopoverTrigger } from '@/components/ui'
 import PolicyGroupCard from '@/components/ui/PolicyGroupCard'
 import PolicyNodeCard from '@/components/ui/PolicyNodeCard'
 import { useToast } from '@/components/ui/Toast'
@@ -78,8 +78,8 @@ function latencyClass(latency?: NodeLatency): 'fast' | 'mid' | 'slow' | 'idle' {
 function latencyText(latency?: NodeLatency): string {
   if (!latency) return '—'
   if (latency.state === 'testing') return '测速…'
-  if (latency.state === 'fail') return '超时'
-  return `${latency.ms} ms`
+  if (latency.state === 'fail') return latency.kind === 'tcp' ? 'TCP 失败' : '失败'
+  return latency.kind === 'tcp' ? `TCP ${latency.ms} ms` : `${latency.ms} ms`
 }
 
 /** 滚翻数字要具体的颜色值，不能用 Tailwind 类 */
@@ -121,6 +121,9 @@ export default function PoliciesView({ latency }: { latency: Record<string, Node
   const runtime = useProxyStore((s) => s.runtime)
   const refreshConfig = useProxyStore((s) => s.refreshConfig)
   const testLatency = useProxyStore((s) => s.testLatency)
+  const testAllLatency = useProxyStore((s) => s.testAllLatency)
+  const cancelLatencyTest = useProxyStore((s) => s.cancelLatencyTest)
+  const testingAll = useProxyStore((s) => s.testingAll)
   const { showToast, showErrorToast } = useToast()
   const reduceMotion = useReducedMotion()
 
@@ -542,6 +545,24 @@ export default function PoliciesView({ latency }: { latency: Record<string, Node
             <span>·</span>
             <button
               type="button"
+              onClick={() => {
+                if (testingAll) void cancelLatencyTest()
+                else void testAllLatency(groupNodes.map((item) => item.tag)).catch((error) => showErrorToast(error))
+              }}
+              disabled={!testingAll && groupNodes.length === 0}
+              title={testingAll ? '停止当前测速' : '仅测当前筛选出的节点'}
+              className={cn(
+                'flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                testingAll
+                  ? 'border-danger/30 bg-danger/10 text-danger hover:border-danger/50'
+                  : 'border-line bg-glass text-ink-muted hover:border-line-strong hover:text-ink',
+              )}
+            >
+              {testingAll ? <Square size={10} className="fill-current" /> : <Zap size={12} />}
+              {testingAll ? '停止测速' : '测当前'}
+            </button>
+            <button
+              type="button"
               onClick={() => setSortByLatency((value) => !value)}
               aria-pressed={sortByLatency}
               className={cn(
@@ -713,6 +734,38 @@ export default function PoliciesView({ latency }: { latency: Record<string, Node
                         {testing ? <Loader2 size={12} className="animate-spin" /> : <Zap size={12} />}
                       </button>
                     </div>
+                    {lat?.state === 'fail' && lat.error && (
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label={`查看 ${stripEmoji(node.name)} 测速错误详情`}
+                            title="查看错误详情"
+                            onClick={(event) => event.stopPropagation()}
+                            className={iconButtonClass('neutral', 'text-danger hover:text-danger')}
+                          >
+                            <AlertCircle size={12} />
+                          </button>
+                        </PopoverTrigger>
+                        <PopoverContent
+                          align="end"
+                          className="w-64 p-3 text-[12px]"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <div className="mb-1 flex items-center justify-between gap-2 font-semibold text-danger">
+                            <span>测速失败详情</span>
+                            {lat.kind && (
+                              <span className="rounded bg-wash px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-muted">
+                                {lat.kind === 'tcp' ? 'TCP 握手' : '真实代理'}
+                              </span>
+                            )}
+                          </div>
+                          <p className="break-words font-mono text-[11px] leading-relaxed text-ink-muted">
+                            {lat.error}
+                          </p>
+                        </PopoverContent>
+                      </Popover>
+                    )}
                     <NumericRoll
                       value={lat?.state === 'ok' ? lat.ms ?? 0 : -1}
                       format={() => latencyText(lat)}

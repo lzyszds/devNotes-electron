@@ -54,7 +54,8 @@ export interface ProxyWorkbenchApi {
   /** 热切换策略组选中项（走 Clash API，不断流） */
   selectNode(groupTag: string, nodeTag: string): Promise<ProxyRuntimeState>
   testLatency(target: LatencyTarget): Promise<LatencyResult>
-  testLatencyAll(): Promise<Record<string, LatencyResult>>
+  testLatencyAll(targets?: string[], runId?: string): Promise<Record<string, LatencyResult>>
+  cancelLatencyTest?(runId?: string): Promise<boolean>
   /** 断开全部活跃连接（活动连接页长按按钮），返回 false 表示内核没在跑 */
   closeAllConnections(): Promise<boolean>
   testRule(input: RuleTestInput): Promise<RuleMatchResult>
@@ -96,6 +97,7 @@ const METHOD_LABELS: Record<BridgeMethod, string> = {
   selectNode: 'proxySelectNode',
   testLatency: 'proxyTestLatency',
   testLatencyAll: 'proxyTestLatencyAll',
+  cancelLatencyTest: 'proxyCancelLatencyTest',
   closeAllConnections: 'proxyCloseAllConnections',
   testRule: 'proxyTestRule',
   setLocalPort: 'proxySetLocalPort',
