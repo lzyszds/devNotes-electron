@@ -29,6 +29,14 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.4.4',
+    date: '2026-12-21',
+    summary: '自 v3.4.3 以来的更新',
+    entries: [
+      { tag: 'new', text: '流式测速与错误详情、局域网剪贴板文件/图片同步、剪贴板编辑与悬停预览、腾讯云/火山翻译及并发容灾' },
+    ],
+  },
+  {
     version: '3.4.3',
     date: '2026-12-20',
     summary: '自 v3.4.2 以来的更新',
