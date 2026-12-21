@@ -29,6 +29,14 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.4.5',
+    date: '2026-12-21',
+    summary: '自 v3.4.4 以来的更新',
+    entries: [
+      { tag: 'new', text: 'Surge 风格 HTTP 204 双次热测与 DNS evaluate 直连防死锁' },
+    ],
+  },
+  {
     version: '3.4.4',
     date: '2026-12-21',
     summary: '自 v3.4.3 以来的更新',
