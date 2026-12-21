@@ -334,8 +334,8 @@ const FAKEIP_BYPASS_DOMAIN_SUFFIX = [
  * - 域名命中 geosite-cn 直接走国内 DNS（必须在 FakeIP 规则之前！之前把 FakeIP 放第一条
  *   导致 TUN 下国内域名也被 FakeIP 劫持，后面的 geosite-cn / geoip-cn 永远不会命中）；
  * - TUN + FakeIP 开启时，其余 A/AAAA 查询交给 fakeip 毫秒级返回；
- * - 其余查询（普通模式或非 A/AAAA）先通过境外 DoH 取响应，再用 match_response + geoip-cn
- *   把国内 IP 改投国内 DNS，境外域名沿用境外 DoH 防污染。
+ * - 其余查询（普通模式或非 A/AAAA）先通过直连的国内 DoH evaluate 取响应，用 match_response + geoip-cn
+ *   把国内 IP 留在国内 DNS，仅非国内 IP 再交给境外 DoH 防污染（避免节点抖动拖垮全网 DNS）。
  */
 export function buildDnsConfig(
   dns: DnsConfig,
@@ -399,10 +399,12 @@ export function buildDnsConfig(
   if (pureIpSets.length) {
     /*
      * 纯 IP 规则集必须 match_response，且 match_response 只在「已经取到响应」后有值。
-     * 单遍求值的规则表里没有隐式顺序，所以先显式 evaluate 取一次上游响应，再按解析出的
-     * IP 改投国内 DNS；落不到 geoip-cn 的响应沿用 evaluate 的结果，不会重复查询。
+     * 之前 evaluate 先走 dns-foreign（detour 到主代理组）：节点一抖，所有未命中 geosite-cn
+     * 的域名（包括国内/公司域名和测速前的域名）都会跟着 DNS 504，把单点抖动放大成全网断连。
+     * 改为先用直连稳定的 dns-domestic 做 evaluate：命中 geoip-cn 直接返回国内结果，
+     * 其余非国内 IP 再交给最后的 dns-foreign 防污染解析，彻底切断「节点抖 -> DNS 全挂」的死锁。
      */
-    rules.push({ action: 'evaluate', server: SB_DNS_FOREIGN })
+    rules.push({ action: 'evaluate', server: SB_DNS_DOMESTIC })
     rules.push({ match_response: true, rule_set: pureIpSets, action: 'route', server: SB_DNS_DOMESTIC })
   }
   rules.push({ server: SB_DNS_FOREIGN })

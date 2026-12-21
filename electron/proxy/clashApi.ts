@@ -99,40 +99,64 @@ export async function selectProxy(groupTag: string, target: string): Promise<boo
 }
 
 /**
- * GET /proxies/:tag/delay：经过完整代理协议握手的真实延迟。
- * 核心返回 { delay } 或 { message }；超时 / 连不上统一成 ok:false。
+ * 默认测速地址改用 HTTP 204（与 Surge 默认策略一致）：
+ * 剥掉目标站 TLS 握手开销，数字更接近真实链路往返延迟（RTT），抖动也更小。
  */
-export async function testDelay(
+export const DEFAULT_TEST_URL = 'http://cp.cloudflare.com/generate_204'
+export const DEFAULT_TEST_TIMEOUT_MS = 3000
+export const DEFAULT_TEST_CONCURRENCY = 5
+
+async function singleDelayProbe(
   tag: string,
-  url = 'https://www.gstatic.com/generate_204',
-  timeout = 5000,
+  url: string,
+  timeout: number,
 ): Promise<{ ok: boolean; ms: number; error?: string; kind: 'real' }> {
   const path = `/proxies/${encodeURIComponent(tag)}/delay?url=${encodeURIComponent(url)}&timeout=${timeout}`
-  const data = await request<{ delay?: number; message?: string }>(path, {}, timeout + 2000)
+  const data = await request<{ delay?: number; message?: string }>(path, {}, timeout + 1500)
   if (!data) return { ok: false, ms: -1, error: '核心未运行或测速超时', kind: 'real' }
   if (typeof data.delay === 'number' && data.delay > 0) return { ok: true, ms: data.delay, kind: 'real' }
   return { ok: false, ms: -1, error: data.message || '测速失败', kind: 'real' }
 }
 
-/** 测延迟但不断开正在使用的连接（每完成一个立刻回调，支持 AbortSignal 中止） */
+/**
+ * GET /proxies/:tag/delay：经过完整代理协议握手的真实延迟。
+ * 开启 warmRtt 时会连测两次并取较小值，避开首次 DNS / 建连冷启动抖动（更接近 Surge RTT 体感）。
+ */
+export async function testDelay(
+  tag: string,
+  url = DEFAULT_TEST_URL,
+  timeout = DEFAULT_TEST_TIMEOUT_MS,
+  options?: { warmRtt?: boolean },
+): Promise<{ ok: boolean; ms: number; error?: string; kind: 'real' }> {
+  const first = await singleDelayProbe(tag, url, timeout)
+  if (!first.ok || !options?.warmRtt) return first
+  const second = await singleDelayProbe(tag, url, timeout)
+  if (!second.ok) return first
+  return { ok: true, ms: Math.min(first.ms, second.ms), kind: 'real' }
+}
+
+/** 测延迟但不断开正在使用的连接（每完成一个立刻回调，默认并发 5 避免排队导致假超时） */
 export async function testAllDelay(
   tags: string[],
-  url = 'https://www.gstatic.com/generate_204',
+  url = DEFAULT_TEST_URL,
   options?: {
+    timeout?: number
+    warmRtt?: boolean
     concurrency?: number
     signal?: AbortSignal
     onResult?: (tag: string, result: { ok: boolean; ms: number; error?: string; kind: 'real' }) => void
   },
 ): Promise<Record<string, { ok: boolean; ms: number; error?: string; kind: 'real' }>> {
   const result: Record<string, { ok: boolean; ms: number; error?: string; kind: 'real' }> = {}
-  const concurrency = options?.concurrency ?? 8
+  const concurrency = options?.concurrency ?? DEFAULT_TEST_CONCURRENCY
+  const timeout = options?.timeout ?? DEFAULT_TEST_TIMEOUT_MS
   const signal = options?.signal
   const queue = [...tags]
   const worker = async () => {
     while (queue.length && !signal?.aborted) {
       const tag = queue.shift()
       if (!tag) return
-      const entry = await testDelay(tag, url)
+      const entry = await testDelay(tag, url, timeout, { warmRtt: options?.warmRtt })
       if (signal?.aborted) return
       result[tag] = entry
       options?.onResult?.(tag, entry)

@@ -12,7 +12,20 @@ import { copyText } from '@/utils/clipboard'
 import { cn } from '@/lib/utils'
 import { getProxyWorkbench } from '@/platform/proxyWorkbench'
 import { activeProfileOf, useProxyStore } from '../useProxyStore'
-import type { CoreLogEntry, DnsConfig } from '../proxyTypes'
+import type { CoreLogEntry, DnsConfig, SpeedTestConfig } from '../proxyTypes'
+
+const TEST_URL_PRESETS = [
+  'http://cp.cloudflare.com/generate_204',
+  'http://www.gstatic.com/generate_204',
+  'https://www.gstatic.com/generate_204',
+  'http://captive.apple.com/hotspot-detect.html',
+]
+
+const DEFAULT_SPEED_TEST: SpeedTestConfig = {
+  url: 'http://cp.cloudflare.com/generate_204',
+  timeoutMs: 3000,
+  warmRtt: true,
+}
 
 const LEVELS: Array<{ value: CoreLogEntry['level'] | 'all'; label: string }> = [
   { value: 'all', label: '全部级别' },
@@ -96,6 +109,21 @@ export default function SettingsView() {
     }
   }
 
+  const speedTest: SpeedTestConfig = { ...DEFAULT_SPEED_TEST, ...(profile?.speedTest ?? {}) }
+
+  const saveSpeedTest = async (patch: Partial<SpeedTestConfig>) => {
+    if (!profile) return
+    try {
+      await getProxyWorkbench().updateProfile(profile.id, {
+        speedTest: { ...speedTest, ...patch },
+      })
+      await refreshConfig()
+      showToast('测速配置已更新')
+    } catch (error) {
+      showErrorToast(error)
+    }
+  }
+
   const saveTun = async (patch: Partial<typeof profile.tun>) => {
     if (!profile) return
     try {
@@ -172,6 +200,56 @@ export default function SettingsView() {
           />
         </div>
       </ToolCard>
+
+      {profile && (
+        <ToolCard fill={false}>
+          <ToolCardHeader title="节点测速" meta="默认 HTTP 204 去 TLS 冷握手，贴近 Surge 真实 RTT" />
+          <div className="space-y-4 p-4">
+            <div className="space-y-2">
+              <DnsField
+                label="测速 URL"
+                value={speedTest.url}
+                onCommit={(url) => void saveSpeedTest({ url: url.trim() || DEFAULT_SPEED_TEST.url })}
+              />
+              <div className="flex flex-wrap items-center gap-1.5">
+                {TEST_URL_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => void saveSpeedTest({ url: preset })}
+                    className={cn(
+                      'h-7 cursor-pointer rounded-md border px-2 font-mono text-[11px] transition-colors',
+                      speedTest.url === preset
+                        ? 'border-cobalt/30 bg-cobalt-wash text-cobalt'
+                        : 'border-line bg-glass text-ink-muted hover:bg-wash hover:text-ink',
+                    )}
+                  >
+                    {preset.replace(/^https?:\/\//, '')}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-2">
+              <DnsField
+                label="单次超时（ms）"
+                value={String(speedTest.timeoutMs)}
+                onCommit={(raw) => {
+                  const n = Math.min(10000, Math.max(1000, Math.round(Number(raw) || 3000)))
+                  void saveSpeedTest({ timeoutMs: n })
+                }}
+              />
+              <div className="flex items-center">
+                <Switch
+                  checked={speedTest.warmRtt}
+                  onChange={(warmRtt) => void saveSpeedTest({ warmRtt })}
+                  label="双次热测（去冷启动）"
+                  description="连测两次取较小值，降低首次 DNS/建连抖动"
+                />
+              </div>
+            </div>
+          </div>
+        </ToolCard>
+      )}
 
       {profile && (
         <ToolCard fill={false}>

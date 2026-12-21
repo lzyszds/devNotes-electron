@@ -681,15 +681,26 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
   }))
   ipcMain.handle('proxy:test-latency', wrap(async (target: string) => {
     const tag = target.startsWith('node-') ? target : `node-${target}`
-    if (core.isProxyRunning()) return clashApi.testDelay(tag)
+    const st = storeApi.activeProfile(store)?.speedTest
+    const url = st?.url?.trim() || clashApi.DEFAULT_TEST_URL
+    const timeoutMs = Math.min(10000, Math.max(1000, Number(st?.timeoutMs) || clashApi.DEFAULT_TEST_TIMEOUT_MS))
+    const warmRtt = st?.warmRtt !== false
+    if (core.isProxyRunning()) {
+      return clashApi.testDelay(tag, url, timeoutMs, { warmRtt })
+    }
     // 未开启代理时退回 TCP 握手测速，并显式标出 kind: 'tcp'
     const id = tag.slice(5)
     const node = storeApi.listNodes(store).find((item) => item.id === id)
     if (!node) return { ok: false, ms: -1, error: '找不到该节点', kind: 'tcp' as const }
-    return tcpPingNode(node)
+    return tcpPingNode(node, timeoutMs)
   }))
   ipcMain.handle('proxy:test-latency-all', wrap(async (targets?: string[], runId?: string) => {
-    const allNodes = storeApi.filterNodesForProfile(storeApi.listNodes(store), storeApi.activeProfile(store))
+    const profile = storeApi.activeProfile(store)
+    const st = profile?.speedTest
+    const url = st?.url?.trim() || clashApi.DEFAULT_TEST_URL
+    const timeoutMs = Math.min(10000, Math.max(1000, Number(st?.timeoutMs) || clashApi.DEFAULT_TEST_TIMEOUT_MS))
+    const warmRtt = st?.warmRtt !== false
+    const allNodes = storeApi.filterNodesForProfile(storeApi.listNodes(store), profile)
     const allowedSet = Array.isArray(targets) && targets.length > 0
       ? new Set(targets.map((item) => (item.startsWith('node-') ? item : `node-${item}`)))
       : null
@@ -711,7 +722,12 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
     }
     try {
       if (core.isProxyRunning()) {
-        return await clashApi.testAllDelay(nodeTagsOf(nodes), undefined, { signal: controller.signal, onResult })
+        return await clashApi.testAllDelay(nodeTagsOf(nodes), url, {
+          timeout: timeoutMs,
+          warmRtt,
+          signal: controller.signal,
+          onResult,
+        })
       }
       return await tcpPingAllNodes(nodes, { signal: controller.signal, onResult })
     } finally {

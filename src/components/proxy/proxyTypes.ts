@@ -170,6 +170,15 @@ export interface TunConfig {
   mtu?: number
 }
 
+export interface SpeedTestConfig {
+  /** 测速 URL；默认 HTTP 204 端点，去掉多余的目标站 TLS 冷握手 */
+  url: string
+  /** 单次测速超时（毫秒），默认 3000 */
+  timeoutMs: number
+  /** 双次热测（去冷启动）：先预热一次再测第二次取较小值，更接近 Surge 真实 RTT */
+  warmRtt: boolean
+}
+
 export interface ProxyProfile {
   id: string
   name: string
@@ -182,6 +191,7 @@ export interface ProxyProfile {
   dns: DnsConfig
   mitm: MitmConfig
   tun: TunConfig
+  speedTest?: SpeedTestConfig
 }
 
 /** 出站模式：clash 面板的 Rule / Global / Direct 三态 */
