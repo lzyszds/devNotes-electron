@@ -29,6 +29,14 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.4.8',
+    date: '2026-12-23',
+    summary: '自 v3.4.7 以来的更新',
+    entries: [
+      { tag: 'fix', text: '修复图片与文件剪贴板同步' },
+    ],
+  },
+  {
     version: '3.4.7',
     date: '2026-12-23',
     summary: '自 v3.4.6 以来的更新',
