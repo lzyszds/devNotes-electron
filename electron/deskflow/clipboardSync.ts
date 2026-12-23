@@ -18,9 +18,10 @@ import http, { type IncomingMessage, type Server as HttpServer, type ServerRespo
 import path from 'path'
 import { app, clipboard, nativeImage } from 'electron'
 import { readFileFromClipboard, writeFileToClipboard } from '../pasteToApp'
-import type { DeskflowConfig, DeskflowLogEntry } from './types'
+import type { DeskflowConfig, DeskflowLogEntry, DeskflowPeerSlot } from './types'
 
 const DEFAULT_SYNC_PORT = 24803
+const SYNC_PORT_SCAN_LIMIT = 12
 const POLL_INTERVAL_MS = 450
 const HEARTBEAT_INTERVAL_MS = 8000
 const PEER_TTL_MS = 60_000
@@ -55,6 +56,7 @@ let actualPort = DEFAULT_SYNC_PORT
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null
 let currentConfig: DeskflowConfig | null = null
+let remoteSyncPort: number | null = null
 let logFn: LogFn = () => undefined
 let active = false
 
@@ -346,6 +348,10 @@ function decodeURIComponentSafe(value: string): string {
   }
 }
 
+function peerIp(peer: DeskflowPeerSlot): string {
+  return normalizeIp((peer.aliases || []).find((alias) => !isLocalLoopback(normalizeIp(alias))))
+}
+
 function targetPeers(): SyncPeer[] {
   const cfg = currentConfig
   if (!cfg) return []
@@ -356,7 +362,7 @@ function targetPeers(): SyncPeer[] {
   if (cfg.role === 'client') {
     const host = normalizeIp(cfg.remoteHost)
     if (!isLocalLoopback(host)) {
-      byIp.set(host, { name: host, ip: host, port: DEFAULT_SYNC_PORT, lastSeen: now })
+      byIp.set(host, { name: host, ip: host, port: remoteSyncPort || DEFAULT_SYNC_PORT, lastSeen: now })
     }
   }
 
@@ -369,11 +375,11 @@ function targetPeers(): SyncPeer[] {
     byIp.set(ip, peer)
   }
 
-  // 3. 主机配置里已记录 IP 的对端兜底（客户端刚连上但还没发过心跳时也能推过去）
+  // 3. 主机配置里的 IP 保存在 aliases 中，客户端尚未发心跳时也能推送
   if (cfg.role === 'server') {
     for (const peer of cfg.peers) {
-      const ip = normalizeIp(peer.ip)
-      if (!ip || isLocalLoopback(ip) || byIp.has(ip)) continue
+      const ip = peerIp(peer)
+      if (!ip || byIp.has(ip)) continue
       byIp.set(ip, { name: peer.name || ip, ip, port: DEFAULT_SYNC_PORT, lastSeen: now })
     }
   }
@@ -386,18 +392,25 @@ async function postHelloToHost(): Promise<void> {
   if (!active || !cfg || cfg.role !== 'client' || !cfg.enableClipboard) return
   const host = normalizeIp(cfg.remoteHost)
   if (isLocalLoopback(host)) return
-  try {
-    await fetch(`http://${host}:${DEFAULT_SYNC_PORT}/hello`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json; charset=utf-8',
-        [SYNC_HEADER]: '1',
-      },
-      body: JSON.stringify({ name: cfg.computerName, port: actualPort }),
-      signal: AbortSignal.timeout(3000),
-    })
-  } catch {
-    /* 主机还没起或暂不可达，下一轮心跳继续登记 */
+  const body = JSON.stringify({ name: cfg.computerName, port: actualPort })
+  for (let port = DEFAULT_SYNC_PORT; port < DEFAULT_SYNC_PORT + SYNC_PORT_SCAN_LIMIT; port += 1) {
+    try {
+      const res = await fetch(`http://${host}:${port}/hello`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          [SYNC_HEADER]: '1',
+        },
+        body,
+        signal: AbortSignal.timeout(1000),
+      })
+      if (res.ok) {
+        remoteSyncPort = port
+        return
+      }
+    } catch {
+      /* 主机还没起或端口暂不可达，继续探测候选端口 */
+    }
   }
 }
 
@@ -498,10 +511,17 @@ function startServer(): Promise<number> {
   if (server) return Promise.resolve(actualPort)
   return new Promise((resolve) => {
     const srv = http.createServer(handleRequest)
+    let nextPort = DEFAULT_SYNC_PORT
     const tryListen = (port: number) => {
+      nextPort = port + 1
       srv.once('error', (err: NodeJS.ErrnoException) => {
-        if (err.code === 'EADDRINUSE' && port === DEFAULT_SYNC_PORT) {
-          // 默认端口被占用时退让到系统分配端口，并通过 /hello 告知主机
+        if (err.code === 'EADDRINUSE' && port < DEFAULT_SYNC_PORT + SYNC_PORT_SCAN_LIMIT - 1) {
+          tryListen(nextPort)
+          return
+        }
+        // 所有固定候选端口都被占用时仍退让到系统端口，避免阻断键鼠共享；
+        // 正常情况下客户端会在候选端口范围内找到主机。
+        if (err.code === 'EADDRINUSE') {
           tryListen(0)
           return
         }
@@ -533,6 +553,7 @@ export async function startClipboardSync(config: DeskflowConfig, onLog?: LogFn):
   lastObservedHash = initial?.hash ?? ''
   lastAppliedHash = ''
   suppressUntil = 0
+  remoteSyncPort = null
   active = true
 
   const port = await startServer()
@@ -552,9 +573,14 @@ export async function startClipboardSync(config: DeskflowConfig, onLog?: LogFn):
 }
 
 export function updateClipboardSyncConfig(config: DeskflowConfig): void {
+  const wasEnabled = Boolean(currentConfig?.enableClipboard)
   currentConfig = config
   if (!config.enableClipboard && active) {
     void stopClipboardSync()
+    return
+  }
+  if (config.enableClipboard && !wasEnabled && !active) {
+    void startClipboardSync(config, logFn)
   }
 }
 
@@ -569,6 +595,7 @@ export async function stopClipboardSync(): Promise<void> {
     heartbeatTimer = null
   }
   registeredPeers.clear()
+  remoteSyncPort = null
   if (server) {
     const srv = server
     server = null
