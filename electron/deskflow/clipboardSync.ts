@@ -9,8 +9,9 @@ import crypto from 'crypto'
 import fs from 'fs'
 import http, { type IncomingMessage, type Server as HttpServer, type ServerResponse } from 'http'
 import path from 'path'
-import { app, clipboard, nativeImage } from 'electron'
-import { readFileFromClipboard, writeFileToClipboard } from '../pasteToApp'
+import { fileURLToPath } from 'url'
+import { app, ClipboardItem, clipboard, nativeImage } from 'electron'
+import { writeFileToClipboard } from '../pasteToApp'
 import type { DeskflowConfig, DeskflowLogEntry, DeskflowPeerSlot } from './types'
 
 const DEFAULT_SYNC_PORT = 24803
@@ -88,13 +89,91 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function hasImageFormat(): boolean {
+function isImageType(type: string): boolean {
+  return type.startsWith('image/') ||
+    (type.includes('osclipboard') && /tiff|png|jpe?g|image/i.test(type))
+}
+
+function decodeFileUrl(raw: string): string | null {
   try {
-    const formats = clipboard.availableFormats()
-    return formats.some((fmt) => /image\/|public\.(png|tiff|jpeg)|bmp|dib/i.test(fmt))
+    if (!raw.startsWith('file://')) return null
+    const filePath = fileURLToPath(raw)
+    return fs.existsSync(filePath) && fs.statSync(filePath).isFile() ? filePath : null
   } catch {
-    return false
+    return null
   }
+}
+
+async function readClipboardSnapshot(): Promise<Snapshot | null> {
+  try {
+    const items = await clipboard.read()
+
+    for (const item of items) {
+      if (item.types.includes('electron application/bookmark')) {
+        const bookmark = await item.getType('electron application/bookmark') as { url?: string }
+        const filePath = decodeFileUrl(String(bookmark?.url || ''))
+        if (filePath) {
+          const stat = fs.statSync(filePath)
+          return {
+            kind: 'file',
+            hash: `file:${filePath}:${stat.size}:${Math.round(stat.mtimeMs)}`,
+            filePath,
+            fileName: path.basename(filePath),
+            fileSize: stat.size,
+          }
+        }
+      }
+
+      const windowsFileType = item.types.find((type) => /FileNameW|FileName/i.test(type))
+      if (windowsFileType) {
+        const filePayload = await item.getType(windowsFileType)
+        if (!(filePayload instanceof Blob)) continue
+        const raw = Buffer.from(await filePayload.arrayBuffer())
+        const filePath = raw.toString('utf16le').split('\0')[0]?.trim()
+        if (filePath && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+          const stat = fs.statSync(filePath)
+          return {
+            kind: 'file',
+            hash: `file:${filePath}:${stat.size}:${Math.round(stat.mtimeMs)}`,
+            filePath,
+            fileName: path.basename(filePath),
+            fileSize: stat.size,
+          }
+        }
+      }
+    }
+
+    for (const item of items) {
+      const imageType = item.types.find(isImageType)
+      if (!imageType) continue
+      const imagePayload = await item.getType(imageType)
+      if (!(imagePayload instanceof Blob)) continue
+      const raw = Buffer.from(await imagePayload.arrayBuffer())
+      const image = nativeImage.createFromBuffer(raw)
+      if (image.isEmpty()) continue
+      const png = image.toPNG()
+      if (png.length > 0) {
+        return {
+          kind: 'image',
+          hash: `image:${sha256(png)}`,
+          payload: png,
+        }
+      }
+    }
+
+    const text = await clipboard.readText()
+    if (text) {
+      const buf = Buffer.from(text, 'utf8')
+      return {
+        kind: 'text',
+        hash: `text:${sha256(buf)}`,
+        payload: buf,
+      }
+    }
+  } catch {
+    /* 剪贴板偶发被系统占用时下一轮重试即可 */
+  }
+  return null
 }
 
 function fileCacheDir(): string {
@@ -123,51 +202,6 @@ function cleanupOldCachedFiles(): void {
 function safeFileName(raw: string): string {
   const base = path.basename(raw || 'file').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim()
   return base || 'file'
-}
-
-function readClipboardSnapshot(): Snapshot | null {
-  try {
-    // 1. 必须最先检查文件：Finder / 资源管理器复制文件时常同时附带图标或文件名文字
-    const filePath = readFileFromClipboard()
-    if (filePath) {
-      const stat = fs.statSync(filePath)
-      return {
-        kind: 'file',
-        // 用路径 + 大小 + mtime 作为轮询指纹，避免每 450ms 重复读取大文件
-        hash: `file:${filePath}:${stat.size}:${Math.round(stat.mtimeMs)}`,
-        filePath,
-        fileName: path.basename(filePath),
-        fileSize: stat.size,
-      }
-    }
-
-    // 2. 先用 availableFormats 预判，纯文本复制时完全不触发 toPNG 编码
-    if (hasImageFormat()) {
-      const image = clipboard.readImage()
-      if (!image.isEmpty()) {
-        const png = image.toPNG()
-        if (png.length > 0) {
-          return {
-            kind: 'image',
-            hash: `image:${sha256(png)}`,
-            payload: png,
-          }
-        }
-      }
-    }
-    const text = clipboard.readText()
-    if (text) {
-      const buf = Buffer.from(text, 'utf8')
-      return {
-        kind: 'text',
-        hash: `text:${sha256(buf)}`,
-        payload: buf,
-      }
-    }
-  } catch {
-    /* 剪贴板偶发被系统占用时下一轮重试即可 */
-  }
-  return null
 }
 
 function readRequestBody(req: IncomingMessage, limit: number): Promise<Buffer | null> {
@@ -298,7 +332,11 @@ function handleRequest(req: IncomingMessage, res: ServerResponse): void {
           lastAppliedHash = hash
           lastObservedHash = hash
           suppressUntil = Date.now() + SUPPRESS_AFTER_APPLY_MS
-          clipboard.writeImage(img)
+          await clipboard.write([
+            new ClipboardItem({
+              'image/png': new Blob([new Uint8Array(img.toPNG())], { type: 'image/png' }),
+            }),
+          ])
           logFn('info', `已接收 ${decodeURIComponentSafe(senderName)} 的剪贴板图片（${formatSize(body.length)}）`)
           sendJson(res, 200, { ok: true })
           return
@@ -443,17 +481,18 @@ async function pushSnapshotToPeer(peer: SyncPeer, snap: Snapshot, payload: Buffe
             : `文本 ${payload.toString('utf8').length} 字`
       logFn('info', `剪贴板已同步到 ${peer.name}（${label}）`)
     }
-  } catch {
-    /* 对端未启动 devNotes 或暂不可达时静默忽略，避免刷屏 */
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    logFn('debug', `剪贴板同步到 ${peer.name} 失败：${message}`)
   }
 }
 
-function tickPoll(): void {
+async function tickPoll(): Promise<void> {
   if (!active || polling || !currentConfig?.enableClipboard) return
   if (Date.now() < suppressUntil) return
   polling = true
   try {
-    const snap = readClipboardSnapshot()
+    const snap = await readClipboardSnapshot()
     if (!snap) return
     if (snap.hash === lastObservedHash) return
     if (snap.hash === lastAppliedHash) {
@@ -542,7 +581,7 @@ export async function startClipboardSync(config: DeskflowConfig, onLog?: LogFn):
   cleanupOldCachedFiles()
 
   // 启动瞬间记录当前剪贴板为基线，避免刚开共享就把旧内容推到对端
-  const initial = readClipboardSnapshot()
+  const initial = await readClipboardSnapshot()
   lastObservedHash = initial?.hash ?? ''
   lastAppliedHash = ''
   suppressUntil = 0

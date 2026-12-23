@@ -264,24 +264,17 @@ export async function writeFileToClipboard(filePath: string): Promise<boolean> {
 
   if (process.platform === 'darwin') {
     try {
-      clipboard.clear()
-      clipboard.writeBuffer('NSFilenamesPboardType', buildMacFilenamesPlist([resolved]))
-      clipboard.writeBuffer('public.file-url', Buffer.from(pathToFileURL(resolved).toString(), 'utf8'))
+      const fileUrl = pathToFileURL(resolved).toString()
+      const fileName = path.basename(resolved)
+      await clipboard.write([
+        new ClipboardItem({
+          'electron application/bookmark': { title: fileName, url: fileUrl },
+        }),
+      ])
       return true
-    } catch {
-      try {
-        const fileUrl = pathToFileURL(resolved).toString()
-        const fileName = path.basename(resolved)
-        await clipboard.write([
-          new ClipboardItem({
-            'electron application/bookmark': { title: fileName, url: fileUrl },
-          }),
-        ])
-        return true
-      } catch (err) {
-        lastPasteError = err instanceof Error ? err.message : String(err)
-        return false
-      }
+    } catch (err) {
+      lastPasteError = err instanceof Error ? err.message : String(err)
+      return false
     }
   }
 

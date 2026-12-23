@@ -1,9 +1,27 @@
 {
   "name": "devnotes",
   "productName": "devNotes",
-  "version": "2.3.14",
+  "version": "3.4.8",
   "description": "devNotes (React + TypeScript + Tailwind)",
   "main": "dist-electron/main.js",
+  "_scriptNotes": {
+    "dev": "启动 Vite 开发服务器，不打包 Electron",
+    "build": "完整打包；会先自动递增 package.json 版本号，再执行类型检查、前端构建和 electron-builder",
+    "build:dir": "打包 macOS 当前架构目录版；不会自动递增版本号，适合本地快速验证",
+    "build:all": "递增版本号后同时构建 macOS 和 Windows，通常用于正式多平台打包",
+    "build:web": "只执行 TypeScript 检查和 Vite 前端构建，不生成 Electron 安装包",
+    "build:mobile": "构建 Capacitor 移动端前端产物",
+    "cap:sync": "构建移动端并同步到 Android 工程",
+    "cap:open": "用 Android Studio 打开 Android 工程",
+    "cap:apk": "构建并生成 Android Debug APK",
+    "preview": "预览已经生成的 Vite Web 产物",
+    "check:ui": "执行 UI 设计系统门禁检查",
+    "build:win-capture": "编译 Windows 原生截图助手",
+    "electron:dev": "启动 Vite 开发服务器，作为 Electron 开发入口",
+    "electron:build": "等同于 build，会自动递增版本号",
+    "icons": "生成 macOS、Windows 和通用图标资源",
+    "localMacRelease": "本地正式 macOS 签名公证请使用 build:web 后，再运行 scripts/run-electron-builder.cjs --mac --publish never；不要使用 build，避免版本号自动递增"
+  },
   "scripts": {
     "dev": "vite",
     "build": "node scripts/bump-version.cjs && tsc && vite build && node scripts/run-electron-builder.cjs",

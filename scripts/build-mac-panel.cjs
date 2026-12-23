@@ -8,12 +8,25 @@ if (process.platform !== 'darwin') process.exit(0)
 const root = path.resolve(__dirname, '..')
 const nativeDir = path.join(root, 'native')
 const nodeGyp = require.resolve('node-gyp/bin/node-gyp.js')
+
+function xcrun(...args) {
+  const result = spawnSync('/usr/bin/xcrun', args, { encoding: 'utf8' })
+  if (result.status !== 0) throw result.error || new Error(result.stderr.trim())
+  return result.stdout.trim()
+}
+
+const sdkPath = xcrun('--sdk', 'macosx', '--show-sdk-path')
+const clangPath = xcrun('--sdk', 'macosx', '--find', 'clang')
+const clangxxPath = xcrun('--sdk', 'macosx', '--find', 'clang++')
 const result = spawnSync(process.execPath, [nodeGyp, 'rebuild', '--arch=arm64'], {
   cwd: nativeDir,
   stdio: 'inherit',
-  // 仓库间接安装的 node-gyp 9 依赖 distutils，不能误用 Homebrew 的 Python 3.12+。
+  // node-gyp 可能沿用 Command Line Tools 的默认 SDK；固定到 xcode-select 选中的 SDK，避免链接器读取不兼容的系统存根。
   env: {
     ...process.env,
+    SDKROOT: sdkPath,
+    CC: clangPath,
+    CXX: clangxxPath,
     npm_config_python: process.env.npm_config_python || process.env.PYTHON || '/usr/bin/python3',
   },
 })
