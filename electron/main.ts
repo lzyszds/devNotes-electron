@@ -90,6 +90,7 @@ import {
   searchCities,
 } from './calendarService'
 import { HASH_ALGORITHMS, hashFiles, type HashAlgorithm } from './hashFile'
+import { chooseCloneDestination, chooseRepository, inspectCommit, inspectRepository, readStagedDiff, runGitClone, runGitOperation, cancelGitOperation } from './gitService'
 import {
   getMemoryQuickStat,
   getSystemHardwareInfo,
@@ -1334,10 +1335,13 @@ function closeClipboardWindow(): void {
  */
 async function focusWindowAndOpenTool(
   toolId: string,
-  options?: { suiteSubTool?: string },
+  options?: { suiteSubTool?: string; shareApp?: string },
 ): Promise<void> {
   // 带参数时发对象，渲染层 preload 两种都认（见 preload 的 onToolOpenRequest）
-  const payload = options?.suiteSubTool ? { toolId, suiteSubTool: options.suiteSubTool } : toolId
+  const payload =
+    options?.suiteSubTool || options?.shareApp
+      ? { toolId, suiteSubTool: options.suiteSubTool, shareApp: options.shareApp }
+      : toolId
   if (!mainWindow) {
     // createMainWindow 是通过副作用给 mainWindow 赋值的，TS 的控制流分析
     // 不认这一点，会把这里的 mainWindow 一直当成 null（进而提示 never），
@@ -1783,8 +1787,11 @@ function saveAndApplyTrayConfig(patch: Partial<TrayStatusConfig>) {
  * suiteSubTool 用于电脑配置这类大模块里的子工具（渲染层收到后先落 uiPrefs 再切页）。
  * 走 focusWindowAndOpenTool 的窗口生命周期，首次启动时等 did-finish-load 再发指令。
  */
-function openToolFromTray(toolId: string, suiteSubTool?: string): void {
-  void focusWindowAndOpenTool(toolId, suiteSubTool ? { suiteSubTool } : undefined)
+function openToolFromTray(toolId: string, suiteSubTool?: string, shareApp?: string): void {
+  void focusWindowAndOpenTool(
+    toolId,
+    suiteSubTool || shareApp ? { suiteSubTool, shareApp } : undefined,
+  )
 }
 
 function navigateToMarketBoard(symbol?: string) {
@@ -1867,8 +1874,8 @@ function buildTrayMenuTemplate(cfg: TrayStatusConfig, memStat?: MemoryQuickStat 
       label: '更多工具',
       submenu: [
         { label: '日历', click: () => openToolFromTray('calendar') },
-        { label: '局域网互传', click: () => openToolFromTray('lan-transfer') },
-        { label: '键鼠共享', click: () => openToolFromTray('deskflow') },
+        { label: '局域网互传', click: () => openToolFromTray('share', undefined, 'lan-transfer') },
+        { label: '键鼠共享', click: () => openToolFromTray('share', undefined, 'deskflow') },
         { label: '电脑配置检测', click: () => openToolFromTray('sys-suite', 'sys-inspector') },
         { label: '行情看板', click: () => navigateToMarketBoard() },
       ],
@@ -3485,6 +3492,16 @@ function setupIpc() {
     return true
   })
 
+  /* Git 工作台：查询与操作都走主进程白名单，命令参数不会经过 shell */
+  ipcMain.handle('git-pick-repository', (event) => chooseRepository(windowOf(event)))
+  ipcMain.handle('git-pick-clone-destination', (event) => chooseCloneDestination(windowOf(event)))
+  ipcMain.handle('git-inspect-repository', (_, repoPath: string) => inspectRepository(repoPath))
+  ipcMain.handle('git-inspect-commit', (_, repoPath: string, hash: string) => inspectCommit(repoPath, hash))
+  ipcMain.handle('git-staged-diff', (_, repoPath: string) => readStagedDiff(repoPath))
+  ipcMain.handle('git-run', (event, request) => runGitOperation(event.sender, request))
+  ipcMain.handle('git-clone', (event, request) => runGitClone(event.sender, request))
+  ipcMain.handle('git-cancel', (_, requestId: string) => cancelGitOperation(requestId))
+
   // Markdown 笔记：打开本地文件
   ipcMain.handle('notes-open-file', async () => {
     const result = await dialog.showOpenDialog({
@@ -3556,15 +3573,40 @@ function setupIpc() {
     const n = Number(value)
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback
   }
-  ipcMain.handle('speedtest-start', (event) => {
+  ipcMain.handle('speedtest-start', async (event, options?: { useProxy?: boolean }) => {
     for (const stop of speedtestRuns.values()) stop()
     speedtestRuns.clear()
     speedtestCounter += 1
     const id = speedtestCounter
-    const stop = startSpeedtest((ev) => {
-      if (ev.kind === 'done') speedtestRuns.delete(id)
-      if (!event.sender.isDestroyed()) event.sender.send('speedtest:event', { id, ...ev })
-    })
+    const useProxy = Boolean(options?.useProxy)
+    let proxyUrl: string | undefined
+    if (useProxy) {
+      // 优先使用内置代理内核的 mixed 端口，其次用户自定义代理、系统代理和环境变量
+      const snap = getTraySnapshot(store)
+      if (snap.state.running && snap.state.localPort > 0) {
+        proxyUrl = `http://127.0.0.1:${snap.state.localPort}`
+      } else {
+        const cfg = getProxyConfig(store)
+        if (cfg.mode === 'custom' && cfg.host && cfg.port) {
+          const scheme = cfg.protocol === 'socks5' ? 'socks5' : 'http'
+          proxyUrl = `${scheme}://${cfg.host}:${cfg.port}`
+        } else {
+          const sys = await getSystemProxy().catch(() => null)
+          if (sys?.enabled && sys.server && sys.port) {
+            proxyUrl = `http://${sys.server}:${sys.port}`
+          } else {
+            proxyUrl = process.env.HTTPS_PROXY || process.env.HTTP_PROXY || process.env.ALL_PROXY || undefined
+          }
+        }
+      }
+    }
+    const stop = startSpeedtest(
+      (ev) => {
+        if (ev.kind === 'done') speedtestRuns.delete(id)
+        if (!event.sender.isDestroyed()) event.sender.send('speedtest:event', { id, ...ev })
+      },
+      { useProxy, proxyUrl },
+    )
     speedtestRuns.set(id, stop)
     event.sender.once('destroyed', () => {
       speedtestRuns.get(id)?.()

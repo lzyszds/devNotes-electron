@@ -14,6 +14,8 @@ import {
   computerSuiteId,
   computerSuiteLegacyIds,
   jsonToolboxAliases,
+  shareApps,
+  shareSuiteId,
 } from './types'
 import { requestJsonToolboxMode } from './utils/jsonToolboxBus'
 import { recordEvent } from './utils/usageJournal'
@@ -51,7 +53,9 @@ function App() {
   // 桌面端首屏落在「概览」，打开先看今天和最近在做什么
   const [activeTabId, setActiveTabId] = useState<string>(() => {
     const isNarrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
-    return platform.kind === 'mobile' || isNarrow ? 'network-proxy' : 'overview'
+    const requested = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tool') : null
+    const initialRoute = requested === 'git-graph' ? 'git-workbench' : requested
+    return initialRoute || (platform.kind === 'mobile' || isNarrow ? 'network-proxy' : 'overview')
   })
 
   /*
@@ -83,6 +87,14 @@ function App() {
       // 再切到模块页 —— 托盘「电脑配置检测」直达就靠这条
       if (options?.suiteSubTool) {
         useUiPrefsStore.getState().setSuiteSubTool(options.suiteSubTool as never)
+      }
+      // 共享大模块同理：托盘/外部指令可指定直接落到互传或键鼠子应用
+      if (options?.shareApp) {
+        const match = shareApps.find((app) => app.id === options.shareApp)
+        if (match) {
+          useUiPrefsStore.getState().setShareApp(match.id)
+          toolId = shareSuiteId
+        }
       }
       openToolRef.current(toolId)
     })
@@ -129,9 +141,16 @@ function App() {
       requestJsonToolboxMode(aliasMode)
       toolId = 'json-toolbox'
     }
+    if (toolId === 'git-graph') toolId = 'git-workbench'
     // 电脑配置四小工具的旧 id 统一落到 sys-suite 大模块：外部深链接不再落空白页
     if (computerSuiteLegacyIds.includes(toolId)) {
       toolId = computerSuiteId
+    }
+    // 互传 / 键鼠旧 id：先记住要进哪个子应用，再统一落到 share 大模块
+    const legacyShareApp = shareApps.find((app) => app.id === toolId)
+    if (legacyShareApp) {
+      useUiPrefsStore.getState().setShareApp(legacyShareApp.id)
+      toolId = shareSuiteId
     }
 
     const seq = ++navSeqRef.current

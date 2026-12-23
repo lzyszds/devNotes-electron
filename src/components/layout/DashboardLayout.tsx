@@ -29,7 +29,10 @@ import {
   jsonToolboxAliases,
   computerSuiteId,
   computerSuiteTools,
+  shareSuiteId,
+  shareApps,
   type ComputerSuiteToolId,
+  type ShareAppId,
 } from "../../types";
 import NotesSidebar from "../modules/markdown-notes/NotesSidebar";
 import SnippetsSidebar from "../modules/snippets/SnippetsSidebar";
@@ -38,10 +41,12 @@ import ToolPage, { prefetchToolChunk } from "../../pages/ToolPage";
 import {
   ProxyPanelLazy as ProxyPanel,
   ComputerSuiteLazy as ComputerSuite,
+  ShareSuiteLazy as ShareSuite,
   MarketBoardLazy as MarketBoard,
   WorkspaceOverviewLazy as WorkspaceOverview,
   DesignSystemLabLazy as DesignSystemLab,
   SettingsModalLazy as SettingsModal,
+  GitWorkbenchLazy as GitWorkbench,
   preloadRoute,
 } from "../../utils/routePreload";
 import { playRouteReveal } from "../../utils/focusPull";
@@ -131,6 +136,7 @@ function getToolShortLabel(toolId: string): string {
     "qr-code": "扫码",
     "lan-transfer": "互传",
     deskflow: "键鼠",
+    share: "共享",
     "image-convert": "图片",
     "en-decode": "转码",
     timestamp: "时间",
@@ -173,7 +179,9 @@ type RouteMenuId =
   | "snippets"
   | "tool-collection"
   | "sys-suite"
-  | "design-system";
+  | "share"
+  | "design-system"
+  | "git-workbench";
 
 type RailItem =
   | {
@@ -250,9 +258,24 @@ const RAIL_ITEMS: RailItem[] = [
   },
   {
     kind: "route",
+    id: shareSuiteId,
+    label: "共享",
+    tooltip: "局域网互传与键鼠共享（右键直达子应用）",
+    keepSidebar: false,
+    hasRouteMenu: true,
+  },
+  {
+    kind: "route",
     id: "market-board",
     label: "行情",
     tooltip: "合约与现货行情看板",
+    keepSidebar: false,
+  },
+  {
+    kind: "route",
+    id: "git-workbench",
+    label: "Git",
+    tooltip: "Git 工作台",
     keepSidebar: false,
   },
   {
@@ -343,6 +366,27 @@ export default function DashboardLayout({
       setMobileNotesDrawerOpen(false);
     }
   }, [activeTabId]);
+
+  // 共享大模块的两个子应用：键盘快捷键 / 旧 id 深链接只认子应用 id，
+  // 先把它翻译成 share 模块 + 记住要落到哪个子应用，再交给 onOpenTool 统一导航
+  const shareAppRaw = useUiPrefsStore((s) => s.shareApp);
+  const setShareAppStore = useUiPrefsStore((s) => s.setShareApp);
+  const shareApp: ShareAppId = shareApps.some((app) => app.id === shareAppRaw)
+    ? (shareAppRaw as ShareAppId)
+    : "lan-transfer";
+
+  const openRoute = useCallback(
+    (id: string, onCommitted?: () => void) => {
+      const shareSub = shareApps.find((app) => app.id === id);
+      if (shareSub) {
+        setShareAppStore(shareSub.id);
+        onOpenTool(shareSuiteId, onCommitted);
+        return;
+      }
+      onOpenTool(id, onCommitted);
+    },
+    [onOpenTool, setShareAppStore],
+  );
   const { showToast } = useToast();
   const routeCanvasRef = useRef<HTMLDivElement>(null);
   const previousRouteRef = useRef(activeTabId);
@@ -487,7 +531,10 @@ export default function DashboardLayout({
   const isAiChatActive = activeTabId === "ai-chat";
   // 电脑配置：一级大模块（和笔记/代码并列），主画布渲染 ComputerSuite 而不是 ToolPage
   const isSysSuiteActive = activeTabId === computerSuiteId;
+  // 共享：一级大模块，主画布渲染 ShareSuite（顶部胶囊切互传/键鼠）而不是 ToolPage
+  const isShareActive = activeTabId === shareSuiteId;
   const isMarketBoardActive = activeTabId === "market-board";
+  const isGitWorkbenchActive = activeTabId === "git-workbench";
   const isDesignSystemActive = activeTabId === "design-system";
   const isSettingsActive = activeTabId === "settings";
   // 路由 id → 是否激活。窄导航按 RAIL_ITEMS 循环时靠它取高亮，省掉每个入口一份布尔量
@@ -501,7 +548,9 @@ export default function DashboardLayout({
       "network-proxy": isProxyActive,
       snippets: isSnippetsActive,
       [computerSuiteId]: isSysSuiteActive,
+      [shareSuiteId]: isShareActive,
       "market-board": isMarketBoardActive,
+      "git-workbench": isGitWorkbenchActive,
       "design-system": isDesignSystemActive,
       settings: isSettingsActive,
     };
@@ -520,7 +569,9 @@ export default function DashboardLayout({
     isProxyActive,
     isSnippetsActive,
     isSysSuiteActive,
+    isShareActive,
     isMarketBoardActive,
+    isGitWorkbenchActive,
     isDesignSystemActive,
     isSettingsActive,
   ]);
@@ -580,9 +631,11 @@ export default function DashboardLayout({
   const hasOuterSidebar =
     !isOverviewActive &&
     !isSysSuiteActive &&
+    !isShareActive &&
     !isTranslateActive &&
     !isCalendarActive &&
     !isMarketBoardActive &&
+    !isGitWorkbenchActive &&
     !isProxyActive &&
     !isDesignSystemActive &&
     !isSettingsActive;
@@ -620,6 +673,21 @@ export default function DashboardLayout({
   useEffect(() => {
     if (isSysSuiteActive) setSuiteVisited(true);
   }, [isSysSuiteActive]);
+
+  /* ---------------- 共享大模块：子应用选择（一级路由内的胶囊切换） ---------------- */
+
+  const handleSelectShareApp = useCallback(
+    (id: ShareAppId) => {
+      setShareAppStore(id);
+      onTallyTool?.(shareSuiteId);
+    },
+    [onTallyTool, setShareAppStore],
+  );
+
+  const [shareVisited, setShareVisited] = useState(false);
+  useEffect(() => {
+    if (isShareActive) setShareVisited(true);
+  }, [isShareActive]);
 
   const [marketBoardVisited, setMarketBoardVisited] = useState(false);
   useEffect(() => {
@@ -744,10 +812,11 @@ export default function DashboardLayout({
   const openRouteMenu = (route: RouteMenuId, e: React.MouseEvent) => {
     e.preventDefault();
     const goto = (id: string) => {
-      onOpenTool(id, () => {
+      openRoute(id, () => {
         setIsSidebarOpen(
           id !== "overview" &&
             id !== "sys-suite" &&
+            id !== "share" &&
             id !== "text-translate" &&
             id !== "calendar" &&
             id !== "market-board" &&
@@ -804,6 +873,19 @@ export default function DashboardLayout({
           onSelect: () => {
             goto(computerSuiteId);
             handleSelectSuiteTool(t.id as ComputerSuiteToolId);
+          },
+        });
+      });
+    } else if (route === "share") {
+      // 共享右键 = 直接定位到某个子应用，不开模块页中转
+      shareApps.forEach((app) => {
+        items.push({
+          id: `share-${app.id}`,
+          label: app.name,
+          icon: <ToolIcon toolId={app.id} className="w-3.5 h-3.5" />,
+          onSelect: () => {
+            goto(shareSuiteId);
+            handleSelectShareApp(app.id as ShareAppId);
           },
         });
       });
@@ -1037,10 +1119,11 @@ export default function DashboardLayout({
     const q = cmdSearch.trim().toLowerCase();
     const openTool = (id: string) => {
       setIsCmdOpen(false);
-      onOpenTool(id, () => {
+      openRoute(id, () => {
         setIsSidebarOpen(
           id !== "overview" &&
             id !== "sys-suite" &&
+            id !== "share" &&
             id !== "text-translate" &&
             id !== "calendar" &&
             id !== "market-board" &&
@@ -1199,7 +1282,7 @@ export default function DashboardLayout({
       ...settingItems,
     ].slice(0, 16);
     // openSettings 内部只依赖稳定的 setState，刻意不列进依赖
-  }, [cmdSearch, notes, snippets, onOpenTool, handleSelectNote, showToast]);
+  }, [cmdSearch, notes, snippets, openRoute, handleSelectNote, showToast]);
 
   // 键盘快捷键监听
   useEffect(() => {
@@ -1338,6 +1421,9 @@ export default function DashboardLayout({
         "电脑配置"
       );
     }
+    if (isShareActive) {
+      return shareApps.find((app) => app.id === shareApp)?.name ?? "共享";
+    }
     if (isMarketBoardActive) return "行情看板";
     if (isDesignSystemActive) return "设计系统";
     if (isSettingsActive) {
@@ -1356,11 +1442,13 @@ export default function DashboardLayout({
     isProxyActive,
     isAiChatActive,
     isSysSuiteActive,
+    isShareActive,
     isMarketBoardActive,
     isDesignSystemActive,
     isSettingsActive,
     settingsSection,
     suiteSubTool,
+    shareApp,
     scope,
     folders,
     currentTool,
@@ -1411,7 +1499,9 @@ export default function DashboardLayout({
           ? "翻译"
           : activeTabId === "lan-transfer"
             ? "局域网互传"
-            : activeTabId === "network-proxy"
+            : activeTabId === shareSuiteId
+              ? "共享"
+              : activeTabId === "network-proxy"
               ? "代理"
               : activeTabId === "settings"
                 ? "设置"
@@ -1469,7 +1559,7 @@ export default function DashboardLayout({
             <div
               className="h-full w-full"
               style={{
-                display: isProxyActive || isSettingsActive ? "none" : "block",
+                display: isProxyActive || isSettingsActive || isShareActive ? "none" : "block",
               }}
             >
               <ToolPage
@@ -1482,6 +1572,21 @@ export default function DashboardLayout({
                 }
               />
             </div>
+
+            {(shareVisited || isShareActive) && (
+              <div
+                className="absolute inset-0"
+                style={{ display: isShareActive ? "block" : "none" }}
+              >
+                <Suspense fallback={<LazyModuleFallback />}>
+                  <ShareSuite
+                    subApp={shareApp}
+                    onSelect={handleSelectShareApp}
+                    isActive={isShareActive}
+                  />
+                </Suspense>
+              </div>
+            )}
 
             {(proxyVisited || isProxyActive) && (
               <div
@@ -1647,7 +1752,9 @@ export default function DashboardLayout({
                               ? "智聊"
                               : isSysSuiteActive
                                 ? "电脑配置"
-                                : isMarketBoardActive
+                                : isShareActive
+                                  ? "共享"
+                                  : isMarketBoardActive
                                   ? "行情"
                                   : isDesignSystemActive
                                     ? "设计系统"
@@ -2049,7 +2156,7 @@ export default function DashboardLayout({
                       className="h-full w-full"
                       style={{
                         display:
-                          isSysSuiteActive || isMarketBoardActive || isProxyActive || isDesignSystemActive || isSettingsActive
+                          isSysSuiteActive || isShareActive || isMarketBoardActive || isGitWorkbenchActive || isProxyActive || isDesignSystemActive || isSettingsActive
                             ? "none"
                             : "block",
                       }}
@@ -2098,6 +2205,21 @@ export default function DashboardLayout({
                         </Suspense>
                       </div>
                     )}
+                    {/* 共享大模块：顶部胶囊切换局域网互传 / 键鼠共享，首次激活即挂载，常驻保活 */}
+                    {(shareVisited || isShareActive) && (
+                      <div
+                        className="absolute inset-0"
+                        style={{ display: isShareActive ? "block" : "none" }}
+                      >
+                        <Suspense fallback={<LazyModuleFallback />}>
+                          <ShareSuite
+                            subApp={shareApp}
+                            onSelect={handleSelectShareApp}
+                            isActive={isShareActive}
+                          />
+                        </Suspense>
+                      </div>
+                    )}
                     {(marketBoardVisited || isMarketBoardActive) && (
                       <div
                         className="absolute inset-0"
@@ -2105,6 +2227,14 @@ export default function DashboardLayout({
                       >
                         <Suspense fallback={<LazyModuleFallback />}>
                           <MarketBoard isActive={isMarketBoardActive} />
+                        </Suspense>
+                      </div>
+                    )}
+
+                    {(isGitWorkbenchActive) && (
+                      <div className="absolute inset-0" style={{ display: isGitWorkbenchActive ? "block" : "none" }}>
+                        <Suspense fallback={<LazyModuleFallback />}>
+                          <GitWorkbench isActive={isGitWorkbenchActive} />
                         </Suspense>
                       </div>
                     )}

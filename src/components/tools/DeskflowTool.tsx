@@ -412,7 +412,7 @@ function SettingRow({
   )
 }
 
-export default function DeskflowTool() {
+export default function DeskflowTool({ isActive = true }: { isActive?: boolean }) {
   const { showToast } = useToast()
   const isElectron = platform.kind === 'electron'
 
@@ -473,10 +473,9 @@ export default function DeskflowTool() {
     setDeployState(dep)
   }, [deskflowApi])
 
+  // 事件流常驻订阅：切到互传时键鼠共享可能还在后台运行，连接状态与日志不能断
   useEffect(() => {
     if (!deskflowApi) return
-    void refreshAll()
-    void deskflowApi.scanPeers()
     const off = deskflowApi.onEvent((event) => {
       if (event.type === 'state') {
         setState(event.state)
@@ -493,7 +492,17 @@ export default function DeskflowTool() {
       off()
       void deskflowApi.stopDiscovery()
     }
-  }, [deskflowApi, refreshAll])
+  }, [deskflowApi])
+
+  // 局域网设备扫描只在子应用可见时进行：隐藏时停掉，切回来立刻重扫一次
+  useEffect(() => {
+    if (!deskflowApi || !isActive) return
+    void refreshAll()
+    void deskflowApi.scanPeers()
+    return () => {
+      void deskflowApi.stopDiscovery()
+    }
+  }, [deskflowApi, isActive, refreshAll])
 
   // macOS 权限可能由用户在系统设置勾选后切回窗口生效：窗口重新聚焦时刷新状态
   useEffect(() => {

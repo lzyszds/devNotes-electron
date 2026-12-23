@@ -334,11 +334,55 @@ type RawEvent = {
   result?: { url?: string; id?: string }
 }
 
+export interface SpeedtestOptions {
+  /** true 时通过代理环境变量发起测速；false 时强制清空代理环境变量走直连 */
+  useProxy?: boolean
+  /** 代理地址，例如 http://127.0.0.1:7890 */
+  proxyUrl?: string
+}
+
 /**
  * 启动一次测速。返回 stop() 可中途杀掉子进程。
  * onEvent 会收到准备状态、阶段进度、最终结果与结束信号。
  */
-export function startSpeedtest(onEvent: (event: SpeedtestEvent) => void): () => void {
+export function startSpeedtest(
+  onEvent: (event: SpeedtestEvent) => void,
+  options?: SpeedtestOptions,
+): () => void {
+  const useProxy = Boolean(options?.useProxy)
+  const proxyUrl = options?.proxyUrl?.trim() || ''
+  if (useProxy && !proxyUrl) {
+    queueMicrotask(() => {
+      onEvent({ kind: 'error', message: '未检测到可用代理，请先启动代理或切换到直连测试' })
+      onEvent({ kind: 'done', code: null })
+    })
+    return () => {}
+  }
+
+  const buildCliEnv = (): NodeJS.ProcessEnv => {
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: augmentedPath() }
+    for (const key of [
+      'HTTP_PROXY',
+      'HTTPS_PROXY',
+      'ALL_PROXY',
+      'NO_PROXY',
+      'http_proxy',
+      'https_proxy',
+      'all_proxy',
+      'no_proxy',
+    ]) {
+      delete env[key]
+    }
+    if (useProxy && proxyUrl) {
+      env.HTTP_PROXY = proxyUrl
+      env.HTTPS_PROXY = proxyUrl
+      env.ALL_PROXY = proxyUrl
+      env.http_proxy = proxyUrl
+      env.https_proxy = proxyUrl
+      env.all_proxy = proxyUrl
+    }
+    return env
+  }
   let child: ChildProcess | null = null
   let cancelled = false
   let stderr = ''
@@ -460,7 +504,7 @@ export function startSpeedtest(onEvent: (event: SpeedtestEvent) => void): () => 
         ],
         {
           windowsHide: true,
-          env: { ...process.env, PATH: augmentedPath() },
+          env: buildCliEnv(),
         },
       )
 

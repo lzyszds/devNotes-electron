@@ -476,8 +476,8 @@ function PeerCardRow({
 }
 
 /**
- * 左侧设备卡匣：在线设备磁吸置顶，离线历史设备默认收纳为「立体叠牌」，
- * 点击展开为弹簧滚轮翻页卡匣，彻底告别生硬滚动条。
+ * 左侧设备卡匣：在线设备磁吸置顶，离线历史设备默认展开展示，
+ * 可手动收起为「立体叠牌」，点击展开为弹簧滚轮翻页卡匣，彻底告别生硬滚动条。
  */
 function DeviceDeckSection({
   peers,
@@ -500,7 +500,7 @@ function DeviceDeckSection({
 }) {
   const onlinePeers = useMemo(() => peers.filter((p) => p.online), [peers])
   const offlinePeers = useMemo(() => peers.filter((p) => !p.online), [peers])
-  const [offlineOpen, setOfflineOpen] = useState(false)
+  const [offlineOpen, setOfflineOpen] = useState(true)
 
   // 如果当前正筛选着某台离线设备，自动展开离线卡匣
   useEffect(() => {
@@ -596,7 +596,7 @@ function DeviceDeckSection({
         />
       )}
 
-      {/* 离线历史设备：默认 3D 叠牌收纳，点击展开弹簧翻页卡匣 */}
+      {/* 离线历史设备：默认展开展示，可收起为 3D 叠牌 */}
       {offlinePeers.length > 0 && (
         <StackedCardPocket
           className="mt-0.5"
@@ -619,6 +619,7 @@ function DeviceDeckSection({
         >
           <SpringCardDeck
             items={offlinePeers}
+            pageSize={5}
             keyExtractor={(p) => p.id}
             prevLabel="上一页离线设备"
             nextLabel="下一页离线设备"

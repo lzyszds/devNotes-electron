@@ -30,8 +30,6 @@ export const tools: Tool[] = [
   { id: 'url', name: 'URL 编码', icon: 'Link2', description: 'URL 编码解码', category: 'encode' },
   { id: 'websocket', name: 'WS 测试工具', icon: 'Radio', description: 'WebSocket 连接和消息测试', category: 'dev' },
   { id: 'qr-code', name: '二维码', icon: 'QrCode', description: '二维码生成，以及从图片识别解码', category: 'image' },
-  { id: 'lan-transfer', name: '局域网互传', icon: 'ArrowUpFromLine', description: '手机扫一次码，图片、文件、文字双向传，文字可一键复制', category: 'productivity' },
-  { id: 'deskflow', name: '键鼠共享', icon: 'MousePointerClick', description: '基于 Deskflow 核心的局域网跨电脑键鼠穿越与剪贴板共享', category: 'productivity' },
   { id: 'image-convert', name: '图片转换', icon: 'FileImage', description: 'PNG / JPEG / WebP 互转，可调画质与尺寸', category: 'image' },
   { id: 'timestamp', name: '时间戳', icon: 'Clock', description: '时间戳与日期互转', category: 'encode' },
   { id: 'regexp', name: '正则公式', icon: 'Regex', description: '常用正则表达式', category: 'dev' },
@@ -56,7 +54,9 @@ export const standaloneModules: Tool[] = [
   { id: 'text-translate', name: '文本翻译', icon: 'Languages', description: '中英日韩等 20 种语言互译，支持自动检测源语言', category: 'productivity' },
   { id: 'snippets', name: '代码片段库', icon: 'FileCode2', description: '收藏常用命令与配置模板，左侧列表随时搜索复制', category: 'productivity' },
   { id: 'sys-suite', name: '电脑配置', icon: 'Cpu', description: '硬件配置检测、内存排行、网速测试、网络探测与端口占用排查，统一一个大模块', category: 'productivity' },
+  { id: 'share', name: '共享', icon: 'Share2', description: '局域网互传与键鼠共享，顶部胶囊切换两个子应用', category: 'productivity' },
   { id: 'market-board', name: '合约与股票', icon: 'ChartNoAxesCombined', description: '加密永续合约与股票自选行情看板', category: 'productivity' },
+  { id: 'git-workbench', name: 'Git 工作台', icon: 'GitBranch', description: 'Clone、分支、提交、合并、变基、推送与仓库状态', category: 'dev' },
   /* 设计系统展示页：全站标准组件的唯一清单，新增组件必须先在这里对应分组登记 */
   { id: 'design-system', name: '设计系统', icon: 'Palette', description: '全部标准组件的效果与唯一导入路径，新增组件必须登记到这里', category: 'dev' },
 ]
@@ -88,6 +88,25 @@ export const computerSuiteLegacyIds = [
   /* 已下线的磁盘空间分析：旧快捷键 / 统计键仍落到电脑配置大模块 */
   'disk-analyzer',
 ]
+
+/* ---------------- 共享大模块 ---------------- */
+
+/** 共享大模块的一级路由 id（左栏独立入口，不进工具库） */
+export const shareSuiteId = 'share'
+
+/**
+ * 共享大模块内部的两个子应用。id 沿用原有工具 id，
+ * 这样托盘、旧 Deep Link 与统计键都能平滑落到对应子应用。
+ */
+export type ShareAppId = 'lan-transfer' | 'deskflow'
+
+export const shareApps: Tool[] = [
+  { id: 'lan-transfer', name: '局域网互传', icon: 'ArrowUpFromLine', description: '手机扫一次码，图片、文件、文字双向传，文字可一键复制', category: shareSuiteId },
+  { id: 'deskflow', name: '键鼠共享', icon: 'MousePointerClick', description: '基于 Deskflow 核心的局域网跨电脑键鼠穿越与剪贴板共享', category: shareSuiteId },
+]
+
+/** 旧的独立工具 id 统一解析到 share 路由，并默认切到对应子应用 */
+export const shareLegacyIds = shareApps.map((t) => t.id)
 
 /** 工具库 + 独立模块。按 id 查名字/图标的地方用它，别用 tools，否则独立模块会漏掉 */
 export const allModules: Tool[] = [...tools, ...standaloneModules]

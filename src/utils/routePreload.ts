@@ -1,5 +1,5 @@
 import { createEagerLazy, type EagerLazyComponent } from './eagerLazy'
-import { computerSuiteId, type ComputerSuiteToolId } from '../types'
+import { computerSuiteId, shareSuiteId, type ComputerSuiteToolId, type ShareAppId } from '../types'
 import { useUiPrefsStore } from '../store/uiPrefsStore'
 
 /*
@@ -28,6 +28,10 @@ export const MarketBoardLazy = createEagerLazy(
   () => import('../components/modules/market-board/MarketBoard'),
   'MarketBoard',
 )
+export const ShareSuiteLazy = createEagerLazy(
+  () => import('../components/modules/share/ShareSuite'),
+  'ShareSuite',
+)
 export const WorkspaceOverviewLazy = createEagerLazy(
   () => import('../components/modules/workspace/WorkspaceOverview'),
   'WorkspaceOverview',
@@ -40,11 +44,13 @@ export const SettingsModalLazy = createEagerLazy(
   () => import('../components/modals/SettingsModal'),
   'SettingsModal',
 )
+export const GitWorkbenchLazy = createEagerLazy(() => import('../components/tools/GitGraphTool'), 'GitWorkbench')
 
 // ---------------- 工具页模块（ToolPage Keep-Alive 挂载） ----------------
 
 export const NotesToolLazy = createEagerLazy(() => import('../components/tools/NotesTool'), 'NotesTool')
 export const JsonToolboxLazy = createEagerLazy(() => import('../components/tools/JsonToolbox'), 'JsonToolbox')
+export const GitGraphToolLazy = createEagerLazy(() => import('../components/tools/GitGraphTool'), 'GitGraphTool')
 export const QrCodeToolLazy = createEagerLazy(() => import('../components/tools/QrCodeTool'), 'QrCodeTool')
 export const LanTransferToolLazy = createEagerLazy(() => import('../components/tools/LanTransferTool'), 'LanTransferTool')
 export const DeskflowToolLazy = createEagerLazy(() => import('../components/tools/DeskflowTool'), 'DeskflowTool')
@@ -82,10 +88,13 @@ const routeLazyMap: Record<string, EagerLazyComponent<any>> = {
   'network-proxy': ProxyPanelLazy,
   [computerSuiteId]: ComputerSuiteLazy,
   'market-board': MarketBoardLazy,
+  [shareSuiteId]: ShareSuiteLazy,
   'design-system': DesignSystemLabLazy,
   settings: SettingsModalLazy,
+  'git-workbench': GitWorkbenchLazy,
   'markdown-notes': NotesToolLazy,
   'json-toolbox': JsonToolboxLazy,
+  'git-graph': GitGraphToolLazy,
   'lan-transfer': LanTransferToolLazy,
   deskflow: DeskflowToolLazy,
   'mobile-clipboard': MobileClipboardToolLazy,
@@ -121,6 +130,11 @@ const nestedSubPreloaders: Record<string, () => Promise<void>> = {
     const mod = await import('../components/modules/computer-suite/ComputerSuite')
     const currentSub = (useUiPrefsStore.getState().suiteSubTool || 'sys-inspector') as ComputerSuiteToolId
     await mod.preloadComputerSuiteSub(currentSub)
+  },
+  [shareSuiteId]: async () => {
+    const mod = await import('../components/modules/share/ShareSuite')
+    const currentApp = (useUiPrefsStore.getState().shareApp || 'lan-transfer') as ShareAppId
+    await mod.preloadShareApp(currentApp)
   },
   'markdown-notes': async () => {
     const mod = await import('../components/tools/NotesTool')

@@ -163,6 +163,15 @@ interface Window {
       ok?: boolean
       error?: string
     }>
+    gitPickRepository?: () => Promise<string | null>
+    gitPickCloneDestination?: () => Promise<string | null>
+    gitInspectRepository?: (repoPath: string) => Promise<import('./types/git').GitRepositoryInfo>
+    gitInspectCommit?: (repoPath: string, hash: string) => Promise<import('./types/git').GitCommitDetail>
+    gitStagedDiff?: (repoPath: string) => Promise<string>
+    gitRun?: (request: import('./types/git').GitOperationRequest) => Promise<import('./types/git').GitCommandResult>
+    gitClone?: (request: import('./types/git').GitCloneRequest) => Promise<import('./types/git').GitCommandResult>
+    gitCancel?: (requestId: string) => Promise<boolean>
+    onGitProgress?: (callback: (event: import('./types/git').GitProgressEvent) => void) => () => void
     /** 自动更新(可选,浏览器环境下不存在) */
     checkForUpdates?: () => Promise<unknown>
     installUpdate?: () => Promise<void>
@@ -361,7 +370,9 @@ interface Window {
     setShortcutRecording?: (recording: boolean) => Promise<void>
 
     /** 主进程要求切到某个工具页（全局快捷键唤起时） */
-    onToolOpenRequest?: (callback: (toolId: string, options?: { suiteSubTool?: string }) => void) => () => void
+    onToolOpenRequest?: (
+      callback: (toolId: string, options?: { suiteSubTool?: string; shareApp?: string }) => void,
+    ) => () => void
 
     /* 截图框选 */
     startCapture?: () => Promise<void>
@@ -694,7 +705,7 @@ interface Window {
     onHashProgress?: (callback: (progress: HashFileProgress & { requestId: number }) => void) => () => void
 
     /* Speedtest® CLI（Ookla 官方，主进程跑二进制，进度以事件推送） */
-    speedtestStart?: () => Promise<{ id: number }>
+    speedtestStart?: (options?: { useProxy?: boolean }) => Promise<{ id: number }>
     speedtestStop?: (id: number) => Promise<void>
     onSpeedtestEvent?: (callback: (event: SpeedtestIpcEvent) => void) => () => void
 

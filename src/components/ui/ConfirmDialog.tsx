@@ -40,12 +40,12 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="tray-outer gap-0">
-        <div className="tray-inner">
+      <AlertDialogContent className="tray-outer gap-0 overflow-hidden">
+        <div className="tray-inner min-w-0 w-full">
           <AlertDialogHeader>
             <AlertDialogTitle className="text-[14px] font-bold text-ink">{title}</AlertDialogTitle>
             {description && (
-              <AlertDialogDescription className="text-[12.5px] leading-relaxed text-ink-muted">{description}</AlertDialogDescription>
+              <AlertDialogDescription className="break-words text-[12.5px] leading-relaxed text-ink-muted [overflow-wrap:anywhere]">{description}</AlertDialogDescription>
             )}
           </AlertDialogHeader>
         </div>
@@ -136,12 +136,12 @@ export function ConfirmDialogHost() {
         if (!open) finish(false)
       }}
     >
-      <AlertDialogContent className="tray-outer gap-0">
-        <div className="tray-inner">
+      <AlertDialogContent className="tray-outer gap-0 overflow-hidden">
+        <div className="tray-inner min-w-0 w-full">
           <AlertDialogHeader>
             <AlertDialogTitle className="text-[14px] font-bold text-ink">{pending.title}</AlertDialogTitle>
             {pending.description && (
-              <AlertDialogDescription className="text-[12.5px] leading-relaxed text-ink-muted">
+              <AlertDialogDescription className="break-words text-[12.5px] leading-relaxed text-ink-muted [overflow-wrap:anywhere]">
                 {pending.description}
               </AlertDialogDescription>
             )}

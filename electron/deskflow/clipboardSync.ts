@@ -25,6 +25,7 @@ const MIN_MAX_BYTES = 20 * 1024 * 1024
 const MAX_FILE_BYTES = 100 * 1024 * 1024
 const FILE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const SUPPRESS_AFTER_APPLY_MS = 1500
+const REASSERT_DELAYS_MS = [80, 350, 1000, 2500]
 const SYNC_HEADER = 'x-devnotes-clip-sync'
 
 type LogFn = (level: DeskflowLogEntry['level'], text: string) => void
@@ -62,6 +63,7 @@ let lastObservedHash = ''
 /** 最近一次刚从对端写入本机的 hash，与 suppressUntil 配合防止回环 */
 let lastAppliedHash = ''
 let suppressUntil = 0
+let clipboardWriteGeneration = 0
 let polling = false
 
 function sha256(buf: Buffer): string {
@@ -306,12 +308,19 @@ function handleRequest(req: IncomingMessage, res: ServerResponse): void {
           lastAppliedHash = hash
           lastObservedHash = localHash
           suppressUntil = Date.now() + SUPPRESS_AFTER_APPLY_MS
-          const ok = await writeFileToClipboard(targetPath)
-          if (!ok) {
+          const generation = ++clipboardWriteGeneration
+          const writeFile = async () => {
+            const ok = await writeFileToClipboard(targetPath)
+            if (!ok) throw new Error('write file clipboard failed')
+          }
+          try {
+            await writeFile()
+          } catch {
             logFn('warn', `写入对端文件到剪贴板失败：${incomingName}`)
             sendJson(res, 500, { ok: false, error: 'write file clipboard failed' })
             return
           }
+          scheduleClipboardReassertion(writeFile, generation)
           logFn('info', `已接收 ${decodeURIComponentSafe(senderName)} 的文件 ${incomingName}（${formatSize(body.length)}）`)
           sendJson(res, 200, { ok: true })
           return
@@ -332,11 +341,17 @@ function handleRequest(req: IncomingMessage, res: ServerResponse): void {
           lastAppliedHash = hash
           lastObservedHash = hash
           suppressUntil = Date.now() + SUPPRESS_AFTER_APPLY_MS
-          await clipboard.write([
-            new ClipboardItem({
-              'image/png': new Blob([new Uint8Array(img.toPNG())], { type: 'image/png' }),
-            }),
-          ])
+          const generation = ++clipboardWriteGeneration
+          const png = img.toPNG()
+          const writeImage = async () => {
+            await clipboard.write([
+              new ClipboardItem({
+                'image/png': new Blob([new Uint8Array(png)], { type: 'image/png' }),
+              }),
+            ])
+          }
+          await writeImage()
+          scheduleClipboardReassertion(writeImage, generation)
           logFn('info', `已接收 ${decodeURIComponentSafe(senderName)} 的剪贴板图片（${formatSize(body.length)}）`)
           sendJson(res, 200, { ok: true })
           return
@@ -376,6 +391,21 @@ function decodeURIComponentSafe(value: string): string {
     return decodeURIComponent(value)
   } catch {
     return value
+  }
+}
+
+function scheduleClipboardReassertion(
+  write: () => Promise<void>,
+  generation: number,
+): void {
+  for (const delay of REASSERT_DELAYS_MS) {
+    setTimeout(() => {
+      if (!active || generation !== clipboardWriteGeneration) return
+      void write().catch((err) => {
+        const message = err instanceof Error ? err.message : String(err)
+        logFn('debug', `剪贴板内容重写失败：${message}`)
+      })
+    }, delay)
   }
 }
 
@@ -628,6 +658,7 @@ export async function stopClipboardSync(): Promise<void> {
   }
   registeredPeers.clear()
   remoteSyncPort = null
+  clipboardWriteGeneration += 1
   if (server) {
     const srv = server
     server = null

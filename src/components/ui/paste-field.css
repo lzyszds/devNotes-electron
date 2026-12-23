@@ -28,6 +28,8 @@
 }
 
 .tray-inner {
+  min-width: 0;
+  width: 100%;
   border-radius: 19px;
   background: #ffffff;
   border: 1px solid rgba(25, 25, 24, 0.07);

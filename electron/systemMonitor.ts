@@ -155,7 +155,9 @@ async function readVolumeMeta(mount: string): Promise<Partial<DiskVolume>> {
       meta.protocol = pick('Protocol')
       const ssd = pick('Solid State')
       if (ssd) meta.solidState = /yes/i.test(ssd)
-      meta.smart = pick('SMART Status')
+      const smart = pick('SMART Status')
+      // 虚拟盘 / DMG / 部分 USB 卷会返回 Not Supported，不作为真实故障状态展示
+      if (smart && !/not supported/i.test(smart)) meta.smart = smart
     } catch {
       /* 元数据缺失不影响容量展示 */
     }
@@ -187,7 +189,7 @@ async function listVolumes(): Promise<DiskVolume[]> {
     }))
     .filter((r) => r.total > 0)
 
-  // macOS：系统卷（/）是只读快照，真实数据在 Data 卷；两个同时列出会让人以为有两块盘
+  // macOS：系统卷（/）是只读快照，真实数据在 Data 卷；同时过滤掉临时挂载的 DMG 安装包映像
   const picked =
     platform === 'darwin'
       ? rows.filter((r) => r.mount === '/System/Volumes/Data' || r.mount.startsWith('/Volumes/'))
@@ -195,7 +197,7 @@ async function listVolumes(): Promise<DiskVolume[]> {
   const seen = new Set<string>()
   const unique = picked.filter((r) => (seen.has(r.device) ? false : (seen.add(r.device), true)))
 
-  return Promise.all(
+  const volumes = await Promise.all(
     unique.map(async (r) => {
       const meta = await readVolumeMeta(r.mount)
       const name = r.mount === '/System/Volumes/Data' ? 'Macintosh HD' : r.mount.split('/').pop() || r.mount
@@ -211,6 +213,18 @@ async function listVolumes(): Promise<DiskVolume[]> {
       }
     }),
   )
+
+  // 过滤掉 macOS 临时挂载的 DMG 安装镜像（Disk Image / 极小且非主卷），避免干扰磁盘容量汇总
+  if (platform === 'darwin') {
+    return volumes.filter((v) => {
+      if (v.mount === '/System/Volumes/Data') return true
+      if (v.media && /disk image/i.test(v.media)) return false
+      if (v.protocol && /disk image/i.test(v.protocol)) return false
+      if (v.totalBytes < 1024 ** 3 && /arm64|x64|dmg|installer/i.test(v.name)) return false
+      return true
+    })
+  }
+  return volumes
 }
 
 /* ==================== 进程 ==================== */
@@ -376,21 +390,32 @@ async function resolveIcon(p: string): Promise<string | null> {
   }
 }
 
-/** 批量取应用图标（data URL）。结果按路径缓存：图标不会在运行期变，不必重复取 */
+/** 批量取应用图标（data URL）。限制单批并发，避免首次打开页面同时拉起数十个 sips/plutil 造成卡顿 */
 export async function getProcessIcons(paths: string[]): Promise<Record<string, string | null>> {
   const out: Record<string, string | null> = {}
-  await Promise.all(
-    paths.slice(0, 200).map(async (p) => {
-      if (typeof p !== 'string' || p.length > 4096 || !p) return
-      if (!iconCache.has(p)) {
-        iconCache.set(p, await resolveIcon(p))
+  const list = paths.slice(0, 60).filter((p) => typeof p === 'string' && p.length > 0 && p.length <= 4096)
+  const missing: string[] = []
+  for (const p of list) {
+    if (iconCache.has(p)) {
+      out[p] = iconCache.get(p) ?? null
+    } else {
+      missing.push(p)
+    }
+  }
+  const CONCURRENCY = 4
+  for (let i = 0; i < missing.length; i += CONCURRENCY) {
+    const chunk = missing.slice(i, i + CONCURRENCY)
+    await Promise.all(
+      chunk.map(async (p) => {
+        const icon = await resolveIcon(p)
+        iconCache.set(p, icon)
         if (iconCache.size > ICON_CACHE_MAX) {
           iconCache.delete(iconCache.keys().next().value as string)
         }
-      }
-      out[p] = iconCache.get(p) ?? null
-    }),
-  )
+        out[p] = icon
+      }),
+    )
+  }
   return out
 }
 

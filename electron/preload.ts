@@ -513,7 +513,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     files.map((file) => webUtils.getPathForFile(file)).filter(Boolean),
 
   /* Speedtest® CLI（Ookla 官方） */
-  speedtestStart: (): Promise<{ id: number }> => ipcRenderer.invoke('speedtest-start'),
+  speedtestStart: (options?: { useProxy?: boolean }): Promise<{ id: number }> =>
+    ipcRenderer.invoke('speedtest-start', options),
   speedtestStop: (id: number): Promise<void> => ipcRenderer.invoke('speedtest-stop', id),
   onSpeedtestEvent: (callback: (event: SpeedtestIpcEvent) => void) => {
     const listener = (_: unknown, event: SpeedtestIpcEvent) => callback(event)
@@ -528,6 +529,25 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('net-ping-start', options),
   netPingStop: (id: number): Promise<void> => ipcRenderer.invoke('net-ping-stop', id),
   netInfoInterfaces: (): Promise<LocalInterface[]> => ipcRenderer.invoke('netinfo-interfaces'),
+
+  /* Git 工作台 */
+  gitPickRepository: (): Promise<string | null> => ipcRenderer.invoke('git-pick-repository'),
+  gitPickCloneDestination: (): Promise<string | null> => ipcRenderer.invoke('git-pick-clone-destination'),
+  gitInspectRepository: (repoPath: string): Promise<import('../src/types/git').GitRepositoryInfo> =>
+    ipcRenderer.invoke('git-inspect-repository', repoPath),
+  gitInspectCommit: (repoPath: string, hash: string): Promise<import('../src/types/git').GitCommitDetail> =>
+    ipcRenderer.invoke('git-inspect-commit', repoPath, hash),
+  gitStagedDiff: (repoPath: string): Promise<string> => ipcRenderer.invoke('git-staged-diff', repoPath),
+  gitRun: (request: import('../src/types/git').GitOperationRequest): Promise<import('../src/types/git').GitCommandResult> =>
+    ipcRenderer.invoke('git-run', request),
+  gitClone: (request: import('../src/types/git').GitCloneRequest): Promise<import('../src/types/git').GitCommandResult> =>
+    ipcRenderer.invoke('git-clone', request),
+  gitCancel: (requestId: string): Promise<boolean> => ipcRenderer.invoke('git-cancel', requestId),
+  onGitProgress: (callback: (event: import('../src/types/git').GitProgressEvent) => void) => {
+    const listener = (_: unknown, event: import('../src/types/git').GitProgressEvent) => callback(event)
+    ipcRenderer.on('git:progress', listener)
+    return () => ipcRenderer.removeListener('git:progress', listener)
+  },
 
   /* 文件哈希 */
   hashPick: (): Promise<string[]> => ipcRenderer.invoke('hash-pick'),
@@ -669,13 +689,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
    * 跟 onOpenFileRequest 一样返回取消订阅函数。
    */
   onToolOpenRequest: (
-    callback: (toolId: string, options?: { suiteSubTool?: string }) => void,
+    callback: (toolId: string, options?: { suiteSubTool?: string; shareApp?: string }) => void,
   ) => {
-    // 兼容旧的纯字符串指令：带子工具参数时主进程发 { toolId, suiteSubTool }
-    const listener = (_: unknown, payload: string | { toolId: string; suiteSubTool?: string }) => {
+    // 兼容旧的纯字符串指令：带子工具参数时主进程发 { toolId, suiteSubTool, shareApp }
+    const listener = (
+      _: unknown,
+      payload: string | { toolId: string; suiteSubTool?: string; shareApp?: string },
+    ) => {
       if (typeof payload === 'string') callback(payload)
       else if (payload && typeof payload.toolId === 'string') {
-        callback(payload.toolId, payload.suiteSubTool ? { suiteSubTool: payload.suiteSubTool } : undefined)
+        const options =
+          payload.suiteSubTool || payload.shareApp
+            ? { suiteSubTool: payload.suiteSubTool, shareApp: payload.shareApp }
+            : undefined
+        callback(payload.toolId, options)
       }
     }
     ipcRenderer.on('tool:open-request', listener)
@@ -866,6 +893,15 @@ declare global {
         status: number
         error?: string
       }>
+      gitPickRepository: () => Promise<string | null>
+      gitPickCloneDestination: () => Promise<string | null>
+      gitInspectRepository: (repoPath: string) => Promise<import('../src/types/git').GitRepositoryInfo>
+      gitInspectCommit: (repoPath: string, hash: string) => Promise<import('../src/types/git').GitCommitDetail>
+      gitStagedDiff: (repoPath: string) => Promise<string>
+      gitRun: (request: import('../src/types/git').GitOperationRequest) => Promise<import('../src/types/git').GitCommandResult>
+      gitClone: (request: import('../src/types/git').GitCloneRequest) => Promise<import('../src/types/git').GitCommandResult>
+      gitCancel: (requestId: string) => Promise<boolean>
+      onGitProgress: (callback: (event: import('../src/types/git').GitProgressEvent) => void) => () => void
       notesOpenFile: () => Promise<{
         path: string
         name: string

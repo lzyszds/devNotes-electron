@@ -1,4 +1,6 @@
 import { app, autoUpdater as squirrelUpdater, BrowserWindow, ipcMain, Notification } from 'electron'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import { autoUpdater } from 'electron-updater'
 import log from 'electron-log'
 
@@ -38,6 +40,16 @@ function now() {
 function checkForUpdatesOnce(): Promise<void> {
   if (inFlightCheck) return inFlightCheck
 
+  if (!app.isPackaged) return Promise.resolve()
+  const updateConfigPath = path.join(process.resourcesPath, 'app-update.yml')
+  if (!existsSync(updateConfigPath)) {
+    broadcast({
+      state: 'error',
+      message: '当前安装包缺少自动更新配置，请安装正式发布版；本地测试包不会检查更新。',
+      checkedAt: now(),
+    })
+    return Promise.resolve()
+  }
   broadcast({ state: 'checking', checkedAt: now() })
   inFlightCheck = autoUpdater
     .checkForUpdates()

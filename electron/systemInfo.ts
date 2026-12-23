@@ -142,19 +142,22 @@ async function readDarwinMemStat(): Promise<DarwinMemStat | null> {
     }
     const free = pages('Pages free')
     const active = pages('Pages active')
-    const cached = pages('Pages inactive') + pages('Pages speculative')
+    const purgeable = pages('Pages purgeable')
+    const cached = pages('Pages inactive') + pages('Pages speculative') + purgeable
     const wired = pages('Pages wired down')
     const compressed = pages('Pages occupied by compressor')
     // 任何一项都没认出来（解析空了）就宁可让调用方回退老算法，也别报出假的满载
     if (free + active + wired + compressed === 0) return null
+    // 活动监视器口径：purgeable 属于可随时回收的页，不能算进不可回收的应用活跃内存
+    const appActive = Math.max(0, active - purgeable)
     return {
       freeBytes: free,
       cachedBytes: cached,
       availableBytes: free + cached,
-      activeBytes: active,
+      activeBytes: appActive,
       wiredBytes: wired,
       compressedBytes: compressed,
-      usedBytes: active + wired + compressed,
+      usedBytes: appActive + wired + compressed,
     }
   } catch {
     return null
@@ -168,6 +171,21 @@ function gb(bytes: number): string {
 
 /** 读 macOS 的 Swap 用量。换页量大说明历史上有真的内存挤兑，值得在界面上明示 */
 let swapCache: { at: number; value: number | undefined } | null = null
+let pressureCache: { at: number; value: number | undefined } | null = null
+
+async function readDarwinPressureLevel(): Promise<number | undefined> {
+  if (pressureCache && Date.now() - pressureCache.at < 10_000) return pressureCache.value
+  let value: number | undefined
+  try {
+    const { stdout } = await run('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], { timeout: 2000 })
+    const level = parseInt(stdout.trim(), 10)
+    if (Number.isFinite(level) && level > 0) value = level
+  } catch {
+    value = undefined
+  }
+  pressureCache = { at: Date.now(), value }
+  return value
+}
 
 async function readDarwinSwapUsed(): Promise<number | undefined> {
   // Swap 是缓变量：托盘每 5 秒、电脑配置页每 2 秒都会来读，每次读都要拉起一个 sysctl 子进程。
@@ -361,19 +379,8 @@ export async function getSystemHardwareInfo(): Promise<SystemHardwareInfo> {
   const available = stat?.availableBytes ?? linuxAvailable ?? free
   const used = stat?.usedBytes ?? Math.max(0, Math.min(total, total - available))
 
-  // 内核自己的内存压力等级：jetsam 与「内存不足」通知用的就是这份读数。
-  // 计算口径在内核内部（memorystatus），与静态的页桶求和不是一回事 ——
-  // 系统紧不紧张以它为准。OID 拿不到（旧系统 / 更名）就缺省，UI 不展示
-  let memoryPressureLevel: number | undefined
-  if (platform === 'darwin') {
-    try {
-      const { stdout } = await run('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'])
-      const level = parseInt(stdout.trim(), 10)
-      if (Number.isFinite(level) && level > 0) memoryPressureLevel = level
-    } catch {
-      // 读取失败不致命，跳过
-    }
-  }
+  // 内核自己的内存压力等级（缓存 10s，避免每次轮询多拉一个 sysctl 子进程）
+  const memoryPressureLevel = platform === 'darwin' ? await readDarwinPressureLevel() : undefined
 
   // Linux 的 MemAvailable 里已含可回收 page cache，但没有页桶细分可给
   const swapUsedBytes = platform === 'darwin' ? await readDarwinSwapUsed() : undefined

@@ -11,9 +11,9 @@ import {
   CalendarToolLazy,
   ColorPaletteToolLazy,
   DataConvertToolLazy,
-  DeskflowToolLazy,
   EncodeToolLazy,
   FileHashToolLazy,
+  GitGraphToolLazy,
   ImageConvertToolLazy,
   IpGeoToolLazy,
   JsonToolboxLazy,
@@ -63,8 +63,9 @@ export function prefetchToolChunk(toolId: string): void {
 const toolComponents: Record<string, React.ComponentType<any>> = {
   'markdown-notes': NotesToolLazy,
   'json-toolbox': JsonToolboxLazy,
+  'git-graph': GitGraphToolLazy,
+  // 移动端壳层底部导航仍直接按 lan-transfer 挂载互传；桌面端的互传/键鼠走 share 大模块
   'lan-transfer': LanTransferToolLazy,
-  deskflow: DeskflowToolLazy,
   'mobile-clipboard': MobileClipboardToolLazy,
   'file-hash': FileHashToolLazy,
   'data-convert': DataConvertToolLazy,

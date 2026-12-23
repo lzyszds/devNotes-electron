@@ -13,8 +13,11 @@ import {
   ExternalLink,
   AlertCircle,
 } from 'lucide-react'
-import ToolShell from '../ui/ToolShell'
+import { SpringSegmented, ToolShell } from '../ui'
 import { useUiPrefsStore } from '../../store/uiPrefsStore'
+
+type SpeedRouteMode = 'direct' | 'proxy'
+const MODE_STORAGE_KEY = 'devnotes-speedtest-mode'
 
 interface SpeedRecord {
   id: string
@@ -27,6 +30,7 @@ interface SpeedRecord {
   isp?: string
   server?: string
   resultUrl?: string | null
+  viaProxy?: boolean
 }
 
 type UiPhase =
@@ -81,6 +85,14 @@ export default function SpeedTestTool() {
   const [server, setServer] = useState<string | null>(null)
   const [resultUrl, setResultUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [routeMode, setRouteMode] = useState<SpeedRouteMode>(() => {
+    try {
+      return window.localStorage.getItem(MODE_STORAGE_KEY) === 'proxy' ? 'proxy' : 'direct'
+    } catch {
+      return 'direct'
+    }
+  })
+  const runViaProxyRef = useRef(false)
   const historyRaw = useUiPrefsStore((s) => s.speedtestHistory)
   const clearSpeedtestHistory = useUiPrefsStore((s) => s.clearSpeedtestHistory)
   const history = (Array.isArray(historyRaw) ? historyRaw : []) as SpeedRecord[]
@@ -150,6 +162,7 @@ export default function SpeedTestTool() {
           isp: event.isp,
           server: event.serverName,
           resultUrl: event.resultUrl,
+          viaProxy: runViaProxyRef.current,
         }
         const prev = useUiPrefsStore.getState().speedtestHistory
         const list = (Array.isArray(prev) ? prev : []) as SpeedRecord[]
@@ -204,11 +217,21 @@ export default function SpeedTestTool() {
     setError(null)
 
     try {
-      const { id } = await platform.native.speedtestStart()
+      runViaProxyRef.current = routeMode === 'proxy'
+      const { id } = await platform.native.speedtestStart({ useProxy: routeMode === 'proxy' })
       runIdRef.current = id
     } catch (err) {
       setPhase('error')
       setError(err instanceof Error ? err.message : String(err))
+    }
+  }, [routeMode])
+
+  const handleModeChange = useCallback((mode: SpeedRouteMode) => {
+    setRouteMode(mode)
+    try {
+      window.localStorage.setItem(MODE_STORAGE_KEY, mode)
+    } catch {
+      /* 忽略持久化失败 */
     }
   }, [])
 
@@ -232,6 +255,19 @@ export default function SpeedTestTool() {
       subtitle="基于 Ookla Speedtest® CLI，测量真实下载、上传、延迟与抖动"
       actions={
         <div className="flex items-center gap-2">
+          <div className={running ? 'pointer-events-none opacity-60' : ''}>
+            <SpringSegmented
+              size="sm"
+              motion="spring"
+              ariaLabel="测速网络模式"
+              value={routeMode}
+              onChange={handleModeChange}
+              options={[
+                { value: 'direct', label: '直连' },
+                { value: 'proxy', label: '走代理' },
+              ]}
+            />
+          </div>
           {!running ? (
             <button
               type="button"
@@ -253,7 +289,7 @@ export default function SpeedTestTool() {
         </div>
       }
     >
-      <div className="max-w-4xl mx-auto space-y-5 pb-8">
+      <div className="w-full max-w-4xl mx-auto space-y-5 pb-8">
         {!available && (
           <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -268,6 +304,9 @@ export default function SpeedTestTool() {
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-notion-150 text-notion-ink">
               <Wifi className="w-3.5 h-3.5" />
               {phaseLabel(phase, statusHint)}
+              <span className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${routeMode === 'proxy' ? 'bg-cobalt-wash text-cobalt' : 'bg-sheet text-ink-muted'}`}>
+                {routeMode === 'proxy' ? '代理' : '直连'}
+              </span>
             </span>
           </div>
 
@@ -280,9 +319,9 @@ export default function SpeedTestTool() {
           )}
 
           <div className="flex flex-col items-center justify-center my-2 select-none">
-            <div className="flex items-baseline gap-2">
-              <span className="text-6xl md:text-7xl font-extrabold font-mono tracking-tighter text-notion-char">
-                {mainValue !== null ? mainValue : '--'}
+            <div className="flex items-baseline justify-center gap-2">
+              <span className="inline-block min-w-[6.4ch] text-right text-6xl md:text-7xl font-extrabold font-mono tracking-tighter text-notion-char tabular-nums">
+                {mainValue !== null ? mainValue.toFixed(2) : '--'}
               </span>
               <span className="text-lg md:text-xl font-bold text-notion-muted font-mono">Mbps</span>
             </div>
@@ -347,8 +386,8 @@ export default function SpeedTestTool() {
               下载速率
             </div>
             <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-bold font-mono text-notion-ink">
-                {downloadSpeed !== null ? downloadSpeed : '--'}
+              <span className="text-2xl font-bold font-mono text-notion-ink tabular-nums">
+                {downloadSpeed !== null ? downloadSpeed.toFixed(2) : '--'}
               </span>
               <span className="text-xs text-notion-muted font-mono">Mbps</span>
             </div>
@@ -360,8 +399,8 @@ export default function SpeedTestTool() {
               上传速率
             </div>
             <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-bold font-mono text-notion-ink">
-                {uploadSpeed !== null ? uploadSpeed : '--'}
+              <span className="text-2xl font-bold font-mono text-notion-ink tabular-nums">
+                {uploadSpeed !== null ? uploadSpeed.toFixed(2) : '--'}
               </span>
               <span className="text-xs text-notion-muted font-mono">Mbps</span>
             </div>
@@ -373,8 +412,8 @@ export default function SpeedTestTool() {
               延迟 (Ping)
             </div>
             <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-bold font-mono text-notion-ink">
-                {ping !== null ? ping : '--'}
+              <span className="text-2xl font-bold font-mono text-notion-ink tabular-nums">
+                {ping !== null ? ping.toFixed(1) : '--'}
               </span>
               <span className="text-xs text-notion-muted font-mono">ms</span>
             </div>
@@ -386,8 +425,8 @@ export default function SpeedTestTool() {
               网络抖动
             </div>
             <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-bold font-mono text-notion-ink">
-                {jitter !== null ? jitter : '--'}
+              <span className="text-2xl font-bold font-mono text-notion-ink tabular-nums">
+                {jitter !== null ? jitter.toFixed(1) : '--'}
               </span>
               <span className="text-xs text-notion-muted font-mono">ms</span>
             </div>
@@ -444,7 +483,14 @@ export default function SpeedTestTool() {
                         {rec.ping} ms / {rec.jitter} ms
                       </td>
                       <td className="py-2.5 px-4 text-right font-medium text-notion-ink">
-                        {rec.quality}
+                        <span className="inline-flex items-center gap-1.5">
+                          {rec.viaProxy != null && (
+                            <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none ${rec.viaProxy ? 'bg-cobalt-wash text-cobalt' : 'bg-wash text-ink-muted'}`}>
+                              {rec.viaProxy ? '代理' : '直连'}
+                            </span>
+                          )}
+                          <span>{rec.quality}</span>
+                        </span>
                       </td>
                     </tr>
                   ))

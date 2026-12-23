@@ -1028,9 +1028,8 @@ export async function startCore(config: DeskflowConfig): Promise<{ ok: boolean; 
     buildDeskflowSettingsIni(config, {
       serverTopologyConfPath: topoPath,
       tlsCertPath: tlsCertPath(),
-      // Deskflow 原生剪贴板必须保持开启：局域网部署的子机只运行 deskflow-core，
-      // 不会启动 devNotes 的 HTTP 剪贴板服务，关闭这里会让两端无法建立任何剪贴板通道。
-      disableNativeClipboard: false,
+      // 两端都运行 devNotes，剪贴板统一走 devNotes 通道，避免 Deskflow 原生格式覆盖图片与文件。
+      disableNativeClipboard: true,
     }),
     'utf8',
   )

@@ -38,6 +38,8 @@ export type EditorViewMode = string;
 type UiPrefsState = {
   folderTreeOpen: boolean;
   suiteSubTool: string;
+  /** 共享模块内当前子应用（lan-transfer / deskflow） */
+  shareApp: string;
   openedToolTabs: string[];
   lastToolId: string;
   editorMode: string;
@@ -77,6 +79,7 @@ type UiPrefsState = {
   setHasHydrated: (v: boolean) => void;
   setFolderTreeOpen: (v: boolean) => void;
   setSuiteSubTool: (id: string) => void;
+  setShareApp: (id: string) => void;
   setOpenedToolTabs: (tabs: string[]) => void;
   setLastToolId: (id: string) => void;
   setEditorMode: (mode: string) => void;
@@ -161,6 +164,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
     (set) => ({
       folderTreeOpen: false,
       suiteSubTool: "sys-inspector",
+      shareApp: "lan-transfer",
       openedToolTabs: ["json-toolbox"],
       lastToolId: "json-toolbox",
       editorMode: "milkdown",
@@ -181,6 +185,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       setHasHydrated: (v) => set({ _hasHydrated: v }),
       setFolderTreeOpen: (folderTreeOpen) => set({ folderTreeOpen }),
       setSuiteSubTool: (suiteSubTool) => set({ suiteSubTool }),
+      setShareApp: (shareApp) => set({ shareApp }),
       setOpenedToolTabs: (openedToolTabs) => set({ openedToolTabs }),
       setLastToolId: (lastToolId) => set({ lastToolId }),
       setEditorMode: (editorMode) => set({ editorMode }),
@@ -226,6 +231,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       partialize: (s) => ({
         folderTreeOpen: s.folderTreeOpen,
         suiteSubTool: s.suiteSubTool,
+        shareApp: s.shareApp,
         openedToolTabs: s.openedToolTabs,
         lastToolId: s.lastToolId,
         editorMode: s.editorMode,
