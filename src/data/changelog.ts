@@ -29,6 +29,14 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.4.6',
+    date: '2026-12-23',
+    summary: '自 v3.4.5 以来的更新',
+    entries: [
+      { tag: 'fix', text: '修复跨机剪贴板同步链路' },
+    ],
+  },
+  {
     version: '3.4.5',
     date: '2026-12-21',
     summary: '自 v3.4.4 以来的更新',
