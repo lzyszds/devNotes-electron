@@ -33,7 +33,15 @@ export const CHANGELOG: ChangelogRelease[] = [
     date: '2026-12-24',
     summary: '自 v3.4.8 以来的更新',
     entries: [
-      { tag: 'improve', text: '版本更新' },
+      { tag: 'new', text: 'add Git workbench and desktop tooling updates' },
+    ],
+  },
+  {
+    version: '3.4.9',
+    date: '2026-12-23',
+    summary: '自 v3.4.8 以来的更新',
+    entries: [
+      { tag: 'new', text: 'add Git workbench and desktop tooling updates' },
     ],
   },
   {
