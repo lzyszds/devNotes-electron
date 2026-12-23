@@ -53,6 +53,7 @@ test('buildDeskflowSettingsIni normalizes Windows paths and emits [computer_*] s
   assert.match(ini, /^externalConfigFile=C:\/Users\/demo\/AppData\/Roaming\/devNotes\/deskflow-core\/deskflow-server\.conf$/m)
   assert.match(ini, /^win32KeepForeground=false$/m)
   assert.match(ini, /^tlsEnabled=true$/m)
+  assert.match(ini, /^enableClipboard=true$/m)
   assert.match(ini, /^certificate=C:\/Users\/demo\/AppData\/Roaming\/devNotes\/deskflow-core\/tls\/deskflow\.pem$/m)
   assert.match(ini, /^\[computer_MacBook-Pro\]\nname=MacBook-Pro\nhalfDuplexCapsLock=false/m)
   assert.match(

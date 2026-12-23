@@ -1,16 +1,9 @@
 /*
- * 局域网剪贴板双向同步（替代 deskflow-core 自带的跨平台剪贴板）。
+ * devNotes 侧的局域网剪贴板补充通道。
  *
- * 为什么要自建这一层：
- * deskflow-core v1.27 在 macOS -> Windows 传输图片时，会生成部分 Windows 应用不识别的
- * top-down BITMAPV5HEADER 格式，导致粘贴出来是空白；Windows -> macOS 也常漏掉截图工具
- * 写入剪贴板的变更，且受限于默认体积上限。
- *
- * 这里直接通过局域网 HTTP 双向传递标准 UTF-8 文本和 image/png 二进制：
- * - 发送端读取 Electron nativeImage -> toPNG()（跨平台标准 PNG）；
- * - 接收端用 nativeImage.createFromBuffer(buf) -> clipboard.writeImage()，
- *   Electron 在 Windows / macOS 上会自动写入所有主流应用兼容的剪贴板格式；
- * - deskflow-core 只负责键鼠共享（enableClipboard=false），避免双通道互相覆盖。
+ * Deskflow 原生剪贴板始终保留开启，因为局域网部署的子机只运行 deskflow-core，
+ * 不会启动 devNotes 的 HTTP 服务。这里额外传递标准 UTF-8 文本、PNG 图片和文件，
+ * 供两端都运行 devNotes 时使用，也兼容 Deskflow 原生图片格式不理想的场景。
  */
 import crypto from 'crypto'
 import fs from 'fs'

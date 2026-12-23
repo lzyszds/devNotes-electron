@@ -145,7 +145,7 @@ export function buildServerTopologyConf(config: DeskflowConfig): string {
 export interface DeskflowIniPaths {
   serverTopologyConfPath: string
   tlsCertPath: string
-  /** 使用 devNotes 自建局域网剪贴板同步时置为 true，关闭 deskflow-core 原生剪贴板避免冲突 */
+  /** 仅在确认对端也运行 devNotes 剪贴板服务时才可关闭 Deskflow 原生剪贴板 */
   disableNativeClipboard?: boolean
 }
 
