@@ -29,6 +29,14 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.4.11',
+    date: '2026-12-24',
+    summary: '自 v3.4.10 以来的更新',
+    entries: [
+      { tag: 'new', text: 'add annotated screenshot editor' },
+    ],
+  },
+  {
     version: '3.4.10',
     date: '2026-12-24',
     summary: '自 v3.4.8 以来的更新',
