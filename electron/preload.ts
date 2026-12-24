@@ -713,19 +713,43 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // 截图框选：遮罩窗口侧的接口
   startCapture: () => ipcRenderer.invoke('start-capture'),
+  startScreenshot: () => ipcRenderer.invoke('start-screenshot'),
+  screenshotSettingsGet: (): Promise<{ cornerRadius: number; shadow: boolean }> =>
+    ipcRenderer.invoke('screenshot-settings-get'),
+  screenshotSettingsSet: (patch: { cornerRadius?: number; shadow?: boolean }): Promise<{ cornerRadius: number; shadow: boolean }> =>
+    ipcRenderer.invoke('screenshot-settings-set', patch),
+  requestCaptureSession: (): void => ipcRenderer.send('capture:session-request'),
+  onCaptureSession: (callback: (payload: {
+    sessionId: string
+    displayId: string
+    bounds: { x: number; y: number; width: number; height: number }
+    imageWidth: number
+    imageHeight: number
+    shotUrl: string
+  }) => void) => {
+    const listener = (_: unknown, payload: Parameters<typeof callback>[0]) => callback(payload)
+    ipcRenderer.on('capture:session', listener)
+    return () => ipcRenderer.removeListener('capture:session', listener)
+  },
+  notifyCaptureReady: (sessionId: string): void => {
+    ipcRenderer.send('capture:ready', sessionId)
+  },
+  commitCapture: (sessionId: string, png: ArrayBuffer, destination?: 'translate' | 'screenshot'): Promise<void> =>
+    ipcRenderer.invoke('capture:commit', { sessionId, png, destination }),
+  saveCapturePng: (png: ArrayBuffer): Promise<{ path: string; name: string } | null> =>
+    ipcRenderer.invoke('capture:save-png', png),
+  cancelCaptureSession: (sessionId: string): void => {
+    ipcRenderer.send('capture:cancel', sessionId)
+  },
+  // 旧接口保留一版，便于旧构建的渲染层平滑升级
   finishCapture: (dataUrl: string) => ipcRenderer.invoke('finish-capture', dataUrl),
   cancelCapture: () => ipcRenderer.invoke('cancel-capture'),
-  /** 主进程推来待框选的全屏图 */
   onCaptureReady: (callback: (payload: unknown) => void) => {
     const listener = (_: unknown, payload: unknown) => callback(payload)
     ipcRenderer.on('capture:ready', listener)
-    return () => {
-      ipcRenderer.removeListener('capture:ready', listener)
-    }
+    return () => ipcRenderer.removeListener('capture:ready', listener)
   },
-  /** 渲染层就绪后主动拉一次截图（防止推的消息早于监听挂上而丢失） */
   requestCaptureShot: () => ipcRenderer.invoke('request-capture-shot'),
-  /** 自定义选区的底图已解码并经过绘制帧，主进程校验发送窗口后再显示 */
   notifyCaptureShown: () => ipcRenderer.send('capture:shown'),
 
   /* 流式翻译：发起 + 中断 + 订阅分块推送 */
@@ -765,6 +789,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('capture:ocr-request', listener)
     return () => {
       ipcRenderer.removeListener('capture:ocr-request', listener)
+    }
+  },
+  onCaptureCancelled: (callback: () => void) => {
+    const listener = () => callback()
+    ipcRenderer.on('capture:cancelled', listener)
+    return () => {
+      ipcRenderer.removeListener('capture:cancelled', listener)
     }
   },
   /** 调试日志：即发即忘地写进本地日志文件（见 electron/debugLog.ts） */

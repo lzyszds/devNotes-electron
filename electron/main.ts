@@ -1,4 +1,5 @@
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, safeStorage, screen, session, systemPreferences, Tray, globalShortcut, Notification, nativeImage, shell } from 'electron'
+import './devUserData'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage, screen, session, Tray, globalShortcut, Notification, nativeImage, shell } from 'electron'
 import path from 'path'
 import fs from 'fs'
 import { execFileSync } from 'child_process'
@@ -30,7 +31,7 @@ import {
   proxyActions,
   copyTerminalCommand,
 } from './proxy'
-import { installDeskflowIpc, shutdownDeskflow } from './deskflow'
+import { autoStartDeskflowIfEnabled, installDeskflowIpc, shutdownDeskflow } from './deskflow'
 import { buildProxyTrayItems } from './proxy/tray'
 import { registerTrafficStatsIpc } from './proxy/trafficStats'
 import { migrateUserDataIfNeeded } from './migrateUserData'
@@ -137,8 +138,9 @@ import {
   type MarketQuote,
 } from './marketData'
 import { registerStockReportsIpc } from './stockReports'
-import { captureMacRegion } from './macRegionCapture'
-import { captureWindowsRegion, isWindowsNativeAvailable, releaseWindowsNativeResult } from './windowsNativeCapture'
+import { CaptureSessionController } from './capture/session'
+import { installCaptureProtocolHandler } from './capture/protocol'
+import { markCaptureRendererLoading, markCaptureRendererReady } from './capture/destination'
 import { lightOcrRecognize, shutdownLightOcr } from './lightOcr'
 import { initDebugLog, mainLog, registerRendererLogIpc } from './debugLog'
 import {
@@ -260,12 +262,6 @@ function selfPasteTarget(): BrowserWindow | null {
         win.isFocused()
   return appActive ? win : null
 }
-/** 非 macOS 的框选遮罩；macOS 走系统原生选区，不创建此窗口 */
-let captureWindow: BrowserWindow | null = null
-/** 从权限检查到框选结束均保持单例，避免连按快捷键启动多个系统截图进程 */
-let captureOpening = false
-let macCaptureController: AbortController | null = null
-let windowsCaptureController: AbortController | null = null
 /** 已在退出流程中：截图回退不能在这时再开新窗口 */
 let quitting = false
 /** 草稿纸小窗。单例 —— 反复唤起只把它调出来，不开第二个 */
@@ -306,13 +302,11 @@ function commitClipboardEntries(next: ClipboardEntry[], persist = true): void {
 }
 /** 剪贴板轮询计时器 */
 let clipboardTimer: NodeJS.Timeout | null = null
-/** 本次框选的截图结果，缓存起来供推 / 拉两条路径共用（见 createCaptureWindow） */
-let captureShotPromise: Promise<unknown> | null = null
 /** 进行中的流式翻译请求，按 requestId 索引，供中途中断 */
 const streamHandles = new Map<string, { abort: () => void }>()
 
 // 必须在 new Store() 之前执行：migrateUserDataIfNeeded 决定本次启动读哪个 userData 目录
-// dnclip 协议的 privileged scheme 登记同样卡在 ready 前，错过时机注册会直接抛错
+// privileged scheme 必须在 ready 前登记，错过时机注册会直接抛错
 // migrateBulkKeysFromConfigSync 将 config.json 里几十 MB 的大 key 拆解到独立 bulk 文件，防止 store.set 锁死主进程
 migrateUserDataIfNeeded()
 registerClipProtocolScheme()
@@ -321,6 +315,14 @@ migrateBulkKeysFromConfigSync()
 initializeProxySystem()
 
 const store = new Store()
+
+const captureSession = new CaptureSessionController({
+  getMainWindow: () => mainWindow,
+  ensureMainWindow: () => {
+    if (!mainWindow || mainWindow.isDestroyed()) createMainWindow()
+    return mainWindow
+  },
+})
 
 /*
  * 异常退出时把系统 DNS 还原回去。
@@ -420,7 +422,10 @@ const GLOBAL_SHORTCUT_ACTIONS: Record<string, () => void> = {
     void focusWindowAndOpenTool('text-translate')
   },
   'screenshot-translate': () => {
-    void openCapture()
+    void openCapture('translate')
+  },
+  'open-screenshot': () => {
+    void openCapture('screenshot')
   },
   // 草稿纸是独立小窗，跟主窗口的显隐无关 —— 主窗口收进托盘时它照样能唤出来
   'open-scratchpad': () => {
@@ -436,6 +441,7 @@ const GLOBAL_SHORTCUT_DEFAULTS: Record<string, string> = {
   'toggle-window': 'Alt+Shift+F',
   'open-translate': 'Alt+Shift+T',
   'screenshot-translate': 'Alt+Shift+S',
+  'open-screenshot': 'Alt+Shift+X',
   'open-scratchpad': 'Alt+Shift+N',
   'open-clipboard': 'Alt+Shift+V',
 }
@@ -502,372 +508,12 @@ function applyGlobalShortcuts(): { failed: string[] } {
     }
   }
 
-  /*
-   * 截图遮罩还开着的话，把它的 Escape 兜底补回去。
-   *
-   * openCapture 时单独给遮罩注册过一条 Escape 自毁，而这次 unregisterAll 会
-   * 连它一起注销：遮罩活着期间用户在设置里改键位（set-shortcuts）或结束一次
-   * 录制（set-shortcut-recording）都会走到这里。不补回去，遮罩渲染层一旦
-   * 白屏 / 脚本报错，用户连最后的退出通道都没了。
-   *
-   * 极端情形（用户把某条全局键录成 Escape）会注册失败——那还有渲染层那条
-   * Esc 兜底，这里不把注册结果算进 failed 全局键的回执里。
-   */
-  if (captureWindow) {
-    try {
-      globalShortcut.register('Escape', () => {
-        if (captureWindow) closeCaptureWindow()
-      })
-    } catch {
-      // 注册不成就算了：这层只是最后兜底，不应该阻断正常键位的注册流程
-    }
-  }
-
   return { failed }
 }
 
-/**
- * 确保已获得「屏幕录制」权限，没有就先申请 / 引导，拿到后再继续。
- *
- * 必须在开遮罩窗口**之前**做完：抓屏（desktopCapturer.getSources）在
- * macOS 上受「屏幕录制」权限约束，而首次调用会由系统弹出授权窗。遮罩
- * 窗口是 alwaysOnTop 的，若先开窗再弹授权，用户可能被遮罩挡住、点不到
- * 「允许」—— 顺序反了就会卡死。
- *
- * 返回是否已授权；只有 true 才允许调用方开窗。
- */
-async function ensureScreenPermission(): Promise<boolean> {
-  // 非 macOS 没有屏幕录制权限这个概念，直接放行
-  if (process.platform !== 'darwin') return true
-
-  const status = systemPreferences.getMediaAccessStatus('screen')
-  if (status === 'granted') return true
-
-  // 被家长控制 / 企业策略锁死，或用户拒绝过：系统不会再弹窗，只能引导去设置
-  if (status === 'denied' || status === 'restricted') {
-    const locked = status === 'restricted'
-    const { response } = await dialog.showMessageBox({
-      type: 'warning',
-      message: '需要「屏幕录制」权限才能截图取字',
-      detail: locked
-        ? '当前系统策略限制了屏幕录制权限，无法授权。'
-        : '请在系统设置 → 隐私与安全性 → 屏幕录制里勾选 devNotes，然后重试。',
-      buttons: locked ? ['知道了'] : ['打开设置', '取消'],
-      defaultId: 0,
-      cancelId: locked ? 0 : 1,
-    })
-    if (!locked && response === 0) {
-      await shell.openExternal(
-        'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'
-      )
-    }
-    return false
-  }
-
-  // macOS 不支持 askForMediaAccess('screen')，该接口只支持麦克风和摄像头。
-  // 尚未决定时让系统截图调用触发屏幕录制授权；用户授权后若系统要求重启再重试。
-  return true
-}
-
-/** 快捷键与按钮共用入口；原生框选期间不聚焦主窗口，保留当前桌面的状态。 */
-async function openCapture(): Promise<void> {
-  if (captureOpening || captureWindow || quitting) return
-  captureOpening = true
-  const controller = new AbortController()
-  try {
-    if (!await ensureScreenPermission()) return
-
-    // Windows：独立原生助手按需启动，用完即退，不常驻截图页面。
-    if (process.platform === 'win32' && isWindowsNativeAvailable()) {
-      windowsCaptureController = controller
-      let outcome: Awaited<ReturnType<typeof captureWindowsRegion>>
-      try {
-        outcome = await captureWindowsRegion(controller.signal)
-      } finally {
-        windowsCaptureController = null
-      }
-
-      if (outcome.status === 'ok') {
-        mainLog('[capture] Windows 原生框选成功')
-        try {
-          deliverCapture(`data:image/png;base64,${outcome.result.image.toString('base64')}`)
-        } finally {
-          await releaseWindowsNativeResult(outcome.result)
-        }
-        return
-      }
-      // 用户按了取消，或应用正在退出：都不再弹一层遮罩
-      if (outcome.status === 'cancelled' || controller.signal.aborted || quitting) return
-
-      // 助手没跑起来 / 抓不到桌面：回退一次内置遮罩，别让截图功能整个不可用。
-      // 走到这里 windowsCaptureController 已清空，回退的遮罩不会被当成原生截图。
-      console.warn('[capture] 原生截图失败，回退内置遮罩：', outcome.reason)
-      createCaptureWindow()
-      return
-    }
-
-    if (process.platform !== 'darwin') {
-      createCaptureWindow()
-      return
-    }
-
-    macCaptureController = controller
-    try {
-      const image = await captureMacRegion(controller.signal)
-      mainLog('[capture] macOS 框选返回', image ? `${image.length} 字节` : 'null')
-      if (image) {
-        deliverCapture(`data:image/png;base64,${image.toString('base64')}`)
-      } else if (!controller.signal.aborted) {
-        // Esc 和首次拒绝授权都可能不生成文件；拒绝时补上权限引导，不能静默失败。
-        const status = systemPreferences.getMediaAccessStatus('screen')
-        if (status === 'denied' || status === 'restricted') await ensureScreenPermission()
-      }
-    } finally {
-      macCaptureController = null
-    }
-  } catch (error) {
-    console.error('[capture]', error)
-    if (!controller.signal.aborted) {
-      void dialog.showMessageBox({
-        type: 'error',
-        message: '截图失败',
-        detail: error instanceof Error ? error.message : String(error),
-      })
-    }
-  } finally {
-    captureOpening = false
-  }
-}
-
-/**
- * 把主窗口拉到屏幕最前并要焦点。
- *
- * 截图翻译的触发点常在别的应用里：框选结束时前台还是那个应用，而 Windows
- * 只允许前台进程调 SetForegroundWindow —— 只 show()/focus() 的话，窗口可能
- * 排在原应用后面。先临时置顶一帧再还回去，让它在不动聚焦规则的情况下
- * 盖到最前。
- */
-function raiseMainWindow(): void {
-  mainWindow?.setAlwaysOnTop(true, 'screen-saver')
-  if (mainWindow?.isMinimized()) mainWindow.restore()
-  mainWindow?.show()
-  mainWindow?.focus()
-  mainWindow?.setAlwaysOnTop(false)
-}
-
-/** 原生选区和自定义选区统一把结果送给常驻主窗口，不在截图页加载 OCR。 */
-/**
- * 最近一次截图结果。
- *
- * **只在「主窗口这一版页面还没挂好监听」时才留**，而且只会留一个很短的窗口期：
- * 渲染层的 App 挂载后会立刻发 capture:ocr-ready，主进程收到就补推这张图并
- * 立刻清空（见 handleCaptureOcrReady）。
- *
- * 以前的写法是「推送的同时无条件存一份，等渲染层来拉」—— 推送明明成功了，
- * 这份缓存却没人清，一直躺在主进程里；下次刷新页面时 App 挂载又拉一次，
- * 于是「每次刷新都会把上一次的截图重新识别一遍」。别改回去。
- */
-let pendingCapture: string | null = null
-
-/**
- * 主窗口这一版页面是否已经在听 capture:ocr-request。
- *
- * 和下面的 rendererReady 不是一回事：rendererReady 要等笔记数据加载完才发，
- * 截图翻译冷启动时等不起。这个信号由 App 的截图订阅 effect 发出，是「监听
- * 挂上了」最贴近的信号。
- *
- * reload / 重新加载页面时 webContents 还是同一个，所以要显式在 did-start-loading
- * 里清掉 —— 页面一刷新，旧的监听就没了，新的一版挂好之前都算「没就绪」。
- */
-let captureListenerReady = false
-
-/** 原生选区和自定义选区统一把结果送给常驻主窗口，不在截图页加载 OCR。 */
-function deliverCapture(dataUrl: string): void {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    raiseMainWindow()
-    if (captureListenerReady) {
-      /*
-       * 监听已经挂好了：直接推，**不留缓存**。
-       *
-       * 这是「刷新页面就重放上次截图」的根治点 —— 推送成功后还把图留在
-       * pendingCapture 里，就等于让下一次页面加载再识别一遍。
-       */
-      mainLog('[capture] 推送识别请求（渲染层已就绪，不留缓存），字节数', Math.round(dataUrl.length / 1024), 'KB')
-      mainWindow.webContents.send('capture:ocr-request', dataUrl)
-      return
-    }
-
-    // 还没挂好监听（冷启动刚打开窗口 / 页面刚 reload）：留一份，等 ready 信号补推
-    pendingCapture = dataUrl
-    mainLog('[capture] 渲染层未就绪，暂存待补推，字节数', Math.round(dataUrl.length / 1024), 'KB')
-    return
-  }
-
-  /*
-   * 主窗口被用户真关过（closed → mainWindow 为 null）：当场重建，截图结果
-   * 不能吞掉。
-   *
-   * 先存进 pendingCapture 再重建：did-finish-load 只是「HTML 加载完」，
-   * React 的监听那时还没挂 —— 直接在这里 send 大概率落空。存下来让渲染层
-   * 挂好监听后发 ready 信号来补推，是唯一可靠的一路。
-   */
-  pendingCapture = dataUrl
-  mainLog('[capture] 主窗口不存在，重建后补推，字节数', Math.round(dataUrl.length / 1024), 'KB')
-  createMainWindow()
-}
-
-/**
- * 非 macOS 使用铺满主屏的无边框窗口框选。
- * 截图在显示前完成，渲染层通过推送与主动拉取共用同一张底图。
- */
-function createCaptureWindow(): void {
-  if (captureWindow) {
-    captureWindow.focus()
-    return
-  }
-
-  const primary = screen.getPrimaryDisplay()
-  const { x, y, width, height } = primary.bounds
-
-  /*
-   * 立刻开始抓屏，且必须在窗口显示之前完成 —— 拍到遮罩自己就没底图了。
-   * 结果缓存成 Promise，窗口加载好后无论是主进程推还是渲染层拉，都读这一份，
-   * 避免重复抓屏（第二次抓就会把已经显示出来的遮罩拍进去）。
-   */
-  const shotPromise = grabPrimaryScreen().catch((error: unknown) => ({
-    error: error instanceof Error ? error.message : '截图失败',
-  }))
-  captureShotPromise = shotPromise
-
-  const win = new BrowserWindow({
-    x,
-    y,
-    width,
-    height,
-    frame: false,
-    backgroundColor: '#0f172a',
-    paintWhenInitiallyHidden: true,
-    alwaysOnTop: true,
-    skipTaskbar: true,
-    resizable: false,
-    movable: false,
-    hasShadow: false,
-    enableLargerThanScreen: true,
-    /*
-     * 先不显示。抓屏必须发生在窗口显示**之前** —— 否则拍到的是自己那层
-     * 遮罩，底图就是灰的。这里不设 show: false 的话窗口创建即显示；
-     * 真正 show 的时机在渲染层把底图画好之后（见下面的 capture:shown）。
-     */
-    show: false,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      // 必须跟主窗口一致用 true。contextIsolation 为 false 时 preload 跑在
-      // 渲染进程主世界里，contextBridge.exposeInMainWorld 会失效 —— 表现为
-      // window.electronAPI 是 undefined，遮罩层既截不到图也关不掉
-      contextIsolation: true,
-      nodeIntegration: false,
-      // 拼写检查会常驻加载词典并给每个输入框挂检查器；这是开发者工具，代码/JSON 全是「错词」，关掉
-      spellcheck: false,
-      // 隐藏时也要走绘制帧，等真实底图完成后才显示，而不是定时猜加载时间。
-      backgroundThrottling: false,
-    },
-  })
-  captureWindow = win
-
-  /*
-   * 用 'floating' 而不是 'screen-saver'。
-   *
-   * 'screen-saver' 是 macOS 上的最高层级，会盖住系统权限弹窗（辅助功能、
-   * 屏幕录制等）—— 用户申请权限时看不到弹窗，又退不出遮罩，等于卡死。
-   * 'floating' 已经高于普通应用窗口，压住别人的界面没问题，同时把
-   * 权限弹窗的层级让出来。
-   */
-  win.setAlwaysOnTop(true, 'floating')
-
-  /*
-   * 兜底：注册一个自毁快捷键。
-   *
-   * 遮罩层铺满屏幕，一旦渲染层出问题（白屏、脚本报错、接口不可用），
-   * 用户就没有任何办法退出，只能强杀进程。这里在主进程侧留一个不依赖
-   * 渲染层的退出方式 —— 渲染层的 Esc 已经有一层，但它在同一侧，共命运。
-   */
-  globalShortcut.register('Escape', () => {
-    if (captureWindow) closeCaptureWindow()
-  })
-
-  // 窗口被系统或用户关掉时，别把 Escape 留在全局注册表里 ——
-  // 否则正常使用时按 Esc 会被这个残留的注册吃掉
-  const reveal = (event: Electron.IpcMainEvent) => {
-    if (event.sender !== win.webContents || win.isDestroyed() || win.isVisible()) return
-    clearTimeout(loadTimer)
-    win.show()
-    win.focus()
-  }
-  ipcMain.on('capture:shown', reveal)
-
-  // 加载失败只关闭并报错，绝不把尚未准备好的全屏背景色展示给用户。
-  const fail = (error: unknown) => {
-    if (win.isDestroyed() || captureWindow !== win) return
-    closeCaptureWindow()
-    void dialog.showMessageBox({
-      type: 'error',
-      message: '截图界面加载失败',
-      detail: error instanceof Error ? error.message : String(error),
-    })
-  }
-  const loadTimer = setTimeout(() => fail(new Error('截图界面加载超时，请重试')), 15000)
-  win.on('closed', () => {
-    clearTimeout(loadTimer)
-    ipcMain.removeListener('capture:shown', reveal)
-    if (captureWindow === win) {
-      globalShortcut.unregister('Escape')
-      captureWindow = null
-      captureShotPromise = null
-    }
-  })
-  win.webContents.on('render-process-gone', () => fail(new Error('截图渲染进程已退出')))
-  win.webContents.once('did-finish-load', async () => {
-    const payload = await shotPromise
-    // 闭包绑定本次窗口和截图，取消后的旧异步任务不能污染下一次截图。
-    if (!win.isDestroyed()) win.webContents.send('capture:ready', payload)
-  })
-
-  const devServerUrl = process.env.VITE_DEV_SERVER_URL
-  const loading = devServerUrl
-    ? win.loadURL(`${devServerUrl}?capture=1`)
-    : win.loadFile(path.join(__dirname, '../dist/index.html'), { search: 'capture=1' })
-  void loading.catch(fail)
-}
-
-/** 抓主屏全屏图，转 dataURL */
-async function grabPrimaryScreen() {
-  const primary = screen.getPrimaryDisplay()
-  const scale = primary.scaleFactor || 1
-  const { width, height } = primary.size
-
-  const sources = await desktopCapturer.getSources({
-    types: ['screen'],
-    // 按物理分辨率抓：截图要拿去 OCR，缩过会掉识别率
-    thumbnailSize: { width: Math.round(width * scale), height: Math.round(height * scale) },
-  })
-  const target = sources.find((s) => s.display_id === String(primary.id)) ?? sources[0]
-  if (!target) throw new Error('没有可截取的屏幕')
-
-  return {
-    dataUrl: target.thumbnail.toDataURL(),
-    // 逻辑尺寸，框选坐标按它算
-    width,
-    height,
-    scaleFactor: scale,
-  }
-}
-
-/** 先隐藏完整画面，再销毁表面，避免关闭期间露出 BrowserWindow 的背景色。 */
-function closeCaptureWindow(): void {
-  const win = captureWindow
-  if (!win || win.isDestroyed()) return
-  win.hide()
-  win.close()
+/** 快捷键与按钮共用入口；截图会话自身负责单例、权限、窗口和清理。 */
+function openCapture(destination: 'translate' | 'screenshot' = 'translate'): Promise<void> {
+  return captureSession.open(destination)
 }
 
 /* ==================== 草稿纸：置顶小窗 ==================== */
@@ -1557,9 +1203,9 @@ function createMainWindow() {
    * 比 once('did-finish-load') 更能覆盖「刷新页面」这条路径。
    */
   const mainContents = mainWindow.webContents
-  captureListenerReady = false
+  markCaptureRendererLoading()
   mainContents.on('did-start-loading', () => {
-    captureListenerReady = false
+    markCaptureRendererLoading()
   })
 
   // 拦截应用内的外部超链接跳转，统一调用系统默认浏览器打开，防止应用窗口被外部网页篡改
@@ -1639,7 +1285,7 @@ function createMainWindow() {
     cancelHiddenKeepAliveRelease()
     mainWindow = null
     rendererReady = false
-    captureListenerReady = false
+    markCaptureRendererLoading()
   })
 }
 
@@ -3159,68 +2805,65 @@ function setupIpc() {
   })
 
   /** 渲染层主动请求开截图（比如翻译页上的按钮） */
-  ipcMain.handle('start-capture', () => openCapture())
+  ipcMain.handle('start-capture', () => openCapture('translate'))
+  /** 独立截图：框选完成后写入系统剪贴板，不拉起翻译页 */
+  ipcMain.handle('start-screenshot', () => openCapture('screenshot'))
+  ipcMain.handle('screenshot-settings-get', () => ({
+    cornerRadius: Number(store.get('screenshot-corner-radius', 0)),
+    shadow: Boolean(store.get('screenshot-shadow', false)),
+  }))
+  ipcMain.handle('screenshot-settings-set', (_event, patch: { cornerRadius?: number; shadow?: boolean }) => {
+    const cornerRadius = Math.max(0, Math.min(32, Math.round(Number(patch?.cornerRadius) || 0)))
+    const shadow = Boolean(patch?.shadow)
+    store.set('screenshot-corner-radius', cornerRadius)
+    store.set('screenshot-shadow', shadow)
+    return { cornerRadius, shadow }
+  })
 
-  /**
-   * 主窗口的截图订阅挂好了。
-   *
-   * 由 App 里那条截图订阅 effect 发出（send，不用 invoke —— 它只是通知，
-   * 不必等回执）。收到就：
-   *   1. 标记监听已就绪，之后 deliverCapture 一律直推、不再留缓存；
-   *   2. 把暂存的那张（冷启动 / 页面 reload 期间截的）立刻补推并清空。
-   *
-   * 只认主窗口：工具窗口、截图遮罩层都会加载同一份渲染代码，它们的 signal
-   * 不能把主窗口的状态带偏。sender 对不上时顺带把暂存图也作废 —— 那说明
-   * 这张图对应的那一版页面已经不存在了，留着只会在下次加载时被重放。
-   */
   ipcMain.on('capture:ocr-ready', (event) => {
-    if (event.sender !== mainWindow?.webContents) {
-      mainLog('[capture] 忽略非主窗口的 ocr-ready 信号')
-      return
-    }
-    captureListenerReady = true
-    const dataUrl = pendingCapture
-    pendingCapture = null
-    if (!dataUrl) {
-      mainLog('[capture] 渲染层已就绪，没有待补推的截图')
-      return
-    }
-    if (!mainWindow || mainWindow.isDestroyed()) return
-    mainLog('[capture] 渲染层已就绪，补推暂存截图，字节数', Math.round(dataUrl.length / 1024), 'KB')
-    mainWindow.webContents.send('capture:ocr-request', dataUrl)
+    if (event.sender !== mainWindow?.webContents) return
+    markCaptureRendererReady(mainWindow)
   })
 
-  /**
-   * 遮罩层的渲染进程就绪后主动来拉一次截图。
-   *
-   * 主进程推图是在 did-finish-load，那是「HTML 加载完」，React 的 effect
-   * 可能还没跑、监听还没挂上，推过去的消息就丢了 —— 表现为只有遮罩没有底图。
-   * 两条路径都留着，谁先到谁用，读的都是同一份缓存。
-   */
-  ipcMain.handle('request-capture-shot', async () => {
-    if (!captureShotPromise) return { error: '没有可用的截图' }
-    try {
-      return await captureShotPromise
-    } catch (e) {
-      return { error: e instanceof Error ? e.message : '截图失败' }
-    }
+  ipcMain.on('capture:session-request', (event) => {
+    captureSession.sendSession(event.sender)
   })
 
-  /**
-   * 框选完成：拿到裁剪好的图片，转交主窗口去做 OCR + 翻译。
-   *
-   * 先关遮罩再发消息：遮罩是 alwaysOnTop 的，不关掉会把主窗口盖住，
-   * 用户看不到识别结果。
-   */
+  ipcMain.on('capture:ready', (event, sessionId: string) => {
+    captureSession.markReady(event.sender, sessionId)
+  })
+
+  ipcMain.handle('capture:commit', (event, payload: { sessionId: string; png: ArrayBuffer; destination?: 'translate' | 'screenshot' }) =>
+    captureSession.commit(event.sender, payload.sessionId, payload.png, payload.destination)
+  )
+
+  ipcMain.handle('capture:save-png', async (event, png: ArrayBuffer) => {
+    if (event.sender !== captureSession.getWindow()?.webContents) return null
+    const result = await dialog.showSaveDialog({
+      title: '保存截图',
+      defaultPath: '截图.png',
+      filters: [{ name: 'PNG 图片', extensions: ['png'] }],
+    })
+    if (result.canceled || !result.filePath) return null
+    await fs.promises.writeFile(result.filePath, Buffer.from(png))
+    return { path: result.filePath, name: path.basename(result.filePath) }
+  })
+
+  ipcMain.on('capture:cancel', (event, sessionId: string) => {
+    if (event.sender === captureSession.getWindow()?.webContents) captureSession.cancel('用户取消', sessionId)
+  })
+
+  // 旧 IPC 保留一版兼容，调用方统一走会话控制器。
+  ipcMain.handle('request-capture-shot', () => ({ error: '截图底图已改由 capture:session 协议提供' }))
   ipcMain.handle('finish-capture', (event, dataUrl: string) => {
-    mainLog('[capture] finish-capture 到达，sender 匹配 =', event.sender === captureWindow?.webContents)
-    if (event.sender !== captureWindow?.webContents) return
-    closeCaptureWindow()
-    deliverCapture(dataUrl)
+    if (event.sender !== captureSession.getWindow()?.webContents) return
+    const png = Buffer.from(dataUrl.split(',')[1] ?? '', 'base64')
+    const sessionId = captureSession.getSessionId()
+    if (!sessionId) return
+    return captureSession.commit(event.sender, sessionId, png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength))
   })
-
   ipcMain.handle('cancel-capture', (event) => {
-    if (event.sender === captureWindow?.webContents) closeCaptureWindow()
+    if (event.sender === captureSession.getWindow()?.webContents) captureSession.cancel('旧 IPC 取消')
   })
 
   /**
@@ -3457,6 +3100,20 @@ function setupIpc() {
   /* 局域网键鼠与剪贴板共享（Deskflow Core Sidecar） */
   installDeskflowIpc(store, {
     getMainWindow: () => mainWindow,
+    // 键鼠共享要跟着系统开机自启，应用自身得先有登录项；只在开关从关到开时补注册，不覆盖用户手动关掉的设置
+    onAutoStartRequested: () => {
+      if (process.platform !== 'darwin' && process.platform !== 'win32') return
+      try {
+        if (app.getLoginItemSettings().openAtLogin) return
+        const openAsHidden = Boolean(store.get(AUTO_LAUNCH_HIDDEN_KEY, false))
+        app.setLoginItemSettings({
+          openAtLogin: true,
+          ...(process.platform === 'win32' ? { args: openAsHidden ? ['--hidden'] : [] } : {}),
+        })
+      } catch (err) {
+        console.error(`[deskflow] 注册应用开机自启失败：${err instanceof Error ? err.message : String(err)}`)
+      }
+    },
   })
 
   ipcMain.handle('test-proxy', async () => {
@@ -3930,6 +3587,7 @@ app.whenReady().then(async () => {
 
   // dnclip:// 图片协议：面板缩略图 <img> 直接走它，不经过 IPC/JSON 搬运
   installClipProtocolHandler()
+  installCaptureProtocolHandler()
 
   await applyProxyConfig(store)
   loadGateCredentials()
@@ -3945,6 +3603,8 @@ app.whenReady().then(async () => {
   createMainWindow()
   // 登录时自动开启代理（有开关才拉起）：放在窗口/托盘建好之后，状态变化才能推到界面与托盘
   autoStartProxyIfEnabled(store)
+  // 键鼠共享同样按持久化开关在登录后自动拉起，失败只记日志不阻塞启动
+  autoStartDeskflowIfEnabled(store)
 
   // 处理启动参数中的文件(Windows 关联启动 / 命令行直接传路径)
   extractFilePaths(process.argv).forEach(queueOpenFile)
@@ -4032,11 +3692,9 @@ function armQuitWatchdog() {
 }
 
 app.on('before-quit', (event) => {
-  // 截图助手可能正开着全屏框选层：先杀掉 / 中止，再处理窗口
+  // 截图会话可能正开着全屏框选层：先统一 teardown，再处理窗口
   quitting = true
-  macCaptureController?.abort()
-  windowsCaptureController?.abort()
-  closeCaptureWindow()
+  captureSession.setQuitting(true)
   armQuitWatchdog()
   if (notesFlushPending && proxyShutdownPending) return
   if (!proxyShutdownPending) {

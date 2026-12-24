@@ -29,13 +29,12 @@ window.addEventListener('unhandledrejection', (e) => {
 installClickRipple()
 
 /**
- * 截图框选页、草稿纸小窗、剪贴板面板与主界面共用这个入口。
+ * 草稿纸小窗、剪贴板面板与主界面共用这个入口。
  *
  * 用 query 参数分流而不是各开一个 html：它们要复用同一套构建与样式，
  * 单独入口会多出几份 Vite 配置，收益不抵。
  */
 const params = new URLSearchParams(location.search)
-const isCaptureMode = params.has('capture')
 const isScratchMode = params.has('scratch')
 /*
  * index.html 内联脚本已在首帧前按 URL 参数（?noSplash=1 / ?tool= / 小窗）和
@@ -47,6 +46,7 @@ if (document.documentElement.dataset.noSplash === '1') {
   document.getElementById('app-splash')?.remove()
 }
 const isClipboardMode = params.has('clipboard')
+const isCaptureMode = params.has('capture')
 
 /*
  * 主题必须在任何组件渲染前挂到 <html> 上：React 挂载那一帧就按 data-app-theme
@@ -56,21 +56,21 @@ const isClipboardMode = params.has('clipboard')
 applyAppTheme(peekStoredAppTheme() ?? DEFAULT_APP_THEME)
 
 /*
- * 四种窗口各自按需加载自己的入口。
+ * 三种窗口各自按需加载自己的入口。
  *
- * 原先四个入口静态 import 在一起，于是剪贴板面板、草稿纸、截图遮罩这三个
+ * 原先三个入口静态 import 在一起，于是剪贴板面板、草稿纸这两个
  * 只有几十行界面的小窗，每开一个都要把整个主界面（所有工具的共享依赖）
  * 解析执行一遍 —— 每个小窗多出几十 MB 内存和几百毫秒启动。拆成 lazy 之后
  * 它们只加载自己那一小块。
  */
 const App = lazy(() => import('./App'))
-const CaptureOverlay = lazy(() => import('./components/capture/CaptureOverlay'))
 const ScratchpadApp = lazy(() => import('./components/scratch/ScratchpadApp'))
 const ClipboardPanel = lazy(() => import('./components/clipboard/ClipboardPanel'))
+const CaptureOverlay = lazy(() => import('./components/capture/CaptureOverlay'))
 
 // AI 渠道与翻译配置启动时即预加载进内存，打开设置弹窗时可 0ms 秒开渲染。
 // 只有主界面用得到，小窗不必为它们各读一遍存储
-if (!isCaptureMode && !isScratchMode && !isClipboardMode) {
+if (!isScratchMode && !isClipboardMode && !isCaptureMode) {
   void loadAiChannel()
   void loadTranslateConfig()
 }
@@ -87,7 +87,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     ) : (
       <App />
     )}
-    <ConfirmDialogHost />
+    {!isCaptureMode && <ConfirmDialogHost />}
     </Suspense>
   </React.StrictMode>,
 )

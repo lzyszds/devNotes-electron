@@ -376,6 +376,22 @@ interface Window {
 
     /* 截图框选 */
     startCapture?: () => Promise<void>
+    startScreenshot?: () => Promise<void>
+    screenshotSettingsGet?: () => Promise<{ cornerRadius: number; shadow: boolean }>
+    screenshotSettingsSet?: (patch: { cornerRadius?: number; shadow?: boolean }) => Promise<{ cornerRadius: number; shadow: boolean }>
+    requestCaptureSession?: () => void
+    onCaptureSession?: (callback: (payload: {
+      sessionId: string
+      displayId: string
+      bounds: { x: number; y: number; width: number; height: number }
+      imageWidth: number
+      imageHeight: number
+      shotUrl: string
+    }) => void) => () => void
+    notifyCaptureReady?: (sessionId: string) => void
+    commitCapture?: (sessionId: string, png: ArrayBuffer, destination?: 'translate' | 'screenshot') => Promise<void>
+    saveCapturePng?: (png: ArrayBuffer) => Promise<{ path: string; name: string } | null>
+    cancelCaptureSession?: (sessionId: string) => void
     finishCapture?: (dataUrl: string) => Promise<void>
     cancelCapture?: () => Promise<void>
     onCaptureReady?: (callback: (payload: unknown) => void) => () => void
@@ -399,6 +415,7 @@ interface Window {
       callback: (payload: { requestId: string; error?: string }) => void
     ) => () => void
     onCaptureOcrRequest?: (callback: (dataUrl: string) => void) => () => void
+    onCaptureCancelled?: (callback: () => void) => () => void
     /** 调试日志落盘（即发即忘） */
     debugLog?: (line: string) => void
     /**
@@ -1036,6 +1053,7 @@ interface DeskflowConfig {
   invertXScroll: boolean
   languageSync: boolean
   customBinaryPath: string
+  autoStartOnBoot: boolean
 }
 
 interface DeskflowDiscoveredPeer {

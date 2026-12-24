@@ -175,6 +175,14 @@ export function registerClipProtocolScheme(): void {
         supportFetchAPI: true,
       },
     },
+    {
+      scheme: 'devnotes-capture',
+      privileges: {
+        standard: true,
+        secure: true,
+        supportFetchAPI: true,
+      },
+    },
   ])
 }
 
