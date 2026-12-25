@@ -726,6 +726,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     imageWidth: number
     imageHeight: number
     shotUrl: string
+    windows?: Array<{ x: number; y: number; width: number; height: number; title: string }>
   } | null) => void) => {
     const listener = (_: unknown, payload: Parameters<typeof callback>[0]) => callback(payload)
     ipcRenderer.on('capture:session', listener)
@@ -738,6 +739,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('capture:commit', { sessionId, png, destination }),
   saveCapturePng: (png: ArrayBuffer): Promise<{ path: string; name: string } | null> =>
     ipcRenderer.invoke('capture:save-png', png),
+  pinCapture: (payload: { sessionId: string; png: ArrayBuffer; x: number; y: number; width: number; height: number }): Promise<void> =>
+    ipcRenderer.invoke('capture:pin', payload),
   cancelCaptureSession: (sessionId: string): void => {
     ipcRenderer.send('capture:cancel', sessionId)
   },
@@ -821,7 +824,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
     dataUrl: string,
     provider?: 'auto' | 'cpu' | 'apple',
     requestId?: number
-  ): Promise<{ status: 'ok'; text: string } | { status: 'unsupported' } | { status: 'failed'; reason: string }> =>
+  ): Promise<
+    | {
+        status: 'ok'
+        text: string
+        lines?: Array<{ text: string; box: { x: number; y: number; width: number; height: number } }>
+        imageWidth?: number
+        imageHeight?: number
+      }
+    | { status: 'unsupported' }
+    | { status: 'failed'; reason: string }
+  > =>
     ipcRenderer.invoke('ocr-light-recognize', dataUrl, provider, requestId),
   /** 识别进度（起引擎 / 分析排版 / 逐行识别），按 requestId 过滤 */
   onOcrProgress: (callback: (progress: OcrProgressEvent) => void) => {

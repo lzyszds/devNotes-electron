@@ -28,6 +28,14 @@ export interface DisplayShot {
   png: Buffer
 }
 
+export interface CaptureWindowRect {
+  x: number
+  y: number
+  width: number
+  height: number
+  title: string
+}
+
 export interface CaptureOverlaySession {
   sessionId: string
   displayId: string
@@ -35,6 +43,7 @@ export interface CaptureOverlaySession {
   imageWidth: number
   imageHeight: number
   shotUrl: string
+  windows?: CaptureWindowRect[]
 }
 
 export interface CaptureSessionSnapshot {

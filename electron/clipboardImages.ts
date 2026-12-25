@@ -181,6 +181,8 @@ export function registerClipProtocolScheme(): void {
         standard: true,
         secure: true,
         supportFetchAPI: true,
+        // 允许渲染层以 crossOrigin="anonymous" 加载底图，避免 canvas 采样取色和马赛克触发跨域污染
+        corsEnabled: true,
       },
     },
   ])

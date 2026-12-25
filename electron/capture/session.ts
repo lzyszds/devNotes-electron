@@ -12,6 +12,7 @@ import type {
   CaptureDestination,
   CaptureOverlaySession,
   CapturePhase,
+  CaptureWindowRect,
   DisplayShot,
 } from './types'
 
@@ -26,6 +27,8 @@ export interface CaptureSessionDeps {
   prepareNonActivatingPanel?: (handle: Buffer) => void
   /* macOS 下绕过 Electron show()/focus() 的 activateIgnoringOtherApps，防止前台应用瞬间失焦闪阴影 */
   showNonActivatingPanel?: (handle: Buffer) => void
+  /* macOS 下枚举当前屏幕可见窗口（Z 序），供框选前自动吸附窗口外框 */
+  listVisibleWindows?: () => CaptureWindowRect[]
 }
 
 interface ActiveSession {
@@ -33,6 +36,7 @@ interface ActiveSession {
   destination: CaptureDestination
   phase: CapturePhase
   shot: DisplayShot
+  windows: CaptureWindowRect[]
   window: BrowserWindow
   loadTimer: ReturnType<typeof setTimeout>
 }
@@ -82,6 +86,7 @@ export class CaptureSessionController {
       }
       if (!await this.ensureScreenPermission()) return
       const shot = await grabDisplayAtCursor()
+      const windows = this.collectDisplayWindows(shot.bounds)
       const sessionId = randomUUID()
       const window = this.ensureOverlayWindow(shot.bounds)
       window.setBounds(shot.bounds, false)
@@ -93,6 +98,7 @@ export class CaptureSessionController {
         destination,
         phase: 'preparing',
         shot,
+        windows,
         window,
         loadTimer,
       }
@@ -174,6 +180,34 @@ export class CaptureSessionController {
     sender.send('capture:session', this.buildOverlayPayload(active))
   }
 
+  private collectDisplayWindows(bounds: Electron.Rectangle): CaptureWindowRect[] {
+    if (process.platform !== 'darwin' || !this.deps.listVisibleWindows) return []
+    try {
+      const raw = this.deps.listVisibleWindows()
+      const clipped: CaptureWindowRect[] = []
+      for (const item of raw) {
+        const left = Math.max(0, item.x - bounds.x)
+        const top = Math.max(0, item.y - bounds.y)
+        const right = Math.min(bounds.width, item.x + item.width - bounds.x)
+        const bottom = Math.min(bounds.height, item.y + item.height - bounds.y)
+        const width = right - left
+        const height = bottom - top
+        if (width >= 24 && height >= 24) {
+          clipped.push({
+            x: Math.round(left),
+            y: Math.round(top),
+            width: Math.round(width),
+            height: Math.round(height),
+            title: item.title || '',
+          })
+        }
+      }
+      return clipped
+    } catch {
+      return []
+    }
+  }
+
   private buildOverlayPayload(active: ActiveSession): CaptureOverlaySession {
     return {
       sessionId: active.id,
@@ -182,6 +216,7 @@ export class CaptureSessionController {
       imageWidth: active.shot.imageWidth,
       imageHeight: active.shot.imageHeight,
       shotUrl: `${CAPTURE_PROTOCOL_SCHEME}://${active.id}/${active.shot.displayId}.png`,
+      windows: active.windows,
     }
   }
 

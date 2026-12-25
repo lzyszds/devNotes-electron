@@ -140,6 +140,7 @@ import {
 import { registerStockReportsIpc } from './stockReports'
 import { CaptureSessionController } from './capture/session'
 import { installCaptureProtocolHandler } from './capture/protocol'
+import { closeAllPinnedCaptureWindows, openPinnedCaptureWindow } from './capture/pin'
 import { markCaptureRendererLoading, markCaptureRendererReady } from './capture/destination'
 import { lightOcrRecognize, shutdownLightOcr } from './lightOcr'
 import { initDebugLog, mainLog, registerRendererLogIpc } from './debugLog'
@@ -185,6 +186,7 @@ interface NativeMacWindowAddon {
   disableWindowAnimation?: (handle: Buffer) => void
   prepareNonActivatingPanel?: (handle: Buffer) => void
   showNonActivatingPanel?: (handle: Buffer) => void
+  listVisibleWindows?: () => Array<{ x: number; y: number; width: number; height: number; title: string }>
 }
 
 let nativeMacWindowAddon: NativeMacWindowAddon | null | undefined
@@ -222,6 +224,11 @@ function loadPrepareNonActivatingPanel(): ((handle: Buffer) => void) | null {
 
 function loadShowNonActivatingPanel(): ((handle: Buffer) => void) | null {
   const fn = loadNativeMacWindowAddon()?.showNonActivatingPanel
+  return typeof fn === 'function' ? fn : null
+}
+
+function loadListVisibleWindows(): (() => Array<{ x: number; y: number; width: number; height: number; title: string }>) | null {
+  const fn = loadNativeMacWindowAddon()?.listVisibleWindows
   return typeof fn === 'function' ? fn : null
 }
 
@@ -350,6 +357,7 @@ const captureSession = new CaptureSessionController({
   disableWindowAnimation: (handle) => loadDisableWindowAnimation()?.(handle),
   prepareNonActivatingPanel: (handle) => loadPrepareNonActivatingPanel()?.(handle),
   showNonActivatingPanel: (handle) => loadShowNonActivatingPanel()?.(handle),
+  listVisibleWindows: () => loadListVisibleWindows()?.() ?? [],
 })
 
 /*
@@ -2902,6 +2910,12 @@ function setupIpc() {
     return { path: result.filePath, name: path.basename(result.filePath) }
   })
 
+  ipcMain.handle('capture:pin', (event, payload: { sessionId: string; png: ArrayBuffer; x: number; y: number; width: number; height: number }) => {
+    if (event.sender !== captureSession.getWindow()?.webContents) return
+    captureSession.cancel('贴图置顶', payload.sessionId)
+    openPinnedCaptureWindow(payload)
+  })
+
   ipcMain.on('capture:cancel', (event, sessionId: string) => {
     if (event.sender === captureSession.getWindow()?.webContents) captureSession.cancel('用户取消', sessionId)
   })
@@ -3750,6 +3764,7 @@ app.on('before-quit', (event) => {
   // 截图会话可能正开着全屏框选层：先统一 teardown，再处理窗口
   quitting = true
   captureSession.setQuitting(true)
+  closeAllPinnedCaptureWindows()
   armQuitWatchdog()
   if (notesFlushPending && proxyShutdownPending) return
   if (!proxyShutdownPending) {

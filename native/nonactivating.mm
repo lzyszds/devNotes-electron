@@ -1,5 +1,7 @@
 #include <node_api.h>
+#include <unistd.h>
 #import <AppKit/AppKit.h>
+#import <CoreGraphics/CoreGraphics.h>
 
 /*
  * 把窗口设成 non-activating：交互（点击、hover、成为 key window）不会激活 app，
@@ -96,6 +98,86 @@ static napi_value ShowNonActivatingPanel(napi_env env, napi_callback_info info) 
   return nullptr;
 }
 
+/*
+ * 枚举当前屏幕上可见的外部应用窗口（按 WindowServer 从前到后的 Z 序返回），
+ * 供截图框选前自动吸附窗口外框。排除自身进程、桌面壁纸层及过小辅助窗口。
+ */
+static napi_value ListVisibleWindows(napi_env env, napi_callback_info info) {
+  napi_value result;
+  napi_create_array(env, &result);
+
+  CFArrayRef windowList = CGWindowListCopyWindowInfo(
+      kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
+      kCGNullWindowID);
+  if (!windowList) return result;
+
+  CFIndex count = CFArrayGetCount(windowList);
+  uint32_t outIndex = 0;
+
+  for (CFIndex i = 0; i < count; i++) {
+    CFDictionaryRef dict = (CFDictionaryRef)CFArrayGetValueAtIndex(windowList, i);
+    if (!dict) continue;
+
+    // 过滤隐藏或全透明窗口
+    NSNumber* alphaNum = (__bridge NSNumber*)CFDictionaryGetValue(dict, kCGWindowAlpha);
+    if (alphaNum && [alphaNum doubleValue] <= 0.01) continue;
+
+    NSString* owner = (__bridge NSString*)CFDictionaryGetValue(dict, kCGWindowOwnerName);
+    NSString* name = (__bridge NSString*)CFDictionaryGetValue(dict, kCGWindowName);
+
+    // 保留常规应用窗口（layer 0）、浮动面板/通知弹窗（layer 3）以及 macOS 顶部菜单栏（layer 24，高度 <= 64）；
+    // 跳过覆盖全屏的 Dock（layer 20）与其他系统覆盖层。
+    NSNumber* layerNum = (__bridge NSNumber*)CFDictionaryGetValue(dict, kCGWindowLayer);
+    int layer = layerNum ? [layerNum intValue] : 0;
+
+    CFDictionaryRef boundsDict = (CFDictionaryRef)CFDictionaryGetValue(dict, kCGWindowBounds);
+    CGRect rect = CGRectZero;
+    if (!boundsDict || !CGRectMakeWithDictionaryRepresentation(boundsDict, &rect)) continue;
+    if (rect.size.width < 24 || rect.size.height < 20) continue;
+
+    BOOL isMenubar = (layer == 24 && owner && [owner isEqualToString:@"Window Server"] &&
+                      name && [name isEqualToString:@"Menubar"] && rect.size.height <= 64);
+
+    if (!isMenubar) {
+      if (layer != 0 && layer != 3) continue;
+      if (owner && ([owner isEqualToString:@"Window Server"] ||
+                    [owner isEqualToString:@"Dock"] ||
+                    [owner isEqualToString:@"程序坞"] ||
+                    [owner isEqualToString:@"SystemUIServer"])) {
+        continue;
+      }
+    }
+    NSString* title = owner ?: @"";
+    if (name && name.length > 0 && owner && owner.length > 0) {
+      title = [NSString stringWithFormat:@"%@ · %@", owner, name];
+    } else if (name && name.length > 0) {
+      title = name;
+    }
+
+    napi_value obj;
+    napi_create_object(env, &obj);
+
+    napi_value vx, vy, vw, vh, vt;
+    napi_create_double(env, rect.origin.x, &vx);
+    napi_create_double(env, rect.origin.y, &vy);
+    napi_create_double(env, rect.size.width, &vw);
+    napi_create_double(env, rect.size.height, &vh);
+    const char* utf8 = [title UTF8String] ?: "";
+    napi_create_string_utf8(env, utf8, NAPI_AUTO_LENGTH, &vt);
+
+    napi_set_named_property(env, obj, "x", vx);
+    napi_set_named_property(env, obj, "y", vy);
+    napi_set_named_property(env, obj, "width", vw);
+    napi_set_named_property(env, obj, "height", vh);
+    napi_set_named_property(env, obj, "title", vt);
+
+    napi_set_element(env, result, outIndex++, obj);
+  }
+
+  CFRelease(windowList);
+  return result;
+}
+
 NAPI_MODULE_INIT() {
   napi_value fn;
   napi_create_function(env, "makeNonActivating", NAPI_AUTO_LENGTH,
@@ -116,5 +198,10 @@ NAPI_MODULE_INIT() {
   napi_create_function(env, "showNonActivatingPanel", NAPI_AUTO_LENGTH,
                        ShowNonActivatingPanel, nullptr, &showPanelFn);
   napi_set_named_property(env, exports, "showNonActivatingPanel", showPanelFn);
+
+  napi_value listWindowsFn;
+  napi_create_function(env, "listVisibleWindows", NAPI_AUTO_LENGTH,
+                       ListVisibleWindows, nullptr, &listWindowsFn);
+  napi_set_named_property(env, exports, "listVisibleWindows", listWindowsFn);
   return exports;
 }

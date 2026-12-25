@@ -29,8 +29,13 @@ import path from 'node:path'
  * 字体缺失只影响那条没接上的能力。
  */
 
+export interface LightOcrLine {
+  text: string
+  box: { x: number; y: number; width: number; height: number }
+}
+
 export type LightOcrOutcome =
-  | { status: 'ok'; text: string }
+  | { status: 'ok'; text: string; lines?: LightOcrLine[]; imageWidth?: number; imageHeight?: number }
   | { status: 'unsupported' }
   | { status: 'failed'; reason: string }
 
@@ -85,7 +90,7 @@ export interface LightOcrOptions {
 }
 
 interface Pending {
-  resolve: (value: string) => void
+  resolve: (value: { text: string; lines?: LightOcrLine[]; imageWidth?: number; imageHeight?: number }) => void
   reject: (error: Error) => void
   timer: ReturnType<typeof setTimeout>
 }
@@ -201,7 +206,10 @@ async function ensureEngine(
         clearTimeout(entry.timer)
         busy = false
         if (typeof message.text === 'string') {
-          entry.resolve(message.text)
+          const lines = Array.isArray(message.lines) ? (message.lines as LightOcrLine[]) : undefined
+          const imageWidth = typeof message.imageWidth === 'number' ? message.imageWidth : undefined
+          const imageHeight = typeof message.imageHeight === 'number' ? message.imageHeight : undefined
+          entry.resolve({ text: message.text, lines, imageWidth, imageHeight })
           scheduleIdleShutdown()
         } else {
           entry.reject(new Error(String(message.error ?? '识别失败')))
@@ -292,7 +300,7 @@ export async function lightOcrRecognize(
   const id = seq
 
   try {
-    const text = await new Promise<string>((resolve, reject) => {
+    const result = await new Promise<{ text: string; lines?: LightOcrLine[]; imageWidth?: number; imageHeight?: number }>((resolve, reject) => {
       const timer = setTimeout(() => {
         pending.delete(id)
         busy = false
@@ -310,7 +318,7 @@ export async function lightOcrRecognize(
         reject(error)
       })
     })
-    return { status: 'ok', text }
+    return { status: 'ok', ...result }
   } catch (error) {
     return { status: 'failed', reason: (error as Error).message }
   }

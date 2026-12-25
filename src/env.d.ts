@@ -387,10 +387,12 @@ interface Window {
       imageWidth: number
       imageHeight: number
       shotUrl: string
+      windows?: Array<{ x: number; y: number; width: number; height: number; title: string }>
     } | null) => void) => () => void
     notifyCaptureReady?: (sessionId: string) => void
     commitCapture?: (sessionId: string, png: ArrayBuffer, destination?: 'translate' | 'screenshot') => Promise<void>
     saveCapturePng?: (png: ArrayBuffer) => Promise<{ path: string; name: string } | null>
+    pinCapture?: (payload: { sessionId: string; png: ArrayBuffer; x: number; y: number; width: number; height: number }) => Promise<void>
     cancelCaptureSession?: (sessionId: string) => void
     finishCapture?: (dataUrl: string) => Promise<void>
     cancelCapture?: () => Promise<void>
@@ -430,7 +432,13 @@ interface Window {
       provider?: 'auto' | 'cpu' | 'apple',
       requestId?: number
     ) => Promise<
-      { status: 'ok'; text: string }
+      {
+        status: 'ok'
+        text: string
+        lines?: Array<{ text: string; box: { x: number; y: number; width: number; height: number } }>
+        imageWidth?: number
+        imageHeight?: number
+      }
       | { status: 'unsupported' }
       | { status: 'failed'; reason: string }
     >

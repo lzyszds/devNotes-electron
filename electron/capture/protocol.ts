@@ -18,7 +18,11 @@ export function installCaptureProtocolHandler(): void {
       const shot = activeShots.get(displayId)
       if (!shot) return new Response('not found', { status: 404 })
       return new Response(new Uint8Array(shot.png), {
-        headers: { 'content-type': 'image/png', 'cache-control': 'no-store' },
+        headers: {
+          'content-type': 'image/png',
+          'cache-control': 'no-store',
+          'access-control-allow-origin': '*',
+        },
       })
     } catch {
       return new Response('bad request', { status: 400 })
