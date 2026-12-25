@@ -44,6 +44,7 @@ export interface CaptureOverlaySession {
   imageHeight: number
   shotUrl: string
   windows?: CaptureWindowRect[]
+  appTheme?: 'glass' | 'macaron'
 }
 
 export interface CaptureSessionSnapshot {

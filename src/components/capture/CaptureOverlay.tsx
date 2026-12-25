@@ -25,7 +25,9 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { Button } from '@/components/ui'
 import { platform } from '../../platform'
+import { applyAppTheme, normalizeAppTheme } from '../../utils/appTheme'
 import { isValidSelection, normalizeSelection, physicalSelection, type Selection } from './geometry'
+import { findVerticalOverlap, type FramePixels } from './scrollStitch'
 import './capture-overlay.css'
 
 interface CaptureWindowRect {
@@ -44,6 +46,7 @@ interface CaptureSession {
   imageHeight: number
   shotUrl: string
   windows?: CaptureWindowRect[]
+  appTheme?: 'glass' | 'macaron'
 }
 
 type Tool =
@@ -63,6 +66,8 @@ type FillStyle = 'outline' | 'filled'
 type MosaicMode = 'pixel' | 'blur'
 type BackdropId = 'transparent' | 'sky' | 'peach' | 'mint' | 'dark'
 type CaptureMode = 'region' | 'scroll' | 'video'
+type ScrollDrive = 'manual' | 'auto'
+type ScrollPhase = 'ready' | 'capturing' | 'preview'
 type Point = { x: number; y: number }
 type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
 
@@ -577,10 +582,19 @@ export default function CaptureOverlay() {
   const [ocrStatus, setOcrStatus] = useState<'idle' | 'running' | 'done' | 'error'>('idle')
   const [ocrText, setOcrText] = useState('')
   const [ocrLines, setOcrLines] = useState<OcrHitLine[]>([])
+  const [ocrShowBoxes, setOcrShowBoxes] = useState(true)
+  const [ocrSweepKey, setOcrSweepKey] = useState(0)
   const [ocrError, setOcrError] = useState('')
+  const [copiedOcrIdx, setCopiedOcrIdx] = useState<number | null>(null)
+  const ocrRequestIdRef = useRef<number>(0)
 
   const [activeTool, setActiveTool] = useState<Tool>('select')
   const [captureMode, setCaptureMode] = useState<CaptureMode>('region')
+  const [scrollDrive, setScrollDrive] = useState<ScrollDrive>('manual')
+  const [scrollPhase, setScrollPhase] = useState<ScrollPhase>('ready')
+  const [scrollFrames, setScrollFrames] = useState<number>(0)
+  const [scrollSize, setScrollSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 })
+  const [scrollPreviewUrl, setScrollPreviewUrl] = useState<string>('')
   const [color, setColor] = useState<string>('#FF5E5B')
   const [strokeWidth, setStrokeWidth] = useState<number>(4)
   const [fillStyle, setFillStyle] = useState<FillStyle>('outline')
@@ -634,6 +648,20 @@ export default function CaptureOverlay() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const nextAnnotationId = useRef(1)
 
+  /* 长截图实时拼接状态（全放 ref 避免轮询循环闭包过期） */
+  const scrollDriveRef = useRef<ScrollDrive>('manual')
+  const scrollRunningRef = useRef<boolean>(false)
+  const scrollCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const scrollPrevFrameRef = useRef<FramePixels | null>(null)
+  const scrollLastCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const scrollStickyBottomRef = useRef<number>(0)
+  const scrollStaleCountRef = useRef<number>(0)
+  const scrollThumbRef = useRef<HTMLImageElement | null>(null)
+
+  useEffect(() => {
+    scrollDriveRef.current = scrollDrive
+  }, [scrollDrive])
+
   const showToast = useCallback((message: string) => {
     setToast(message)
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
@@ -663,13 +691,30 @@ export default function CaptureOverlay() {
     }).catch(() => undefined)
   }, [cornerRadius, shadowSize])
 
+  const clearOcrRevealTimers = useCallback(() => {
+    ocrRequestIdRef.current = 0
+  }, [])
+
+  const stopScrollEngine = useCallback(() => {
+    scrollRunningRef.current = false
+    platform.native.setCaptureMouseThrough?.(false)
+    platform.native.setCaptureExcludeFromShot?.(false)
+  }, [])
+
   const resetAllState = useCallback(() => {
+    stopScrollEngine()
+    clearOcrRevealTimers()
     setSession(null)
     setSelection(null)
     setHoverWindow(null)
     selectionRef.current = null
     dragModeRef.current = null
     sourceCanvasRef.current = null
+    scrollCanvasRef.current = null
+    scrollPrevFrameRef.current = null
+    scrollLastCanvasRef.current = null
+    scrollStickyBottomRef.current = 0
+    scrollStaleCountRef.current = 0
     setDragging(false)
     setAdjustingSelection(false)
     setConfirmed(false)
@@ -680,6 +725,10 @@ export default function CaptureOverlay() {
     setOcrError('')
     setActiveTool('select')
     setCaptureMode('region')
+    setScrollPhase('ready')
+    setScrollFrames(0)
+    setScrollSize({ width: 0, height: 0 })
+    setScrollPreviewUrl('')
     setAnnotations([])
     setSelectedAnnotationId(null)
     setHoveredAnnotationId(null)
@@ -703,9 +752,10 @@ export default function CaptureOverlay() {
   }, [])
 
   const close = useCallback(() => {
+    stopScrollEngine()
     if (session) platform.native.cancelCaptureSession(session.sessionId)
     else window.close()
-  }, [session])
+  }, [session, stopScrollEngine])
 
   useEffect(() => {
     syncCaptureStyle()
@@ -717,6 +767,10 @@ export default function CaptureOverlay() {
       if (!payload?.sessionId || !payload.shotUrl) {
         setError('截图会话无效')
         return
+      }
+      // 每次唤起截图时实时同步主应用皮肤（毛玻璃 / 马卡龙），避免常驻窗口沿用旧主题
+      if (payload.appTheme) {
+        applyAppTheme(normalizeAppTheme(payload.appTheme))
       }
       syncCaptureStyle()
       setSession((current) => {
@@ -890,8 +944,10 @@ export default function CaptureOverlay() {
         const targetAnn = annotations.find((item) => item.id === highlightId)
         if (targetAnn) {
           const b = getAnnotationBounds(targetAnn, ctx)
+          const accentColor =
+            document.documentElement.getAttribute('data-app-theme') === 'macaron' ? '#141518' : '#3b6cf5'
           ctx.save()
-          ctx.strokeStyle = '#3b5bd9'
+          ctx.strokeStyle = accentColor
           ctx.lineWidth = 1.25
           ctx.setLineDash([4, 3])
           traceRoundedRect(ctx, b.x - 3, b.y - 3, b.w + 6, b.h + 6, 4)
@@ -966,19 +1022,31 @@ export default function CaptureOverlay() {
     let bottom: number
 
     if (deckBottomBelow <= vh - 10) {
-      // 选区下方能完整放下两层固定高度工具栏
+      // 选区下方能完整放下工具栏
       bottom = vh - deckBottomBelow
     } else if (selection.y - gap - dockH >= 56) {
       // 下方不够但上方够：贴在选区上方
       bottom = vh - (selection.y - gap)
+    } else if (captureMode === 'scroll' && selection.x + selection.w + gap + dockW <= vw - 8) {
+      // 长截图贴边优先放在选区右侧外部，不挡住滚动内容
+      const rightLeft = selection.x + selection.w + gap
+      const rightBottom = clamp(vh - (selection.y + selection.h), 12, Math.max(12, vh - dockH - 12))
+      setDockPos({ left: Math.round(rightLeft), bottom: Math.round(rightBottom) })
+      return
+    } else if (captureMode === 'scroll' && selection.x - gap - dockW >= 8) {
+      // 右侧不够则放左侧外部
+      const sideLeft = selection.x - gap - dockW
+      const sideBottom = clamp(vh - (selection.y + selection.h), 12, Math.max(12, vh - dockH - 12))
+      setDockPos({ left: Math.round(sideLeft), bottom: Math.round(sideBottom) })
+      return
     } else {
-      // 近全屏选区：贴在选区/屏幕底边内侧
+      // 近全屏选区：贴在屏幕底边内侧（长截图已开启系统级抓帧隐身，不会被录进画面）
       bottom = clamp(vh - (selection.y + selection.h - 12), 12, Math.max(12, vh - dockH - 56))
     }
 
     const maxBottom = Math.max(10, vh - dockH - 56)
     setDockPos({ left: Math.round(left), bottom: Math.round(clamp(bottom, 10, maxBottom)) })
-  }, [adjustingSelection, confirmed, selection])
+  }, [adjustingSelection, captureMode, confirmed, scrollPhase, selection])
 
   /* 液态滑动胶囊跟踪当前激活的工具按钮 */
   useLayoutEffect(() => {
@@ -1045,12 +1113,258 @@ export default function CaptureOverlay() {
       showToast('视频录制功能暂未开通，敬请期待')
       return
     }
+    if (scrollRunningRef.current) stopScrollEngine()
+    setScrollPhase('ready')
+    setScrollPreviewUrl('')
+    setCaptureMode(mode)
     if (mode === 'scroll') {
-      setCaptureMode('scroll')
-      showToast('长截图模式已选中：滚动拼接功能即将接入，当前可先框选区域')
+      setOcrStatus('idle')
+      setActiveTool('select')
+      showToast('长截图模式：框选滚动区域后可选择手动或自动滚动拼接')
+    }
+  }
+
+  /* 将长截图单帧 PNG 解码为 canvas 与像素数组 */
+  const decodeFrameDataUrl = useCallback(async (dataUrl: string): Promise<{ canvas: HTMLCanvasElement; pixels: FramePixels }> => {
+    const img = new Image()
+    img.src = dataUrl
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve()
+      img.onerror = () => reject(new Error('长截图帧解码失败'))
+    })
+    const canvas = document.createElement('canvas')
+    canvas.width = img.naturalWidth
+    canvas.height = img.naturalHeight
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    if (!ctx) throw new Error('无法创建帧画布')
+    ctx.drawImage(img, 0, 0)
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    return {
+      canvas,
+      pixels: { width: canvas.width, height: canvas.height, data: imageData.data },
+    }
+  }, [])
+
+  /* 结束长截图采集，把最后保留的固定底栏接回并生成预览 */
+  const finishScrollCapture = useCallback((reason?: string) => {
+    stopScrollEngine()
+    const stitched = scrollCanvasRef.current
+    const lastCanvas = scrollLastCanvasRef.current
+    const stickyBottom = scrollStickyBottomRef.current
+    if (!stitched || stitched.width === 0 || stitched.height === 0) {
+      setScrollPhase('ready')
       return
     }
-    setCaptureMode('region')
+    if (lastCanvas && stickyBottom > 0 && stickyBottom < lastCanvas.height) {
+      const finalCanvas = document.createElement('canvas')
+      finalCanvas.width = stitched.width
+      finalCanvas.height = stitched.height + stickyBottom
+      const ctx = finalCanvas.getContext('2d')
+      if (ctx) {
+        ctx.drawImage(stitched, 0, 0)
+        ctx.drawImage(
+          lastCanvas,
+          0,
+          lastCanvas.height - stickyBottom,
+          lastCanvas.width,
+          stickyBottom,
+          0,
+          stitched.height,
+          lastCanvas.width,
+          stickyBottom,
+        )
+        scrollCanvasRef.current = finalCanvas
+      }
+    }
+    const finalOut = scrollCanvasRef.current
+    if (finalOut) {
+      setScrollSize({ width: finalOut.width, height: finalOut.height })
+      setScrollPreviewUrl(finalOut.toDataURL('image/png'))
+    }
+    setScrollPhase('preview')
+    if (reason) showToast(reason)
+  }, [showToast, stopScrollEngine])
+
+  /* 启动长截图采集循环：支持手动滚动与原生滚轮自动滚动随时切换 */
+  const startScrollCapture = useCallback(async () => {
+    const current = selectionRef.current
+    if (!session || !current || !isValidSelection(current) || scrollRunningRef.current) return
+
+    scrollRunningRef.current = true
+    scrollCanvasRef.current = null
+    scrollPrevFrameRef.current = null
+    scrollLastCanvasRef.current = null
+    scrollStickyBottomRef.current = 0
+    scrollStaleCountRef.current = 0
+    setScrollFrames(0)
+    setScrollSize({ width: 0, height: 0 })
+    setScrollPreviewUrl('')
+    setScrollPhase('capturing')
+
+    // 1. 开启系统级抓帧隐身，确保长截图控制胶囊与选区边框绝不会被录进长图
+    // 2. 让选区内部穿透鼠标，方便直接滚轮滚动底层窗口
+    platform.native.setCaptureExcludeFromShot?.(true)
+    platform.native.setCaptureMouseThrough?.(true)
+
+    const globalRect = {
+      x: Math.round(session.bounds.x + current.x),
+      y: Math.round(session.bounds.y + current.y),
+      width: Math.round(current.w),
+      height: Math.round(current.h),
+    }
+    const centerX = globalRect.x + Math.round(globalRect.width / 2)
+    const centerY = globalRect.y + Math.round(globalRect.height / 2)
+    const MAX_STITCH_HEIGHT = 16000
+
+    const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+    let frames = 0
+
+    // 等一帧确保底层画面露出后再抓首帧
+    await sleep(80)
+
+    while (scrollRunningRef.current) {
+      try {
+        const raw = await platform.native.grabCaptureRect?.(globalRect)
+        if (!scrollRunningRef.current) break
+        if (!raw?.dataUrl) {
+          await sleep(180)
+          continue
+        }
+        const { canvas: frameCanvas, pixels: framePixels } = await decodeFrameDataUrl(raw.dataUrl)
+        if (!scrollRunningRef.current) break
+
+        if (!scrollCanvasRef.current || !scrollPrevFrameRef.current) {
+          scrollCanvasRef.current = frameCanvas
+          scrollPrevFrameRef.current = framePixels
+          scrollLastCanvasRef.current = frameCanvas
+          frames = 1
+          setScrollFrames(frames)
+          setScrollSize({ width: frameCanvas.width, height: frameCanvas.height })
+          if (scrollThumbRef.current) scrollThumbRef.current.src = raw.dataUrl
+        } else {
+          const match = findVerticalOverlap(scrollPrevFrameRef.current, framePixels)
+          if (match.moved && match.dy > 0) {
+            const prevStitched = scrollCanvasRef.current
+            // 若检测到固定底栏，首次拼接时先裁掉首帧底部固定栏，结束时再统一接回一次
+            const trimPrevBottom = frames === 1 && match.stickyBottom > 0 ? match.stickyBottom : 0
+            const baseH = Math.max(1, prevStitched.height - trimPrevBottom)
+            const bandBottom = frameCanvas.height - match.stickyBottom
+            const appendH = Math.min(match.dy, Math.max(0, bandBottom))
+
+            if (appendH > 0) {
+              const nextH = Math.min(MAX_STITCH_HEIGHT, baseH + appendH)
+              const grown = document.createElement('canvas')
+              grown.width = prevStitched.width
+              grown.height = nextH
+              const gCtx = grown.getContext('2d')
+              if (gCtx) {
+                gCtx.drawImage(prevStitched, 0, 0, prevStitched.width, baseH, 0, 0, prevStitched.width, baseH)
+                const drawH = nextH - baseH
+                if (drawH > 0) {
+                  gCtx.drawImage(
+                    frameCanvas,
+                    0,
+                    bandBottom - appendH,
+                    frameCanvas.width,
+                    drawH,
+                    0,
+                    baseH,
+                    frameCanvas.width,
+                    drawH,
+                  )
+                }
+                scrollCanvasRef.current = grown
+                scrollPrevFrameRef.current = framePixels
+                scrollLastCanvasRef.current = frameCanvas
+                if (match.stickyBottom > 0) scrollStickyBottomRef.current = match.stickyBottom
+                scrollStaleCountRef.current = 0
+                frames += 1
+                setScrollFrames(frames)
+                setScrollSize({ width: grown.width, height: grown.height })
+                if (scrollThumbRef.current) scrollThumbRef.current.src = grown.toDataURL('image/jpeg', 0.6)
+                if (nextH >= MAX_STITCH_HEIGHT) {
+                  finishScrollCapture('已达到最大拼接高度，自动完成')
+                  break
+                }
+              }
+            }
+          } else {
+            scrollStaleCountRef.current += 1
+            if (scrollDriveRef.current === 'auto' && scrollStaleCountRef.current >= 4) {
+              finishScrollCapture('已滚到底部，长截图拼接完成')
+              break
+            }
+          }
+        }
+
+        if (scrollDriveRef.current === 'auto') {
+          const sent = await platform.native.sendCaptureScrollWheel?.({
+            x: centerX,
+            y: centerY,
+            deltaY: -Math.max(160, Math.min(360, Math.round(globalRect.height * 0.42))),
+          })
+          if (sent === false) {
+            setScrollDrive('manual')
+            showToast('当前平台暂不支持自动滚轮，已切换为手动滚动')
+          }
+          await sleep(220)
+        } else {
+          await sleep(170)
+        }
+      } catch {
+        await sleep(220)
+      }
+    }
+  }, [decodeFrameDataUrl, finishScrollCapture, session, showToast])
+
+  const exportScrollCanvasBlob = async (): Promise<Blob> => {
+    const canvas = scrollCanvasRef.current
+    if (!canvas) throw new Error('长截图结果未就绪')
+    return new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((val) => (val ? resolve(val) : reject(new Error('长截图编码失败'))), 'image/png')
+    })
+  }
+
+  const commitScrollResult = async (destination?: 'translate' | 'screenshot') => {
+    if (!session) return
+    try {
+      const blob = await exportScrollCanvasBlob()
+      await platform.native.commitCapture(session.sessionId, await blob.arrayBuffer(), destination)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '长截图复制失败')
+    }
+  }
+
+  const saveScrollResult = async () => {
+    if (!session || saving) return
+    setSaving(true)
+    try {
+      const blob = await exportScrollCanvasBlob()
+      const result = await platform.native.saveCapturePng(await blob.arrayBuffer())
+      if (result) close()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '长截图保存失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const pinScrollResult = async () => {
+    if (!session || !scrollCanvasRef.current) return
+    try {
+      const blob = await exportScrollCanvasBlob()
+      const dpr = window.devicePixelRatio || 1
+      await platform.native.pinCapture?.({
+        sessionId: session.sessionId,
+        png: await blob.arrayBuffer(),
+        x: session.bounds.x + Math.round((window.innerWidth - 360) / 2),
+        y: session.bounds.y + 60,
+        width: Math.min(420, Math.round(scrollCanvasRef.current.width / dpr)),
+        height: Math.min(720, Math.round(scrollCanvasRef.current.height / dpr)),
+      })
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '长截图贴图失败')
+    }
   }
 
   const pushAnnotations = useCallback((next: Annotation[]) => {
@@ -1518,15 +1832,40 @@ export default function CaptureOverlay() {
     }
   }
 
-  /* 截图内无感原位 OCR 识字：按检测框把透明可划选文字直接贴回原图对应位置，不弹独立列表卡片 */
+  /* 订阅流式 OCR 分块推送：引擎每识别完一条带就立刻把新行贴回原图对应位置并点亮 */
+  useEffect(() => {
+    const off = platform.native.onOcrChunk?.((chunk) => {
+      if (!chunk || chunk.requestId !== ocrRequestIdRef.current) return
+      const imgW = chunk.imageWidth || 1
+      const imgH = chunk.imageHeight || 1
+      const incoming: OcrHitLine[] = chunk.lines
+        .filter((item) => item.text.trim() && item.box && item.box.width > 0 && item.box.height > 0)
+        .map((item) => ({
+          text: item.text,
+          leftPct: clamp((item.box.x / imgW) * 100, 0, 100),
+          topPct: clamp((item.box.y / imgH) * 100, 0, 100),
+          widthPct: clamp((item.box.width / imgW) * 100, 1, 100),
+          heightPct: clamp((item.box.height / imgH) * 100, 1, 100),
+        }))
+      if (!incoming.length) return
+      setOcrLines((prev) => [...prev, ...incoming])
+      setOcrText((prev) => (prev ? `${prev}\n${incoming.map((l) => l.text).join('\n')}` : incoming.map((l) => l.text).join('\n')))
+    })
+    return () => off?.()
+  }, [])
+
+  /* 截图内真正流式原位 OCR 识字：从上到下分带识别，识别出一块立刻在原图上显示一块 */
   const runInlineOcr = useCallback(async () => {
     const current = selectionRef.current
     const image = imageRef.current
     if (!current || !isValidSelection(current) || !image || image.naturalWidth === 0) return
+    const reqId = Date.now()
+    ocrRequestIdRef.current = reqId
     setOcrStatus('running')
     setOcrText('')
     setOcrLines([])
     setOcrError('')
+    setOcrSweepKey((k) => k + 1)
     try {
       const displayed = image.getBoundingClientRect()
       const physical = physicalSelection(current, image.naturalWidth, image.naturalHeight, displayed.width, displayed.height)
@@ -1537,7 +1876,8 @@ export default function CaptureOverlay() {
       if (!ctx) throw new Error('无法创建识别画布')
       ctx.drawImage(image, physical.x, physical.y, physical.w, physical.h, 0, 0, physical.w, physical.h)
       const dataUrl = canvas.toDataURL('image/png')
-      const outcome = await platform.native.lightOcr?.(dataUrl, 'cpu', Date.now())
+      const outcome = await platform.native.lightOcr?.(dataUrl, 'cpu', reqId, true)
+      if (ocrRequestIdRef.current !== reqId) return
       if (!outcome) {
         setOcrStatus('error')
         setOcrError('当前环境不支持本地文字识别')
@@ -1548,7 +1888,7 @@ export default function CaptureOverlay() {
         const text = outcome.text.trim()
         const imgW = outcome.imageWidth && outcome.imageWidth > 0 ? outcome.imageWidth : physical.w
         const imgH = outcome.imageHeight && outcome.imageHeight > 0 ? outcome.imageHeight : physical.h
-        const mappedLines: OcrHitLine[] = (outcome.lines ?? [])
+        const finalLines: OcrHitLine[] = (outcome.lines ?? [])
           .filter((item) => item.text.trim() && item.box && item.box.width > 0 && item.box.height > 0)
           .map((item) => ({
             text: item.text,
@@ -1557,9 +1897,9 @@ export default function CaptureOverlay() {
             widthPct: clamp((item.box.width / imgW) * 100, 1, 100),
             heightPct: clamp((item.box.height / imgH) * 100, 1, 100),
           }))
-        setOcrStatus('done')
         setOcrText(text)
-        setOcrLines(mappedLines)
+        setOcrLines(finalLines)
+        setOcrStatus('done')
         if (!text) showToast('未在选区内识别到文字')
       } else if (outcome.status === 'unsupported') {
         setOcrStatus('error')
@@ -1571,6 +1911,7 @@ export default function CaptureOverlay() {
         showToast(outcome.reason || '文字识别失败')
       }
     } catch (cause) {
+      if (ocrRequestIdRef.current !== reqId) return
       const msg = cause instanceof Error ? cause.message : '文字识别失败'
       setOcrStatus('error')
       setOcrError(msg)
@@ -1594,6 +1935,10 @@ export default function CaptureOverlay() {
     setTextDraft('')
     setStepCounter(1)
     setActiveTool('select')
+    if (scrollRunningRef.current) stopScrollEngine()
+    setScrollPhase('ready')
+    setScrollFrames(0)
+    setScrollPreviewUrl('')
     setOcrStatus('idle')
     setOcrText('')
     setOcrLines([])
@@ -1835,31 +2180,42 @@ export default function CaptureOverlay() {
         onError={onImageError}
         alt=""
         draggable={false}
-        className="pointer-events-none absolute inset-0 h-full w-full object-fill"
+        className={`pointer-events-none absolute inset-0 h-full w-full object-fill ${captureMode === 'scroll' && scrollPhase === 'capturing' ? 'opacity-0' : ''}`}
       />
 
-      {/* 叠加画布：圆角镂空暗化遮罩 + 选区内的全部标注 */}
-      <canvas ref={overlayCanvasRef} className="pointer-events-none absolute inset-0 h-full w-full" />
+      {/* 叠加画布：圆角镂空暗化遮罩 + 选区内的全部标注（长截图采集中隐藏，露出底层真实滚动画面） */}
+      <canvas
+        ref={overlayCanvasRef}
+        className={`pointer-events-none absolute inset-0 h-full w-full ${captureMode === 'scroll' && scrollPhase === 'capturing' ? 'opacity-0' : ''}`}
+      />
 
-      {/* 选区高亮边框（使用 GPU 合成层 transform 定位，拖拽/缩放时由 rAF 直接驱动零卡顿） */}
-      {displayRect && (
+      {/* 选区高亮边框（长截图采集中外扩 2px 绘制，避免边框被截进长图） */}
+      {displayRect && !(captureMode === 'scroll' && scrollPhase === 'preview') && (
         <div
           ref={selectionFrameRef}
-          className={`absolute left-0 top-0 z-20 will-change-transform ${snapPreview ? 'cap-snap-frame pointer-events-none border-2 border-cobalt' : `border-[1.5px] border-cobalt ${insideCursor}`}`}
+          className={`absolute left-0 top-0 z-20 will-change-transform ${
+            captureMode === 'scroll' && scrollPhase === 'capturing'
+              ? 'pointer-events-none border-2 border-[var(--cap-accent)]'
+              : snapPreview
+                ? 'cap-snap-frame pointer-events-none border-2 border-[var(--cap-accent)]'
+                : `border-[1.5px] border-[var(--cap-accent)] ${insideCursor}`
+          }`}
           style={{
-            transform: `translate3d(${displayRect.x}px, ${displayRect.y}px, 0)`,
-            width: displayRect.w,
-            height: displayRect.h,
-            borderRadius: snapPreview ? 10 : cornerRadius,
-            boxShadow: confirmed && shadowSize > 0
+            transform: captureMode === 'scroll' && scrollPhase === 'capturing'
+              ? `translate3d(${displayRect.x - 2}px, ${displayRect.y - 2}px, 0)`
+              : `translate3d(${displayRect.x}px, ${displayRect.y}px, 0)`,
+            width: captureMode === 'scroll' && scrollPhase === 'capturing' ? displayRect.w + 4 : displayRect.w,
+            height: captureMode === 'scroll' && scrollPhase === 'capturing' ? displayRect.h + 4 : displayRect.h,
+            borderRadius: captureMode === 'scroll' && scrollPhase === 'capturing' ? 4 : snapPreview ? 10 : cornerRadius,
+            boxShadow: confirmed && shadowSize > 0 && captureMode !== 'scroll'
               ? `0 ${Math.round(shadowSize * 0.42)}px ${Math.round(shadowSize * 1.45)}px rgba(8, 12, 24, ${Math.min(0.62, 0.16 + shadowSize * 0.01)}), 0 0 0 1px rgba(255, 255, 255, 0.55)`
               : '0 0 0 1px rgba(255, 255, 255, 0.55)',
           }}
         />
       )}
 
-      {/* 8 向圆点缩放手柄（移动/缩放选区期间暂时隐藏，减少重排，松手立即恢复） */}
-      {confirmed && !adjustingSelection && resizeHandles.map(({ id, style }) => (
+      {/* 8 向圆点缩放手柄（移动/缩放选区期间或长截图采集中隐藏） */}
+      {confirmed && !adjustingSelection && !(captureMode === 'scroll' && scrollPhase !== 'ready') && resizeHandles.map(({ id, style }) => (
         <div
           key={id}
           onMouseDown={startResize(id)}
@@ -1869,7 +2225,7 @@ export default function CaptureOverlay() {
       ))}
 
       {/* 选区左上角尺寸、窗口吸附名与圆角/阴影角标 */}
-      {sizeBadge && (
+      {sizeBadge && !(captureMode === 'scroll' && scrollPhase !== 'ready') && (
         <div
           ref={sizeBadgeRef}
           className="cap-badge left-0 top-0 z-30 will-change-transform"
@@ -1885,17 +2241,18 @@ export default function CaptureOverlay() {
         </div>
       )}
 
-      {/* 截图选区内无感原位 OCR：扫描光束结束后，透明可划选文字直接贴回原图对应坐标 */}
-      {confirmed && selection && (ocrStatus === 'running' || (ocrStatus === 'done' && ocrLines.length > 0)) && (
+      {/* 光学点阵 OCR 扫描舞台（识别出一行/一块立刻在原图对应位置点亮并可复制） */}
+      {confirmed && selection && ocrStatus !== 'idle' && (
         <div
-          className="absolute z-30 overflow-hidden"
+          className={`cap-ocr-stage absolute z-30 ${ocrStatus === 'running' ? 'is-scanning is-running' : ''} ${ocrShowBoxes ? 'is-show-boxes' : ''}`}
           style={{
             left: selection.x,
             top: selection.y,
             width: selection.w,
             height: selection.h,
             borderRadius: cornerRadius,
-            pointerEvents: ocrStatus === 'running' ? 'none' : 'auto',
+            pointerEvents: ocrLines.length > 0 ? 'auto' : 'none',
+            ['--cap-scan-h' as string]: `${selection.h}px`,
           }}
           onMouseDown={(event) => event.stopPropagation()}
           onMouseMove={(event) => event.stopPropagation()}
@@ -1903,34 +2260,59 @@ export default function CaptureOverlay() {
           onDoubleClick={(event) => event.stopPropagation()}
           onClick={(event) => event.stopPropagation()}
         >
-          {ocrStatus === 'running' && (
-            <div
-              className="cap-ocr-beam"
-              style={{ ['--cap-scan-h' as string]: `${selection.h}px` }}
-            />
-          )}
-          {ocrStatus === 'done' && ocrLines.map((line, idx) => (
-            <div
-              key={`${idx}-${line.leftPct}-${line.topPct}`}
-              className="cap-ocr-hit"
-              title={`单击复制：${line.text}`}
-              style={{
-                left: `${line.leftPct}%`,
-                top: `${line.topPct}%`,
-                width: `${line.widthPct}%`,
-                height: `${line.heightPct}%`,
-                fontSize: `${Math.max(10, Math.round((line.heightPct / 100) * selection.h * 0.78))}px`,
-              }}
-              onClick={() => {
-                const selected = window.getSelection()?.toString()
-                if (selected) return
-                copyTextSafe(line.text)
-                showToast(`已复制：${line.text.slice(0, 28)}${line.text.length > 28 ? '...' : ''}`)
-              }}
-            >
-              {line.text}
+          {/* 外周极光环、外发光与四角定位标（平滑淡入淡出） */}
+          <div className="cap-ocr-glow" style={{ borderRadius: cornerRadius + 4 }} />
+          <div className="cap-ocr-ring" style={{ borderRadius: cornerRadius + 2 }} />
+          <div className="cap-ocr-brackets">
+            <span className="cap-ocr-cb tl" />
+            <span className="cap-ocr-cb tr" />
+            <span className="cap-ocr-cb bl" />
+            <span className="cap-ocr-cb br" />
+          </div>
+
+          {/* 选区内光学点阵与激光线 */}
+          <div
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+            style={{ borderRadius: cornerRadius }}
+          >
+            <div key={ocrSweepKey} className="cap-ocr-fx-grid">
+              <div className="cap-ocr-matrix" />
+              <div className="cap-ocr-laser" />
             </div>
-          ))}
+          </div>
+
+          {/* 原位文本识别块：每收到后端一个 chunk 即刻出现并可点击复制 */}
+          {ocrLines.length > 0 && (
+            <div
+              className="absolute inset-0 overflow-hidden"
+              style={{ borderRadius: cornerRadius }}
+            >
+              {ocrLines.map((line, idx) => (
+                <div
+                  key={`${idx}-${line.leftPct}-${line.topPct}`}
+                  className={`cap-ocr-hit is-lit ${copiedOcrIdx === idx ? 'is-copied' : ''}`}
+                  title={`单击复制：${line.text}`}
+                  style={{
+                    left: `${line.leftPct}%`,
+                    top: `${line.topPct}%`,
+                    width: `${line.widthPct}%`,
+                    height: `${line.heightPct}%`,
+                    fontSize: `${Math.max(10, Math.round((line.heightPct / 100) * selection.h * 0.78))}px`,
+                  }}
+                  onClick={() => {
+                    const selected = window.getSelection()?.toString()
+                    if (selected) return
+                    copyTextSafe(line.text)
+                    setCopiedOcrIdx(idx)
+                    setTimeout(() => setCopiedOcrIdx((cur) => (cur === idx ? null : cur)), 650)
+                    showToast(`已复制：${line.text.slice(0, 28)}${line.text.length > 28 ? '...' : ''}`)
+                  }}
+                >
+                  {line.text}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -1999,7 +2381,8 @@ export default function CaptureOverlay() {
         </div>
       </div>
 
-      {/* 顶部模式切换工具栏：截图 / 长截图 / 视频（未开通） */}
+      {/* 顶部模式切换工具栏：截图 / 长截图 / 视频（未开通）（长截图采集与预览时隐藏避免挡内容） */}
+      {!(captureMode === 'scroll' && scrollPhase !== 'ready') && (
       <div
         className="cap-top-hud"
         role="toolbar"
@@ -2046,7 +2429,7 @@ export default function CaptureOverlay() {
         </div>
         {confirmed && (
           <>
-            <div className="cap-sep" />
+            <div className="cap-vsep" />
             <button
               type="button"
               className="cap-mode-btn"
@@ -2059,17 +2442,215 @@ export default function CaptureOverlay() {
           </>
         )}
       </div>
+      )}
+
+      {/* 长截图控制胶囊：准备态与采集中（支持手动滚动 / 自动滚动一键切换，悬停自动接管鼠标） */}
+      {captureMode === 'scroll' && confirmed && !adjustingSelection && scrollPhase !== 'preview' && (
+        <div
+          ref={dockWrapRef}
+          className="fixed z-50 max-w-[calc(100vw-16px)]"
+          style={{ left: dockPos.left, bottom: dockPos.bottom }}
+          onMouseEnter={() => {
+            if (scrollPhase === 'capturing') platform.native.setCaptureMouseThrough?.(false)
+          }}
+          onMouseLeave={() => {
+            if (scrollPhase === 'capturing') platform.native.setCaptureMouseThrough?.(true)
+          }}
+          onPointerDown={onDockPointerDown}
+          onPointerMove={onDockPointerMove}
+          onPointerUp={onDockPointerUp}
+          onPointerCancel={onDockPointerUp}
+          onMouseDown={(event) => event.stopPropagation()}
+          onMouseMove={(event) => event.stopPropagation()}
+          onMouseUp={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <div className="cap-capsule-bar">
+            <div className="cap-bar-main gap-2 px-3 py-2">
+              <div
+                className={`cap-drag-grip ${dockDragging ? 'is-dragging' : ''}`}
+                title="拖拽移动工具栏"
+                aria-label="拖拽移动工具栏"
+              >
+                <GripVertical className="size-[14px]" aria-hidden="true" />
+              </div>
+
+              {scrollPhase === 'capturing' ? (
+                <div className="flex items-center gap-2 text-xs font-medium">
+                  <span className="cap-scroll-dot" />
+                  <span>{scrollDrive === 'auto' ? '自动滚动拼接中' : '请滚动选区内容'}</span>
+                  <span className="font-mono text-[11px] text-[var(--cap-ink-sec)]">
+                    {scrollFrames} 帧 · {scrollSize.width}×{scrollSize.height}
+                  </span>
+                </div>
+              ) : (
+                <span className="text-xs font-semibold">长截图</span>
+              )}
+
+              <span className="cap-vsep" />
+
+              {/* 手动滚动 / 自动滚动 开关 */}
+              <div className="cap-mode-well" role="group" aria-label="滚动方式">
+                <button
+                  type="button"
+                  className={`cap-mode-btn ${scrollDrive === 'manual' ? 'is-active' : ''}`}
+                  onClick={() => setScrollDrive('manual')}
+                >
+                  手动滚动
+                </button>
+                <button
+                  type="button"
+                  className={`cap-mode-btn ${scrollDrive === 'auto' ? 'is-active' : ''}`}
+                  onClick={() => setScrollDrive('auto')}
+                >
+                  自动滚动
+                </button>
+              </div>
+
+              <span className="cap-vsep" />
+
+              <div className="cap-right-cluster">
+                <div className="cap-action-well">
+                  <button
+                    type="button"
+                    className="cap-tbtn is-danger"
+                    onClick={close}
+                    data-tip="取消 (Esc)"
+                    aria-label="取消"
+                  >
+                    <X className="size-[14.5px]" aria-hidden="true" />
+                  </button>
+                </div>
+                {scrollPhase === 'ready' ? (
+                  <button
+                    type="button"
+                    className="cap-cta-capsule"
+                    onClick={() => void startScrollCapture()}
+                  >
+                    <ScrollText className="size-[13.5px]" aria-hidden="true" />
+                    <span>开始拼接</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="cap-cta-capsule"
+                    onClick={() => finishScrollCapture('长截图拼接完成')}
+                  >
+                    <Check className="size-[14px]" strokeWidth={2.4} aria-hidden="true" />
+                    <span>完成</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 长截图实时拼接迷你缩略条 */}
+      {captureMode === 'scroll' && scrollPhase === 'capturing' && selection && (
+        <div
+          className="cap-scroll-preview-card pointer-events-none fixed z-40 overflow-hidden p-1.5"
+          style={{
+            left: selection.x + selection.w + 14 + 120 <= window.innerWidth
+              ? selection.x + selection.w + 14
+              : Math.max(12, selection.x - 134),
+            top: clamp(selection.y, 16, Math.max(16, window.innerHeight - 320)),
+            width: 116,
+            maxHeight: 300,
+          }}
+        >
+          <img
+            ref={scrollThumbRef}
+            alt=""
+            className="block max-h-[280px] w-full rounded-xl object-contain"
+          />
+        </div>
+      )}
+
+      {/* 长截图完成预览卡片 */}
+      {captureMode === 'scroll' && scrollPhase === 'preview' && scrollPreviewUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-6 backdrop-blur-sm"
+          onMouseDown={(event) => event.stopPropagation()}
+          onMouseMove={(event) => event.stopPropagation()}
+          onMouseUp={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <div className="cap-scroll-preview-card flex w-full max-w-lg flex-col gap-3 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="cap-tool-tag">长截图</span>
+                <span className="font-mono text-xs text-[var(--cap-ink-sec)]">
+                  已拼接 {scrollFrames} 帧 · {scrollSize.width} × {scrollSize.height} px
+                </span>
+              </div>
+              <button
+                type="button"
+                className="cap-tbtn is-danger"
+                onClick={close}
+                aria-label="关闭"
+              >
+                <X className="size-[15px]" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="max-h-[62vh] overflow-y-auto rounded-2xl border border-[var(--cap-hairline)] bg-[var(--cap-well-bg)] p-2">
+              <img src={scrollPreviewUrl} alt="长截图预览" className="mx-auto block h-auto max-w-full rounded-xl" />
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <div className="cap-action-well">
+                <button
+                  type="button"
+                  className="cap-tbtn"
+                  onClick={() => void pinScrollResult()}
+                  data-tip="置顶贴图"
+                  aria-label="置顶贴图"
+                >
+                  <Pin className="size-[14.5px]" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="cap-tbtn"
+                  onClick={() => void saveScrollResult()}
+                  disabled={saving}
+                  data-tip="保存 PNG"
+                  aria-label="保存 PNG"
+                >
+                  <Download className="size-[14.5px]" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="cap-tbtn is-danger"
+                  onClick={close}
+                  data-tip="取消"
+                  aria-label="取消"
+                >
+                  <X className="size-[14.5px]" aria-hidden="true" />
+                </button>
+              </div>
+              <button
+                type="button"
+                className="cap-cta-capsule"
+                onClick={() => void commitScrollResult('screenshot')}
+              >
+                <Check className="size-[14px]" strokeWidth={2.4} aria-hidden="true" />
+                <span>复制完成</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 轻提示 Toast */}
       {toast && (
         <div className="cap-toast" style={{ top: 58 }} role="status" aria-live="polite">
-          <span className="size-2 shrink-0 rounded-full bg-cobalt" />
+          <span className="size-2 shrink-0 rounded-full bg-[var(--cap-accent)]" />
           <span>{toast}</span>
         </div>
       )}
 
-      {/* 同心胶囊一体式工具栏（移动/缩放选区时先隐藏，松手后在新的选区位置出现，支持拖拽移动） */}
-      {confirmed && !adjustingSelection && (
+      {/* 同心胶囊一体式工具栏（仅常规截图模式显示；移动/缩放选区时先隐藏，松手后在新的选区位置出现，支持拖拽移动） */}
+      {captureMode === 'region' && confirmed && !adjustingSelection && (
         <div
           ref={dockWrapRef}
           className={`fixed z-40 max-w-[calc(100vw-16px)] ${dragging ? 'pointer-events-none' : ''}`}
@@ -2212,29 +2793,51 @@ export default function CaptureOverlay() {
 
                 {ocrStatus !== 'idle' ? (
                   <div className="flex items-center gap-2 text-[11.5px] text-[var(--cap-ink-sec)]">
+                    <span className={`cap-ocr-status-dot ${ocrStatus === 'running' ? 'is-busy' : ''}`} />
                     <span>
                       {ocrStatus === 'running'
-                        ? '正在原位识别文字...'
+                        ? (ocrLines.length > 0 ? `正在识别… 已出 ${ocrLines.length} 处` : '正在识别文字…')
                         : ocrStatus === 'done'
-                          ? `已识别 ${ocrLines.length} 处文字，直接划选或单击复制`
+                          ? `已识别 ${ocrLines.length} 处文本`
                           : (ocrError || '识别失败')}
                     </span>
-                    {ocrStatus === 'done' && ocrText && (
-                      <button
-                        type="button"
-                        className="cap-sub-chip is-active"
-                        onClick={() => {
-                          copyTextSafe(ocrText)
-                          showToast('已复制全部识别文字')
-                        }}
-                      >
-                        复制全部
-                      </button>
+                    {ocrStatus === 'done' && (
+                      <>
+                        <button
+                          type="button"
+                          className="cap-sub-chip"
+                          onClick={() => void runInlineOcr()}
+                        >
+                          重新识别
+                        </button>
+                        <button
+                          type="button"
+                          className={`cap-sub-chip ${ocrShowBoxes ? 'is-active' : ''}`}
+                          onClick={() => setOcrShowBoxes((v) => !v)}
+                        >
+                          文本高亮
+                        </button>
+                        {ocrText && (
+                          <button
+                            type="button"
+                            className="cap-sub-chip is-active"
+                            onClick={() => {
+                              copyTextSafe(ocrText)
+                              showToast(`已复制全部 ${ocrLines.length} 处识别文本`)
+                            }}
+                          >
+                            复制全部
+                          </button>
+                        )}
+                      </>
                     )}
                     <button
                       type="button"
                       className="cap-sub-chip"
-                      onClick={() => setOcrStatus('idle')}
+                      onClick={() => {
+                        clearOcrRevealTimers()
+                        setOcrStatus('idle')
+                      }}
                     >
                       关闭
                     </button>

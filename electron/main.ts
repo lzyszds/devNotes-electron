@@ -141,6 +141,7 @@ import { registerStockReportsIpc } from './stockReports'
 import { CaptureSessionController } from './capture/session'
 import { installCaptureProtocolHandler } from './capture/protocol'
 import { closeAllPinnedCaptureWindows, openPinnedCaptureWindow } from './capture/pin'
+import { grabScreenRect } from './capture/grab'
 import { markCaptureRendererLoading, markCaptureRendererReady } from './capture/destination'
 import { lightOcrRecognize, shutdownLightOcr } from './lightOcr'
 import { initDebugLog, mainLog, registerRendererLogIpc } from './debugLog'
@@ -187,6 +188,7 @@ interface NativeMacWindowAddon {
   prepareNonActivatingPanel?: (handle: Buffer) => void
   showNonActivatingPanel?: (handle: Buffer) => void
   listVisibleWindows?: () => Array<{ x: number; y: number; width: number; height: number; title: string }>
+  sendScrollWheel?: (x: number, y: number, deltaY: number) => void
 }
 
 let nativeMacWindowAddon: NativeMacWindowAddon | null | undefined
@@ -229,6 +231,11 @@ function loadShowNonActivatingPanel(): ((handle: Buffer) => void) | null {
 
 function loadListVisibleWindows(): (() => Array<{ x: number; y: number; width: number; height: number; title: string }>) | null {
   const fn = loadNativeMacWindowAddon()?.listVisibleWindows
+  return typeof fn === 'function' ? fn : null
+}
+
+function loadSendScrollWheel(): ((x: number, y: number, deltaY: number) => void) | null {
+  const fn = loadNativeMacWindowAddon()?.sendScrollWheel
   return typeof fn === 'function' ? fn : null
 }
 
@@ -358,6 +365,11 @@ const captureSession = new CaptureSessionController({
   prepareNonActivatingPanel: (handle) => loadPrepareNonActivatingPanel()?.(handle),
   showNonActivatingPanel: (handle) => loadShowNonActivatingPanel()?.(handle),
   listVisibleWindows: () => loadListVisibleWindows()?.() ?? [],
+  getAppTheme: () => {
+    const prefs = store.get('ui-prefs-persist-v1') as { state?: { appTheme?: unknown } } | undefined
+    const raw = prefs?.state?.appTheme
+    return raw === 'macaron' || raw === 'frosted-macaron' ? 'macaron' : 'glass'
+  },
 })
 
 /*
@@ -2916,6 +2928,47 @@ function setupIpc() {
     openPinnedCaptureWindow(payload)
   })
 
+  ipcMain.on('capture:mouse-through', (event, enabled: boolean) => {
+    const win = captureSession.getWindow()
+    if (!win || event.sender !== win.webContents || win.isDestroyed()) return
+    win.setIgnoreMouseEvents(Boolean(enabled), { forward: true })
+  })
+
+  /*
+   * 长截图期间开启内容保护（macOS NSWindowSharingNone / Windows WDA_EXCLUDEFROMCAPTURE）：
+   * 覆盖层上的控制胶囊、选区边框和迷你预览对人眼完全可见，但对系统抓帧完全隐身，
+   * 即使全屏长截图把工具栏放在选区上方，也绝不会被录进长图。
+   */
+  ipcMain.on('capture:exclude-from-shot', (event, enabled: boolean) => {
+    const win = captureSession.getWindow()
+    if (!win || event.sender !== win.webContents || win.isDestroyed()) return
+    win.setContentProtection(Boolean(enabled))
+  })
+
+  ipcMain.handle('capture:grab-rect', async (event, rect: { x: number; y: number; width: number; height: number }) => {
+    const win = captureSession.getWindow()
+    if (!win || event.sender !== win.webContents) return null
+    const frame = await grabScreenRect(rect)
+    return {
+      width: frame.width,
+      height: frame.height,
+      dataUrl: `data:image/png;base64,${frame.png.toString('base64')}`,
+    }
+  })
+
+  ipcMain.handle('capture:scroll-wheel', (event, payload: { x: number; y: number; deltaY: number }) => {
+    const win = captureSession.getWindow()
+    if (!win || event.sender !== win.webContents) return false
+    const sendScroll = loadSendScrollWheel()
+    if (!sendScroll) return false
+    try {
+      sendScroll(payload.x, payload.y, payload.deltaY)
+      return true
+    } catch {
+      return false
+    }
+  })
+
   ipcMain.on('capture:cancel', (event, sessionId: string) => {
     if (event.sender === captureSession.getWindow()?.webContents) captureSession.cancel('用户取消', sessionId)
   })
@@ -2940,21 +2993,21 @@ function setupIpc() {
    */
   ipcMain.handle(
     'ocr-light-recognize',
-    async (event, dataUrl: string, provider?: 'auto' | 'cpu' | 'apple', requestId?: number) => {
+    async (
+      event,
+      dataUrl: string,
+      provider?: 'auto' | 'cpu' | 'apple',
+      requestId?: number,
+      stream?: boolean,
+    ) => {
       /*
        * 进度按 requestId 推回发起方窗口。渲染层连截几张图时会有多个请求在路上，
        * 不带 id 的话进度条会被上一张的进度串台。
        */
       const send = (progress: { progress: number; status: string; weight: number }) => {
         if (event.sender.isDestroyed()) return
-        /*
-         * requestId 缺省时也要推：老版本渲染层（或还没重新构建的那份）不带这个参数，
-         * 早期这里直接 return，结果是引擎跑完都没有一条进度 —— 进度条永远停在起点。
-         * 用 0 兜底，渲染层按 0 订阅即可，连截几张时新版本会各自带上自己的号。
-         */
         event.sender.send('ocr:progress', {
           requestId: requestId ?? 0,
-          // status 是给人看的中文，按它归类阶段（见 electron/lightOcr.ts 里的三处回调）
           stage:
             progress.status === '准备识别引擎'
               ? 'engine'
@@ -2962,11 +3015,27 @@ function setupIpc() {
                 ? 'detect'
                 : 'recognize',
           value: progress.progress,
-          // 权重交给渲染层换算成整条进度，主进程只报「本阶段走到哪」
           weight: progress.weight,
         })
       }
-      return lightOcrRecognize(dataUrl, { provider, onProgress: send })
+      const sendChunk = (chunk: {
+        lines: Array<{ text: string; box: { x: number; y: number; width: number; height: number } }>
+        imageWidth: number
+        imageHeight: number
+        progress: number
+      }) => {
+        if (event.sender.isDestroyed()) return
+        event.sender.send('ocr:chunk', {
+          requestId: requestId ?? 0,
+          ...chunk,
+        })
+      }
+      return lightOcrRecognize(dataUrl, {
+        provider,
+        stream: Boolean(stream),
+        onProgress: send,
+        onChunk: stream ? sendChunk : undefined,
+      })
     }
   )
 

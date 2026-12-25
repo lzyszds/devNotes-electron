@@ -178,6 +178,38 @@ static napi_value ListVisibleWindows(napi_env env, napi_callback_info info) {
   return result;
 }
 
+/*
+ * 在指定屏幕坐标发送平滑像素级滚轮事件，供长截图「自动滚动」模式驱动底层窗口向下滚动。
+ * 使用 kCGScrollEventUnitPixel，负值 deltaY 表示向下滚动内容。
+ */
+static napi_value SendScrollWheel(napi_env env, napi_callback_info info) {
+  size_t argc = 3;
+  napi_value args[3];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  if (argc < 3) return nullptr;
+
+  double x = 0;
+  double y = 0;
+  int32_t deltaY = -240;
+  napi_get_value_double(env, args[0], &x);
+  napi_get_value_double(env, args[1], &y);
+  napi_get_value_int32(env, args[2], &deltaY);
+
+  CGPoint loc = CGPointMake(x, y);
+  CGEventRef moveEvent = CGEventCreateMouseEvent(NULL, kCGEventMouseMoved, loc, kCGMouseButtonLeft);
+  if (moveEvent) {
+    CGEventPost(kCGHIDEventTap, moveEvent);
+    CFRelease(moveEvent);
+  }
+  CGEventRef scrollEvent = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 1, deltaY);
+  if (scrollEvent) {
+    CGEventSetLocation(scrollEvent, loc);
+    CGEventPost(kCGHIDEventTap, scrollEvent);
+    CFRelease(scrollEvent);
+  }
+  return nullptr;
+}
+
 NAPI_MODULE_INIT() {
   napi_value fn;
   napi_create_function(env, "makeNonActivating", NAPI_AUTO_LENGTH,
@@ -203,5 +235,10 @@ NAPI_MODULE_INIT() {
   napi_create_function(env, "listVisibleWindows", NAPI_AUTO_LENGTH,
                        ListVisibleWindows, nullptr, &listWindowsFn);
   napi_set_named_property(env, exports, "listVisibleWindows", listWindowsFn);
+
+  napi_value sendScrollFn;
+  napi_create_function(env, "sendScrollWheel", NAPI_AUTO_LENGTH,
+                       SendScrollWheel, nullptr, &sendScrollFn);
+  napi_set_named_property(env, exports, "sendScrollWheel", sendScrollFn);
   return exports;
 }

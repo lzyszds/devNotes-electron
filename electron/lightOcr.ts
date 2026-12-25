@@ -83,16 +83,28 @@ function linesToText(result: { lines?: Array<{ text?: unknown }> }): string {
  * Apple CoreML，实测同一张 125 行的截图 CoreML 要比 CPU 慢一倍（rec 段
  * 10.7s vs 6.1s），所以默认钉死 CPU。
  */
+export interface LightOcrChunk {
+  lines: LightOcrLine[]
+  imageWidth: number
+  imageHeight: number
+  progress: number
+}
+
 export interface LightOcrOptions {
   provider?: 'auto' | 'cpu' | 'apple'
+  /** 是否开启从上到下分带流式识别（用于截图原位实时点亮，翻译整图识别保持 false） */
+  stream?: boolean
   /** 分阶段进度回调（起引擎 / 排版分析 / 逐行识别），见 makeLightProgress */
   onProgress?: (progress: { progress: number; status: string; weight: number }) => void
+  /** 流式模式下每识别完一条带即时触发 */
+  onChunk?: (chunk: LightOcrChunk) => void
 }
 
 interface Pending {
   resolve: (value: { text: string; lines?: LightOcrLine[]; imageWidth?: number; imageHeight?: number }) => void
   reject: (error: Error) => void
   timer: ReturnType<typeof setTimeout>
+  onChunk?: (chunk: LightOcrChunk) => void
 }
 
 let child: ChildProcess | null = null
@@ -199,6 +211,19 @@ async function ensureEngine(
           continue
         }
         if (message.type === 'progress') continue
+        if (message.type === 'chunk') {
+          const chunkId = Number(message.id)
+          const chunkEntry = pending.get(chunkId)
+          if (chunkEntry?.onChunk && Array.isArray(message.lines)) {
+            chunkEntry.onChunk({
+              lines: message.lines as LightOcrLine[],
+              imageWidth: Number(message.imageWidth) || 0,
+              imageHeight: Number(message.imageHeight) || 0,
+              progress: Number(message.progress) || 0,
+            })
+          }
+          continue
+        }
         const id = Number(message.id)
         const entry = pending.get(id)
         if (!entry) continue
@@ -308,8 +333,8 @@ export async function lightOcrRecognize(
         dispose('识别超时')
         reject(new Error('识别超时'))
       }, RECOGNIZE_TIMEOUT_MS)
-      pending.set(id, { resolve, reject, timer })
-      target.stdin?.write(`${JSON.stringify({ id, png: base64 })}\n`, 'utf8', (error) => {
+      pending.set(id, { resolve, reject, timer, onChunk: options.onChunk })
+      target.stdin?.write(`${JSON.stringify({ id, png: base64, stream: Boolean(options.stream) })}\n`, 'utf8', (error) => {
         if (!error) return
         clearTimeout(timer)
         pending.delete(id)

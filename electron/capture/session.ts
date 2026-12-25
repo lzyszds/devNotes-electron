@@ -29,6 +29,8 @@ export interface CaptureSessionDeps {
   showNonActivatingPanel?: (handle: Buffer) => void
   /* macOS 下枚举当前屏幕可见窗口（Z 序），供框选前自动吸附窗口外框 */
   listVisibleWindows?: () => CaptureWindowRect[]
+  /* 读取当前主应用皮肤（glass / macaron），确保常驻预热的截图窗每次唤起都能实时同步最新主题 */
+  getAppTheme?: () => 'glass' | 'macaron'
 }
 
 interface ActiveSession {
@@ -217,6 +219,7 @@ export class CaptureSessionController {
       imageHeight: active.shot.imageHeight,
       shotUrl: `${CAPTURE_PROTOCOL_SCHEME}://${active.id}/${active.shot.displayId}.png`,
       windows: active.windows,
+      appTheme: this.deps.getAppTheme?.() ?? 'glass',
     }
   }
 
@@ -249,6 +252,8 @@ export class CaptureSessionController {
      * 不在 hide 时来回切换 setVisibleOnAllWorkspaces，避免 macOS 整屏重合成闪烁；
      * 发送 null 会让 CaptureOverlay 立即卸载旧底图释放显存，下次只换底图即可显示。
      */
+    active.window.setIgnoreMouseEvents(false)
+    active.window.setContentProtection(false)
     active.window.setOpacity(0)
     active.window.hide()
     active.window.webContents.send('capture:session', null)

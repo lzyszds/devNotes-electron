@@ -727,6 +727,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     imageHeight: number
     shotUrl: string
     windows?: Array<{ x: number; y: number; width: number; height: number; title: string }>
+    appTheme?: 'glass' | 'macaron'
   } | null) => void) => {
     const listener = (_: unknown, payload: Parameters<typeof callback>[0]) => callback(payload)
     ipcRenderer.on('capture:session', listener)
@@ -741,6 +742,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('capture:save-png', png),
   pinCapture: (payload: { sessionId: string; png: ArrayBuffer; x: number; y: number; width: number; height: number }): Promise<void> =>
     ipcRenderer.invoke('capture:pin', payload),
+  setCaptureMouseThrough: (enabled: boolean): void => {
+    ipcRenderer.send('capture:mouse-through', enabled)
+  },
+  setCaptureExcludeFromShot: (enabled: boolean): void => {
+    ipcRenderer.send('capture:exclude-from-shot', enabled)
+  },
+  grabCaptureRect: (rect: { x: number; y: number; width: number; height: number }): Promise<{ width: number; height: number; dataUrl: string } | null> =>
+    ipcRenderer.invoke('capture:grab-rect', rect),
+  sendCaptureScrollWheel: (payload: { x: number; y: number; deltaY: number }): Promise<boolean> =>
+    ipcRenderer.invoke('capture:scroll-wheel', payload),
   cancelCaptureSession: (sessionId: string): void => {
     ipcRenderer.send('capture:cancel', sessionId)
   },
@@ -823,7 +834,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   lightOcr: (
     dataUrl: string,
     provider?: 'auto' | 'cpu' | 'apple',
-    requestId?: number
+    requestId?: number,
+    stream?: boolean,
   ): Promise<
     | {
         status: 'ok'
@@ -835,7 +847,23 @@ contextBridge.exposeInMainWorld('electronAPI', {
     | { status: 'unsupported' }
     | { status: 'failed'; reason: string }
   > =>
-    ipcRenderer.invoke('ocr-light-recognize', dataUrl, provider, requestId),
+    ipcRenderer.invoke('ocr-light-recognize', dataUrl, provider, requestId, stream),
+  /** 流式 OCR 分块结果（每识别完一块即时推给截图覆盖层原位点亮） */
+  onOcrChunk: (
+    callback: (chunk: {
+      requestId: number
+      lines: Array<{ text: string; box: { x: number; y: number; width: number; height: number } }>
+      imageWidth: number
+      imageHeight: number
+      progress: number
+    }) => void,
+  ) => {
+    const listener = (_: unknown, chunk: Parameters<typeof callback>[0]) => callback(chunk)
+    ipcRenderer.on('ocr:chunk', listener)
+    return () => {
+      ipcRenderer.removeListener('ocr:chunk', listener)
+    }
+  },
   /** 识别进度（起引擎 / 分析排版 / 逐行识别），按 requestId 过滤 */
   onOcrProgress: (callback: (progress: OcrProgressEvent) => void) => {
     const listener = (_: unknown, progress: OcrProgressEvent) => callback(progress)

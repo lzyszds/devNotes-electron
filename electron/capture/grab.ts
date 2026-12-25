@@ -106,3 +106,71 @@ export async function grabDisplayAtCursor(): Promise<DisplayShot> {
 export async function grabPrimaryDisplay(): Promise<DisplayShot> {
   return grabDisplay(screen.getPrimaryDisplay())
 }
+
+/*
+ * 局部矩形抓帧：供长截图连续采样选区内容。
+ * macOS 直接走 screencapture -R 仅截取选区矩形，单帧仅几十毫秒且完整保留阴影与 Retina 分辨率；
+ * 其他平台回退 desktopCapturer 整屏抓取后裁剪。
+ */
+export async function grabScreenRect(rect: Electron.Rectangle): Promise<{
+  width: number
+  height: number
+  png: Buffer
+}> {
+  const rx = Math.round(rect.x)
+  const ry = Math.round(rect.y)
+  const rw = Math.max(8, Math.round(rect.width))
+  const rh = Math.max(8, Math.round(rect.height))
+
+  if (process.platform === 'darwin') {
+    const dir = await mkdtemp(path.join(tmpdir(), 'devnotes-scroll-'))
+    const file = path.join(dir, 'frame.png')
+    try {
+      await new Promise<void>((resolve, reject) => {
+        execFile(
+          '/usr/sbin/screencapture',
+          ['-x', `-R${rx},${ry},${rw},${rh}`, '-t', 'png', file],
+          { timeout: MAC_SCREENCAPTURE_TIMEOUT_MS },
+          (error) => {
+            if (error) reject(error)
+            else resolve()
+          },
+        )
+      })
+      const png = await readFile(file)
+      if (png.length === 0) throw new Error('长截图单帧为空')
+      const dims = readPngDimensions(png)
+      return {
+        width: dims?.width ?? rw,
+        height: dims?.height ?? rh,
+        png,
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true }).catch(() => undefined)
+    }
+  }
+
+  const display = screen.getDisplayNearestPoint({ x: rx, y: ry })
+  const scale = display.scaleFactor || 1
+  const sources = await desktopCapturer.getSources({
+    types: ['screen'],
+    thumbnailSize: {
+      width: Math.round(display.size.width * scale),
+      height: Math.round(display.size.height * scale),
+    },
+  })
+  const source = sources.find((item) => item.display_id === String(display.id)) ?? sources[0]
+  if (!source || source.thumbnail.isEmpty()) throw new Error('没有可截取的屏幕')
+  const cropped = source.thumbnail.crop({
+    x: Math.max(0, Math.round((rx - display.bounds.x) * scale)),
+    y: Math.max(0, Math.round((ry - display.bounds.y) * scale)),
+    width: Math.max(1, Math.round(rw * scale)),
+    height: Math.max(1, Math.round(rh * scale)),
+  })
+  const size = cropped.getSize()
+  return {
+    width: size.width,
+    height: size.height,
+    png: cropped.toPNG(),
+  }
+}

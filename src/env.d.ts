@@ -388,11 +388,16 @@ interface Window {
       imageHeight: number
       shotUrl: string
       windows?: Array<{ x: number; y: number; width: number; height: number; title: string }>
+      appTheme?: 'glass' | 'macaron'
     } | null) => void) => () => void
     notifyCaptureReady?: (sessionId: string) => void
     commitCapture?: (sessionId: string, png: ArrayBuffer, destination?: 'translate' | 'screenshot') => Promise<void>
     saveCapturePng?: (png: ArrayBuffer) => Promise<{ path: string; name: string } | null>
     pinCapture?: (payload: { sessionId: string; png: ArrayBuffer; x: number; y: number; width: number; height: number }) => Promise<void>
+    setCaptureMouseThrough?: (enabled: boolean) => void
+    setCaptureExcludeFromShot?: (enabled: boolean) => void
+    grabCaptureRect?: (rect: { x: number; y: number; width: number; height: number }) => Promise<{ width: number; height: number; dataUrl: string } | null>
+    sendCaptureScrollWheel?: (payload: { x: number; y: number; deltaY: number }) => Promise<boolean>
     cancelCaptureSession?: (sessionId: string) => void
     finishCapture?: (dataUrl: string) => Promise<void>
     cancelCapture?: () => Promise<void>
@@ -430,7 +435,8 @@ interface Window {
     lightOcr?: (
       dataUrl: string,
       provider?: 'auto' | 'cpu' | 'apple',
-      requestId?: number
+      requestId?: number,
+      stream?: boolean,
     ) => Promise<
       {
         status: 'ok'
@@ -442,6 +448,15 @@ interface Window {
       | { status: 'unsupported' }
       | { status: 'failed'; reason: string }
     >
+    onOcrChunk?: (
+      callback: (chunk: {
+        requestId: number
+        lines: Array<{ text: string; box: { x: number; y: number; width: number; height: number } }>
+        imageWidth: number
+        imageHeight: number
+        progress: number
+      }) => void,
+    ) => () => void
     /** 识别进度。stage 只做文案归类；value 是本阶段进度（0~1），weight 是它在整条进度里的占比 */
     onOcrProgress?: (
       callback: (progress: {
