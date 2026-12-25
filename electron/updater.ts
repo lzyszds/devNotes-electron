@@ -104,6 +104,21 @@ function notifyUpdateReady(version: string) {
   notification.show()
 }
 
+export async function triggerManualUpdateCheck(): Promise<UpdateStatus | { state: 'started' }> {
+  if (!app.isPackaged) {
+    const devStatus: UpdateStatus = {
+      state: 'dev-mode',
+      message: '当前处于开发调试环境，自动更新及差量下载将在生产打包后生效。',
+    }
+    broadcast(devStatus)
+    return devStatus
+  }
+
+  await checkForUpdatesOnce()
+  // 检查结论由事件推送；IPC 只回执检查已发起，不暴露 updater 的复杂对象。
+  return { state: 'started' as const }
+}
+
 /**
  * 初始化自动更新。
  *
@@ -142,20 +157,7 @@ export function setupAutoUpdater(options: { beforeInstall?: () => Promise<void> 
   ipcMain.handle('update-get-status', () => currentUpdateStatus)
 
   // 手动触发检查更新
-  ipcMain.handle('update-check', async () => {
-    if (!app.isPackaged) {
-      const devStatus: UpdateStatus = {
-        state: 'dev-mode',
-        message: '当前处于开发调试环境，自动更新及差量下载将在生产打包后生效。',
-      }
-      broadcast(devStatus)
-      return devStatus
-    }
-
-    await checkForUpdatesOnce()
-    // 检查结论由事件推送；IPC 只回执检查已发起，不暴露 updater 的复杂对象。
-    return { state: 'started' as const }
-  })
+  ipcMain.handle('update-check', async () => triggerManualUpdateCheck())
 
   // 立即重启并安装新版本
   let installing = false

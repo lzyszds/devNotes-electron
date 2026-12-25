@@ -32,6 +32,7 @@ import {
   RefreshCw,
   Rocket,
   RotateCw,
+  Server,
   Shield,
   Terminal,
   Trash2,
@@ -420,6 +421,7 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
   const [state, setState] = useState<DeskflowRuntimeState | null>(null)
   const [logs, setLogs] = useState<DeskflowLogEntry[]>([])
   const [busyToggle, setBusyToggle] = useState(false)
+  const [busyService, setBusyService] = useState(false)
   const [dirtyWhileRunning, setDirtyWhileRunning] = useState(false)
   const [ipCopied, setIpCopied] = useState(false)
 
@@ -578,12 +580,60 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
         showToast(res.error || '重启失败', 'error')
       } else {
         setDirtyWhileRunning(false)
-        showToast('配置已应用并重启核心', 'success')
+        showToast(
+          state?.service?.installed && config?.role === 'client'
+            ? '配置已同步并重载系统常驻服务'
+            : '配置已应用并重启核心',
+          'success',
+        )
       }
     } finally {
       setBusyToggle(false)
     }
-  }, [deskflowApi, busyToggle, showToast])
+  }, [deskflowApi, busyToggle, state?.service?.installed, config?.role, showToast])
+
+  const handleInstallOrSyncService = useCallback(async () => {
+    if (!deskflowApi || busyService) return
+    if (!config?.remoteHost.trim()) {
+      showToast('请先填写主机 IP 地址再安装系统常驻服务', 'error')
+      return
+    }
+    setBusyService(true)
+    try {
+      const res = await deskflowApi.serviceInstall()
+      if (!res.ok) {
+        showToast(res.error || '安装系统常驻服务失败', 'error')
+      } else {
+        setDirtyWhileRunning(false)
+        showToast(
+          state?.service?.installed
+            ? '已同步配置并重载系统常驻服务'
+            : '系统常驻服务已启用：锁屏与更新期间键鼠不断联',
+          'success',
+        )
+        void refreshAll()
+      }
+    } finally {
+      setBusyService(false)
+    }
+  }, [deskflowApi, busyService, config?.remoteHost, state?.service?.installed, refreshAll, showToast])
+
+  const handleUninstallService = useCallback(async () => {
+    if (!deskflowApi || busyService) return
+    setBusyService(true)
+    try {
+      const res = await deskflowApi.serviceUninstall()
+      if (!res.ok) {
+        showToast(res.error || '卸载系统常驻服务失败', 'error')
+      } else {
+        setDirtyWhileRunning(false)
+        showToast('已卸载系统常驻服务，已切回应用内托管模式', 'info')
+        void refreshAll()
+      }
+    } finally {
+      setBusyService(false)
+    }
+  }, [deskflowApi, busyService, refreshAll, showToast])
 
   const handleInstallCore = useCallback(
     async (force = false) => {
@@ -816,7 +866,19 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
 
   const role: DeskflowRole = config?.role || 'server'
   const running = Boolean(state?.running)
-  const coreReady = Boolean(state?.coreInstalled)
+  const serviceInfo = state?.service
+  const managedByService = Boolean(state?.managedByService)
+  const serviceInstalled = Boolean(serviceInfo?.installed)
+  const serviceConfigOutOfSync = Boolean(
+    role === 'client' &&
+      serviceInstalled &&
+      config &&
+      (serviceInfo?.remoteHost.trim() !== config.remoteHost.trim() ||
+        serviceInfo?.port !== config.port ||
+        (serviceInfo?.computerName &&
+          serviceInfo.computerName.toLowerCase() !== config.computerName.trim().toLowerCase())),
+  )
+  const coreReady = Boolean(state?.coreInstalled || (role === 'client' && serviceInstalled))
   const primaryIp = state?.localIps[0] || ''
   const connectedCount = state?.connectedPeers.length || 0
   const hasLogError = Boolean(state?.lastError) || logs.some((l) => l.level === 'error')
@@ -854,14 +916,20 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
   const pillText = running
     ? state?.role === 'server'
       ? `共享中 · ${connectedCount} 台`
-      : connectedCount > 0
-        ? '已连接主机'
-        : '等待主机'
+      : managedByService
+        ? connectedCount > 0
+          ? '系统服务 · 已连主机'
+          : '系统服务 · 等待主机'
+        : connectedCount > 0
+          ? '已连接主机'
+          : '等待主机'
     : state?.downloading
       ? `安装 ${state.downloadPct}%`
-      : coreReady
-        ? '未启动'
-        : '未安装核心'
+      : serviceInstalled && role === 'client'
+        ? '系统服务已暂停'
+        : coreReady
+          ? '未启动'
+          : '未安装核心'
 
   const pillColor = running
     ? 'var(--cf-jade)'
@@ -958,11 +1026,29 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
         <div className="mx-auto grid h-full w-full max-w-[1280px] grid-cols-1 auto-rows-max gap-3.5 overflow-y-auto px-3.5 py-3 @[680px]:auto-rows-auto @[680px]:grid-cols-[minmax(0,1fr)_282px] @[680px]:overflow-hidden @[1020px]:grid-cols-[minmax(0,1fr)_320px] @[1020px]:gap-4 @[1020px]:px-5">
           {/* 左栏：空间桌面舞台 */}
           <section className="relative flex min-h-[460px] flex-col overflow-hidden rounded-[20px] border border-line bg-sheet/88 shadow-float @[680px]:min-h-0">
-            {/* 条件提示条：缺权限、报错或陌生子机敲门时出现，重载提示收进底部控制坞以免重复打扰 */}
+            {/* 条件提示条：缺权限、报错、主机与子机系统服务冲突或陌生子机敲门时出现 */}
             {((state && state.platform === 'darwin' && !state.accessibilityTrusted) ||
               Boolean(state?.lastError) ||
+              (role === 'server' && Boolean(serviceInfo?.running)) ||
               (role === 'server' && Boolean(state?.pendingClients?.length))) && (
               <div className="z-10 flex shrink-0 flex-col gap-2 border-b border-line-soft bg-sheet/92 px-4 py-2.5">
+                {role === 'server' && Boolean(serviceInfo?.running) && (
+                  <ToolNotice tone="warn" icon={Server}>
+                    <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
+                      <span>
+                        本机后台仍在运行子机系统常驻服务（指向 {serviceInfo?.remoteHost || '主机'}），作为主机使用时建议先卸载子机服务避免冲突。
+                      </span>
+                      <InlineConfirm
+                        size="xs"
+                        label="卸载子机服务"
+                        confirmLabel="确认卸载"
+                        cancelLabel="取消"
+                        confirmedLabel="已卸载"
+                        onConfirm={() => void handleUninstallService()}
+                      />
+                    </div>
+                  </ToolNotice>
+                )}
                 {state && state.platform === 'darwin' && !state.accessibilityTrusted && (
                   <ToolNotice tone="warn" icon={AlertTriangle}>
                     <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
@@ -1345,6 +1431,125 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
                       />
                     </div>
                   </div>
+
+                  {/* 子机系统常驻服务卡片：脱离 devNotes 生命周期，覆盖锁屏/登录界面与更新重启 */}
+                  {serviceInfo?.supported && (
+                    <div
+                      className={`rounded-[16px] border p-3.5 shadow-tile transition-colors ${
+                        serviceInstalled
+                          ? 'border-jade/45 bg-jade-wash/30'
+                          : 'border-cobalt-line bg-sheet/95'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] ${
+                              serviceInstalled
+                                ? 'bg-jade-wash text-jade'
+                                : 'bg-cobalt-wash text-cobalt'
+                            }`}
+                          >
+                            <Server className="h-3.5 w-3.5" />
+                          </span>
+                          <span className="text-xs font-semibold text-ink">系统常驻服务</span>
+                          <ToolTag
+                            tone={
+                              serviceInstalled
+                                ? serviceInfo.running
+                                  ? 'emerald'
+                                  : 'amber'
+                                : 'brand'
+                            }
+                          >
+                            {serviceInstalled
+                              ? serviceInfo.running
+                                ? '托管运行中'
+                                : '已安装 · 已暂停'
+                              : '推荐开启'}
+                          </ToolTag>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          {serviceInstalled ? (
+                            <>
+                              <Button
+                                size="xs"
+                                variant={serviceConfigOutOfSync || dirtyWhileRunning ? 'default' : 'outline'}
+                                className={
+                                  serviceConfigOutOfSync || dirtyWhileRunning ? '' : 'bg-sheet'
+                                }
+                                disabled={busyService || serviceInfo.busy}
+                                onClick={() => void handleInstallOrSyncService()}
+                              >
+                                {busyService || serviceInfo.busy ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <RotateCw className="h-3 w-3" />
+                                )}
+                                {serviceConfigOutOfSync || dirtyWhileRunning
+                                  ? '同步配置并重启'
+                                  : '重载服务'}
+                              </Button>
+                              <InlineConfirm
+                                size="xs"
+                                label="卸载服务"
+                                confirmLabel="确认卸载"
+                                cancelLabel="取消"
+                                confirmedLabel="已卸载"
+                                onConfirm={() => void handleUninstallService()}
+                              />
+                            </>
+                          ) : (
+                            <Button
+                              size="xs"
+                              disabled={busyService || serviceInfo.busy || !config?.remoteHost.trim()}
+                              onClick={() => void handleInstallOrSyncService()}
+                            >
+                              {busyService || serviceInfo.busy ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Rocket className="h-3 w-3" />
+                              )}
+                              安装为系统常驻服务
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+
+                      <p className="mt-2 text-[11px] leading-relaxed text-ink-muted">
+                        {serviceInstalled ? (
+                          <>
+                            当前服务目标{' '}
+                            <span className="font-mono font-semibold text-ink">
+                              {serviceInfo.remoteHost || '未设置'}:{serviceInfo.port}
+                            </span>
+                            （屏幕名{' '}
+                            <span className="font-mono text-ink">
+                              {serviceInfo.computerName || config?.computerName}
+                            </span>
+                            ）。devNotes 更新、重启或关闭时键鼠不会中断，开机锁屏界面可直接控制。
+                          </>
+                        ) : (
+                          <>
+                            脱离 devNotes 进程独立常驻：开机/锁屏输入密码界面即可直接控制，且 devNotes 更新或关闭时键鼠不断联。
+                          </>
+                        )}
+                      </p>
+
+                      {serviceConfigOutOfSync && (
+                        <div className="mt-2 rounded-[9px] bg-ochre-wash/75 px-2.5 py-1.5 text-[11px] text-ink-2">
+                          上方主机地址或屏幕名已修改，尚未写入系统服务，请点击「同步配置并重启」使其生效。
+                        </div>
+                      )}
+
+                      <div className="mt-2 text-[10.5px] text-faint">
+                        {state?.platform === 'darwin'
+                          ? 'macOS 首次启用请在系统设置 -> 辅助功能勾选 deskflow-core；若开启 FileVault，冷开机首次磁盘解锁界面除外。'
+                          : 'Windows 以 LocalSystem 服务运行，覆盖 Winlogon 登录输密码界面与 UAC 提权弹窗。'}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1397,15 +1602,15 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
                   )}
                 </div>
 
-                {dirtyWhileRunning && running && (
+                {(dirtyWhileRunning || serviceConfigOutOfSync) && running && (
                   <Button
                     size="xs"
                     onClick={() => void handleRestart()}
-                    disabled={busyToggle}
+                    disabled={busyToggle || busyService}
                     className="rounded-full px-2.5"
                   >
                     <RotateCw className="h-3 w-3" />
-                    重载生效
+                    {managedByService ? '同步服务' : '重载生效'}
                   </Button>
                 )}
 
@@ -1413,12 +1618,12 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
 
                 <div className="flex items-center gap-2 pl-0.5">
                   <span className="text-[11.5px] font-semibold text-ink whitespace-nowrap">
-                    {running ? '共享中' : '启动共享'}
+                    {running ? (managedByService ? '系统服务' : '共享中') : '启动共享'}
                   </span>
                   <TactileSwitch
                     size="sm"
                     checked={running}
-                    disabled={busyToggle || !coreReady || Boolean(state?.downloading)}
+                    disabled={busyToggle || busyService || !coreReady || Boolean(state?.downloading)}
                     label={running ? '停止键鼠共享' : '启动键鼠共享'}
                     onChange={(next) => void handleToggleRunning(next)}
                   />
@@ -1723,12 +1928,18 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
                   {/* 3. 启动行为 */}
                   <div className="flex flex-col gap-2 border-t border-line-soft pt-3.5">
                     <span className="text-[11px] font-semibold text-ink-muted">启动行为</span>
-                    <SettingRow
-                      title="开机自动启动共享"
-                      hint="登录系统后自动开始共享（联动应用自启）"
-                      checked={Boolean(config?.autoStartOnBoot)}
-                      onChange={(v) => void patchConfig({ autoStartOnBoot: v })}
-                    />
+                    {role === 'client' && serviceInstalled ? (
+                      <div className="rounded-[12px] border border-jade/40 bg-jade-wash/35 px-3 py-2 text-[11px] leading-relaxed text-ink-2">
+                        已由本机系统常驻服务接管开机自启（含锁屏界面与更新重启不中断），无需依赖 devNotes 应用自启。
+                      </div>
+                    ) : (
+                      <SettingRow
+                        title="开机自动启动共享"
+                        hint="登录系统后自动开始共享（联动应用自启）"
+                        checked={Boolean(config?.autoStartOnBoot)}
+                        onChange={(v) => void patchConfig({ autoStartOnBoot: v })}
+                      />
+                    )}
                   </div>
 
                   {/* 4. 内核与配置文件 */}

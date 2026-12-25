@@ -17,12 +17,12 @@ import {
   Search,
   Send,
   Trash2,
-  Upload,
   Wifi,
   X,
 } from 'lucide-react'
 import Tooltip from '../ui/Tooltip'
 import { confirmAction } from '../ui/ConfirmDialog'
+import { LiquidDropzone } from '@/components/ui'
 import { copyText } from '../../utils/clipboard'
 
 /**
@@ -167,6 +167,9 @@ export default function ClipboardPanel() {
   const [urlCopied, setUrlCopied] = useState(false)
   const [copiedFeedKey, setCopiedFeedKey] = useState<string | null>(null)
   const [draggingFiles, setDraggingFiles] = useState(false)
+  const [dragPointer, setDragPointer] = useState<{ x: number; y: number } | null>(null)
+  /** 松手后保持浮层挂载直到 LiquidDropzone 播完吸收涟漪与绿勾动画 */
+  const [dropzoneBusy, setDropzoneBusy] = useState(false)
 
   const searchRef = useRef<HTMLInputElement>(null)
   const lanComposerRef = useRef<HTMLTextAreaElement>(null)
@@ -691,6 +694,25 @@ export default function ClipboardPanel() {
     if (next.length > before) flashBanner(`已添加 ${next.length - before} 个文件到局域网`)
   }
 
+  const hasDraggedFiles = (dt: DataTransfer | null | undefined) =>
+    Boolean(dt && Array.from(dt.types ?? []).includes('Files'))
+
+  const resetFileDrag = useCallback(() => {
+    dragDepthRef.current = 0
+    setDraggingFiles(false)
+    setDragPointer(null)
+  }, [])
+
+  // 拖拽中途取消或窗口失焦时兜底清理遮罩，防止 dragenter/dragleave 失配残留
+  useEffect(() => {
+    window.addEventListener('dragend', resetFileDrag)
+    window.addEventListener('blur', resetFileDrag)
+    return () => {
+      window.removeEventListener('dragend', resetFileDrag)
+      window.removeEventListener('blur', resetFileDrag)
+    }
+  }, [resetFileDrag])
+
   const dropFilesToLan = async (files: File[]) => {
     if (!api?.lanOutboxAddFiles) return
     const paths = api.filePathsFromFiles?.(files) ?? []
@@ -698,9 +720,15 @@ export default function ClipboardPanel() {
       flashBanner('未能读取拖入文件的本地路径', 'err')
       return
     }
+    const beforeIds = new Set(lanOutbox.map((item) => item.id))
     const next = await api.lanOutboxAddFiles(paths)
     setLanOutbox(next)
-    flashBanner(`已发送 ${paths.length} 个文件到局域网`)
+    const added = next.filter((item) => !beforeIds.has(item.id)).length
+    if (added > 0) {
+      flashBanner(`已发送 ${added} 个文件到局域网`)
+    } else {
+      flashBanner('暂不支持直接发送文件夹，请压缩后再拖入', 'err')
+    }
   }
 
   const copyLanUrl = async () => {
@@ -842,7 +870,45 @@ export default function ClipboardPanel() {
   }, [activeIndex, activeTab])
 
   return (
-    <div className="h-screen w-screen bg-transparent">
+    <div
+      className="h-screen w-screen bg-transparent"
+      onDragEnter={(e) => {
+        if (!hasDraggedFiles(e.dataTransfer)) return
+        e.preventDefault()
+        dragDepthRef.current += 1
+        setDraggingFiles(true)
+        setDragPointer({ x: e.clientX, y: e.clientY })
+        // 在剪贴板页拖入外部文件时自动切到局域网互传，省去先手动切换再拖的步骤
+        if (activeTab !== 'lan') setActiveTab('lan')
+      }}
+      onDragOver={(e) => {
+        if (!hasDraggedFiles(e.dataTransfer)) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'copy'
+        if (!draggingFiles) setDraggingFiles(true)
+        setDragPointer({ x: e.clientX, y: e.clientY })
+        if (activeTab !== 'lan') setActiveTab('lan')
+      }}
+      onDragLeave={(e) => {
+        if (!hasDraggedFiles(e.dataTransfer)) return
+        dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
+        const leftViewport =
+          e.clientX <= 0 ||
+          e.clientY <= 0 ||
+          e.clientX >= window.innerWidth ||
+          e.clientY >= window.innerHeight
+        if (dragDepthRef.current === 0 || leftViewport) {
+          resetFileDrag()
+        }
+      }}
+      onDrop={(e) => {
+        if (!hasDraggedFiles(e.dataTransfer)) return
+        e.preventDefault()
+        resetFileDrag()
+        if (activeTab !== 'lan') setActiveTab('lan')
+        void dropFilesToLan(Array.from(e.dataTransfer.files ?? []))
+      }}
+    >
       <div className="flex flex-col h-full bg-white text-notion-ink overflow-hidden">
         {/* 标题条：整条可拖动 + 液态胶囊分页切换 */}
         <header className="drag-region flex items-center gap-2 pl-3.5 pr-2.5 h-12 shrink-0 border-b border-notion-200/70">
@@ -937,9 +1003,9 @@ export default function ClipboardPanel() {
 
         {activeTab === 'clipboard' ? (
           <>
-            {/* 搜索：暖灰阶边框与聚焦环 */}
+            {/* 搜索：聚焦仅柔和切换底色，不加黑框与外环 */}
             <div className="px-4 pt-3 pb-2.5 shrink-0">
-              <div className="flex items-center gap-2.5 h-9 px-3 rounded-[7px] border border-notion-300 bg-notion-50 transition-all focus-within:bg-white focus-within:border-notion-char focus-within:ring-2 focus-within:ring-neutral-900/10">
+              <div className="flex items-center gap-2.5 h-9 px-3 rounded-[7px] border border-notion-300 bg-notion-50 transition-colors focus-within:bg-white">
                 <Search size={14} className="text-notion-muted shrink-0" />
                 <input
                   ref={searchRef}
@@ -1158,31 +1224,7 @@ export default function ClipboardPanel() {
           </>
         ) : (
           /* ---------------- 局域网互传快捷发送页 ---------------- */
-          <div
-            className="relative flex-1 min-h-0 flex flex-col overflow-hidden"
-            onDragEnter={(e) => {
-              if (!e.dataTransfer?.types?.includes('Files')) return
-              e.preventDefault()
-              dragDepthRef.current += 1
-              setDraggingFiles(true)
-            }}
-            onDragOver={(e) => {
-              if (!e.dataTransfer?.types?.includes('Files')) return
-              e.preventDefault()
-              e.dataTransfer.dropEffect = 'copy'
-            }}
-            onDragLeave={(e) => {
-              if (!e.dataTransfer?.types?.includes('Files')) return
-              dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
-              if (dragDepthRef.current === 0) setDraggingFiles(false)
-            }}
-            onDrop={(e) => {
-              e.preventDefault()
-              dragDepthRef.current = 0
-              setDraggingFiles(false)
-              void dropFilesToLan(Array.from(e.dataTransfer.files ?? []))
-            }}
-          >
+          <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
             {/* 顶部连接状态条 */}
             <div className="shrink-0 px-3.5 pt-2.5 pb-2">
               <div className="flex items-center gap-2 rounded-[10px] border border-notion-300/90 bg-notion-50 px-2.5 py-1.5">
@@ -1278,7 +1320,7 @@ export default function ClipboardPanel() {
 
             {/* 快捷发送框 */}
             <div className="shrink-0 px-3.5 pb-2.5">
-              <div className="rounded-[11px] border border-notion-300 bg-notion-50 p-2.5 transition-all focus-within:bg-white focus-within:border-notion-char focus-within:ring-2 focus-within:ring-neutral-900/10">
+              <div className="rounded-[11px] border border-notion-300 bg-notion-50 p-2.5 transition-colors focus-within:bg-white">
                 <textarea
                   ref={lanComposerRef}
                   rows={3}
@@ -1405,13 +1447,41 @@ export default function ClipboardPanel() {
               </div>
             </div>
 
-            {/* 拖拽文件浮层 */}
-            {draggingFiles && (
-              <div className="pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#3b6cf5] bg-white/90 backdrop-blur-sm">
-                <Upload size={22} className="text-[#3b6cf5]" />
-                <p className="text-[12.5px] font-semibold text-notion-ink">松手发送到局域网</p>
-              </div>
-            )}
+            {/* 液态吸附变形边框拖拽浮层（复用 LiquidDropzone，松手后播完吸收与完成动效再收起） */}
+            <AnimatePresence>
+              {(draggingFiles || dropzoneBusy) && (
+                <motion.div
+                  key="lan-liquid-drop-overlay"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: reducedMotion ? 0 : 0.16 }}
+                  className="absolute inset-0 z-20 flex items-center justify-center p-3 bg-white/78 backdrop-blur-sm"
+                >
+                  <LiquidDropzone
+                    fill
+                    multiple
+                    externalActive={draggingFiles}
+                    externalPointer={dragPointer}
+                    title="拖入文件发送到局域网"
+                    hint="支持多文件 · 松手即传"
+                    lockedTitle="松手发送到局域网"
+                    lockedHint="已锁定 · 支持多文件直传"
+                    absorbingLabel="正在发送"
+                    doneLabel="已发送到局域网"
+                    doneDurationMs={850}
+                    onFiles={async (files) => {
+                      resetFileDrag()
+                      setDropzoneBusy(true)
+                      await dropFilesToLan(files)
+                    }}
+                    onDone={() => {
+                      setDropzoneBusy(false)
+                    }}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         )}
 
@@ -1646,7 +1716,7 @@ export default function ClipboardPanel() {
                     }
                   }}
                   placeholder="输入内容…"
-                  className="w-full resize-none rounded-lg border border-notion-300 bg-notion-50 px-3 py-2 text-[12.5px] leading-relaxed text-notion-ink outline-none transition-colors focus:border-notion-char focus:bg-white"
+                  className="w-full resize-none rounded-lg border border-notion-300 bg-notion-50 px-3 py-2 text-[12.5px] leading-relaxed text-notion-ink outline-none transition-colors focus:bg-white"
                 />
               </div>
               <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-notion-200 bg-notion-50">

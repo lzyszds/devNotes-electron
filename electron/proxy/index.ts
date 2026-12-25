@@ -19,7 +19,7 @@ import * as mitm from './mitm'
 import * as storeApi from './store'
 import { createTunManager } from './tun'
 import { recoverStaleSystemDns } from '../systemProxy'
-import { parseLinks, parseSubscription, parseSubscriptionUserinfo, toShareUri } from './parser'
+import { extractHosts, formatHosts, parseLinks, parseSubscription, parseSubscriptionUserinfo, toShareUri } from './parser'
 import { resolveOutboundTag, SB_REJECT, testRule as runRuleTest } from './configBuilder'
 import type {
   LatencyResult,
@@ -585,11 +585,13 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
     await reloadIfRunning(store)
     return storeApi.summary(store)
   }))
-  ipcMain.handle('proxy:update-subscription', wrap((id: string, patch: SubscriptionPatch) => {
+  ipcMain.handle('proxy:update-subscription', wrap(async (id: string, patch: SubscriptionPatch) => {
     const subs = storeApi.listSubscriptions(store)
     const target = subs.find((sub) => sub.id === id)
     if (!target) throw new Error('找不到该订阅')
     storeApi.upsertSubscription(store, { ...target, ...patch, id })
+    // 改 hosts 是编译期输入，运行中的内核要重载才能用上新入口；只改名字之类的元数据不必断流重载
+    if (patch?.hosts !== undefined && patch.hosts !== target.hosts) await reloadIfRunning(store)
     return storeApi.summary(store)
   }))
   ipcMain.handle('proxy:sync-subscription', wrap(async (id: string) => {
@@ -948,6 +950,9 @@ async function syncSubscriptionNode(
     throw new Error(message)
   }
   const traffic = parseSubscriptionUserinfo(response.headers) ?? undefined
+  // 订阅原文里的 host 重写（Surge [Host] / Clash hosts:）是机场给的节点域名 → 可用入口映射；
+  // 原文没带时保留用户手填的值，避免同步一次就把手动配置冲掉
+  const extractedHosts = formatHosts(extractHosts(text))
   storeApi.replaceNodes(
     store,
     [...storeApi.listNodes(store).filter((node) => node.sourceId !== sub.id), ...nodes.map((node) => ({ ...node, sourceId: sub.id, rawUri: toShareUri(node) }))],
@@ -958,6 +963,7 @@ async function syncSubscriptionNode(
     nodeCount: nodes.length,
     traffic: traffic ?? sub.traffic,
     etag: response.headers.get('etag') ?? sub.etag,
+    hosts: extractedHosts || sub.hosts,
     lastError: undefined,
   })
 }

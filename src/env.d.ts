@@ -296,6 +296,9 @@ interface Window {
       deployCachePackage: (target: DeskflowDeployTarget, force?: boolean) => Promise<{ ok: boolean; error?: string }>
       deployStartServer: () => Promise<{ ok: boolean; port: number; error?: string }>
       deployStopServer: () => Promise<{ ok: boolean }>
+      serviceInstall: () => Promise<{ ok: boolean; error?: string }>
+      serviceUninstall: () => Promise<{ ok: boolean; error?: string }>
+      serviceRefresh: () => Promise<DeskflowRuntimeState>
       onEvent: (callback: (event: DeskflowPushEvent) => void) => () => void
     }
     getSystemProxy?: () => Promise<{
@@ -374,6 +377,9 @@ interface Window {
       callback: (toolId: string, options?: { suiteSubTool?: string; shareApp?: string }) => void,
     ) => () => void
 
+    /** macOS 系统顶部菜单栏触发的应用内动作 */
+    onMenuAction?: (callback: (action: string) => void) => () => void
+
     /* 截图框选 */
     startCapture?: () => Promise<void>
     startScreenshot?: () => Promise<void>
@@ -393,6 +399,69 @@ interface Window {
     notifyCaptureReady?: (sessionId: string) => void
     commitCapture?: (sessionId: string, png: ArrayBuffer, destination?: 'translate' | 'screenshot') => Promise<void>
     saveCapturePng?: (png: ArrayBuffer) => Promise<{ path: string; name: string } | null>
+    getCaptureDesktopSource?: (displayId: string) => Promise<string | null>
+    saveCaptureRecording?: (payload: {
+      data: ArrayBuffer
+      format: 'mp4' | 'webm' | 'gif'
+      defaultName?: string
+    }) => Promise<{ path: string; name: string } | null>
+    revealCaptureFile?: (filePath: string) => Promise<void>
+    openCaptureRecordingPreview?: (payload: {
+      sessionId: string
+      data: ArrayBuffer
+      format: 'mp4' | 'webm' | 'gif'
+      width: number
+      height: number
+      durationMs: number
+      displayBounds?: { x: number; y: number; width: number; height: number }
+    }) => Promise<void>
+    openCaptureRecordingPreviewGifJob?: (payload: {
+      sessionId: string
+      width: number
+      height: number
+      durationMs: number
+      frames: Array<{ rgba: ArrayBuffer; delayMs: number }>
+      displayBounds?: { x: number; y: number; width: number; height: number }
+    }) => Promise<void>
+    requestRecordingPreviewData?: () => void
+    onRecordingPreviewData?: (callback: (payload: {
+      id: string
+      mediaUrl: string | null
+      format: 'mp4' | 'webm' | 'gif'
+      width: number
+      height: number
+      durationMs: number
+      sizeBytes: number
+      pendingGifEncoding?: boolean
+      frameCount?: number
+      appTheme?: 'glass' | 'macaron'
+    }) => void) => () => void
+    takeRecordingPreviewGifJob?: (id: string) => Promise<{
+      width: number
+      height: number
+      frames: Array<{ rgba: Uint8Array; delayMs: number }>
+    } | null>
+    commitRecordingPreviewMedia?: (payload: {
+      id: string
+      data: ArrayBuffer
+      format: 'mp4' | 'webm' | 'gif'
+    }) => Promise<{
+      id: string
+      mediaUrl: string | null
+      format: 'mp4' | 'webm' | 'gif'
+      width: number
+      height: number
+      durationMs: number
+      sizeBytes: number
+      pendingGifEncoding?: boolean
+      frameCount?: number
+      appTheme?: 'glass' | 'macaron'
+    } | null>
+    saveRecordingPreview?: () => Promise<{ path: string; name: string } | null>
+    copyRecordingPreview?: () => Promise<{ path: string; name: string } | null>
+    revealRecordingPreviewFile?: (filePath: string) => Promise<void>
+    rerecordFromPreview?: () => void
+    closeRecordingPreview?: () => void
     pinCapture?: (payload: { sessionId: string; png: ArrayBuffer; x: number; y: number; width: number; height: number }) => Promise<void>
     setCaptureMouseThrough?: (enabled: boolean) => void
     setCaptureExcludeFromShot?: (enabled: boolean) => void
@@ -1096,6 +1165,17 @@ interface DeskflowPendingClient {
   count: number
 }
 
+interface DeskflowServiceState {
+  supported: boolean
+  installed: boolean
+  running: boolean
+  remoteHost: string
+  computerName: string
+  port: number
+  busy: boolean
+  error: string
+}
+
 interface DeskflowRuntimeState {
   coreInstalled: boolean
   coreSource: DeskflowCoreSource
@@ -1105,6 +1185,7 @@ interface DeskflowRuntimeState {
   downloadPct: number
   downloadStage: string
   running: boolean
+  managedByService: boolean
   role: DeskflowRole | null
   pid: number | null
   startedAt: number | null
@@ -1117,6 +1198,7 @@ interface DeskflowRuntimeState {
   tlsFingerprint: string
   discoveredPeers: DeskflowDiscoveredPeer[]
   pendingClients: DeskflowPendingClient[]
+  service: DeskflowServiceState
 }
 
 interface DeskflowLogEntry {

@@ -47,6 +47,7 @@ if (document.documentElement.dataset.noSplash === '1') {
 }
 const isClipboardMode = params.has('clipboard')
 const isCaptureMode = params.has('capture')
+const isRecordingPreviewMode = params.has('recordingPreview')
 if (isCaptureMode) {
   document.documentElement.dataset.captureMode = '1'
 }
@@ -70,10 +71,11 @@ const App = lazy(() => import('./App'))
 const ScratchpadApp = lazy(() => import('./components/scratch/ScratchpadApp'))
 const ClipboardPanel = lazy(() => import('./components/clipboard/ClipboardPanel'))
 const CaptureOverlay = lazy(() => import('./components/capture/CaptureOverlay'))
+const RecordingPreviewWindow = lazy(() => import('./components/capture/RecordingPreviewWindow'))
 
 // AI 渠道与翻译配置启动时即预加载进内存，打开设置弹窗时可 0ms 秒开渲染。
 // 只有主界面用得到，小窗不必为它们各读一遍存储
-if (!isScratchMode && !isClipboardMode && !isCaptureMode) {
+if (!isScratchMode && !isClipboardMode && !isCaptureMode && !isRecordingPreviewMode) {
   void loadAiChannel()
   void loadTranslateConfig()
 }
@@ -83,6 +85,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <Suspense fallback={null}>
     {isCaptureMode ? (
       <CaptureOverlay />
+    ) : isRecordingPreviewMode ? (
+      <RecordingPreviewWindow />
     ) : isScratchMode ? (
       <ScratchpadApp />
     ) : isClipboardMode ? (
@@ -90,7 +94,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     ) : (
       <App />
     )}
-    {!isCaptureMode && <ConfirmDialogHost />}
+    {!isCaptureMode && !isRecordingPreviewMode && <ConfirmDialogHost />}
     </Suspense>
   </React.StrictMode>,
 )

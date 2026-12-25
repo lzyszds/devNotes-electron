@@ -141,7 +141,19 @@ import { registerStockReportsIpc } from './stockReports'
 import { CaptureSessionController } from './capture/session'
 import { installCaptureProtocolHandler } from './capture/protocol'
 import { closeAllPinnedCaptureWindows, openPinnedCaptureWindow } from './capture/pin'
-import { grabScreenRect } from './capture/grab'
+import {
+  closeRecordingPreviewWindow,
+  commitRecordingPreviewMedia,
+  copyRecordingPreviewToClipboard,
+  isRecordingPreviewSender,
+  openRecordingPreviewGifJobWindow,
+  openRecordingPreviewWindow,
+  revealRecordingPreviewFile,
+  saveRecordingPreviewFile,
+  sendRecordingPreviewMeta,
+  takeRecordingPreviewGifJob,
+} from './capture/recordingPreview'
+import { getDesktopSourceIdForDisplay, grabScreenRect } from './capture/grab'
 import { markCaptureRendererLoading, markCaptureRendererReady } from './capture/destination'
 import { lightOcrRecognize, shutdownLightOcr } from './lightOcr'
 import { initDebugLog, mainLog, registerRendererLogIpc } from './debugLog'
@@ -1274,9 +1286,7 @@ function createMainWindow() {
     event.preventDefault()
   })
 
-  if (process.env.VITE_DEV_SERVER_URL) {
-    mainWindow.webContents.openDevTools()
-  }
+  // 开发模式下不默认弹出 DevTools，需要调试时用 F12 / ⌘⇧I 或顶部「视图 → 切换开发者工具」手动打开
 
   mainWindow.once('ready-to-show', () => {
     // 开启了「开机自启 + 静默启动到后台托盘」时，仅首次登录拉起跳过弹出主窗口，
@@ -2922,6 +2932,142 @@ function setupIpc() {
     return { path: result.filePath, name: path.basename(result.filePath) }
   })
 
+  ipcMain.handle('capture:get-desktop-source', async (event, displayId: string) => {
+    const win = captureSession.getWindow()
+    if (!win || event.sender !== win.webContents) return null
+    return getDesktopSourceIdForDisplay(displayId)
+  })
+
+  ipcMain.handle(
+    'capture:save-recording',
+    async (
+      event,
+      payload: { data: ArrayBuffer; format: 'mp4' | 'webm' | 'gif'; defaultName?: string },
+    ) => {
+      const win = captureSession.getWindow()
+      if (!win || event.sender !== win.webContents) return null
+      const ext = payload.format
+      const filterMap: Record<'mp4' | 'webm' | 'gif', { name: string; extensions: string[] }> = {
+        mp4: { name: 'MP4 视频', extensions: ['mp4'] },
+        webm: { name: 'WebM 视频', extensions: ['webm'] },
+        gif: { name: 'GIF 动图', extensions: ['gif'] },
+      }
+      const now = new Date()
+      const pad = (n: number) => String(n).padStart(2, '0')
+      const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
+      const defaultPath = payload.defaultName || `录屏-${stamp}.${ext}`
+      const result = await dialog.showSaveDialog({
+        title: ext === 'gif' ? '保存 GIF 动图' : '保存录屏视频',
+        defaultPath,
+        filters: [filterMap[ext]],
+      })
+      if (result.canceled || !result.filePath) return null
+      await fs.promises.writeFile(result.filePath, Buffer.from(payload.data))
+      return { path: result.filePath, name: path.basename(result.filePath) }
+    },
+  )
+
+  ipcMain.handle('capture:reveal-file', async (event, filePath: string) => {
+    const win = captureSession.getWindow()
+    if (!win || event.sender !== win.webContents || !filePath) return
+    shell.showItemInFolder(filePath)
+  })
+
+  /*
+   * 录屏完成后立即关闭全屏高优先级录制遮罩窗，打开普通层级的独立预览与保存窗口，
+   * 避免系统保存文件夹对话框被 screen-saver 层级遮罩挡住。
+   */
+  ipcMain.handle(
+    'capture:open-recording-preview',
+    (
+      event,
+      payload: {
+        sessionId: string
+        data: ArrayBuffer
+        format: 'mp4' | 'webm' | 'gif'
+        width: number
+        height: number
+        durationMs: number
+        displayBounds?: { x: number; y: number; width: number; height: number }
+      },
+    ) => {
+      const win = captureSession.getWindow()
+      if (!win || event.sender !== win.webContents) return
+      captureSession.cancel('录制完成，打开预览保存窗口', payload.sessionId)
+      openRecordingPreviewWindow(payload, {
+        getAppTheme: () => {
+          const prefs = store.get('ui-prefs-persist-v1') as { state?: { appTheme?: string } } | undefined
+          return prefs?.state?.appTheme === 'macaron' ? 'macaron' : 'glass'
+        },
+        onRequestRerecord: () => {
+          void captureSession.open('screenshot')
+        },
+      })
+    },
+  )
+
+  ipcMain.handle(
+    'capture:open-recording-preview-gif-job',
+    (
+      event,
+      payload: {
+        sessionId: string
+        width: number
+        height: number
+        durationMs: number
+        frames: Array<{ rgba: ArrayBuffer; delayMs: number }>
+        displayBounds?: { x: number; y: number; width: number; height: number }
+      },
+    ) => {
+      const win = captureSession.getWindow()
+      if (!win || event.sender !== win.webContents) return
+      // 立即释放全屏录制遮罩，把 GIF 编码放到独立预览小窗口里执行
+      captureSession.cancel('GIF 录制完成，打开预览窗口编码', payload.sessionId)
+      openRecordingPreviewGifJobWindow(payload, {
+        getAppTheme: () => {
+          const prefs = store.get('ui-prefs-persist-v1') as { state?: { appTheme?: string } } | undefined
+          return prefs?.state?.appTheme === 'macaron' ? 'macaron' : 'glass'
+        },
+        onRequestRerecord: () => {
+          void captureSession.open('screenshot')
+        },
+      })
+    },
+  )
+
+  ipcMain.on('recording-preview:request', (event) => {
+    sendRecordingPreviewMeta(event.sender)
+  })
+
+  ipcMain.handle('recording-preview:take-gif-job', (event, id: string) =>
+    takeRecordingPreviewGifJob(event.sender, id),
+  )
+
+  ipcMain.handle(
+    'recording-preview:commit-media',
+    (event, payload: { id: string; data: ArrayBuffer; format: 'mp4' | 'webm' | 'gif' }) =>
+      commitRecordingPreviewMedia(event.sender, payload),
+  )
+
+  ipcMain.handle('recording-preview:save', (event) => saveRecordingPreviewFile(event.sender))
+
+  ipcMain.handle('recording-preview:copy', (event) => copyRecordingPreviewToClipboard(event.sender))
+
+  ipcMain.handle('recording-preview:reveal', (event, filePath: string) => {
+    revealRecordingPreviewFile(event.sender, filePath)
+  })
+
+  ipcMain.on('recording-preview:rerecord', (event) => {
+    if (!isRecordingPreviewSender(event.sender)) return
+    closeRecordingPreviewWindow()
+    void captureSession.open('screenshot')
+  })
+
+  ipcMain.on('recording-preview:close', (event) => {
+    if (!isRecordingPreviewSender(event.sender)) return
+    closeRecordingPreviewWindow()
+  })
+
   ipcMain.handle('capture:pin', (event, payload: { sessionId: string; png: ArrayBuffer; x: number; y: number; width: number; height: number }) => {
     if (event.sender !== captureSession.getWindow()?.webContents) return
     captureSession.cancel('贴图置顶', payload.sessionId)
@@ -3713,13 +3859,185 @@ async function enforceDiskCacheBudget(): Promise<void> {
   }
 }
 
+/** 将 macOS 顶部菜单栏触发的应用内动作派发到主窗口（未打开时自动拉起） */
+function dispatchMenuAction(action: string): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createMainWindow()
+    const created = mainWindow as BrowserWindow | null
+    created?.webContents.once('did-finish-load', () => {
+      created.webContents.send('app:menu-action', action)
+    })
+    return
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+  mainWindow.webContents.send('app:menu-action', action)
+}
+
+/**
+ * 配置系统顶部应用菜单。
+ *
+ * Windows / Linux 无边框窗口不挂菜单栏（Menu.setApplicationMenu(null)）；
+ * macOS 的屏幕顶部始终保留应用菜单栏，设成 null 只会留下几乎空的默认壳，
+ * 因此在 darwin 上提供完整的中文功能菜单（检查更新、设置、笔记、截图、剪贴板、模块直达等）。
+ * 业务项不硬编码容易和用户自定义快捷键冲突的 accelerator，避免拦截渲染层自定义键表。
+ */
+function setupApplicationMenu(): void {
+  if (process.platform !== 'darwin') {
+    Menu.setApplicationMenu(null)
+    return
+  }
+
+  const template: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: app.name,
+      submenu: [
+        { role: 'about', label: `关于 ${app.name}` },
+        {
+          label: '检查更新…',
+          click: () => dispatchMenuAction('check-updates'),
+        },
+        { type: 'separator' },
+        {
+          label: '系统设置…',
+          accelerator: 'Command+,',
+          click: () => dispatchMenuAction('open-settings'),
+        },
+        {
+          label: '云端同步设置…',
+          click: () => dispatchMenuAction('open-cloud-sync'),
+        },
+        { type: 'separator' },
+        { role: 'services', label: '服务' },
+        { type: 'separator' },
+        { role: 'hide', label: `隐藏 ${app.name}` },
+        { role: 'hideOthers', label: '隐藏其他' },
+        { role: 'unhide', label: '显示全部' },
+        { type: 'separator' },
+        { role: 'quit', label: `退出 ${app.name}` },
+      ],
+    },
+    {
+      label: '文件',
+      submenu: [
+        {
+          label: '新建笔记',
+          click: () => dispatchMenuAction('new-note'),
+        },
+        {
+          label: '保存笔记',
+          click: () => dispatchMenuAction('save-note'),
+        },
+        {
+          label: '导出当前笔记…',
+          click: () => dispatchMenuAction('export-note'),
+        },
+        { type: 'separator' },
+        {
+          label: '打开草稿纸',
+          click: () => openScratchWindow(),
+        },
+        { type: 'separator' },
+        { role: 'close', label: '关闭窗口' },
+      ],
+    },
+    {
+      label: '编辑',
+      submenu: [
+        { role: 'undo', label: '撤销' },
+        { role: 'redo', label: '重做' },
+        { type: 'separator' },
+        { role: 'cut', label: '剪切' },
+        { role: 'copy', label: '复制' },
+        { role: 'paste', label: '粘贴' },
+        { role: 'pasteAndMatchStyle', label: '粘贴并匹配样式' },
+        { role: 'delete', label: '删除' },
+        { role: 'selectAll', label: '全选' },
+      ],
+    },
+    {
+      label: '工具',
+      submenu: [
+        {
+          label: '全局搜索与命令…',
+          click: () => dispatchMenuAction('command-palette'),
+        },
+        { type: 'separator' },
+        {
+          label: '截图到剪贴板',
+          click: () => void captureSession.open('screenshot'),
+        },
+        {
+          label: '剪贴板历史',
+          click: () => openClipboardWindow(),
+        },
+        {
+          label: '打开草稿纸',
+          click: () => openScratchWindow(),
+        },
+        { type: 'separator' },
+        { label: '工作区概览', click: () => openToolFromTray('overview') },
+        { label: '知识库（笔记）', click: () => openToolFromTray('markdown-notes') },
+        { label: '片段库', click: () => openToolFromTray('snippets') },
+        { label: '翻译中心', click: () => openToolFromTray('translate') },
+        { label: '网络代理', click: () => openToolFromTray('network-proxy') },
+        { label: '智聊', click: () => openToolFromTray('ai-chat') },
+        { label: '日历', click: () => openToolFromTray('calendar') },
+        { label: '电脑配置', click: () => openToolFromTray('sys-suite', 'sys-inspector') },
+        { label: '局域网互传', click: () => openToolFromTray('share', undefined, 'lan-transfer') },
+        { label: '键鼠共享', click: () => openToolFromTray('share', undefined, 'deskflow') },
+        { label: '行情看板', click: () => navigateToMarketBoard() },
+      ],
+    },
+    {
+      label: '视图',
+      submenu: [
+        {
+          label: '切换侧边栏',
+          click: () => dispatchMenuAction('toggle-sidebar'),
+        },
+        {
+          label: '切换二级目录',
+          click: () => dispatchMenuAction('toggle-folder-tree'),
+        },
+        { type: 'separator' },
+        { role: 'reload', label: '重新加载' },
+        { role: 'forceReload', label: '强制重新加载' },
+        { role: 'toggleDevTools', label: '切换开发者工具' },
+        { type: 'separator' },
+        { role: 'resetZoom', label: '实际大小' },
+        { role: 'zoomIn', label: '放大' },
+        { role: 'zoomOut', label: '缩小' },
+        { type: 'separator' },
+        { role: 'togglefullscreen', label: '进入全屏' },
+      ],
+    },
+    {
+      label: '窗口',
+      submenu: [
+        {
+          label: '显示主窗口',
+          click: () => showOrCreateMainWindow(),
+        },
+        { role: 'minimize', label: '最小化' },
+        { role: 'zoom', label: '缩放' },
+        { type: 'separator' },
+        { role: 'front', label: '前置全部窗口' },
+      ],
+    },
+  ]
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
 app.whenReady().then(async () => {
   // 先把本地日志落盘通道建起来，后面所有排查日志都写进同一个文件
   initDebugLog(app.getPath('userData'))
   registerRendererLogIpc(ipcMain, app.isPackaged)
 
-  // 无边框窗口没有菜单栏可挂，默认菜单留着只会提供一批用不上的快捷键
-  Menu.setApplicationMenu(null)
+  // Windows/Linux 无边框窗口关闭菜单栏，macOS 挂载完整中文应用菜单
+  setupApplicationMenu()
 
   // dnclip:// 图片协议：面板缩略图 <img> 直接走它，不经过 IPC/JSON 搬运
   installClipProtocolHandler()
@@ -3834,6 +4152,7 @@ app.on('before-quit', (event) => {
   quitting = true
   captureSession.setQuitting(true)
   closeAllPinnedCaptureWindows()
+  closeRecordingPreviewWindow()
   armQuitWatchdog()
   if (notesFlushPending && proxyShutdownPending) return
   if (!proxyShutdownPending) {

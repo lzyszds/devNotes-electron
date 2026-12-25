@@ -74,6 +74,7 @@ const PRELOADED_STORE_KEYS = [
 const isMainWindow = !new URLSearchParams(location.search).has('clipboard')
   && !new URLSearchParams(location.search).has('scratch')
   && !new URLSearchParams(location.search).has('capture')
+  && !new URLSearchParams(location.search).has('recordingPreview')
 
 const preloadedStore: Record<string, unknown> = {}
 if (isMainWindow) {
@@ -372,6 +373,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
     }
   },
 
+  // macOS 顶部菜单栏触发的应用内动作
+  onMenuAction: (callback: (action: string) => void) => {
+    const listener = (_: unknown, action: string) => callback(action)
+    ipcRenderer.on('app:menu-action', listener)
+    return () => {
+      ipcRenderer.removeListener('app:menu-action', listener)
+    }
+  },
+
   // Store operations
   storeGet: (key: string) => ipcRenderer.invoke('store-get', key),
   storeSet: (key: string, value: any) => ipcRenderer.invoke('store-set', key, value),
@@ -468,6 +478,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     deployStartServer: (): Promise<{ ok: boolean; port: number; error?: string }> =>
       ipcRenderer.invoke('deskflow:deploy-start-server'),
     deployStopServer: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('deskflow:deploy-stop-server'),
+    serviceInstall: (): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('deskflow:service-install'),
+    serviceUninstall: (): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('deskflow:service-uninstall'),
+    serviceRefresh: (): Promise<DeskflowRuntimeState> =>
+      ipcRenderer.invoke('deskflow:service-refresh'),
     onEvent: (callback: (event: DeskflowPushEvent) => void) => {
       const listener = (_e: Electron.IpcRendererEvent, payload: DeskflowPushEvent) => callback(payload)
       ipcRenderer.on('deskflow:push', listener)
@@ -740,6 +756,79 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('capture:commit', { sessionId, png, destination }),
   saveCapturePng: (png: ArrayBuffer): Promise<{ path: string; name: string } | null> =>
     ipcRenderer.invoke('capture:save-png', png),
+  getCaptureDesktopSource: (displayId: string): Promise<string | null> =>
+    ipcRenderer.invoke('capture:get-desktop-source', displayId),
+  saveCaptureRecording: (payload: {
+    data: ArrayBuffer
+    format: 'mp4' | 'webm' | 'gif'
+    defaultName?: string
+  }): Promise<{ path: string; name: string } | null> =>
+    ipcRenderer.invoke('capture:save-recording', payload),
+  revealCaptureFile: (filePath: string): Promise<void> =>
+    ipcRenderer.invoke('capture:reveal-file', filePath),
+  openCaptureRecordingPreview: (payload: {
+    sessionId: string
+    data: ArrayBuffer
+    format: 'mp4' | 'webm' | 'gif'
+    width: number
+    height: number
+    durationMs: number
+    displayBounds?: { x: number; y: number; width: number; height: number }
+  }): Promise<void> => ipcRenderer.invoke('capture:open-recording-preview', payload),
+  openCaptureRecordingPreviewGifJob: (payload: {
+    sessionId: string
+    width: number
+    height: number
+    durationMs: number
+    frames: Array<{ rgba: ArrayBuffer; delayMs: number }>
+    displayBounds?: { x: number; y: number; width: number; height: number }
+  }): Promise<void> => ipcRenderer.invoke('capture:open-recording-preview-gif-job', payload),
+  requestRecordingPreviewData: (): void => ipcRenderer.send('recording-preview:request'),
+  onRecordingPreviewData: (callback: (payload: {
+    id: string
+    mediaUrl: string | null
+    format: 'mp4' | 'webm' | 'gif'
+    width: number
+    height: number
+    durationMs: number
+    sizeBytes: number
+    pendingGifEncoding?: boolean
+    frameCount?: number
+    appTheme?: 'glass' | 'macaron'
+  }) => void) => {
+    const listener = (_: unknown, payload: Parameters<typeof callback>[0]) => callback(payload)
+    ipcRenderer.on('recording-preview:data', listener)
+    return () => ipcRenderer.removeListener('recording-preview:data', listener)
+  },
+  takeRecordingPreviewGifJob: (id: string): Promise<{
+    width: number
+    height: number
+    frames: Array<{ rgba: Uint8Array; delayMs: number }>
+  } | null> => ipcRenderer.invoke('recording-preview:take-gif-job', id),
+  commitRecordingPreviewMedia: (payload: {
+    id: string
+    data: ArrayBuffer
+    format: 'mp4' | 'webm' | 'gif'
+  }): Promise<{
+    id: string
+    mediaUrl: string | null
+    format: 'mp4' | 'webm' | 'gif'
+    width: number
+    height: number
+    durationMs: number
+    sizeBytes: number
+    pendingGifEncoding?: boolean
+    frameCount?: number
+    appTheme?: 'glass' | 'macaron'
+  } | null> => ipcRenderer.invoke('recording-preview:commit-media', payload),
+  saveRecordingPreview: (): Promise<{ path: string; name: string } | null> =>
+    ipcRenderer.invoke('recording-preview:save'),
+  copyRecordingPreview: (): Promise<{ path: string; name: string } | null> =>
+    ipcRenderer.invoke('recording-preview:copy'),
+  revealRecordingPreviewFile: (filePath: string): Promise<void> =>
+    ipcRenderer.invoke('recording-preview:reveal', filePath),
+  rerecordFromPreview: (): void => ipcRenderer.send('recording-preview:rerecord'),
+  closeRecordingPreview: (): void => ipcRenderer.send('recording-preview:close'),
   pinCapture: (payload: { sessionId: string; png: ArrayBuffer; x: number; y: number; width: number; height: number }): Promise<void> =>
     ipcRenderer.invoke('capture:pin', payload),
   setCaptureMouseThrough: (enabled: boolean): void => {
@@ -937,6 +1026,7 @@ declare global {
       installUpdate: () => Promise<void>
       getUpdateStatus: () => Promise<UpdateStatus | null>
       onUpdateStatus: (callback: (status: UpdateStatus) => void) => () => void
+      onMenuAction: (callback: (action: string) => void) => () => void
       storeGet: (key: string) => Promise<any>
       storeSet: (key: string, value: any) => Promise<void>
       storeSetSync: (key: string, value: any) => boolean
@@ -1056,6 +1146,9 @@ declare global {
         deployCachePackage: (target: DeskflowDeployTarget, force?: boolean) => Promise<{ ok: boolean; error?: string }>
         deployStartServer: () => Promise<{ ok: boolean; port: number; error?: string }>
         deployStopServer: () => Promise<{ ok: boolean }>
+        serviceInstall: () => Promise<{ ok: boolean; error?: string }>
+        serviceUninstall: () => Promise<{ ok: boolean; error?: string }>
+        serviceRefresh: () => Promise<DeskflowRuntimeState>
         onEvent: (callback: (event: DeskflowPushEvent) => void) => () => void
       }
 

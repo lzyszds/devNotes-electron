@@ -26,11 +26,12 @@ import {
   getRouteMode,
   GROUP,
   listNodes,
+  listSubscriptions,
   nodeTag,
   OUTBOUND_DIRECT,
   OUTBOUND_REJECT,
 } from './store'
-import { isPseudoNode } from './parser'
+import { isPseudoNode, parseHostsText, type HostRewrite } from './parser'
 import type {
   DnsConfig,
   PolicyGroup,
@@ -109,11 +110,42 @@ export function normalizeProfile(profile: ProxyProfile | null): ProxyProfile {
   }
 }
 
+/*
+ * 节点域名重写（订阅带出来的 Surge [Host] / Clash hosts: 或用户手填）在编译阶段生效。
+ *
+ * 为什么不改 node.outbound 存进 store：订阅是「机场给什么就存什么」，重写是运行时策略，
+ * 改一次 hosts 不该让整份节点快照失效；而且同一个域名可能被多个订阅/节点共用，
+ * 只在编译时按当前订阅表改写，改完 hosts 重载内核就生效。
+ */
+function hostRewritesOf(store: Store, node: ProxyNode): HostRewrite[] {
+  const subs = listSubscriptions(store)
+  const sub = subs.find((item) => item.id === node.sourceId)
+  const text = sub?.hosts
+  if (!text) return []
+  return parseHostsText(text)
+}
+
+/** 按重写表改写出站的目标主机：只认完全匹配（域名不区分大小写），IP 目标直接替换成 IP */
+function applyHostRewrite(outbound: Json, server: string, rewrites: HostRewrite[]): Json {
+  if (!rewrites.length || !server) return outbound
+  const hit = rewrites.find((item) => item.pattern === server.toLowerCase())
+  if (!hit) return outbound
+  const next: Json = { ...outbound, server: hit.target }
+  // TLS 的 SNI 必须保持原节点域名，不能跟着被改写成 IP，否则证书校验 / 伪装域名都会对不上
+  const tls = next.tls as Json | undefined
+  if (tls && (tls.server_name === server || !tls.server_name)) next.tls = { ...tls, server_name: server }
+  return next
+}
+
 export function currentContext(store: Store): BuildContext {
   const profile = normalizeProfile(activeProfile(store))
-  const nodes = filterNodesForProfile(listNodes(store), profile).filter(
-    (node) => node.outbound && Object.keys(node.outbound).length > 0 && !isPseudoNode(node.name),
-  )
+  const nodes = filterNodesForProfile(listNodes(store), profile)
+    .filter((node) => node.outbound && Object.keys(node.outbound).length > 0 && !isPseudoNode(node.name))
+    .map((node) => {
+      const rewrites = hostRewritesOf(store, node)
+      if (!rewrites.length) return node
+      return { ...node, outbound: applyHostRewrite(node.outbound, node.server, rewrites) }
+    })
   return {
     profile,
     nodes,

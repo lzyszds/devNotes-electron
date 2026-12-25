@@ -99,6 +99,25 @@ export interface DeskflowPendingClient {
   count: number
 }
 
+export interface DeskflowServiceState {
+  /** 当前操作系统是否支持本机系统常驻服务（macOS / Windows） */
+  supported: boolean
+  /** 本机是否已安装 devNotes Deskflow 系统常驻服务 */
+  installed: boolean
+  /** 系统常驻服务当前是否正在运行 */
+  running: boolean
+  /** 系统服务配置文件中记录的主机地址 */
+  remoteHost: string
+  /** 系统服务配置文件中记录的本机屏幕名 */
+  computerName: string
+  /** 系统服务配置文件中记录的端口 */
+  port: number
+  /** 是否正在执行安装 / 卸载 / 重载提权操作 */
+  busy: boolean
+  /** 最近一次系统服务操作错误 */
+  error: string
+}
+
 export interface DeskflowRuntimeState {
   coreInstalled: boolean
   coreSource: DeskflowCoreSource
@@ -108,6 +127,8 @@ export interface DeskflowRuntimeState {
   downloadPct: number
   downloadStage: string
   running: boolean
+  /** 当前是否由系统常驻服务托管运行（而非应用内子进程） */
+  managedByService: boolean
   role: DeskflowRole | null
   pid: number | null
   startedAt: number | null
@@ -129,6 +150,8 @@ export interface DeskflowRuntimeState {
   discoveredPeers: DeskflowDiscoveredPeer[]
   /** 正在向主机敲门但尚未配置到拓扑中的陌生子机 */
   pendingClients: DeskflowPendingClient[]
+  /** 本机系统常驻服务状态（子机锁屏/更新不断联模式） */
+  service: DeskflowServiceState
 }
 
 export interface DeskflowLogEntry {

@@ -11,6 +11,8 @@ import {
   Boxes,
   Camera,
   ClipboardList,
+  RefreshCw,
+  ArrowDownToLine,
   FileText,
   FileCode2,
   Folder,
@@ -455,7 +457,7 @@ export default function DashboardLayout({
     });
   }, []);
 
-  // 监听全量/差量在线更新就绪事件
+  // 监听全量/差量在线更新状态
   // 记版本号而不是布尔：横幅的「稍后」只对当前版本生效，更新的版本到来时要重新弹出
   const [updateReadyVersion, setUpdateReadyVersion] = useState<string | null>(
     null,
@@ -463,26 +465,93 @@ export default function DashboardLayout({
   const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<
     string | null
   >(null);
+  const [updateState, setUpdateState] = useState<{
+    state: "idle" | "checking" | "available" | "downloading" | "downloaded" | "not-available" | "error" | "dev-mode";
+    version?: string;
+    percent?: number;
+    message?: string;
+  }>({ state: "idle" });
+  const manualUpdateCheckRef = useRef(false);
   const isUpdateReady = Boolean(updateReadyVersion);
+
   useEffect(() => {
+    if (platform.kind !== "electron") return;
     let receivedStatus = false;
     const unsub = platform.native.onUpdateStatus((s) => {
       receivedStatus = true;
+      setUpdateState({
+        state: s.state,
+        version: "version" in s ? s.version : undefined,
+        percent: "percent" in s ? s.percent : undefined,
+        message: "message" in s ? s.message : undefined,
+      });
+
       if (s.state === "downloaded") {
+        manualUpdateCheckRef.current = false;
         setUpdateReadyVersion(s.version);
         showToast(
-          `新版本 v${s.version} 差量下载完毕，点击设置即可立即重启安装`,
+          `新版本 v${s.version} 差量下载完毕，点击顶栏更新按钮或设置即可立即重启安装`,
           "default",
         );
+        return;
+      }
+
+      // 仅对用户主动触发的检查弹结果反馈，避免 4 小时一次的后台静默复查打扰
+      if (!manualUpdateCheckRef.current) return;
+      if (s.state === "not-available") {
+        manualUpdateCheckRef.current = false;
+        showToast("当前已是最新版本", "default");
+      } else if (s.state === "available") {
+        manualUpdateCheckRef.current = false;
+        showToast(`发现新版本 v${s.version}，正在后台下载`, "default");
+      } else if (s.state === "dev-mode") {
+        manualUpdateCheckRef.current = false;
+        showToast(s.message, "default");
+      } else if (s.state === "error") {
+        manualUpdateCheckRef.current = false;
+        showToast(`检查更新失败：${s.message}`, "error");
       }
     });
     platform.native.getUpdateStatus().then((s) => {
-      if (!receivedStatus && s?.state === "downloaded" && s.version) {
-        setUpdateReadyVersion(s.version);
+      if (!receivedStatus && s) {
+        setUpdateState({
+          state: s.state,
+          version: "version" in s ? s.version : undefined,
+          percent: "percent" in s ? s.percent : undefined,
+          message: "message" in s ? s.message : undefined,
+        });
+        if (s.state === "downloaded" && s.version) {
+          setUpdateReadyVersion(s.version);
+        }
       }
     });
     return () => unsub?.();
   }, [showToast]);
+
+  // 顶栏按钮与 macOS 顶部菜单栏共用的手动检查更新入口
+  const handleManualUpdateCheck = useCallback(() => {
+    if (platform.kind !== "electron") return;
+    if (isUpdateReady) {
+      setDismissedUpdateVersion(null);
+      openSettings("general");
+      return;
+    }
+    if (updateState.state === "checking") {
+      showToast("正在检查更新，请稍候", "default");
+      return;
+    }
+    if (updateState.state === "downloading" || updateState.state === "available") {
+      openSettings("general");
+      return;
+    }
+    manualUpdateCheckRef.current = true;
+    setUpdateState({ state: "checking" });
+    void platform.native.checkForUpdates().catch(() => {
+      manualUpdateCheckRef.current = false;
+      setUpdateState({ state: "error", message: "检查更新调用失败" });
+      showToast("检查更新失败，请稍后重试", "error");
+    });
+  }, [isUpdateReady, updateState.state, showToast]);
 
   const {
     activeNote,
@@ -1413,6 +1482,58 @@ export default function DashboardLayout({
     showToast,
   ]);
 
+  // 订阅 macOS 系统顶部菜单栏派发的应用内动作
+  useEffect(() => {
+    if (platform.kind !== "electron" || !platform.native.onMenuAction) return;
+    return platform.native.onMenuAction((action) => {
+      switch (action) {
+        case "command-palette":
+          setIsCmdOpen(true);
+          return;
+        case "open-settings":
+          openSettings("general");
+          return;
+        case "open-cloud-sync":
+          openSettings("backup");
+          return;
+        case "check-updates":
+          handleManualUpdateCheck();
+          return;
+        case "toggle-sidebar":
+          if (hasOuterSidebar) setIsSidebarOpen((prev) => !prev);
+          return;
+        case "toggle-folder-tree":
+          if (hasFolderTree) toggleFolderTree();
+          return;
+        case "save-note":
+          void saveNow();
+          return;
+        case "new-note":
+          if (!isMarkdownActive) {
+            onOpenTool("markdown-notes", () => setIsSidebarOpen(true));
+          }
+          handleCreateNote();
+          return;
+        case "export-note":
+          if (activeNote) void handleExport(activeNote);
+          else showToast("当前没有可导出的笔记", "default");
+          return;
+      }
+    });
+  }, [
+    handleManualUpdateCheck,
+    hasOuterSidebar,
+    hasFolderTree,
+    toggleFolderTree,
+    saveNow,
+    isMarkdownActive,
+    onOpenTool,
+    handleCreateNote,
+    activeNote,
+    handleExport,
+    showToast,
+  ]);
+
   // 面包屑当前分类名称
   const currentCategoryName = useMemo(() => {
     if (isOverviewActive) return "概览";
@@ -1820,32 +1941,8 @@ export default function DashboardLayout({
             </div>
           </div>
 
-          {/* 右侧：集成全局搜索框 (⌘K) 与快捷操作 */}
-          <div className="no-drag flex items-center gap-2 flex-shrink-0">
-            {platform.kind === "electron" && (
-              <button
-                type="button"
-                onClick={() => void platform.native.startScreenshot?.()}
-                className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full bg-cobalt-wash/80 border border-cobalt-line text-cobalt hover:bg-cobalt-wash transition-colors cursor-pointer text-[11.5px] font-medium"
-                title="截图到剪贴板"
-              >
-                <Camera className="w-3.5 h-3.5" />
-                <span>截图</span>
-              </button>
-            )}
-            {/* 开发模式专属：无需全局快捷键直接唤起剪贴板小窗 */}
-            {import.meta.env.DEV && platform.kind === "electron" && (
-              <button
-                type="button"
-                onClick={() => void platform.native.clipboardOpen?.()}
-                className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full bg-cobalt-wash/80 border border-cobalt-line text-cobalt hover:bg-cobalt-wash transition-colors cursor-pointer text-[11.5px] font-medium"
-                title="开发模式：打开剪贴板与互传小窗"
-              >
-                <ClipboardList className="w-3.5 h-3.5" />
-                <span>剪贴板</span>
-              </button>
-            )}
-
+          {/* 右侧：全局搜索框 (⌘K) + 快捷工具图标组 | 系统区 */}
+          <div className="no-drag flex items-center gap-1.5 flex-shrink-0">
             {/* 全局命令搜索（⌘K） */}
             <button
               type="button"
@@ -1858,33 +1955,118 @@ export default function DashboardLayout({
               <kbd className="inline-flex items-center justify-center h-[18px] min-w-[18px] px-[5px] rounded-[5px] font-mono text-[10.5px] leading-none text-ink-muted bg-wash border border-[rgba(17,21,28,0.06)] whitespace-nowrap">⌘K</kbd>
             </button>
 
-            {/* 同步 / 设置 / 头像：与左侧导航底部同排，顶栏右侧只留常用三枚 */}
-            <button
-              type="button"
-              onClick={() => openSettings("backup")}
-              onMouseEnter={() => prefetchRouteChunk("settings")}
-              onPointerDown={() => prefetchRouteChunk("settings")}
-              className="relative w-7 h-7 grid place-items-center rounded-full text-ink-muted hover:text-ink hover:bg-white/70 transition-colors cursor-pointer"
-              title="云端同步设置"
-              aria-label="云端同步设置"
+            {/* 桌面端常驻快捷工具（纯图标幽灵圆按钮，与右侧系统区保持统一视觉语言） */}
+            {platform.kind === "electron" && (
+              <>
+                <Tooltip placement="bottom" content="截图到剪贴板">
+                  <button
+                    type="button"
+                    onClick={() => void platform.native.startScreenshot?.()}
+                    className="w-7 h-7 grid place-items-center rounded-full text-ink-muted hover:text-ink hover:bg-white/70 transition-colors cursor-pointer"
+                    aria-label="截图到剪贴板"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                  </button>
+                </Tooltip>
+                <Tooltip placement="bottom" content="剪贴板历史">
+                  <button
+                    type="button"
+                    onClick={() => void platform.native.clipboardOpen?.()}
+                    className="w-7 h-7 grid place-items-center rounded-full text-ink-muted hover:text-ink hover:bg-white/70 transition-colors cursor-pointer"
+                    aria-label="剪贴板历史"
+                  >
+                    <ClipboardList className="w-3.5 h-3.5" />
+                  </button>
+                </Tooltip>
+                <span
+                  aria-hidden="true"
+                  className="mx-0.5 h-3.5 w-px bg-line flex-shrink-0"
+                />
+              </>
+            )}
+
+            {/* 检查更新 / 云同步 / 设置 / 头像 */}
+            {platform.kind === "electron" && (
+              <Tooltip
+                placement="bottom"
+                content={
+                  isUpdateReady
+                    ? `新版本 v${updateReadyVersion} 已就绪，点击查看并安装`
+                    : updateState.state === "checking"
+                      ? "正在检查更新…"
+                      : updateState.state === "downloading"
+                        ? `正在下载新版本${updateState.percent != null ? ` (${updateState.percent}%)` : "…"}`
+                        : updateState.state === "available"
+                          ? `发现新版本 v${updateState.version ?? ""}，准备下载…`
+                          : "检查更新"
+                }
+              >
+                <button
+                  type="button"
+                  onClick={handleManualUpdateCheck}
+                  className={`relative w-7 h-7 grid place-items-center rounded-full transition-colors cursor-pointer ${
+                    isUpdateReady
+                      ? "bg-cobalt-wash text-cobalt hover:bg-cobalt-wash/80"
+                      : updateState.state === "checking" ||
+                          updateState.state === "downloading" ||
+                          updateState.state === "available"
+                        ? "text-cobalt hover:bg-white/70"
+                        : "text-ink-muted hover:text-ink hover:bg-white/70"
+                  }`}
+                  aria-label="检查更新"
+                >
+                  {isUpdateReady ? (
+                    <ArrowDownToLine className="w-3.5 h-3.5" />
+                  ) : (
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${
+                        updateState.state === "checking" ? "animate-spin" : ""
+                      }`}
+                    />
+                  )}
+                  {isUpdateReady && (
+                    <span className="absolute right-0.5 top-0.5 w-1.5 h-1.5 rounded-full bg-jade ring-2 ring-white animate-pulse" />
+                  )}
+                  {(updateState.state === "downloading" ||
+                    updateState.state === "available") &&
+                    !isUpdateReady && (
+                      <span className="absolute right-1 top-1 w-1.5 h-1.5 rounded-full bg-cobalt" />
+                    )}
+                </button>
+              </Tooltip>
+            )}
+            <Tooltip placement="bottom" content="云端同步设置">
+              <button
+                type="button"
+                onClick={() => openSettings("backup")}
+                onMouseEnter={() => prefetchRouteChunk("settings")}
+                onPointerDown={() => prefetchRouteChunk("settings")}
+                className="relative w-7 h-7 grid place-items-center rounded-full text-ink-muted hover:text-ink hover:bg-white/70 transition-colors cursor-pointer"
+                aria-label="云端同步设置"
+              >
+                <Cloud className="w-3.5 h-3.5" />
+                <span className="absolute right-1 top-1 w-1.5 h-1.5 rounded-full bg-jade" />
+              </button>
+            </Tooltip>
+            <Tooltip
+              placement="bottom"
+              content={
+                isUpdateReady
+                  ? "新版本已就绪，点击打开设置安装"
+                  : "系统设置 (⌘,)"
+              }
             >
-              <Cloud className="w-3.5 h-3.5" />
-              <span className="absolute right-1 top-1 w-1.5 h-1.5 rounded-full bg-[#22C55E]" />
-            </button>
-            <button
-              type="button"
-              onClick={() => openSettings("general")}
-              onMouseEnter={() => prefetchRouteChunk("settings")}
-              onPointerDown={() => prefetchRouteChunk("settings")}
-              className="relative w-7 h-7 grid place-items-center rounded-full text-ink-muted hover:text-ink hover:bg-white/70 transition-colors cursor-pointer"
-              title={isUpdateReady ? "新版本已就绪！点击设置立即安装" : "系统设置 (⌘,)"}
-              aria-label="设置"
-            >
-              <Settings className="w-3.5 h-3.5" />
-              {isUpdateReady && (
-                <span className="absolute right-0.5 top-0.5 w-1.5 h-1.5 rounded-full bg-emerald-500 ring-2 ring-white animate-pulse" />
-              )}
-            </button>
+              <button
+                type="button"
+                onClick={() => openSettings("general")}
+                onMouseEnter={() => prefetchRouteChunk("settings")}
+                onPointerDown={() => prefetchRouteChunk("settings")}
+                className="relative w-7 h-7 grid place-items-center rounded-full text-ink-muted hover:text-ink hover:bg-white/70 transition-colors cursor-pointer"
+                aria-label="设置"
+              >
+                <Settings className="w-3.5 h-3.5" />
+              </button>
+            </Tooltip>
             <UserAvatarControl
               onOpenCloudSettings={() => openSettings("backup")}
             />

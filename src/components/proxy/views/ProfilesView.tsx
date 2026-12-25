@@ -6,7 +6,7 @@
  */
 import { useState } from 'react'
 import { Check, Loader2, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react'
-import { BreathingEmptyState, Button, Input, Select, Switch, ToolCard, ToolCardHeader, iconButtonClass } from '@/components/ui'
+import { BreathingEmptyState, Button, Input, Select, Switch, Textarea, ToolCard, ToolCardHeader, iconButtonClass } from '@/components/ui'
 import { confirmAction } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { cn } from '@/lib/utils'
@@ -309,6 +309,9 @@ export default function ProfilesView() {
                   onRename={(nextName) =>
                     void run(() => getProxyWorkbench().updateSubscription(sub.id, { name: nextName }), `订阅已重命名为「${nextName}」`)
                   }
+                  onSaveHosts={(hosts) =>
+                    void run(() => getProxyWorkbench().updateSubscription(sub.id, { hosts }), '节点域名重写已保存')
+                  }
                   onChangeHours={(hours) =>
                     void run(
                       () => getProxyWorkbench().updateSubscription(sub.id, { autoUpdateHours: hours }),
@@ -370,6 +373,7 @@ function SubscriptionCard({
   onRename,
   onChangeHours,
   onDismissError,
+  onSaveHosts,
 }: {
   sub: SubscriptionSource
   enabled: boolean
@@ -380,9 +384,13 @@ function SubscriptionCard({
   onRename: (name: string) => void
   onChangeHours: (hours: number) => void
   onDismissError: () => void
+  onSaveHosts: (hosts: string) => void
 }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(sub.name)
+  const [hostsOpen, setHostsOpen] = useState(false)
+  const [hostsDraft, setHostsDraft] = useState(sub.hosts ?? '')
+  const hostCount = (sub.hosts ?? '').split(/\r?\n/).filter((line) => line.trim() && !line.trim().startsWith('#')).length
   const traffic = sub.traffic
   const used = traffic ? traffic.uploadBytes + traffic.downloadBytes : 0
   const percent = traffic && traffic.totalBytes > 0 ? Math.min(100, (used / traffic.totalBytes) * 100) : null
@@ -496,6 +504,56 @@ function SubscriptionCard({
         <div className="w-32 shrink-0">
           <Select value={sub.autoUpdateHours} options={AUTO_UPDATE_OPTIONS} onChange={onChangeHours} size="sm" />
         </div>
+      </div>
+
+      {/*
+       * 节点域名重写：默认折叠，只在机场节点域名解析到坏 IP 时才需要展开。
+       * 订阅原文自带 [Host] / hosts: 时同步会自动填进来，这里给用户一个手工覆盖的入口。
+       */}
+      <div className="mt-3 border-t border-line-soft pt-3">
+        <button
+          type="button"
+          onClick={() => {
+            setHostsDraft(sub.hosts ?? '')
+            setHostsOpen((open) => !open)
+          }}
+          className="flex w-full cursor-pointer items-center justify-between gap-3 text-left text-[13px] text-ink-muted transition-colors hover:text-ink"
+        >
+          <span>节点域名重写</span>
+          <span className="shrink-0 text-[12px] text-faint tabular-nums">
+            {hostCount > 0 ? `${hostCount} 条` : '未设置'}
+          </span>
+        </button>
+        {hostsOpen && (
+          <div className="mt-2 space-y-2">
+            <Textarea
+              value={hostsDraft}
+              onChange={(event) => setHostsDraft(event.target.value)}
+              rows={4}
+              placeholder={'节点域名 目标主机\n例如 c70ac48e-2018.163cdn-agent.net 119.147.195.129'}
+              className="min-h-24 resize-none font-mono text-[12px] leading-relaxed"
+            />
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[12px] leading-relaxed text-ink-muted">
+                一行一条：原域名 目标主机（域名或 IP）。只改节点连接的落点，TLS 的 SNI 仍用原域名。
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 shrink-0 px-3 text-[12px]"
+                onClick={() => {
+                  if (hostsDraft.trim() === (sub.hosts ?? '').trim()) {
+                    setHostsOpen(false)
+                    return
+                  }
+                  onSaveHosts(hostsDraft)
+                }}
+              >
+                保存
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

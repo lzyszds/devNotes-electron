@@ -50,6 +50,8 @@ export interface SubscriptionSource {
   traffic?: SubscriptionTraffic
   etag?: string
   lastError?: string
+  /** 节点域名重写，一行一条 `原域名 目标主机`；用于机场节点域名解析到坏 IP 时改到可用入口 */
+  hosts?: string
 }
 
 export type PolicyGroupType = 'selector' | 'urltest' | 'fallback'
@@ -338,7 +340,7 @@ export type SubscriptionInput = {
   format?: SubscriptionFormat
 }
 
-export type SubscriptionPatch = Partial<Pick<SubscriptionSource, 'name' | 'autoUpdateHours' | 'format' | 'url' | 'lastError'>>
+export type SubscriptionPatch = Partial<Pick<SubscriptionSource, 'name' | 'autoUpdateHours' | 'format' | 'url' | 'lastError' | 'hosts'>>
 
 export type RuleTestInput = { value: string; kind?: 'domain' | 'ip' | 'process' }
 

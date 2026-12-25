@@ -97,6 +97,11 @@ function packagePath(target: DeskflowDeployTarget): string {
   return path.join(distDir(), DEPLOY_TARGETS[target].asset)
 }
 
+export function getCachedDeployPackagePath(target: DeskflowDeployTarget): string | null {
+  const file = packagePath(target)
+  return existsSync(file) && statSync(file).size > 1024 * 1024 ? file : null
+}
+
 export function getDeployState(): DeskflowDeployState {
   const targets = (Object.keys(DEPLOY_TARGETS) as DeskflowDeployTarget[]).map((id): DeskflowDeployTargetInfo => {
     const meta = DEPLOY_TARGETS[id]
@@ -344,6 +349,7 @@ export function buildWindowsInstallScript(params: DeployScriptParams): string {
     {
       serverTopologyConfPath: 'C:/ProgramData/Deskflow/deskflow-server.conf',
       tlsCertPath: 'C:/ProgramData/Deskflow/tls/deskflow.pem',
+      logFilePath: 'C:/ProgramData/Deskflow/deskflow-core.log',
     },
   )
   const sampleIniCrLf = sampleIni.replace(/\r?\n/g, '\r\n').trimEnd()
@@ -491,6 +497,7 @@ export function buildMacInstallScript(params: DeployScriptParams): string {
     {
       serverTopologyConfPath: '/Library/Deskflow/deskflow-server.conf',
       tlsCertPath: '/Library/Deskflow/tls/deskflow.pem',
+      logFilePath: '/Library/Deskflow/deskflow-core.log',
     },
   )
 
@@ -528,6 +535,7 @@ export function buildMacInstallScript(params: DeployScriptParams): string {
     'cat <<EOF | sed "s/__CLIENT_NAME__/$CLIENT_NAME/g" > /Library/Deskflow/Deskflow.conf',
     sampleIni.trimEnd(),
     'EOF',
+    'touch /Library/Deskflow/deskflow-core.log && chmod 666 /Library/Deskflow/deskflow-core.log',
     '',
     'echo "[4/4] 注册开机与登录窗口 LaunchAgent..."',
     'PLIST="/Library/LaunchAgents/com.devnotes.deskflow-client.plist"',

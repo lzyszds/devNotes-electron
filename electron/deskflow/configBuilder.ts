@@ -147,6 +147,8 @@ export interface DeskflowIniPaths {
   tlsCertPath: string
   /** 仅在确认对端也运行 devNotes 剪贴板服务时才可关闭 Deskflow 原生剪贴板 */
   disableNativeClipboard?: boolean
+  /** 系统常驻服务模式下将核心日志落盘，便于 devNotes 接管后解析连接状态 */
+  logFilePath?: string
 }
 
 /**
@@ -206,7 +208,9 @@ export function buildDeskflowSettingsIni(config: DeskflowConfig, paths: Deskflow
     '',
     '[log]',
     'level=INFO',
-    'toFile=false',
+    ...(paths.logFilePath
+      ? ['toFile=true', `file=${normalizeIniPath(paths.logFilePath)}`]
+      : ['toFile=false']),
   ]
 
   if (config.role === 'server') {

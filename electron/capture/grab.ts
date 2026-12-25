@@ -108,6 +108,21 @@ export async function grabPrimaryDisplay(): Promise<DisplayShot> {
 }
 
 /*
+ * 根据显示器 ID 查询对应的 desktopCapturer 屏幕源 ID，供渲染层通过
+ * getUserMedia(chromeMediaSource: 'desktop') 启动高帧率视频 / GIF 录屏。
+ * thumbnailSize 设为 1×1 避免主进程生成无用的整屏缩略图，加快启动速度。
+ */
+export async function getDesktopSourceIdForDisplay(displayId: string): Promise<string | null> {
+  const sources = await desktopCapturer.getSources({
+    types: ['screen'],
+    thumbnailSize: { width: 1, height: 1 },
+  })
+  if (sources.length === 0) return null
+  const matched = sources.find((item) => item.display_id === String(displayId)) ?? sources[0]
+  return matched?.id ?? null
+}
+
+/*
  * 局部矩形抓帧：供长截图连续采样选区内容。
  * macOS 直接走 screencapture -R 仅截取选区矩形，单帧仅几十毫秒且完整保留阴影与 Retina 分辨率；
  * 其他平台回退 desktopCapturer 整屏抓取后裁剪。

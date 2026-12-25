@@ -29,6 +29,18 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.5.0',
+    date: '2026-12-25',
+    summary: '截图与录屏能力全面升级，新增滚动长截图、屏幕录制与 GIF 导出，并优化键鼠共享与代理配置',
+    entries: [
+      { tag: 'new', text: '新增区域录屏、GIF 编码导出与录屏预览窗口' },
+      { tag: 'new', text: '新增滚动长截图（支持手动与自动拼接）与流式 OCR 识别' },
+      { tag: 'new', text: '新增键鼠共享系统服务管理与更多代理订阅格式解析' },
+      { tag: 'improve', text: '重构截图胶囊工具栏、窗口吸附、原地 OCR 与桌面贴图体验' },
+      { tag: 'improve', text: '优化剪贴板面板、拖拽上传交互与自动更新流程' },
+    ],
+  },
+  {
     version: '3.4.11',
     date: '2026-12-24',
     summary: '自 v3.4.10 以来的更新',

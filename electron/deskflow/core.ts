@@ -29,9 +29,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { buildDeskflowSettingsIni, buildServerTopologyConf, sanitizeScreenName } from './configBuilder'
 import * as clipboardSync from './clipboardSync'
+import * as lanDeploy from './lanDeploy'
+import * as systemService from './systemService'
 import type {
   DeskflowConfig,
   DeskflowCoreSource,
+  DeskflowDeployTarget,
   DeskflowDiscoveredPeer,
   DeskflowLogEntry,
   DeskflowPendingClient,
@@ -69,6 +72,12 @@ let discoveryTimer: NodeJS.Timeout | null = null
 const discoveredMap = new Map<string, DeskflowDiscoveredPeer>()
 const instanceId = `${os.hostname()}-${process.pid}-${Math.random().toString(36).slice(2, 7)}`
 let currentConfigRef: DeskflowConfig | null = null
+
+/* 系统常驻服务状态缓存与日志增量监听 */
+let serviceWatchTimer: NodeJS.Timeout | null = null
+let serviceLogOffset = -1
+let serviceClipboardStarted = false
+let lastServiceInspect = systemService.inspectSystemService()
 
 const stateListeners = new Set<(state: DeskflowRuntimeState) => void>()
 const logListeners = new Set<(entry: DeskflowLogEntry) => void>()
@@ -224,9 +233,10 @@ function systemBinaryCandidates(): string[] {
     const programFiles = process.env.ProgramFiles || 'C:\\Program Files'
     const localAppData = process.env.LOCALAPPDATA || ''
     return [
+      systemService.WIN_RUNTIME_DIR ? path.join(systemService.WIN_RUNTIME_DIR, 'deskflow-core.exe') : '',
       path.join(programFiles, 'Deskflow', 'deskflow-core.exe'),
       ...(localAppData ? [path.join(localAppData, 'Programs', 'Deskflow', 'deskflow-core.exe')] : []),
-    ]
+    ].filter(Boolean)
   }
   return ['/usr/bin/deskflow-core', '/usr/local/bin/deskflow-core']
 }
@@ -954,8 +964,189 @@ function parseCoreOutputLine(
   }
 }
 
+function isManagedByService(config: DeskflowConfig | null): boolean {
+  const role = config?.role || 'server'
+  return role === 'client' && !coreProcess && lastServiceInspect.state.installed && lastServiceInspect.state.running
+}
+
+function pollSystemServiceOnce(forceEmit = false): void {
+  const prev = lastServiceInspect.state
+  const next = systemService.inspectSystemService()
+  lastServiceInspect = next
+
+  const changed =
+    prev.installed !== next.state.installed ||
+    prev.running !== next.state.running ||
+    prev.remoteHost !== next.state.remoteHost ||
+    prev.computerName !== next.state.computerName ||
+    prev.port !== next.state.port ||
+    prev.busy !== next.state.busy ||
+    prev.error !== next.state.error
+
+  const cfg = currentConfigRef
+  const managedNow = isManagedByService(cfg)
+
+  if (managedNow) {
+    const delta = systemService.readServiceLogDelta(serviceLogOffset)
+    serviceLogOffset = delta.nextOffset
+    for (const line of delta.lines) {
+      parseCoreOutputLine(line, 'info')
+    }
+    if (cfg && cfg.enableClipboard && !serviceClipboardStarted) {
+      serviceClipboardStarted = true
+      void clipboardSync.startClipboardSync(cfg, pushLog)
+    }
+  } else {
+    if (serviceClipboardStarted && !coreProcess) {
+      serviceClipboardStarted = false
+      void clipboardSync.stopClipboardSync()
+    }
+    if (prev.running && !next.state.running && !coreProcess) {
+      connectedPeers.clear()
+    }
+  }
+
+  if (changed || forceEmit) {
+    emitState()
+  }
+}
+
+export function ensureSystemServiceMonitor(): void {
+  lastServiceInspect = systemService.inspectSystemService()
+  if (!lastServiceInspect.state.installed) {
+    stopSystemServiceMonitor()
+    return
+  }
+  if (!serviceWatchTimer) {
+    serviceLogOffset = -1
+    pollSystemServiceOnce(false)
+    serviceWatchTimer = setInterval(() => pollSystemServiceOnce(false), 3000)
+  } else {
+    pollSystemServiceOnce(false)
+  }
+}
+
+export function stopSystemServiceMonitor(): void {
+  if (serviceWatchTimer) {
+    clearInterval(serviceWatchTimer)
+    serviceWatchTimer = null
+  }
+  serviceLogOffset = -1
+}
+
+export function refreshSystemServiceState(): DeskflowRuntimeState {
+  lastServiceInspect = systemService.inspectSystemService()
+  if (lastServiceInspect.state.installed) {
+    ensureSystemServiceMonitor()
+  } else {
+    stopSystemServiceMonitor()
+  }
+  const snap = getRuntimeState(currentConfigRef || defaultDeskflowConfig())
+  emitState()
+  return snap
+}
+
+export async function installOrSyncSystemService(
+  config: DeskflowConfig,
+): Promise<{ ok: boolean; error?: string }> {
+  currentConfigRef = config
+  // 切换为系统常驻服务前先停掉应用内子进程，避免双实例争抢设备
+  if (coreProcess) {
+    await stopCore()
+  }
+  const res = await systemService.installOrUpdateSystemService(config, {
+    ensureMacCoreApp: async () => {
+      const cachedApp = path.join(deskflowDir(), 'Deskflow.app')
+      if (existsSync(path.join(cachedApp, 'Contents', 'MacOS', 'deskflow-core'))) {
+        return { ok: true, appPath: cachedApp }
+      }
+      const installed = await installCore(false)
+      if (!installed.ok) return { ok: false, error: installed.error }
+      if (existsSync(path.join(cachedApp, 'Contents', 'MacOS', 'deskflow-core'))) {
+        return { ok: true, appPath: cachedApp }
+      }
+      return { ok: false, error: '核心下载完成后未找到 Deskflow.app' }
+    },
+    ensureWinMsiPackage: async (target: DeskflowDeployTarget) => {
+      const existing = lanDeploy.getCachedDeployPackagePath(target)
+      if (existing) return { ok: true, msiPath: existing }
+      const cached = await lanDeploy.cacheDeployPackage(target, false)
+      if (!cached.ok) return { ok: false, error: cached.error }
+      const msiPath = lanDeploy.getCachedDeployPackagePath(target)
+      if (!msiPath) return { ok: false, error: 'MSI 安装包缓存后未找到文件' }
+      return { ok: true, msiPath }
+    },
+    onStateChanged: () => {
+      lastServiceInspect = systemService.inspectSystemService()
+      emitState()
+    },
+    onLog: pushLog,
+  })
+
+  serviceLogOffset = -1
+  connectedPeers.clear()
+  lastServiceInspect = systemService.inspectSystemService()
+  if (res.ok) {
+    lastError = ''
+    ensureSystemServiceMonitor()
+  } else if (res.error) {
+    lastError = res.error
+  }
+  emitState()
+  return res
+}
+
+export async function uninstallLocalSystemService(): Promise<{ ok: boolean; error?: string }> {
+  const res = await systemService.uninstallSystemService(
+    () => {
+      lastServiceInspect = systemService.inspectSystemService()
+      emitState()
+    },
+    pushLog,
+  )
+  lastServiceInspect = systemService.inspectSystemService()
+  if (!lastServiceInspect.state.installed) {
+    stopSystemServiceMonitor()
+    connectedPeers.clear()
+    if (serviceClipboardStarted && !coreProcess) {
+      serviceClipboardStarted = false
+      await clipboardSync.stopClipboardSync()
+    }
+  }
+  emitState()
+  return res
+}
+
 export async function startCore(config: DeskflowConfig): Promise<{ ok: boolean; error?: string }> {
   currentConfigRef = config
+  lastServiceInspect = systemService.inspectSystemService()
+
+  // 被控端若已安装系统常驻服务，直接托管系统服务，不再额外拉起应用内子进程
+  if (config.role === 'client' && lastServiceInspect.state.installed) {
+    if (coreProcess) {
+      await stopCore()
+    }
+    if (!lastServiceInspect.state.running) {
+      const res = await systemService.startSystemService(
+        () => {
+          lastServiceInspect = systemService.inspectSystemService()
+          emitState()
+        },
+        pushLog,
+      )
+      lastServiceInspect = systemService.inspectSystemService()
+      if (!res.ok) {
+        lastError = res.error || '启动系统常驻服务失败'
+        emitState()
+        return res
+      }
+    }
+    lastError = ''
+    ensureSystemServiceMonitor()
+    emitState()
+    return { ok: true }
+  }
+
   if (coreProcess) {
     await stopCore()
   }
@@ -1129,8 +1320,24 @@ export async function startCore(config: DeskflowConfig): Promise<{ ok: boolean; 
   }
 }
 
-export async function stopCore(): Promise<void> {
+export async function stopCore(options?: { includeSystemService?: boolean }): Promise<void> {
   await clipboardSync.stopClipboardSync()
+  serviceClipboardStarted = false
+
+  if (options?.includeSystemService && isManagedByService(currentConfigRef)) {
+    await systemService.stopSystemService(
+      () => {
+        lastServiceInspect = systemService.inspectSystemService()
+        emitState()
+      },
+      pushLog,
+    )
+    lastServiceInspect = systemService.inspectSystemService()
+    connectedPeers.clear()
+    emitState()
+    return
+  }
+
   if (!coreProcess) return
   const proc = coreProcess
   stopping = true
@@ -1283,6 +1490,13 @@ export function triggerDiscoveryScan(): void {
 
 export function getRuntimeState(config: DeskflowConfig): DeskflowRuntimeState {
   const resolved = resolveCoreBinary(config.customBinaryPath)
+  const managed = isManagedByService(config)
+  const effectiveRunning = Boolean(coreProcess) || managed
+  const effectiveRole: DeskflowRole | null = coreProcess
+    ? activeRole
+    : managed
+      ? 'client'
+      : null
   return {
     coreInstalled: Boolean(resolved.path),
     coreSource: resolved.source,
@@ -1291,9 +1505,10 @@ export function getRuntimeState(config: DeskflowConfig): DeskflowRuntimeState {
     downloading,
     downloadPct,
     downloadStage,
-    running: Boolean(coreProcess),
-    role: activeRole,
-    pid: coreProcess?.pid ?? null,
+    running: effectiveRunning,
+    managedByService: managed,
+    role: effectiveRole,
+    pid: coreProcess?.pid ?? (managed ? lastServiceInspect.pid : null),
     startedAt,
     connectedPeers: Array.from(connectedPeers),
     activeScreen,
@@ -1306,10 +1521,13 @@ export function getRuntimeState(config: DeskflowConfig): DeskflowRuntimeState {
     pendingClients: Array.from(pendingClientsMap.values())
       .filter((item) => !isConfiguredPeerName(item.name))
       .sort((a, b) => b.lastSeen - a.lastSeen),
+    service: lastServiceInspect.state,
   }
 }
 
 export async function shutdownDeskflow(): Promise<void> {
   stopDiscovery()
-  await stopCore()
+  stopSystemServiceMonitor()
+  // 应用退出或更新重启时只停应用内子进程，绝不停止系统常驻服务，保证更新空窗期键鼠不断联
+  await stopCore({ includeSystemService: false })
 }

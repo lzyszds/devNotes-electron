@@ -60,6 +60,13 @@ function saveConfig(store: Store, patch: Partial<DeskflowConfig>): DeskflowConfi
  */
 export function autoStartDeskflowIfEnabled(store: Store): void {
   const cfg = loadConfig(store)
+  core.setCurrentConfig(cfg)
+  // 若本机已安装系统常驻服务，应用启动后直接接管其状态与剪贴板补充通道，不重复拉起子进程
+  core.ensureSystemServiceMonitor()
+  const st = core.getRuntimeState(cfg)
+  if (cfg.role === 'client' && st.service.installed) {
+    return
+  }
   if (!cfg.autoStartOnBoot) return
   void core.startCore(cfg).catch((err) => {
     console.error(`[deskflow] 开机自动启动共享失败：${err instanceof Error ? err.message : String(err)}`)
@@ -103,6 +110,7 @@ export function installDeskflowIpc(
   ipcMain.handle('deskflow:get-state', () => {
     const cfg = loadConfig(store)
     core.setCurrentConfig(cfg)
+    core.ensureSystemServiceMonitor()
     return core.getRuntimeState(cfg)
   })
 
@@ -131,14 +139,34 @@ export function installDeskflowIpc(
   })
 
   ipcMain.handle('deskflow:stop', async () => {
-    await core.stopCore()
+    await core.stopCore({ includeSystemService: true })
     return { ok: true }
   })
 
   ipcMain.handle('deskflow:restart', async () => {
     const cfg = loadConfig(store)
+    const st = core.getRuntimeState(cfg)
+    if (cfg.role === 'client' && st.service.installed) {
+      return core.installOrSyncSystemService(cfg)
+    }
     await core.stopCore()
     return core.startCore(cfg)
+  })
+
+  /* 本机子机系统常驻服务（支持锁屏/登录界面与更新不断联） */
+  ipcMain.handle('deskflow:service-install', async () => {
+    const cfg = loadConfig(store)
+    return core.installOrSyncSystemService(cfg)
+  })
+
+  ipcMain.handle('deskflow:service-uninstall', async () => {
+    return core.uninstallLocalSystemService()
+  })
+
+  ipcMain.handle('deskflow:service-refresh', () => {
+    const cfg = loadConfig(store)
+    core.setCurrentConfig(cfg)
+    return core.refreshSystemServiceState()
   })
 
   ipcMain.handle('deskflow:get-logs', () => core.getLogs())

@@ -1339,6 +1339,97 @@ export function toShareUri(node: ProxyNode): string {
   return node.rawUri || outboundToUri(node.protocol, node.outbound, node.name)
 }
 
+/* ---------------- 节点域名重写（Surge [Host] / Clash hosts:） ---------------- */
+
+/** 一条 host 重写：原域名 → 目标主机（域名或 IP） */
+export interface HostRewrite {
+  pattern: string
+  target: string
+}
+
+/**
+ * 从订阅原文里提取 `[Host]`（Surge）或 `hosts:`（Clash）段。
+ *
+ * 为什么需要：机场把节点域名解析到某个入口 IP，但该 IP 可能已经不可用（DNS 被抢答 /
+ * 入口下线），而订阅里的 host 重写才是真正的可用入口 —— Surge 会遵循它，sing-box
+ * 的节点出站不认这份表，于是同一份订阅 Surge 能用、devNotes 全节点超时。
+ * 所以解析阶段把重写表带出来，编译阶段替换 outbound.server 的目标域名。
+ *
+ * 只收「看起来像域名/IP 的目标」：Surge 的 [Host] 还常写 `example.com = server:1.2.3.4`
+ * 这种自定义 DNS 服务器语法，这里不处理，避免把域名改写成不存在的地址。
+ */
+export function extractHosts(text: string): HostRewrite[] {
+  const raw = (text ?? '').replace(/^﻿/, '')
+  const lines = raw.split(/\r?\n/)
+  const result: HostRewrite[] = []
+  const seen = new Set<string>()
+  const push = (pattern: string, target: string) => {
+    const p = pattern.trim().toLowerCase().replace(/^\*\./, '')
+    const t = target.trim()
+    if (!p || !t || p === t.toLowerCase()) return
+    if (!/^[a-z0-9.-]+$/i.test(p) || !/^[a-z0-9.-]+$/i.test(t)) return
+    const key = `${p}=${t}`
+    if (seen.has(key)) return
+    seen.add(key)
+    result.push({ pattern: p, target: t })
+  }
+
+  // Surge 文本：[Host] 段，每行 `域名 = 目标主机`（段名不区分大小写）
+  if (/^\s*\[(Proxy|Proxy Group|Rule|MITM|Host)\]/m.test(raw)) {
+    let inHost = false
+    for (const rawLine of lines) {
+      const line = rawLine.trim()
+      const section = line.match(/^\[(.+)\]$/)
+      if (section) {
+        inHost = section[1].trim().toLowerCase() === 'host'
+        continue
+      }
+      if (!inHost || !line || line.startsWith('#') || line.startsWith('//') || line.startsWith(';')) continue
+      const eq = line.match(/^([^=\s]+)\s*=\s*(\S+)$/)
+      if (!eq) continue
+      push(eq[1], eq[2])
+    }
+    return result
+  }
+
+  // Clash YAML：顶层 `hosts:` 映射（域名/IP → 目标）
+  if (/^\s*(proxies|proxy-groups)\s*:/m.test(raw)) {
+    try {
+      const doc = parseYaml(raw) as Record<string, unknown> | null
+      const hosts = doc?.hosts
+      if (hosts && typeof hosts === 'object') {
+        for (const [key, value] of Object.entries(hosts as Record<string, unknown>)) {
+          if (typeof value === 'string') push(key, value)
+        }
+      }
+    } catch {
+      /* YAML 解析失败不影响订阅节点本身的解析 */
+    }
+  }
+  return result
+}
+
+/** 把重写表规范成「一行一条 `原域名 目标主机`」的文本，便于存进 store / 界面展示 */
+export function formatHosts(rewrites: HostRewrite[]): string {
+  return rewrites.map((item) => `${item.pattern} ${item.target}`).join('\n')
+}
+
+/** 解析界面里用户填写的 hosts 文本（空格 / 制表符 / `=` 分隔都认） */
+export function parseHostsText(text: string): HostRewrite[] {
+  const result: HostRewrite[] = []
+  for (const rawLine of (text ?? '').split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+    const parts = line.split(/[\s=]+/).filter(Boolean)
+    if (parts.length < 2) continue
+    const pattern = parts[0].toLowerCase().replace(/^\*\./, '')
+    const target = parts[1]
+    if (!/^[a-z0-9.-]+$/i.test(pattern) || !/^[a-z0-9.-]+$/i.test(target)) continue
+    result.push({ pattern, target })
+  }
+  return result
+}
+
 /** 单个链接 / 多行链接的导入入口（可能混着注释、或整段 base64），解析不出时返回空数组不抛错 */
 export function parseLinks(input: string): ProxyNode[] {
   return parseSubscription(input, 'auto')

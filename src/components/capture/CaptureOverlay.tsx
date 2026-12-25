@@ -4,19 +4,23 @@ import {
   Check,
   Circle,
   Download,
+  Film,
   Grid3X3,
   GripVertical,
   Highlighter,
   ListOrdered,
+  Pause,
   Pencil,
   Pin,
   Pipette,
+  Play,
   Redo2,
   RotateCcw,
   ScanText,
   ScrollText,
   Square,
   Sun,
+  Timer,
   Type,
   Undo2,
   Video,
@@ -28,6 +32,7 @@ import { platform } from '../../platform'
 import { applyAppTheme, normalizeAppTheme } from '../../utils/appTheme'
 import { isValidSelection, normalizeSelection, physicalSelection, type Selection } from './geometry'
 import { findVerticalOverlap, type FramePixels } from './scrollStitch'
+import { ScreenRegionRecorder, type RecordFormat, type RecordQuality } from './screenRecorder'
 import './capture-overlay.css'
 
 interface CaptureWindowRect {
@@ -68,6 +73,7 @@ type BackdropId = 'transparent' | 'sky' | 'peach' | 'mint' | 'dark'
 type CaptureMode = 'region' | 'scroll' | 'video'
 type ScrollDrive = 'manual' | 'auto'
 type ScrollPhase = 'ready' | 'capturing' | 'preview'
+type VideoPhase = 'ready' | 'countdown' | 'recording' | 'paused'
 type Point = { x: number; y: number }
 type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
 
@@ -569,6 +575,13 @@ function copyTextSafe(text: string): void {
   }
 }
 
+function formatDurationClock(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000))
+  const min = Math.floor(totalSec / 60)
+  const sec = totalSec % 60
+  return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
+}
+
 export default function CaptureOverlay() {
   const [session, setSession] = useState<CaptureSession | null>(null)
   const [selection, setSelection] = useState<Selection | null>(null)
@@ -595,6 +608,14 @@ export default function CaptureOverlay() {
   const [scrollFrames, setScrollFrames] = useState<number>(0)
   const [scrollSize, setScrollSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 })
   const [scrollPreviewUrl, setScrollPreviewUrl] = useState<string>('')
+  const [videoPhase, setVideoPhase] = useState<VideoPhase>('ready')
+  const [recordFormat, setRecordFormat] = useState<RecordFormat>('video')
+  const [recordQuality, setRecordQuality] = useState<RecordQuality>('720p')
+  const [videoFps, setVideoFps] = useState<30 | 60>(30)
+  const [gifFps, setGifFps] = useState<10 | 15>(15)
+  const [recordDelaySec, setRecordDelaySec] = useState<0 | 3 | 5>(0)
+  const [countdownLeft, setCountdownLeft] = useState<number>(0)
+  const [recordElapsedMs, setRecordElapsedMs] = useState<number>(0)
   const [color, setColor] = useState<string>('#FF5E5B')
   const [strokeWidth, setStrokeWidth] = useState<number>(4)
   const [fillStyle, setFillStyle] = useState<FillStyle>('outline')
@@ -658,6 +679,11 @@ export default function CaptureOverlay() {
   const scrollStaleCountRef = useRef<number>(0)
   const scrollThumbRef = useRef<HTMLImageElement | null>(null)
 
+  /* 视频 / GIF 录屏实例与计时器 */
+  const recorderRef = useRef<ScreenRegionRecorder | null>(null)
+  const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
   useEffect(() => {
     scrollDriveRef.current = scrollDrive
   }, [scrollDrive])
@@ -701,8 +727,26 @@ export default function CaptureOverlay() {
     platform.native.setCaptureExcludeFromShot?.(false)
   }, [])
 
+  const stopVideoEngine = useCallback(() => {
+    if (countdownTimerRef.current !== null) {
+      clearInterval(countdownTimerRef.current)
+      countdownTimerRef.current = null
+    }
+    if (recordTimerRef.current !== null) {
+      clearInterval(recordTimerRef.current)
+      recordTimerRef.current = null
+    }
+    if (recorderRef.current) {
+      recorderRef.current.dispose()
+      recorderRef.current = null
+    }
+    platform.native.setCaptureMouseThrough?.(false)
+    platform.native.setCaptureExcludeFromShot?.(false)
+  }, [])
+
   const resetAllState = useCallback(() => {
     stopScrollEngine()
+    stopVideoEngine()
     clearOcrRevealTimers()
     setSession(null)
     setSelection(null)
@@ -729,6 +773,9 @@ export default function CaptureOverlay() {
     setScrollFrames(0)
     setScrollSize({ width: 0, height: 0 })
     setScrollPreviewUrl('')
+    setVideoPhase('ready')
+    setCountdownLeft(0)
+    setRecordElapsedMs(0)
     setAnnotations([])
     setSelectedAnnotationId(null)
     setHoveredAnnotationId(null)
@@ -753,9 +800,10 @@ export default function CaptureOverlay() {
 
   const close = useCallback(() => {
     stopScrollEngine()
+    stopVideoEngine()
     if (session) platform.native.cancelCaptureSession(session.sessionId)
     else window.close()
-  }, [session, stopScrollEngine])
+  }, [session, stopScrollEngine, stopVideoEngine])
 
   useEffect(() => {
     syncCaptureStyle()
@@ -1027,26 +1075,26 @@ export default function CaptureOverlay() {
     } else if (selection.y - gap - dockH >= 56) {
       // 下方不够但上方够：贴在选区上方
       bottom = vh - (selection.y - gap)
-    } else if (captureMode === 'scroll' && selection.x + selection.w + gap + dockW <= vw - 8) {
-      // 长截图贴边优先放在选区右侧外部，不挡住滚动内容
+    } else if ((captureMode === 'scroll' || captureMode === 'video') && selection.x + selection.w + gap + dockW <= vw - 8) {
+      // 长截图/录屏贴边优先放在选区右侧外部，不挡住操作内容
       const rightLeft = selection.x + selection.w + gap
       const rightBottom = clamp(vh - (selection.y + selection.h), 12, Math.max(12, vh - dockH - 12))
       setDockPos({ left: Math.round(rightLeft), bottom: Math.round(rightBottom) })
       return
-    } else if (captureMode === 'scroll' && selection.x - gap - dockW >= 8) {
+    } else if ((captureMode === 'scroll' || captureMode === 'video') && selection.x - gap - dockW >= 8) {
       // 右侧不够则放左侧外部
       const sideLeft = selection.x - gap - dockW
       const sideBottom = clamp(vh - (selection.y + selection.h), 12, Math.max(12, vh - dockH - 12))
       setDockPos({ left: Math.round(sideLeft), bottom: Math.round(sideBottom) })
       return
     } else {
-      // 近全屏选区：贴在屏幕底边内侧（长截图已开启系统级抓帧隐身，不会被录进画面）
+      // 近全屏选区：贴在屏幕底边内侧（长截图与录屏均已开启系统级抓帧隐身，不会被录进画面）
       bottom = clamp(vh - (selection.y + selection.h - 12), 12, Math.max(12, vh - dockH - 56))
     }
 
     const maxBottom = Math.max(10, vh - dockH - 56)
     setDockPos({ left: Math.round(left), bottom: Math.round(clamp(bottom, 10, maxBottom)) })
-  }, [adjustingSelection, captureMode, confirmed, scrollPhase, selection])
+  }, [adjustingSelection, captureMode, confirmed, scrollPhase, selection, videoPhase])
 
   /* 液态滑动胶囊跟踪当前激活的工具按钮 */
   useLayoutEffect(() => {
@@ -1109,20 +1157,171 @@ export default function CaptureOverlay() {
   }
 
   const selectCaptureMode = (mode: CaptureMode) => {
-    if (mode === 'video') {
-      showToast('视频录制功能暂未开通，敬请期待')
-      return
-    }
     if (scrollRunningRef.current) stopScrollEngine()
+    if (recorderRef.current || countdownTimerRef.current !== null) stopVideoEngine()
     setScrollPhase('ready')
     setScrollPreviewUrl('')
+    setVideoPhase('ready')
+    setCountdownLeft(0)
+    setRecordElapsedMs(0)
     setCaptureMode(mode)
     if (mode === 'scroll') {
       setOcrStatus('idle')
       setActiveTool('select')
       showToast('长截图模式：框选滚动区域后可选择手动或自动滚动拼接')
+    } else if (mode === 'video') {
+      setOcrStatus('idle')
+      setActiveTool('select')
+      showToast('录屏模式：框选录制区域后可选择视频或 GIF 格式录制')
     }
   }
+
+  /*
+   * 结束视频 / GIF 录制：
+   * - GIF 直接交出原始帧并立即关闭全屏录制遮罩，把耗时编码放到独立的预览小窗口内执行，不阻塞桌面；
+   * - 视频停止 MediaRecorder 后立即关闭录制遮罩并打开独立预览窗口。
+   */
+  const finishVideoRecording = useCallback(async () => {
+    const recorder = recorderRef.current
+    const activeSession = session
+    if (!recorder || !activeSession) return
+    recorderRef.current = null
+    if (recordTimerRef.current !== null) {
+      clearInterval(recordTimerRef.current)
+      recordTimerRef.current = null
+    }
+    platform.native.setCaptureMouseThrough?.(false)
+    platform.native.setCaptureExcludeFromShot?.(false)
+
+    try {
+      if (recordFormat === 'gif') {
+        const raw = recorder.stopRawGif()
+        await platform.native.openCaptureRecordingPreviewGifJob?.({
+          sessionId: activeSession.sessionId,
+          width: raw.width,
+          height: raw.height,
+          durationMs: raw.durationMs,
+          frames: raw.frames,
+          displayBounds: activeSession.bounds,
+        })
+        return
+      }
+      const result = await recorder.stop()
+      const data = await result.blob.arrayBuffer()
+      URL.revokeObjectURL(result.url)
+      await platform.native.openCaptureRecordingPreview?.({
+        sessionId: activeSession.sessionId,
+        data,
+        format: result.format,
+        width: result.width,
+        height: result.height,
+        durationMs: result.durationMs,
+        displayBounds: activeSession.bounds,
+      })
+    } catch (cause) {
+      setVideoPhase('ready')
+      showToast(cause instanceof Error ? cause.message : '录屏生成失败')
+    }
+  }, [recordFormat, session, showToast])
+
+  /* 实际拉起视频 / GIF 录屏流（可由立即录制或倒计时归零后调用） */
+  const launchVideoRecording = useCallback(async () => {
+    const current = selectionRef.current
+    if (!session || !current || !isValidSelection(current) || recorderRef.current) return
+
+    try {
+      const sourceId = await platform.native.getCaptureDesktopSource?.(session.displayId)
+      if (!sourceId) {
+        stopVideoEngine()
+        setVideoPhase('ready')
+        showToast('未能获取当前屏幕录制源，请检查屏幕录制权限')
+        return
+      }
+      // 开启系统级抓帧隐身与鼠标穿透，确保控制胶囊与选区边框不会被录进视频，同时底层窗口可正常操作
+      platform.native.setCaptureExcludeFromShot?.(true)
+      platform.native.setCaptureMouseThrough?.(true)
+
+      const recorder = new ScreenRegionRecorder()
+      recorderRef.current = recorder
+      setCountdownLeft(0)
+      setRecordElapsedMs(0)
+      setVideoPhase('recording')
+
+      await recorder.start({
+        sourceId,
+        displayBounds: session.bounds,
+        selection: current,
+        format: recordFormat,
+        quality: recordQuality,
+        fps: recordFormat === 'gif' ? gifFps : videoFps,
+        onAutoStop: () => {
+          void finishVideoRecording()
+        },
+      })
+
+      recordTimerRef.current = setInterval(() => {
+        if (recorderRef.current) {
+          setRecordElapsedMs(recorderRef.current.getElapsedMs())
+        }
+      }, 200)
+    } catch (cause) {
+      stopVideoEngine()
+      setVideoPhase('ready')
+      showToast(cause instanceof Error ? cause.message : '启动录屏失败')
+    }
+  }, [finishVideoRecording, gifFps, recordFormat, recordQuality, session, showToast, stopVideoEngine, videoFps])
+
+  /* 启动视频 / GIF 选区录制：若配置了延迟秒数，先露出桌面并倒计时后再自动开录 */
+  const startVideoRecording = useCallback(async () => {
+    const current = selectionRef.current
+    if (!session || !current || !isValidSelection(current) || recorderRef.current || countdownTimerRef.current !== null) {
+      return
+    }
+    if (recordDelaySec <= 0) {
+      await launchVideoRecording()
+      return
+    }
+
+    // 倒计时期间即开放底层桌面鼠标穿透，方便用户提前切好窗口或摆好鼠标位置
+    platform.native.setCaptureExcludeFromShot?.(true)
+    platform.native.setCaptureMouseThrough?.(true)
+    let remaining = recordDelaySec
+    setCountdownLeft(remaining)
+    setVideoPhase('countdown')
+
+    countdownTimerRef.current = setInterval(() => {
+      remaining -= 1
+      if (remaining <= 0) {
+        if (countdownTimerRef.current !== null) {
+          clearInterval(countdownTimerRef.current)
+          countdownTimerRef.current = null
+        }
+        setCountdownLeft(0)
+        void launchVideoRecording()
+      } else {
+        setCountdownLeft(remaining)
+      }
+    }, 1000)
+  }, [launchVideoRecording, recordDelaySec, session])
+
+  const cancelVideoCountdown = useCallback(() => {
+    stopVideoEngine()
+    setCountdownLeft(0)
+    setVideoPhase('ready')
+  }, [stopVideoEngine])
+
+  const toggleVideoPause = useCallback(() => {
+    const recorder = recorderRef.current
+    if (!recorder) return
+    if (videoPhase === 'recording') {
+      recorder.pause()
+      setRecordElapsedMs(recorder.getElapsedMs())
+      setVideoPhase('paused')
+    } else if (videoPhase === 'paused') {
+      recorder.resume()
+      setVideoPhase('recording')
+    }
+  }, [videoPhase])
 
   /* 将长截图单帧 PNG 解码为 canvas 与像素数组 */
   const decodeFrameDataUrl = useCallback(async (dataUrl: string): Promise<{ canvas: HTMLCanvasElement; pixels: FramePixels }> => {
@@ -2030,6 +2229,16 @@ export default function CaptureOverlay() {
       }
       if (event.key === 'Enter' && confirmed) {
         event.preventDefault()
+        if (captureMode === 'video') {
+          if (videoPhase === 'ready') void startVideoRecording()
+          else if (videoPhase === 'recording' || videoPhase === 'paused') void finishVideoRecording()
+          return
+        }
+        if (captureMode === 'scroll') {
+          if (scrollPhase === 'ready') void startScrollCapture()
+          else if (scrollPhase === 'capturing') finishScrollCapture('长截图拼接完成')
+          return
+        }
         void finish()
         return
       }
@@ -2063,7 +2272,7 @@ export default function CaptureOverlay() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeTool, annotations, close, confirmed, ocrStatus, pushAnnotations, redo, runInlineOcr, selectTool, selectedAnnotationId, showToast, textEditor, undo])
+  }, [activeTool, annotations, captureMode, close, confirmed, finishScrollCapture, finishVideoRecording, ocrStatus, pushAnnotations, redo, runInlineOcr, scrollPhase, selectTool, selectedAnnotationId, showToast, startScrollCapture, startVideoRecording, textEditor, undo, videoPhase])
 
   const onDoubleClick = (event: React.MouseEvent) => {
     if (!confirmed || !selectionRef.current) return
@@ -2082,7 +2291,7 @@ export default function CaptureOverlay() {
         return
       }
     }
-    if (activeTool !== 'text') {
+    if (activeTool !== 'text' && captureMode === 'region') {
       void finish()
     }
   }
@@ -2162,6 +2371,17 @@ export default function CaptureOverlay() {
         ? 'cursor-text'
         : 'cursor-crosshair'
 
+  const isScrollCapturing = captureMode === 'scroll' && scrollPhase === 'capturing'
+  const isVideoLive = captureMode === 'video' && (videoPhase === 'countdown' || videoPhase === 'recording' || videoPhase === 'paused')
+  const isLivePassthrough = isScrollCapturing || isVideoLive
+  const isModeBusy =
+    (captureMode === 'scroll' && scrollPhase !== 'ready')
+    || (captureMode === 'video' && videoPhase !== 'ready')
+  const recordQualityLabel =
+    recordQuality === '480p' ? '标准 480p' : recordQuality === '720p' ? '高清 720p' : '原图'
+  const recordFpsLabel =
+    recordFormat === 'gif' ? `GIF · ${gifFps}fps` : `视频 · ${videoFps}fps`
+
   return (
     <main
       className={`cap-root fixed inset-0 select-none ${rootCursor}`}
@@ -2180,42 +2400,80 @@ export default function CaptureOverlay() {
         onError={onImageError}
         alt=""
         draggable={false}
-        className={`pointer-events-none absolute inset-0 h-full w-full object-fill ${captureMode === 'scroll' && scrollPhase === 'capturing' ? 'opacity-0' : ''}`}
+        className={`pointer-events-none absolute inset-0 h-full w-full object-fill ${isLivePassthrough ? 'opacity-0' : ''}`}
       />
 
-      {/* 叠加画布：圆角镂空暗化遮罩 + 选区内的全部标注（长截图采集中隐藏，露出底层真实滚动画面） */}
+      {/* 叠加画布：圆角镂空暗化遮罩 + 选区内的全部标注（长截图与录屏采集中隐藏，露出底层真实画面） */}
       <canvas
         ref={overlayCanvasRef}
-        className={`pointer-events-none absolute inset-0 h-full w-full ${captureMode === 'scroll' && scrollPhase === 'capturing' ? 'opacity-0' : ''}`}
+        className={`pointer-events-none absolute inset-0 h-full w-full ${isLivePassthrough ? 'opacity-0' : ''}`}
       />
 
-      {/* 选区高亮边框（长截图采集中外扩 2px 绘制，避免边框被截进长图） */}
+      {/* 选区高亮边框（长截图与录屏采集中外扩 2px 绘制，避免边框被录进画面） */}
       {displayRect && !(captureMode === 'scroll' && scrollPhase === 'preview') && (
         <div
           ref={selectionFrameRef}
           className={`absolute left-0 top-0 z-20 will-change-transform ${
-            captureMode === 'scroll' && scrollPhase === 'capturing'
-              ? 'pointer-events-none border-2 border-[var(--cap-accent)]'
-              : snapPreview
-                ? 'cap-snap-frame pointer-events-none border-2 border-[var(--cap-accent)]'
-                : `border-[1.5px] border-[var(--cap-accent)] ${insideCursor}`
+            isVideoLive
+              ? `pointer-events-none cap-rec-frame ${videoPhase === 'paused' || videoPhase === 'countdown' ? 'is-paused' : ''}`
+              : isScrollCapturing
+                ? 'pointer-events-none border-2 border-[var(--cap-accent)]'
+                : snapPreview
+                  ? 'cap-snap-frame pointer-events-none border-2 border-[var(--cap-accent)]'
+                  : `border-[1.5px] border-[var(--cap-accent)] ${insideCursor}`
           }`}
           style={{
-            transform: captureMode === 'scroll' && scrollPhase === 'capturing'
+            transform: isLivePassthrough
               ? `translate3d(${displayRect.x - 2}px, ${displayRect.y - 2}px, 0)`
               : `translate3d(${displayRect.x}px, ${displayRect.y}px, 0)`,
-            width: captureMode === 'scroll' && scrollPhase === 'capturing' ? displayRect.w + 4 : displayRect.w,
-            height: captureMode === 'scroll' && scrollPhase === 'capturing' ? displayRect.h + 4 : displayRect.h,
-            borderRadius: captureMode === 'scroll' && scrollPhase === 'capturing' ? 4 : snapPreview ? 10 : cornerRadius,
-            boxShadow: confirmed && shadowSize > 0 && captureMode !== 'scroll'
-              ? `0 ${Math.round(shadowSize * 0.42)}px ${Math.round(shadowSize * 1.45)}px rgba(8, 12, 24, ${Math.min(0.62, 0.16 + shadowSize * 0.01)}), 0 0 0 1px rgba(255, 255, 255, 0.55)`
-              : '0 0 0 1px rgba(255, 255, 255, 0.55)',
+            width: isLivePassthrough ? displayRect.w + 4 : displayRect.w,
+            height: isLivePassthrough ? displayRect.h + 4 : displayRect.h,
+            borderRadius: isLivePassthrough ? 4 : snapPreview ? 10 : cornerRadius,
+            boxShadow: isVideoLive
+              ? undefined
+              : confirmed && shadowSize > 0 && captureMode === 'region'
+                ? `0 ${Math.round(shadowSize * 0.42)}px ${Math.round(shadowSize * 1.45)}px rgba(8, 12, 24, ${Math.min(0.62, 0.16 + shadowSize * 0.01)}), 0 0 0 1px rgba(255, 255, 255, 0.55)`
+                : '0 0 0 1px rgba(255, 255, 255, 0.55)',
           }}
         />
       )}
 
-      {/* 8 向圆点缩放手柄（移动/缩放选区期间或长截图采集中隐藏） */}
-      {confirmed && !adjustingSelection && !(captureMode === 'scroll' && scrollPhase !== 'ready') && resizeHandles.map(({ id, style }) => (
+      {/* 录制选区右上角内部聚合胶囊（清晰度 + 格式 · FPS）：高对比底色，系统抓帧隐身不入画 */}
+      {isVideoLive && displayRect && (
+        <div
+          className="cap-rec-corner-badge"
+          style={{
+            left: displayRect.x + displayRect.w - 8,
+            top: displayRect.y + 8,
+            transform: 'translateX(-100%)',
+          }}
+        >
+          <span>{recordQualityLabel}</span>
+          <span className="cap-rec-corner-sep" aria-hidden="true" />
+          <span>{recordFpsLabel}</span>
+        </div>
+      )}
+
+      {/* 录屏延迟倒计时居中浮标（鼠标穿透，不影响用户提前准备底层窗口） */}
+      {captureMode === 'video' && videoPhase === 'countdown' && displayRect && countdownLeft > 0 && (
+        <div
+          className="pointer-events-none fixed z-40 flex items-center justify-center"
+          style={{
+            left: displayRect.x,
+            top: displayRect.y,
+            width: displayRect.w,
+            height: displayRect.h,
+          }}
+          aria-live="assertive"
+        >
+          <div key={countdownLeft} className="cap-rec-countdown">
+            {countdownLeft}
+          </div>
+        </div>
+      )}
+
+      {/* 8 向圆点缩放手柄（移动/缩放选区期间、长截图或录屏进行中隐藏） */}
+      {confirmed && !adjustingSelection && !isModeBusy && resizeHandles.map(({ id, style }) => (
         <div
           key={id}
           onMouseDown={startResize(id)}
@@ -2225,14 +2483,14 @@ export default function CaptureOverlay() {
       ))}
 
       {/* 选区左上角尺寸、窗口吸附名与圆角/阴影角标 */}
-      {sizeBadge && !(captureMode === 'scroll' && scrollPhase !== 'ready') && (
+      {sizeBadge && !isModeBusy && (
         <div
           ref={sizeBadgeRef}
           className="cap-badge left-0 top-0 z-30 will-change-transform"
           style={{ transform: `translate3d(${sizeBadge.left}px, ${sizeBadge.top}px, 0)` }}
         >
           <span ref={sizeBadgeDimRef}>{sizeBadge.dim}</span>
-          {confirmed && <span className="cap-badge-style">R{cornerRadius} · 阴影{shadowSize}</span>}
+          {confirmed && captureMode === 'region' && <span className="cap-badge-style">R{cornerRadius} · 阴影{shadowSize}</span>}
           {sizeBadge.windowTitle && (
             <span className="max-w-[220px] truncate font-sans font-normal opacity-80">
               · {sizeBadge.windowTitle} (单击捕获)
@@ -2381,8 +2639,8 @@ export default function CaptureOverlay() {
         </div>
       </div>
 
-      {/* 顶部模式切换工具栏：截图 / 长截图 / 视频（未开通）（长截图采集与预览时隐藏避免挡内容） */}
-      {!(captureMode === 'scroll' && scrollPhase !== 'ready') && (
+      {/* 顶部模式切换工具栏：截图 / 长截图 / 录屏（采集与预览时隐藏避免挡内容） */}
+      {!isModeBusy && (
       <div
         className="cap-top-hud"
         role="toolbar"
@@ -2417,14 +2675,12 @@ export default function CaptureOverlay() {
           <button
             type="button"
             role="tab"
-            aria-selected={false}
-            className="cap-mode-btn is-muted"
+            aria-selected={captureMode === 'video'}
+            className={`cap-mode-btn ${captureMode === 'video' ? 'is-active' : ''}`}
             onClick={() => selectCaptureMode('video')}
-            title="视频录制功能暂未开通"
           >
             <Video className="size-[13px]" aria-hidden="true" />
-            <span>视频</span>
-            <span className="cap-mode-tag">未开通</span>
+            <span>录屏</span>
           </button>
         </div>
         {confirmed && (
@@ -2442,6 +2698,262 @@ export default function CaptureOverlay() {
           </>
         )}
       </div>
+      )}
+
+      {/* 视频 / GIF 录屏控制胶囊（准备态 / 录制中 / 暂停 / GIF 编码中） */}
+      {captureMode === 'video' && confirmed && !adjustingSelection && (
+        <div
+          ref={dockWrapRef}
+          className="fixed z-50 max-w-[calc(100vw-16px)]"
+          style={{ left: dockPos.left, bottom: dockPos.bottom }}
+          onMouseEnter={() => {
+            if (videoPhase === 'countdown' || videoPhase === 'recording' || videoPhase === 'paused') {
+              platform.native.setCaptureMouseThrough?.(false)
+            }
+          }}
+          onMouseLeave={() => {
+            if (videoPhase === 'countdown' || videoPhase === 'recording' || videoPhase === 'paused') {
+              platform.native.setCaptureMouseThrough?.(true)
+            }
+          }}
+          onPointerDown={onDockPointerDown}
+          onPointerMove={onDockPointerMove}
+          onPointerUp={onDockPointerUp}
+          onPointerCancel={onDockPointerUp}
+          onMouseDown={(event) => event.stopPropagation()}
+          onMouseMove={(event) => event.stopPropagation()}
+          onMouseUp={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <div className="cap-capsule-bar">
+            <div className="cap-bar-main gap-2 px-3 py-2">
+              <div
+                className={`cap-drag-grip ${dockDragging ? 'is-dragging' : ''}`}
+                title="拖拽移动工具栏"
+                aria-label="拖拽移动工具栏"
+              >
+                <GripVertical className="size-[14px]" aria-hidden="true" />
+              </div>
+
+              {videoPhase === 'ready' && (
+                <>
+                  <div className="cap-mode-well" role="group" aria-label="录制格式">
+                    <button
+                      type="button"
+                      className={`cap-mode-btn ${recordFormat === 'video' ? 'is-active' : ''}`}
+                      onClick={() => setRecordFormat('video')}
+                    >
+                      <Video className="size-[12.5px]" aria-hidden="true" />
+                      <span>视频</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`cap-mode-btn ${recordFormat === 'gif' ? 'is-active' : ''}`}
+                      onClick={() => setRecordFormat('gif')}
+                    >
+                      <Film className="size-[12.5px]" aria-hidden="true" />
+                      <span>GIF</span>
+                    </button>
+                  </div>
+
+                  <span className="cap-vsep" />
+
+                  <div className="cap-mode-well" role="group" aria-label="帧率">
+                    {recordFormat === 'video' ? (
+                      <>
+                        <button
+                          type="button"
+                          className={`cap-mode-btn ${videoFps === 30 ? 'is-active' : ''}`}
+                          onClick={() => setVideoFps(30)}
+                        >
+                          30fps
+                        </button>
+                        <button
+                          type="button"
+                          className={`cap-mode-btn ${videoFps === 60 ? 'is-active' : ''}`}
+                          onClick={() => setVideoFps(60)}
+                        >
+                          60fps
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className={`cap-mode-btn ${gifFps === 10 ? 'is-active' : ''}`}
+                          onClick={() => setGifFps(10)}
+                        >
+                          10fps
+                        </button>
+                        <button
+                          type="button"
+                          className={`cap-mode-btn ${gifFps === 15 ? 'is-active' : ''}`}
+                          onClick={() => setGifFps(15)}
+                        >
+                          15fps
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  <span className="cap-vsep" />
+
+                  <div className="cap-right-cluster">
+                    <div className="cap-action-well">
+                      <button
+                        type="button"
+                        className="cap-tbtn is-danger"
+                        onClick={close}
+                        data-tip="取消 (Esc)"
+                        aria-label="取消"
+                      >
+                        <X className="size-[14.5px]" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="cap-cta-capsule"
+                      onClick={() => void startVideoRecording()}
+                    >
+                      <Video className="size-[13.5px]" aria-hidden="true" />
+                      <span>
+                        {recordDelaySec > 0
+                          ? `${recordDelaySec}s 后${recordFormat === 'gif' ? '录 GIF' : '录制'}`
+                          : recordFormat === 'gif'
+                            ? '开始录 GIF'
+                            : '开始录制'}
+                      </span>
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {videoPhase === 'countdown' && (
+                <>
+                  <div className="cap-rec-status-pill">
+                    <span className="cap-rec-dot is-paused" />
+                    <span>即将开始录制</span>
+                    <span className="font-mono text-[12.5px] font-semibold tabular-nums text-[var(--cap-accent)]">
+                      {countdownLeft}s
+                    </span>
+                  </div>
+
+                  <span className="cap-vsep" />
+
+                  <div className="cap-right-cluster">
+                    <button
+                      type="button"
+                      className="cap-pill-cancel"
+                      onClick={cancelVideoCountdown}
+                    >
+                      <X className="size-[13px]" aria-hidden="true" />
+                      <span>取消倒计时</span>
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {(videoPhase === 'recording' || videoPhase === 'paused') && (
+                <>
+                  <div className="cap-rec-status-pill">
+                    <span className={`cap-rec-dot ${videoPhase === 'paused' ? 'is-paused' : ''}`} />
+                    <span className="font-mono text-[12.5px] font-semibold tabular-nums">
+                      {formatDurationClock(recordElapsedMs)}
+                    </span>
+                    {videoPhase === 'paused' && (
+                      <span className="text-[11px] text-[var(--cap-ink-sec)]">已暂停</span>
+                    )}
+                  </div>
+
+                  <span className="cap-vsep" />
+
+                  <div className="cap-right-cluster">
+                    <div className="cap-action-well">
+                      <button
+                        type="button"
+                        className="cap-tbtn"
+                        onClick={toggleVideoPause}
+                        data-tip={videoPhase === 'paused' ? '继续录制' : '暂停录制'}
+                        aria-label={videoPhase === 'paused' ? '继续录制' : '暂停录制'}
+                      >
+                        {videoPhase === 'paused' ? (
+                          <Play className="size-[13.5px]" aria-hidden="true" />
+                        ) : (
+                          <Pause className="size-[13.5px]" aria-hidden="true" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        className="cap-tbtn is-danger"
+                        onClick={close}
+                        data-tip="取消录制 (Esc)"
+                        aria-label="取消录制"
+                      >
+                        <X className="size-[14.5px]" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="cap-cta-capsule is-recording"
+                      onClick={() => void finishVideoRecording()}
+                    >
+                      <Square className="size-[12px] fill-current" aria-hidden="true" />
+                      <span>结束录制</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* 录屏准备态下层属性条：清晰度（标准 480p / 高清 720p / 原图）+ 延迟开始 */}
+            {videoPhase === 'ready' && (
+              <div className="cap-bar-sub">
+                <div className="cap-sub-left">
+                  <span className="text-[11px] font-medium text-[var(--cap-ink-sec)]">清晰度</span>
+                  <div className="cap-tool-track" role="group" aria-label="录制清晰度">
+                    {(
+                      [
+                        { id: '480p', label: '标准 480p' },
+                        { id: '720p', label: '高清 720p' },
+                        { id: 'original', label: '原图' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`cap-sub-chip ${recordQuality === opt.id ? 'is-active' : ''}`}
+                        onClick={() => setRecordQuality(opt.id)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--cap-ink-sec)]">
+                    <Timer className="size-[12px]" aria-hidden="true" />
+                    <span>延迟</span>
+                  </span>
+                  <div className="cap-tool-track" role="group" aria-label="延迟开始录制">
+                    {([0, 3, 5] as const).map((sec) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        className={`cap-sub-chip ${recordDelaySec === sec ? 'is-active' : ''}`}
+                        onClick={() => setRecordDelaySec(sec)}
+                        title={sec === 0 ? '立即开始录制' : `延迟 ${sec} 秒后开始录制`}
+                      >
+                        {sec === 0 ? '立即' : `${sec}s`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       )}
 
       {/* 长截图控制胶囊：准备态与采集中（支持手动滚动 / 自动滚动一键切换，悬停自动接管鼠标） */}

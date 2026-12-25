@@ -49,6 +49,13 @@ export interface SubscriptionSource {
   traffic?: SubscriptionTraffic
   etag?: string
   lastError?: string
+  /**
+   * 节点域名重写：`原域名 目标主机`（空格分隔，可写多行）。
+   * 机场把节点域名解析到坏 IP 时，用它把连接改到可用入口 —— 这是订阅原文
+   * （Surge 的 [Host] 段 / Clash 的 hosts:）里带的信息，解析后合并进这里。
+   * 为空表示不改写，原样使用订阅里的节点地址。
+   */
+  hosts?: string
 }
 
 export type PolicyGroupType = 'selector' | 'urltest' | 'fallback'
@@ -348,6 +355,6 @@ export type SubscriptionInput = {
   format?: SubscriptionFormat
 }
 
-export type SubscriptionPatch = Partial<Pick<SubscriptionSource, 'name' | 'autoUpdateHours' | 'format' | 'url' | 'lastError'>>
+export type SubscriptionPatch = Partial<Pick<SubscriptionSource, 'name' | 'autoUpdateHours' | 'format' | 'url' | 'lastError' | 'hosts'>>
 
 export type RuleTestInput = { value: string; kind?: 'domain' | 'ip' | 'process' }
