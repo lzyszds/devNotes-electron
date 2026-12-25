@@ -164,7 +164,11 @@ export function buildProxyTrayItems(options: BuildProxyTrayOptions): MenuItemCon
 
   /* 1. 标题行：点击直接进代理工作台，省去底部重复的「打开代理工作台…」 */
   const headerParts: string[] = [
-    state.running ? `网络代理 · ${MODE_LABEL[state.routeMode]}` : '网络代理 · 已停止',
+    state.devDisabled
+      ? '网络代理 · 开发模式已禁用'
+      : state.running
+        ? `网络代理 · ${MODE_LABEL[state.routeMode]}`
+        : '网络代理 · 已停止',
   ]
   if (state.tunActive) headerParts.push('增强模式')
   else if (state.running && profile?.tun.enabled) headerParts.push('增强模式待生效')
@@ -187,7 +191,7 @@ export function buildProxyTrayItems(options: BuildProxyTrayOptions): MenuItemCon
   /* 2. 一键开关、TUN 增强模式与出站模式 */
   items.push({
     label: state.running ? '关闭代理' : '开启代理',
-    enabled: !state.busy && (state.running || state.coreReady),
+    enabled: !state.devDisabled && !state.busy && (state.running || state.coreReady),
     click: () => fire(state.running ? deps.stop() : deps.start()),
   })
 
@@ -195,7 +199,7 @@ export function buildProxyTrayItems(options: BuildProxyTrayOptions): MenuItemCon
     label: '增强模式',
     type: 'checkbox',
     checked: Boolean(state.tunActive || profile?.tun.enabled),
-    enabled: !state.busy,
+    enabled: !state.devDisabled && !state.busy,
     click: () => {
       const next = !(profile?.tun.enabled ?? state.tunActive)
       fire(deps.setTunEnabled(next))
@@ -206,6 +210,7 @@ export function buildProxyTrayItems(options: BuildProxyTrayOptions): MenuItemCon
     label: MODE_LABEL[mode],
     type: 'radio',
     checked: state.routeMode === mode,
+    enabled: !state.devDisabled,
     click: () => fire(deps.setRouteMode(mode)),
   })
   items.push({ label: '出站模式', submenu: [makeMode('rule'), makeMode('global'), makeMode('direct')] })

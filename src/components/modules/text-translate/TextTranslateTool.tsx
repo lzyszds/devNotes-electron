@@ -1022,7 +1022,7 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
       ocrTranslateWatchdogRef.current = window.setTimeout(() => {
         // 防抖 300ms + 挂载余量，2.5s 还没看到翻译启动就补一次
         dlog('[translate] 看门狗触发，补一次翻译；pending =', ocrTranslatePendingRef.current, 'seq =', seq)
-        if (ocrTranslatePendingRef.current !== seq) return
+        if (ocrTranslatePendingRef.current !== seq || !isCurrentOcrRun(seq)) return
         ocrTranslatePendingRef.current = 0
         void translateRef.current()
       }, 2500)

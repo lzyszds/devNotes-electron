@@ -1,4 +1,5 @@
 import { execFile, execFileSync } from 'child_process'
+import { app } from 'electron'
 import { promisify } from 'util'
 import type Store from 'electron-store'
 
@@ -392,6 +393,7 @@ export async function applySystemDns(store: Store): Promise<void> {
  */
 export async function recoverStaleSystemDns(store: Store): Promise<void> {
   if (process.platform !== 'darwin') return
+  if (!app.isPackaged) return
   if (!store.get(DNS_STORE_KEY)) return
   await restoreSystemDns(store)
 }
@@ -405,6 +407,7 @@ export async function recoverStaleSystemDns(store: Store): Promise<void> {
  */
 export function restoreSystemDnsSync(store: Store): void {
   if (process.platform !== 'darwin') return
+  if (!app.isPackaged) return
   let backup: MacDnsBackup | undefined
   try {
     backup = store.get(DNS_STORE_KEY) as MacDnsBackup | undefined

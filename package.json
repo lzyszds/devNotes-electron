@@ -213,6 +213,10 @@
         {
           "from": "native/build/Release/nonactivating.node",
           "to": "native/nonactivating.node"
+        },
+        {
+          "from": "native/mac-capture/build/devnotes-capture",
+          "to": "native/devnotes-capture"
         }
       ],
       "target": [

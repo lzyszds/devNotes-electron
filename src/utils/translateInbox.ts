@@ -79,6 +79,17 @@ export function takeTranslateRequest(): TranslateRequest | null {
   return request
 }
 
+/** 清空待处理的活；截图取消时清理残留的 OCR 请求，避免翻译页继续执行 */
+export function clearTranslateInbox(kind?: TranslateRequest['kind']): void {
+  if (!kind) {
+    pending.clear()
+    return
+  }
+  for (const [key, request] of pending) {
+    if (request.kind === kind) pending.delete(key)
+  }
+}
+
 /** 收件箱里还有几件（调试 / 自测用） */
 export function pendingCount(): number {
   return pending.size

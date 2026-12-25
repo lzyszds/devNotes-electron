@@ -1720,7 +1720,18 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
                     </div>
                   )}
 
-                  {/* 3. 内核与配置文件 */}
+                  {/* 3. 启动行为 */}
+                  <div className="flex flex-col gap-2 border-t border-line-soft pt-3.5">
+                    <span className="text-[11px] font-semibold text-ink-muted">启动行为</span>
+                    <SettingRow
+                      title="开机自动启动共享"
+                      hint="登录系统后自动开始共享（联动应用自启）"
+                      checked={Boolean(config?.autoStartOnBoot)}
+                      onChange={(v) => void patchConfig({ autoStartOnBoot: v })}
+                    />
+                  </div>
+
+                  {/* 4. 内核与配置文件 */}
                   <div className="flex flex-col gap-2 border-t border-line-soft pt-3.5">
                     <span className="text-[11px] font-semibold text-ink-muted">内核与配置文件</span>
                     <div className="rounded-[13px] border border-line-soft bg-wash/55 p-3">

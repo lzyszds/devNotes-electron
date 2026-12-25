@@ -53,6 +53,7 @@ export const SB_TUN_IN = 'tun-in'
 export const SB_DNS_DOMESTIC = 'dns-domestic'
 export const SB_DNS_FOREIGN = 'dns-foreign'
 export const SB_DNS_FAKEIP = 'dns-fakeip'
+export const SB_DNS_RESOLVER = 'dns-resolver'
 
 /** TUN 的地址：与 FakeIP 网段错开，避免本机路由和 FakeIP 池打架 */
 const TUN_ADDRESS_V4 = '172.19.0.1/30'
@@ -69,7 +70,7 @@ const TUN_ADDRESS_V6 = 'fdfe:dcba:9876::1/126'
  */
 const TUN_DNS_V4 = '172.19.0.2'
 const TUN_DNS_V6 = 'fdfe:dcba:9876::2'
-const DEFAULT_TEST_URL = 'https://www.gstatic.com/generate_204'
+const DEFAULT_TEST_URL = 'http://cp.cloudflare.com/generate_204'
 
 /** buildConfig 除了配置本身，还把「节点/组 → 出站 tag」查表交回去，规则测试器复用 */
 export interface BuiltConfig {
@@ -347,6 +348,8 @@ export function buildDnsConfig(
   const servers: Json[] = []
   const domestic = dnsServerFromUrl(dns.domestic, SB_DNS_DOMESTIC)
   if (domestic) servers.push(domestic)
+  // 专用于节点域名解析的直连 UDP DNS：避免解析中转域名时走 DoH TLS 握手拖慢测速与建连
+  servers.push({ tag: SB_DNS_RESOLVER, type: 'udp', server: '223.5.5.5' })
   const foreign = dnsServerFromUrl(dns.foreign, SB_DNS_FOREIGN, proxyDetour)
   if (foreign) servers.push(foreign)
   const rules: Json[] = []
@@ -492,6 +495,17 @@ function customFinal(rules: ProxyRule[]): ProxyRule | undefined {
   return rules.find((rule) => rule.enabled && rule.type === 'FINAL')
 }
 
+/*
+ * 节点出站的拨号调优：只对 TCP 系协议开 TCP Fast Open，省掉每条新连接的一个 RTT。
+ * 为什么限定协议：hysteria / tuic / wireguard 走 UDP，写了也没意义；
+ * 节点自己已经写了该字段就尊重用户的设置。客户端开 TFO 在服务端不支持时会自动回退为普通握手。
+ */
+const TFO_OUTBOUND_TYPES = new Set(['vmess', 'vless', 'trojan', 'shadowsocks', 'shadowsocksr', 'socks', 'http', 'ssh', 'anytls', 'naive'])
+function withDialTuning(outbound: Json): Json {
+  if (!TFO_OUTBOUND_TYPES.has(String(outbound.type)) || 'tcp_fast_open' in outbound) return outbound
+  return { ...outbound, tcp_fast_open: true }
+}
+
 /* ---------------- 主编译 ---------------- */
 
 export function buildFromContext(ctx: BuildContext): BuiltConfig {
@@ -512,7 +526,7 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
     // 组 tag 和节点 tag 撞名时节点让位，否则 sing-box 启动会报 duplicate tag
     if (groupTags.has(tag) || seenTags.has(tag)) continue
     seenTags.add(tag)
-    outbounds.push({ ...node.outbound, tag })
+    outbounds.push(withDialTuning({ ...node.outbound, tag }))
   }
 
   /* --- 出站：策略组（按 profile 顺序，允许组引用后面的组） --- */
@@ -551,9 +565,12 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
         tag: group.tag,
         outbounds: list,
         url: group.url || DEFAULT_TEST_URL,
-        interval: group.interval || '5m',
-        tolerance: group.tolerance ?? 50,
-        interrupt_exist_connections: true,
+        interval: group.interval || '15m',
+        // fallback 语义“按顺序用首个可用节点”：sing-box 没有原生 fallback，用超大容差的 urltest 近似——
+        // 未出现更优结果超过容差就不换，当前节点测速失败才会切到后面的成员
+        tolerance: group.type === 'fallback' ? 60000 : (group.tolerance ?? 150),
+        // 自动测速切节点绝不强杀正在传输的活跃连接，避免每几分钟断流
+        interrupt_exist_connections: false,
       })
     }
   }
@@ -641,15 +658,15 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
     const compiled = compileRule(rule, ruleSetTags, rejectGroups)
     if (compiled && !('final' in compiled)) routeRules.push(compiled)
   }
-  // 国内直连分两步：
-  // 1) geosite-cn 按域名直接命中，不触发 DNS 解析、零延迟；
-  // 2) 未命中的长尾域名在匹配 geoip-cn 之前显式 resolve 解析出 IP（sing-box 1.11+ 默认
-  //    不再为 IP 规则隐式解析域名），确保系统代理模式下国内小众网站也能准确走直连。
+  // 国内直连（对齐 Surge/Clash 的 no-resolve 最佳实践）：
+  // 1) geosite-cn 按域名直接命中，零 DNS 延迟；
+  // 2) geoip-cn 仅匹配纯 IP 连接，不再对未命中的境外域名强行本地 resolve（否则每个海外域名
+  //    都要先走国内 DoH -> 判非 CN -> 绕代理查境外 DoH -> 再建连，既翻倍延迟又放大断流）；
+  //    未命中规则的境外域名直接落到 final 交给远端节点做 Remote DNS 解析。
   if (ruleSetTags.has(BUILTIN_RULESET_CN)) {
     routeRules.push({ rule_set: [BUILTIN_RULESET_CN], outbound: SB_DIRECT })
   }
   if (ruleSetTags.has(BUILTIN_RULESET_GEOIP_CN)) {
-    routeRules.push({ action: 'resolve' })
     routeRules.push({ rule_set: [BUILTIN_RULESET_GEOIP_CN], outbound: SB_DIRECT })
   }
 
@@ -670,8 +687,8 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
       // 兜底目标若是 REJECT：1.14 没有 reject 出站，只能追加一条末位 reject 动作规则
       ...(finalIsReject ? {} : { final: finalTarget }),
       auto_detect_interface: true,
-      // 1.11.0 起 route.final 不再隐含 ndjson，节点域名解析必须显式指定解析器
-      default_domain_resolver: SB_DNS_DOMESTIC,
+      // 1.11.0 起节点域名解析必须显式指定解析器；走直连 UDP DNS 避开 DoH 握手开销
+      default_domain_resolver: SB_DNS_RESOLVER,
     },
     experimental: {
       clash_api: {

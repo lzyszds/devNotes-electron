@@ -97,6 +97,7 @@ export default function ProxyWorkbench() {
   const latency = useProxyStore((s) => s.latency);
   const testingAll = useProxyStore((s) => s.testingAll);
   const testingScope = useProxyStore((s) => s.testingScope);
+  const testingProgress = useProxyStore((s) => s.testingProgress);
   const lastBatchSummary = useProxyStore((s) => s.lastBatchSummary);
   const refresh = useProxyStore((s) => s.refresh);
   const refreshConfig = useProxyStore((s) => s.refreshConfig);
@@ -196,8 +197,9 @@ export default function ProxyWorkbench() {
     ? selectedNode.regionCode || regionFromFlag(selectedNode.name)
     : "";
 
+  const devDisabled = Boolean(runtime.devDisabled);
   const togglePower = async () => {
-    if (switching || runtime.busy) return;
+    if (devDisabled || switching || runtime.busy) return;
     setSwitching(true);
     try {
       const api = getProxyWorkbench();
@@ -285,7 +287,9 @@ export default function ProxyWorkbench() {
     else showToast(bridgeToast.message);
   }, [bridgeToast, showToast, showErrorToast]);
 
-  const statusLabel = runtime.busy
+  const statusLabel = devDisabled
+    ? "开发模式已禁用"
+    : runtime.busy
     ? runtime.busyText || "处理中…"
     : switching
     ? "切换中…"
@@ -548,8 +552,8 @@ export default function ProxyWorkbench() {
                   : "var(--cf-faint)"
               }
               busy={switching || runtime.busy || proxyOn}
-              disabled={switching || runtime.busy}
-              title={proxyOn ? "点击停止代理" : "点击启动代理"}
+              disabled={devDisabled || switching || runtime.busy}
+              title={devDisabled ? "开发模式已禁用代理，避免影响生产实例" : proxyOn ? "点击停止代理" : "点击启动代理"}
               onClick={() => void togglePower()}
             />
             <button
@@ -613,7 +617,13 @@ export default function ProxyWorkbench() {
                 className="shrink-0 gap-1.5"
               >
                 <Zap size={13} className="text-cobalt" />
-                <span>{testingScope === "group" ? "停止分组测速" : "停止测速"}</span>
+                <span>
+                  {testingProgress
+                    ? `停止 ${testingProgress.done}/${testingProgress.total}`
+                    : testingScope === "group"
+                    ? "停止分组测速"
+                    : "停止测速"}
+                </span>
               </Button>
             ) : (
               <MorphButton

@@ -227,6 +227,30 @@ export default function GeneralPanel({
    */
   const [trayStatus, setTrayStatus] = useState<TrayStatusConfig | null>(null);
 
+  /* ---------------- 截图样式 ---------------- */
+  const [captureStyle, setCaptureStyle] = useState<{ cornerRadius: number; shadow: boolean } | null>(null);
+  useEffect(() => {
+    try {
+      void platform.native
+        .screenshotSettingsGet()
+        .then((next) => setCaptureStyle(next))
+        .catch(() => setCaptureStyle(null));
+    } catch {
+      setCaptureStyle(null);
+    }
+  }, []);
+  const updateCaptureStyle = async (patch: { cornerRadius?: number; shadow?: boolean }) => {
+    if (!captureStyle) return;
+    const optimistic = { ...captureStyle, ...patch };
+    setCaptureStyle(optimistic);
+    try {
+      const next = await platform.native.screenshotSettingsSet(patch);
+      if (next) setCaptureStyle(next);
+    } catch {
+      setCaptureStyle(optimistic);
+    }
+  };
+
   /* ---------------- 开机自启（Login Item） ---------------- */
   type AutoLaunchState = {
     supported: boolean;
@@ -772,7 +796,60 @@ export default function GeneralPanel({
         </div>
       </div>
 
-      {/* ================= 5. 系统托盘（仅桌面端，12 列展开） ================= */}
+      {/* ================= 5. 截图样式（仅桌面端，12 列展开） ================= */}
+      {captureStyle && (
+        <div className="lg:col-span-12 p-4 rounded-2xl sb-well flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-[10.5px] font-mono font-bold text-ink-muted tracking-wider">
+                截图工具
+              </div>
+              <div className="text-[12.5px] font-bold text-ink mt-0.5">
+                原生截图的默认输出样式
+              </div>
+            </div>
+            <span className="text-[11px] font-mono text-ink-muted">macOS / Windows</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="p-3 rounded-xl bg-sheet/80 border border-line-soft flex flex-col gap-2">
+              <div>
+                <div className="text-[12.5px] font-semibold text-ink">圆角</div>
+                <div className="text-[11px] text-ink-muted mt-0.5">
+                  截图输出时可裁剪的圆角半径（0 为直角）
+                </div>
+              </div>
+              <Select
+                value={String(captureStyle.cornerRadius)}
+                options={[
+                  { value: "0", label: "直角" },
+                  { value: "4", label: "4 px" },
+                  { value: "8", label: "8 px" },
+                  { value: "12", label: "12 px" },
+                  { value: "16", label: "16 px" },
+                  { value: "24", label: "24 px" },
+                ]}
+                onChange={(value) => void updateCaptureStyle({ cornerRadius: Number(value) })}
+                className={`w-full ${SETTING_SELECT_CLS}`}
+              />
+            </div>
+            <div className="p-3 rounded-xl bg-sheet/80 border border-line-soft flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[12.5px] font-semibold text-ink">输出阴影</div>
+                <div className="text-[11px] text-ink-muted mt-0.5">
+                  在圆角截图外增加轻量投影，方便直接贴到文档
+                </div>
+              </div>
+              <Switch
+                ariaLabel="输出阴影"
+                checked={captureStyle.shadow}
+                onChange={(checked) => void updateCaptureStyle({ shadow: checked })}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= 6. 系统托盘（仅桌面端，12 列展开） ================= */}
       {trayStatus && (
         <div className="lg:col-span-12 p-4 rounded-2xl sb-well flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">

@@ -63,6 +63,13 @@ export const SHORTCUT_BINDINGS: ShortcutBinding[] = [
     scope: 'global',
   },
   {
+    id: 'open-screenshot',
+    label: '截图到剪贴板',
+    description: '框选屏幕任意区域，截图后直接写入剪贴板',
+    defaultAccelerator: 'Alt+Shift+X',
+    scope: 'global',
+  },
+  {
     id: 'open-scratchpad',
     label: '打开草稿纸',
     description: '呼出常驻置顶的草稿纸小窗，在别的应用里也能随手记一笔',

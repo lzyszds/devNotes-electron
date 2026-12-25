@@ -114,6 +114,7 @@ export function defaultDeskflowConfig(): DeskflowConfig {
     invertXScroll: false,
     languageSync: true,
     customBinaryPath: '',
+    autoStartOnBoot: false,
   }
 }
 

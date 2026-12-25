@@ -213,6 +213,8 @@ export interface ProxyRuntimeState {
   localPort: number
   /** 登录时自动开启代理（持久化开关） */
   autoStart: boolean
+  /** 开发实例禁用代理，避免影响生产实例接管系统代理 */
+  devDisabled?: boolean
   /** 当前活动节点 id（节点选择组的选中项） */
   activeNodeId?: string
   /** 最近一次错误（单行摘要） */

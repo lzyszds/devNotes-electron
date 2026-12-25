@@ -1,0 +1,35 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "oc-proxy-worker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-24",
+  "workers_dev": true,
+  "routes": [
+    {
+      "pattern": "proxyAgent.lzyszds.cn",
+      "custom_domain": true,
+      "zone_name": "lzyszds.cn"
+    }
+  ],
+  "vars": {
+    "UPSTREAM_BASE_URL": "https://qlink.wallet8.top/v1"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "oc-proxy-usage",
+      "database_id": "f21cbc59-8c48-4faf-a8df-a665a6bdd481",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "rules": [
+    {
+      "type": "Text",
+      "globs": ["**/*.html"],
+      "fallthrough": true
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}

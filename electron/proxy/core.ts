@@ -563,23 +563,21 @@ async function systemProxyOwnedByOther(store: Store, current: SystemProxyConfig)
   const port = desiredSystemProxyPort(store)
   if (!current.enabled || current.host !== '127.0.0.1' || current.port === port) return false
   try {
-    const other = new Store({
-      name: 'config',
-      cwd: app.getPath('appData'),
-      projectName: OTHER_INSTANCE_STORE,
-    })
+    const otherConfigPath = path.join(app.getPath('appData'), OTHER_INSTANCE_STORE, 'config.json')
+    if (!existsSync(otherConfigPath)) return false
+    const other = JSON.parse(readFileSync(otherConfigPath, 'utf8')) as Record<string, unknown>
     /*
      * 只认「另一个实例确实在接管」的证据：接管模式标记存在，且端口对得上。
      * 单看 proxy-client-local-port 不够 —— 它是旧版的遗留键，迁移后仍原样留在
      * config.json 里（旧版端口，例如 20171），端口一旦与之相同就会被误判成「别人接管」，
      * 本实例于是拒绝纠正系统代理，Wi-Fi 上的代理永远停在那个死端口。
      */
-    const otherPort = Number(other.get('proxy-client-local-port'))
+    const otherPort = Number(other['proxy-client-local-port'])
     const foreign =
-      other.get('proxy-system-proxy:mitm-system') === true && otherPort === current.port
+      other['proxy-system-proxy:mitm-system'] === true && otherPort === current.port
     return foreign
   } catch {
-    return true
+    return false
   }
 }
 
@@ -599,6 +597,8 @@ function tunEnabledInProfile(store: Store): boolean {
  */
 async function syncSystemDns(store: Store, tunOn: boolean): Promise<void> {
   if (process.platform !== 'darwin') return
+  // 开发实例不碰系统 DNS：正式版可能正接管着它
+  if (isDevProxyDisabled()) return
   try {
     if (tunOn) await applySystemDns(store)
     else await restoreSystemDns(store)
@@ -652,6 +652,8 @@ export async function refreshSystemProxyOwnership(): Promise<boolean> {
 async function restoreSystemProxy(): Promise<void> {
   const store = activeStore
   if (!store) return
+  // 开发实例从不接管系统代理，退出时也不该去还原：默认端口与正式版相同，会误关正式版的代理
+  if (isDevProxyDisabled()) return
   // DNS 先还原：它和系统代理是独立的两套开关，这里一并收回
   await syncSystemDns(store, false)
   if (activeStoreHeldByOther) return
@@ -792,7 +794,9 @@ async function spawnCore(store: Store, binary: string, written?: { configPath: s
       lastError = `sing-box 意外退出（${code ?? signal ?? '未知'}）`
       pushLog('error', lastError)
       // 铁律 2：核心一旦意外退出，立刻摘掉系统代理，绝不让用户断网
-      restoreSystemProxy().catch(() => undefined)
+      restoreSystemProxy()
+        .catch(() => undefined)
+        .finally(() => scheduleCrashRestart(store))
     } else if (code !== 0 && !wasReload) {
       pushLog('warn', `sing-box 已退出（${code ?? signal ?? '未知'}）`)
     }
@@ -809,6 +813,36 @@ async function spawnCore(store: Store, binary: string, written?: { configPath: s
     pushLog('warn', `分流模式切回「${mode}」失败，当前按规则分流`)
   }
   return child
+}
+
+/*
+ * 内核意外退出后的自动拉起。
+ *
+ * 为什么要有：之前崩了只摘系统代理，代理从此一直是关的，用户感知就是「代理又挂了」。
+ * 摘系统代理仍然在前（保证不断网），拉起成功后 startProxy 会再把它挂回去。
+ * 为什么要限流：配置本身有问题时会崩一次重启一次，所以 60 秒内最多重试 3 次，
+ * 间隔指数退避（1s / 2s / 4s），超过就放弃并把原因留在日志里，由用户处理。
+ */
+const crashRestartTimes: number[] = []
+function scheduleCrashRestart(store: Store): void {
+  if (stopping || reloading || coreProcess || isDevProxyDisabled()) return
+  const now = Date.now()
+  while (crashRestartTimes.length && now - crashRestartTimes[0] > 60_000) crashRestartTimes.shift()
+  if (crashRestartTimes.length >= 3) {
+    pushLog('error', '内核 60 秒内连续崩溃 3 次，已停止自动重启')
+    return
+  }
+  const delay = 1000 * 2 ** crashRestartTimes.length
+  crashRestartTimes.push(now)
+  pushLog('warn', `内核意外退出，${delay / 1000} 秒后自动重启`)
+  setTimeout(() => {
+    // 等待期间用户手动停了 / 已经被别的路径拉起，就不再插手
+    if (stopping || reloading || coreProcess) return
+    startProxy(store).catch((error) => {
+      pushLog('error', `自动重启失败：${error instanceof Error ? error.message : String(error)}`)
+      scheduleCrashRestart(store)
+    })
+  }, delay)
 }
 
 /** 重载校验失败：把磁盘上的配置盖回上次跑通的版本，避免以后重启捡到坏配置 */
@@ -839,8 +873,13 @@ async function withBusy<T>(text: string, task: () => Promise<T>): Promise<T> {
  * 2. 写新配置并 `check`，失败直接抛错，running 状态不变；
  * 3. （若已在运行）停旧进程 → 起新进程；系统代理只在端口变化时才重挂。
  */
+export function isDevProxyDisabled(): boolean {
+  return !app.isPackaged && Boolean(process.env.VITE_DEV_SERVER_URL)
+}
+
 export async function startProxy(store: Store): Promise<ProxyRuntimeState> {
   activeStore = store
+  if (isDevProxyDisabled()) return getRuntimeState(store)
   if (isRunning()) return getRuntimeState(store)
   return withBusy('启动中', async () => {
     lastError = ''
@@ -897,6 +936,7 @@ export async function startProxy(store: Store): Promise<ProxyRuntimeState> {
  */
 export async function reloadCore(store: Store): Promise<ProxyRuntimeState> {
   activeStore = store
+  if (isDevProxyDisabled()) return getRuntimeState(store)
   if (!isRunning()) return startProxy(store)
   // 系统代理归别的实例时只换内核进程，不去别人的端口上折腾
   const systemProxyHeldByOther = activeStoreHeldByOther
@@ -947,6 +987,7 @@ export async function reloadCore(store: Store): Promise<ProxyRuntimeState> {
 
 export async function stopProxy(store: Store): Promise<ProxyRuntimeState> {
   activeStore = store
+  if (isDevProxyDisabled()) return getRuntimeState(store)
   return withBusy('停止中', async () => {
     stopping = true
     reloading = false
@@ -996,6 +1037,7 @@ export function forceKillCore(): void {
  */
 export async function updateRouteMode(store: Store, mode: ProxyRouteMode): Promise<ProxyRuntimeState> {
   activeStore = store
+  if (isDevProxyDisabled()) return getRuntimeState(store)
   if (mode !== 'rule' && mode !== 'global' && mode !== 'direct') throw new Error('分流模式只能是规则、全局或直连')
   const previous = getRouteMode(store)
   persistRouteMode(store, mode)
@@ -1019,6 +1061,7 @@ export async function updateLocalPort(store: Store, port: number): Promise<Proxy
 
 export async function restartProxy(store: Store): Promise<ProxyRuntimeState> {
   activeStore = store
+  if (isDevProxyDisabled()) return getRuntimeState(store)
   if (isRunning()) return reloadCore(store)
   return startProxy(store)
 }
@@ -1073,6 +1116,7 @@ export async function getRuntimeState(store: Store): Promise<ProxyRuntimeState> 
   const profile = activeProfile(store)
   const activeNodeId = activeNodeIdOf(store, proxies)
   return {
+    devDisabled: isDevProxyDisabled(),
     running,
     coreReady: isCoreReady(),
     coreVersion: CORE_VERSION,
@@ -1099,6 +1143,7 @@ export function getRuntimeStateSync(store: Store): ProxyRuntimeState {
   const stored = getActiveNodeTag(store)
   const storedNode = nodes.find((item) => item.id === stored || nodeTag(item) === stored)
   return {
+    devDisabled: isDevProxyDisabled(),
     running,
     coreReady: isCoreReady(),
     coreVersion: CORE_VERSION,

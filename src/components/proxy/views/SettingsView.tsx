@@ -23,8 +23,8 @@ const TEST_URL_PRESETS = [
 
 const DEFAULT_SPEED_TEST: SpeedTestConfig = {
   url: 'http://cp.cloudflare.com/generate_204',
-  timeoutMs: 3000,
-  warmRtt: true,
+  timeoutMs: 2500,
+  warmRtt: false,
 }
 
 const LEVELS: Array<{ value: CoreLogEntry['level'] | 'all'; label: string }> = [
@@ -194,6 +194,7 @@ export default function SettingsView() {
         <div className="p-4">
           <Switch
             checked={runtime.autoStart}
+            disabled={Boolean(runtime.devDisabled)}
             onChange={(enabled) => void toggleAutoStart(enabled)}
             label="登录时自动开启代理"
             description="开启后，devNotes 随系统启动时会自动拉起内核并接管系统代理；不依赖于上次退出时代理是否开着"
@@ -234,7 +235,7 @@ export default function SettingsView() {
                 label="单次超时（ms）"
                 value={String(speedTest.timeoutMs)}
                 onCommit={(raw) => {
-                  const n = Math.min(10000, Math.max(1000, Math.round(Number(raw) || 3000)))
+                  const n = Math.min(10000, Math.max(1000, Math.round(Number(raw) || 2500)))
                   void saveSpeedTest({ timeoutMs: n })
                 }}
               />
@@ -243,7 +244,7 @@ export default function SettingsView() {
                   checked={speedTest.warmRtt}
                   onChange={(warmRtt) => void saveSpeedTest({ warmRtt })}
                   label="双次热测（去冷启动）"
-                  description="连测两次取较小值，降低首次 DNS/建连抖动"
+                  description="开启后每个节点连测两次取小值，耗时约翻倍；默认关闭以快速出结果"
                 />
               </div>
             </div>
@@ -277,7 +278,7 @@ export default function SettingsView() {
             <Switch
               checked={runtime.tunActive}
               onChange={(on) => void run(() => getProxyWorkbench().setTunEnabled(on), on ? 'TUN 已开启' : 'TUN 已关闭')}
-              disabled={runtime.busy}
+              disabled={Boolean(runtime.devDisabled) || runtime.busy}
               label="启用 TUN"
               description="首次开启需要系统授权；接管终端、UDP 与不支持系统代理的应用"
             />

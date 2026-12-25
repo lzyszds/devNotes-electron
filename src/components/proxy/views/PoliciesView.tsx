@@ -124,6 +124,7 @@ export default function PoliciesView({ latency }: { latency: Record<string, Node
   const testAllLatency = useProxyStore((s) => s.testAllLatency)
   const cancelLatencyTest = useProxyStore((s) => s.cancelLatencyTest)
   const testingAll = useProxyStore((s) => s.testingAll)
+  const testingProgress = useProxyStore((s) => s.testingProgress)
   const { showToast, showErrorToast } = useToast()
   const reduceMotion = useReducedMotion()
 
@@ -231,7 +232,7 @@ export default function PoliciesView({ latency }: { latency: Record<string, Node
       return {
         tag: globalAuto.tag,
         title: '自动测速（全部节点）',
-        subtitle: '每 5 分钟自动选延迟最低节点',
+        subtitle: '每 15 分钟自动选延迟最低节点，不断开已有连接',
         code: '',
       }
     }
@@ -249,7 +250,7 @@ export default function PoliciesView({ latency }: { latency: Record<string, Node
   const groupNodes = useMemo(() => {
     if (!activeGroup) return []
     const q = query.trim().toLowerCase()
-    const list = activeGroup.members
+    const list = [...new Set(activeGroup.members)]
       .filter((tag) => !isBuiltinTag(tag) && nodeById.has(tag))
       .map((tag) => ({ tag, node: nodeById.get(tag)! }))
       .filter(({ node }) => {
@@ -265,7 +266,7 @@ export default function PoliciesView({ latency }: { latency: Record<string, Node
   }, [activeGroup, nodeById, query, effectiveRegion, sortByLatency, latency])
 
   const totalGroupNodeCount = useMemo(
-    () => (activeGroup ? activeGroup.members.filter((tag) => !isBuiltinTag(tag) && nodeById.has(tag)).length : 0),
+    () => (activeGroup ? new Set(activeGroup.members.filter((tag) => !isBuiltinTag(tag) && nodeById.has(tag))).size : 0),
     [activeGroup, nodeById],
   )
 
@@ -559,7 +560,11 @@ export default function PoliciesView({ latency }: { latency: Record<string, Node
               )}
             >
               {testingAll ? <Square size={10} className="fill-current" /> : <Zap size={12} />}
-              {testingAll ? '停止测速' : '测当前'}
+              {testingAll
+                ? testingProgress
+                  ? `停止 ${testingProgress.done}/${testingProgress.total}`
+                  : '停止测速'
+                : '测当前'}
             </button>
             <button
               type="button"

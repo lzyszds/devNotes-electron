@@ -43,6 +43,13 @@ export { forceKillCore } from './core'
 /** 推送通道名：preload 的 onProxyEvent 就挂在这条事件上 */
 const PUSH_CHANNEL = 'proxy:push'
 
+/** 开发实例不再碰系统代理/内核，避免把常驻的生产实例代理顶掉。 */
+function assertProxyAllowedInDev(): void {
+  if (core.isDevProxyDisabled()) {
+    throw new Error('开发模式已禁用代理功能，避免影响生产实例的系统代理')
+  }
+}
+
 /** MITM 前置端口：系统代理指向它，再原样转发到 sing-box mixed 入站 */
 function mitmPort(store: Store): number {
   return storeApi.getLocalPort(store) + 1
@@ -53,7 +60,7 @@ function mitmPort(store: Store): number {
  * 不依赖 sing-box / Clash API，直接测量到节点 server:port 的 TCP 建连耗时，
  * 让用户在启动代理前就能筛选低延迟节点。
  */
-function tcpPingNode(node: ProxyNode, timeoutMs = 3500): Promise<LatencyResult> {
+function tcpPingNode(node: ProxyNode, timeoutMs = 2000): Promise<LatencyResult> {
   if (!node.server || !node.port) return Promise.resolve({ ok: false, ms: -1, error: '节点地址无效', kind: 'tcp' })
   return new Promise((resolve) => {
     const start = Date.now()
@@ -77,12 +84,14 @@ async function tcpPingAllNodes(
   nodes: ProxyNode[],
   options?: {
     concurrency?: number
+    timeoutMs?: number
     signal?: AbortSignal
     onResult?: (tag: string, result: LatencyResult) => void
   },
 ): Promise<Record<string, LatencyResult>> {
   const results: Record<string, LatencyResult> = {}
-  const concurrency = options?.concurrency ?? 12
+  const concurrency = options?.concurrency ?? 32
+  const timeoutMs = options?.timeoutMs ?? 2000
   const signal = options?.signal
   const queue = [...nodes]
   const worker = async () => {
@@ -90,7 +99,7 @@ async function tcpPingAllNodes(
       const node = queue.shift()
       if (!node) return
       const tag = `node-${node.id}`
-      const entry = await tcpPingNode(node)
+      const entry = await tcpPingNode(node, timeoutMs)
       if (signal?.aborted) return
       results[tag] = entry
       options?.onResult?.(tag, entry)
@@ -323,70 +332,51 @@ const RULESET_V2_MIGRATED_KEY = 'proxy-ruleset-v2-migrated'
 const LEGACY_REGION_GROUP_IDS = new Set(['grp-hk', 'grp-jp', 'grp-sg', 'grp-tw', 'grp-us'])
 
 /**
- * 同步策略组成员与隐式地区自动组：
- * - 顶栏保持 7 个核心组，不额外塞地区卡片；
- * - 底层按节点实际地区动态维护 `grp-region-{CODE}`（urltest），供主组与业务组引用；
- * - 前端切换任意地区分类时，网格首位即可呈现「当前分类 · 自动测速」。
+ * 同步策略组成员：
+ * - 顶栏保持 7 个核心组；
+ * - 不再为每个地区生成隐式 `grp-region-{CODE}` urltest 组：订阅节点多时，十来个 urltest 组
+ *   在核心启动瞬间会同时对同一批节点重复发起数百次 TLS 测速，触发机场限流和本地 NAT 打满；
+ * - 保留唯一一个全局「自动测速」组（轻量 HTTP 204、15m 间隔、不强杀已有连接）。
  */
 function syncGroupMembers(store: Store): void {
   const profile = storeApi.activeProfile(store)
   if (!profile) return
   const nodes = storeApi.filterNodesForProfile(storeApi.listNodes(store), profile)
   const allTags = nodeTagsOf(nodes)
-  const regionNodes = new Map<string, string[]>()
-  for (const node of nodes) {
-    const code = nodeRegionOf(node)
-    if (!code) continue
-    const list = regionNodes.get(code) ?? []
-    list.push(storeApi.nodeTag(node))
-    regionNodes.set(code, list)
-  }
 
   const firstMigration = !store.get(SURGE_LAYOUT_MIGRATED_KEY)
-  // 剔除旧版显式地区组与不再有节点的地区自动组，保留其他自定义组
+  // 剔除旧版显式地区组与历史遗留的隐式地区自动组，保留其他自定义组
   const baseGroups = profile.policyGroups.filter(
     (g) => !LEGACY_REGION_GROUP_IDS.has(g.id) && !g.id.startsWith(storeApi.REGION_AUTO_ID_PREFIX),
   )
 
-  const regionAutoGroups: typeof baseGroups = []
-  const regionAutoTags: string[] = []
-  for (const [code, members] of regionNodes.entries()) {
-    if (members.length === 0) continue
-    const tag = storeApi.regionAutoTag(code)
-    regionAutoTags.push(tag)
-    regionAutoGroups.push({
-      id: `${storeApi.REGION_AUTO_ID_PREFIX}${code}`,
-      tag,
-      icon: '⚡',
-      type: 'urltest',
-      members,
-      url: 'https://www.gstatic.com/generate_204',
-      interval: '5m',
-      tolerance: 50,
-    })
-  }
-
   const updatedBase = baseGroups.map((group) => {
     if (group.id === 'grp-main' || group.tag === storeApi.GROUP.main) {
-      const members = [storeApi.GROUP.auto, ...regionAutoTags, ...allTags]
-      const selected = group.selected && members.includes(group.selected) ? group.selected : storeApi.GROUP.auto
+      const members = [storeApi.GROUP.auto, ...allTags]
+      const selected = group.selected && members.includes(group.selected) ? group.selected : (allTags[0] ?? storeApi.GROUP.auto)
       return { ...group, members, selected }
     }
     if (group.id === 'grp-auto' || group.tag === storeApi.GROUP.auto) {
-      return { ...group, members: allTags }
+      return {
+        ...group,
+        members: allTags,
+        url: 'http://cp.cloudflare.com/generate_204',
+        interval: '15m',
+        tolerance: 150,
+      }
     }
     if (group.id === 'grp-ai' || group.tag === storeApi.GROUP.ai) {
-      const members = [storeApi.GROUP.main, storeApi.GROUP.auto, ...regionAutoTags, ...allTags, storeApi.OUTBOUND_DIRECT]
+      const members = [storeApi.GROUP.main, storeApi.GROUP.auto, ...allTags, storeApi.OUTBOUND_DIRECT]
       const selected = group.selected && members.includes(group.selected) ? group.selected : storeApi.GROUP.main
       return { ...group, members, selected }
     }
     if (group.id === 'grp-stream' || group.tag === storeApi.GROUP.stream) {
-      const members = [storeApi.GROUP.main, storeApi.GROUP.auto, ...regionAutoTags, ...allTags, storeApi.OUTBOUND_DIRECT]
+      const members = [storeApi.GROUP.main, storeApi.GROUP.auto, ...allTags, storeApi.OUTBOUND_DIRECT]
       const selected = group.selected && members.includes(group.selected) ? group.selected : storeApi.GROUP.main
       return { ...group, members, selected }
     }
     if (group.id === 'grp-apple' || group.tag === storeApi.GROUP.apple) {
-      const members = [storeApi.OUTBOUND_DIRECT, storeApi.GROUP.main, storeApi.GROUP.auto, ...regionAutoTags, ...allTags]
+      const members = [storeApi.OUTBOUND_DIRECT, storeApi.GROUP.main, storeApi.GROUP.auto, ...allTags]
       const selected = group.selected && members.includes(group.selected) ? group.selected : storeApi.OUTBOUND_DIRECT
       return { ...group, members, selected }
     }
@@ -404,7 +394,7 @@ function syncGroupMembers(store: Store): void {
   })
 
   const patch: Partial<storeApi.ProxyProfileRecord> = {
-    policyGroups: [...updatedBase, ...regionAutoGroups],
+    policyGroups: updatedBase,
   }
   if (firstMigration) {
     if (profile.customRules.length === 0) {
@@ -530,21 +520,31 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
   })
   ipcMain.handle('proxy:get-config', () => storeApi.summary(store))
   ipcMain.handle('proxy:start', wrap(async () => {
+    assertProxyAllowedInDev()
     await startMitmWithProfileIfEnabled(store)
     return core.startProxy(store)
   }))
   ipcMain.handle('proxy:stop', wrap(async () => {
+    if (core.isDevProxyDisabled()) return core.getRuntimeState(store)
     if (mitm.isRunning()) await stopMitmAndRestore(store)
     return core.stopProxy(store)
   }))
-  ipcMain.handle('proxy:restart', wrap(() => core.restartProxy(store)))
-  ipcMain.handle('proxy:set-route-mode', wrap((mode: ProxyRouteMode) => core.updateRouteMode(store, mode)))
+  ipcMain.handle('proxy:restart', wrap(() => {
+    assertProxyAllowedInDev()
+    return core.restartProxy(store)
+  }))
+  ipcMain.handle('proxy:set-route-mode', wrap((mode: ProxyRouteMode) => {
+    assertProxyAllowedInDev()
+    return core.updateRouteMode(store, mode)
+  }))
   ipcMain.handle('proxy:set-local-port', wrap((port: number) => core.updateLocalPort(store, Number(port))))
   ipcMain.handle('proxy:set-auto-start', wrap((enabled: boolean) => {
+    assertProxyAllowedInDev()
     storeApi.persistAutoStart(store, Boolean(enabled))
     return core.getRuntimeState(store)
   }))
   ipcMain.handle('proxy:set-tun-enabled', wrap(async (enabled: boolean) => {
+    assertProxyAllowedInDev()
     // TUN 需要 setuid 的二进制路径；先确保核心就绪再提权
     const binary = await core.ensureCore()
     await tun.setTunEnabled(Boolean(enabled), binary)
@@ -684,7 +684,7 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
     const st = storeApi.activeProfile(store)?.speedTest
     const url = st?.url?.trim() || clashApi.DEFAULT_TEST_URL
     const timeoutMs = Math.min(10000, Math.max(1000, Number(st?.timeoutMs) || clashApi.DEFAULT_TEST_TIMEOUT_MS))
-    const warmRtt = st?.warmRtt !== false
+    const warmRtt = st?.warmRtt === true
     if (core.isProxyRunning()) {
       return clashApi.testDelay(tag, url, timeoutMs, { warmRtt })
     }
@@ -699,7 +699,8 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
     const st = profile?.speedTest
     const url = st?.url?.trim() || clashApi.DEFAULT_TEST_URL
     const timeoutMs = Math.min(10000, Math.max(1000, Number(st?.timeoutMs) || clashApi.DEFAULT_TEST_TIMEOUT_MS))
-    const warmRtt = st?.warmRtt !== false
+    // 批量测速默认单次高并发探测，仅当用户在设置里显式开启 warmRtt 时才二次预热
+    const warmRtt = st?.warmRtt === true
     const allNodes = storeApi.filterNodesForProfile(storeApi.listNodes(store), profile)
     const allowedSet = Array.isArray(targets) && targets.length > 0
       ? new Set(targets.map((item) => (item.startsWith('node-') ? item : `node-${item}`)))
@@ -729,7 +730,7 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
           onResult,
         })
       }
-      return await tcpPingAllNodes(nodes, { signal: controller.signal, onResult })
+      return await tcpPingAllNodes(nodes, { timeoutMs, signal: controller.signal, onResult })
     } finally {
       if (activeLatencyTest?.runId === id) activeLatencyTest = null
     }
@@ -983,13 +984,20 @@ export function copyTerminalCommand(port: number): string {
 
 /** 托盘动作：全部转成 IPC 里那套编排函数，不重复实现 */
 export const proxyActions = {
-  start: (store: Store) => core.startProxy(store),
+  start: (store: Store) => {
+    assertProxyAllowedInDev()
+    return core.startProxy(store)
+  },
   stop: async (store: Store) => {
     if (mitm.isRunning()) await stopMitmAndRestore(store)
     return core.stopProxy(store)
   },
-  setRouteMode: (store: Store, mode: ProxyRouteMode) => core.updateRouteMode(store, mode),
+  setRouteMode: (store: Store, mode: ProxyRouteMode) => {
+    assertProxyAllowedInDev()
+    return core.updateRouteMode(store, mode)
+  },
   setTunEnabled: async (store: Store, enabled: boolean) => {
+    assertProxyAllowedInDev()
     const binary = await core.ensureCore()
     const tun = createTunManager(store)
     tun.registerTunCoreHooks({
@@ -1001,6 +1009,7 @@ export const proxyActions = {
     return core.getRuntimeState(store)
   },
   setMitmEnabled: async (store: Store, enabled: boolean): Promise<MitmStatus> => {
+    assertProxyAllowedInDev()
     if (enabled) await startMitmWithProfile(store)
     else await stopMitmAndRestore(store)
     return mitmStatus(store)
@@ -1049,7 +1058,7 @@ export function initializeProxySystem(): void {
  * core 自己会在退出时还原系统代理，不会把系统代理留在死端口。
  */
 export function autoStartProxyIfEnabled(store: Store): void {
-  if (!storeApi.getAutoStart(store) || core.isProxyRunning()) return
+  if (core.isDevProxyDisabled() || !storeApi.getAutoStart(store) || core.isProxyRunning()) return
   void (async () => {
     try {
       // 与 proxy:start / 托盘启动保持一致：MITM 挂好、直连模式切回规则后再拉核心

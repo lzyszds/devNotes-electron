@@ -9,6 +9,7 @@ import {
   Settings,
   Cloud,
   Boxes,
+  Camera,
   ClipboardList,
   FileText,
   FileCode2,
@@ -1172,8 +1173,20 @@ export default function DashboardLayout({
       },
     };
 
-    // 空搜索铺大路由 + 剪贴板面板；笔记/片段全量铺开反而是噪音
-    if (!q) return [clipboardItem, ...moduleItems];
+    const captureItem: CmdItem = {
+      key: "start-screenshot",
+      icon: Camera,
+      name: "截图到剪贴板",
+      description: "框选屏幕任意区域，截图后直接写入剪贴板",
+      kind: "小窗",
+      run: () => {
+        setIsCmdOpen(false);
+        void platform.native.startScreenshot?.();
+      },
+    };
+
+    // 空搜索铺大路由 + 截图/剪贴板入口；笔记/片段全量铺开反而是噪音
+    if (!q) return [captureItem, clipboardItem, ...moduleItems];
 
     const noteItems: CmdItem[] = notes
       .filter((n) => !n.deletedAt)
@@ -1276,6 +1289,9 @@ export default function DashboardLayout({
       // 剪贴板面板走关键字匹配（搜「剪贴板」或「clipboard」能直达）
       ...("剪贴板历史".toLowerCase().includes(q) || "clipboard".includes(q)
         ? [clipboardItem]
+        : []),
+      ...(q && "截图 screenshot capture".toLowerCase().includes(q)
+        ? [captureItem]
         : []),
       ...noteItems,
       ...snippetItems,
@@ -1806,6 +1822,17 @@ export default function DashboardLayout({
 
           {/* 右侧：集成全局搜索框 (⌘K) 与快捷操作 */}
           <div className="no-drag flex items-center gap-2 flex-shrink-0">
+            {platform.kind === "electron" && (
+              <button
+                type="button"
+                onClick={() => void platform.native.startScreenshot?.()}
+                className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full bg-cobalt-wash/80 border border-cobalt-line text-cobalt hover:bg-cobalt-wash transition-colors cursor-pointer text-[11.5px] font-medium"
+                title="截图到剪贴板"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>截图</span>
+              </button>
+            )}
             {/* 开发模式专属：无需全局快捷键直接唤起剪贴板小窗 */}
             {import.meta.env.DEV && platform.kind === "electron" && (
               <button

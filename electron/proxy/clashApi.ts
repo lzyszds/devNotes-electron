@@ -103,8 +103,8 @@ export async function selectProxy(groupTag: string, target: string): Promise<boo
  * 剥掉目标站 TLS 握手开销，数字更接近真实链路往返延迟（RTT），抖动也更小。
  */
 export const DEFAULT_TEST_URL = 'http://cp.cloudflare.com/generate_204'
-export const DEFAULT_TEST_TIMEOUT_MS = 3000
-export const DEFAULT_TEST_CONCURRENCY = 5
+export const DEFAULT_TEST_TIMEOUT_MS = 2500
+export const DEFAULT_TEST_CONCURRENCY = 24
 
 async function singleDelayProbe(
   tag: string,
@@ -112,7 +112,7 @@ async function singleDelayProbe(
   timeout: number,
 ): Promise<{ ok: boolean; ms: number; error?: string; kind: 'real' }> {
   const path = `/proxies/${encodeURIComponent(tag)}/delay?url=${encodeURIComponent(url)}&timeout=${timeout}`
-  const data = await request<{ delay?: number; message?: string }>(path, {}, timeout + 1500)
+  const data = await request<{ delay?: number; message?: string }>(path, {}, timeout + 800)
   if (!data) return { ok: false, ms: -1, error: '核心未运行或测速超时', kind: 'real' }
   if (typeof data.delay === 'number' && data.delay > 0) return { ok: true, ms: data.delay, kind: 'real' }
   return { ok: false, ms: -1, error: data.message || '测速失败', kind: 'real' }

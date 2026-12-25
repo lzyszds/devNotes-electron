@@ -50,6 +50,14 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     keywords: "主题 皮肤 外观 毛玻璃 玻璃 马卡龙 触感 奶油 配色 换肤",
   },
   {
+    id: "screenshot-style",
+    section: "general",
+    sectionLabel: "通用与保存",
+    label: "截图样式",
+    description: "设置原生截图默认圆角与是否输出阴影",
+    keywords: "截图 圆角 阴影 保存 原生截屏 screenshot radius shadow",
+  },
+  {
     id: "auto-launch",
     section: "general",
     sectionLabel: "通用与保存",

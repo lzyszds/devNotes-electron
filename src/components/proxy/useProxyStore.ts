@@ -56,6 +56,7 @@ const EMPTY_STATE: ProxyRuntimeState = {
   mitmActive: false,
   localPort: 7891,
   autoStart: false,
+  devDisabled: false,
 }
 
 const EMPTY_CONFIG: ProxyConfigSummary = {
@@ -77,6 +78,7 @@ interface ProxyStore {
   latency: Record<string, NodeLatency>
   testingAll: boolean
   testingScope: 'all' | 'group' | null
+  testingProgress: { done: number; total: number } | null
   latencyRunId: string | null
   lastBatchSummary: LatencyBatchSummary | null
   refresh(): Promise<void>
@@ -139,12 +141,20 @@ function applyFrame(set: (partial: Partial<ProxyStore> | ((s: ProxyStore) => Par
     }
     if (frame.latency.length && current.latencyRunId) {
       let updated: Record<string, NodeLatency> | null = null
+      let doneDelta = 0
       for (const item of frame.latency) {
         if (item.runId !== current.latencyRunId) continue
         if (!updated) updated = { ...current.latency }
+        if (updated[item.tag]?.state === 'testing') doneDelta += 1
         updated[item.tag] = toNodeLatency(item.result)
       }
       if (updated) next.latency = updated
+      if (current.testingProgress && doneDelta > 0) {
+        next.testingProgress = {
+          done: Math.min(current.testingProgress.total, current.testingProgress.done + doneDelta),
+          total: current.testingProgress.total,
+        }
+      }
     }
     return next
   })
@@ -186,6 +196,7 @@ export const useProxyStore = create<ProxyStore>((set, get) => ({
   latency: {},
   testingAll: false,
   testingScope: null,
+  testingProgress: null,
   latencyRunId: null,
   lastBatchSummary: null,
 
@@ -261,6 +272,7 @@ export const useProxyStore = create<ProxyStore>((set, get) => ({
       return {
         testingAll: true,
         testingScope: scope,
+        testingProgress: { done: 0, total: tags.length },
         latencyRunId: runId,
         latency: next,
       }
@@ -301,6 +313,7 @@ export const useProxyStore = create<ProxyStore>((set, get) => ({
           latency: next,
           testingAll: false,
           testingScope: null,
+          testingProgress: null,
           latencyRunId: null,
           lastBatchSummary: {
             seq: batchSeq,
@@ -362,6 +375,7 @@ export const useProxyStore = create<ProxyStore>((set, get) => ({
         latency: next,
         testingAll: false,
         testingScope: null,
+        testingProgress: null,
         latencyRunId: null,
       }
     })

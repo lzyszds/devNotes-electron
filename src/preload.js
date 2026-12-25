@@ -1,4 +1,8 @@
-/**
+  // Capture visible tab
+  captureVisibleTab: () => ipcRenderer.invoke("captureVisibleTab"),    case "trigger-screenshot":
+      const screenshot = await ipcRenderer.invoke("captureVisibleTab");
+      if (callback) callback(screenshot);
+      break;/**
  * FeHelper Electron - Preload Script
  * Bridges the main process and renderer process
  * Exposes a Chrome-compatible API for the renderer
@@ -217,11 +221,6 @@ async function handleDynamicThing(message, callback) {
       // Save options
       break;
 
-    case "trigger-screenshot":
-      const screenshot = await ipcRenderer.invoke("captureVisibleTab");
-      if (callback) callback(screenshot);
-      break;
-
     case "statistics-tool-usage":
       // Handle statistics
       break;
@@ -233,9 +232,6 @@ async function handleDynamicThing(message, callback) {
 
 // Expose additional helpers
 contextBridge.exposeInMainWorld("FhBridge", {
-  // Capture visible tab
-  captureVisibleTab: () => ipcRenderer.invoke("captureVisibleTab"),
-
   // Open tool
   openTool: (toolName, query) =>
     ipcRenderer.invoke("openTool", toolName, query),

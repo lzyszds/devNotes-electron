@@ -75,6 +75,8 @@ export interface DeskflowConfig {
   languageSync: boolean
   /** 用户手动指定的 deskflow-core 可执行文件路径（留空则自动探测/缓存） */
   customBinaryPath: string
+  /** 登录系统后自动启动键鼠共享（「开机不手动点启动」） */
+  autoStartOnBoot: boolean
 }
 
 export type DeskflowCoreSource = 'custom' | 'cached' | 'system' | 'missing'

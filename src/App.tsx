@@ -7,7 +7,8 @@ import { NotesProvider } from './context/NotesContext'
 import { TranslateProvider } from './context/TranslateContext'
 import { ContextMenuProvider } from './components/ui/ContextMenu'
 import { ToastProvider } from './components/ui/Toast'
-import { pushTranslateRequest } from './utils/translateInbox'
+import { clearTranslateInbox, pushTranslateRequest } from './utils/translateInbox'
+import { cancelCurrentOcrRun } from './utils/ocrRunStore'
 import { dlog } from './utils/debugLog'
 import { TranslateBridge } from './components/bridge/TranslateBridge'
 import {
@@ -123,6 +124,11 @@ function App() {
 
     dlog('[app] 订阅 capture:ocr-request')
     const off = api.onCaptureOcrRequest?.((dataUrl) => accept(dataUrl, '推送')) ?? (() => {})
+    const offCancelled = api.onCaptureCancelled?.(() => {
+      clearTranslateInbox('ocr')
+      cancelCurrentOcrRun()
+      dlog('[app] 截图已取消，清理 OCR 队列')
+    }) ?? (() => {})
 
     /*
      * 监听挂好之后再告诉主进程。必须是同步的 send：invoke 回来的那张图会
@@ -130,7 +136,10 @@ function App() {
      */
     api.notifyCaptureOcrReady?.()
 
-    return off
+    return () => {
+      off()
+      offCancelled()
+    }
   }, [])
 
   const openTool = (toolId: string, onCommitted?: () => void) => {

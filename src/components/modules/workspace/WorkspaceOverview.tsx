@@ -238,7 +238,7 @@ export default function WorkspaceOverview({ onOpenTool, isActive = true }: Works
           <button type="button" className="ws-status-card" onClick={() => onOpenTool('text-translate')}>
             <span className="ws-status-icon tone-indigo"><Languages /></span>
             <span className="ws-status-label">文本翻译</span>
-            <span className="ws-status-value">实时双向 · 截图取字</span>
+            <span className="ws-status-value">实时双向</span>
           </button>
 
           <button type="button" className="ws-status-card" onClick={() => onOpenTool('calendar')}>

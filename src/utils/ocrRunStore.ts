@@ -38,6 +38,17 @@ export interface OcrRunState {
   startedAt: number
 }
 
+/** 截图取消时终止当前识别轮次，清掉进度与结果 */
+export function cancelCurrentOcrRun(): void {
+  currentSeq += 1
+  if (settleTimer) {
+    clearTimeout(settleTimer)
+    settleTimer = null
+  }
+  commit({ run: null, result: null })
+  dlog('[ocrRun] 取消当前轮次')
+}
+
 /** 识别完成后的结果，交给翻译页填进输入框 */
 export interface OcrResult {
   text: string

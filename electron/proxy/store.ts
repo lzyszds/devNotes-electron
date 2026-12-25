@@ -8,7 +8,7 @@
  * 分享链接（proxy-client-nodes）+ 当前选中节点 + 端口 + 分流模式，升级后统一搬进
  * 「本地节点」分组 + 默认 Profile，保证用户升级后节点还在、系统代理不用重配。
  */
-import { createHash } from 'crypto'
+import { createHash, randomBytes } from 'crypto'
 import type Store from 'electron-store'
 import { isPseudoNode } from './parser'
 import type {
@@ -49,7 +49,12 @@ const KEYS = {
  */
 export const DEFAULT_LOCAL_PORT = 7891
 export const CLASH_API_PORT = 19090
-export const CLASH_API_SECRET = 'devnotes-local'
+/*
+ * Clash API 口令每次启动随机生成：固定口令时本机任何进程都能读连接、切节点、关代理。
+ * 只在主进程内使用（configBuilder 写进内核配置，clashApi / trafficStats 带它请求），
+ * 不需要持久化：内核每次都由本进程拉起并读到同一个值。
+ */
+export const CLASH_API_SECRET = randomBytes(16).toString('hex')
 export const LOCAL_SOURCE_ID = 'local'
 
 /* ---------------- 默认模板 ---------------- */
@@ -229,9 +234,9 @@ export const DEFAULT_POLICY_GROUPS: PolicyGroup[] = [
     icon: '⚡',
     type: 'urltest',
     members: [],
-    url: 'https://www.gstatic.com/generate_204',
-    interval: '5m',
-    tolerance: 50,
+    url: 'http://cp.cloudflare.com/generate_204',
+    interval: '15m',
+    tolerance: 150,
   },
   {
     id: 'grp-ai',
