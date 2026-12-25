@@ -32,6 +32,7 @@ function loadConfig(store: Store): DeskflowConfig {
     computerName: sanitizeScreenName(saved.computerName || base.computerName),
     port: Number(saved.port) || base.port,
     peers: Array.isArray(saved.peers) ? saved.peers : [],
+    autoStartOnBoot: Boolean(saved.autoStartOnBoot),
   }
 }
 
@@ -43,6 +44,7 @@ function saveConfig(store: Store, patch: Partial<DeskflowConfig>): DeskflowConfi
     computerName: sanitizeScreenName(patch.computerName ?? prev.computerName),
     port: Math.min(65535, Math.max(1024, Math.round(Number(patch.port ?? prev.port) || 24800))),
     peers: Array.isArray(patch.peers) ? patch.peers : prev.peers,
+    autoStartOnBoot: patch.autoStartOnBoot ?? prev.autoStartOnBoot,
   }
   store.set(STORE_KEY, next)
   core.setCurrentConfig(next)
@@ -50,9 +52,27 @@ function saveConfig(store: Store, patch: Partial<DeskflowConfig>): DeskflowConfi
   return next
 }
 
+/**
+ * 应用启动后按持久化开关自动拉起共享核心。
+ *
+ * 只认开关，不看上次退出时是否正在共享 —— 关机前手动停掉再开机自动恢复是常见预期。
+ * 启动失败只落 lastError / 日志，不抛异常，避免拖垮主进程初始化。
+ */
+export function autoStartDeskflowIfEnabled(store: Store): void {
+  const cfg = loadConfig(store)
+  if (!cfg.autoStartOnBoot) return
+  void core.startCore(cfg).catch((err) => {
+    console.error(`[deskflow] 开机自动启动共享失败：${err instanceof Error ? err.message : String(err)}`)
+  })
+}
+
 export function installDeskflowIpc(
   store: Store,
-  options: { getMainWindow: () => BrowserWindow | null },
+  options: {
+    getMainWindow: () => BrowserWindow | null
+    /** 开启开机自动启动时回调，用于联动注册应用登录项 */
+    onAutoStartRequested?: () => void
+  },
 ): void {
   const initialConfig = loadConfig(store)
   core.setCurrentConfig(initialConfig)
@@ -71,7 +91,11 @@ export function installDeskflowIpc(
   ipcMain.handle('deskflow:get-config', () => loadConfig(store))
 
   ipcMain.handle('deskflow:save-config', (_e, patch: Partial<DeskflowConfig>) => {
+    const prev = loadConfig(store)
     const next = saveConfig(store, patch || {})
+    if (next.autoStartOnBoot && !prev.autoStartOnBoot) {
+      options.onAutoStartRequested?.()
+    }
     broadcast({ type: 'state', state: core.getRuntimeState(next) })
     return next
   })
