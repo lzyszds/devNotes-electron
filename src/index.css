@@ -271,6 +271,13 @@
     color: #191918;
   }
 
+  /* 截图常驻遮罩窗保持全透明底，避免空闲态或显隐切换时露出白色/深色底引发闪屏 */
+  html[data-capture-mode="1"],
+  html[data-capture-mode="1"] body,
+  html[data-capture-mode="1"] #root {
+    background: transparent !important;
+  }
+
   button,
   input,
   textarea,

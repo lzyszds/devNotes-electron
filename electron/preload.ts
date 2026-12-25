@@ -714,9 +714,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // 截图框选：遮罩窗口侧的接口
   startCapture: () => ipcRenderer.invoke('start-capture'),
   startScreenshot: () => ipcRenderer.invoke('start-screenshot'),
-  screenshotSettingsGet: (): Promise<{ cornerRadius: number; shadow: boolean }> =>
+  screenshotSettingsGet: (): Promise<{ cornerRadius: number; shadow: boolean; shadowSize: number }> =>
     ipcRenderer.invoke('screenshot-settings-get'),
-  screenshotSettingsSet: (patch: { cornerRadius?: number; shadow?: boolean }): Promise<{ cornerRadius: number; shadow: boolean }> =>
+  screenshotSettingsSet: (patch: { cornerRadius?: number; shadow?: boolean; shadowSize?: number }): Promise<{ cornerRadius: number; shadow: boolean; shadowSize: number }> =>
     ipcRenderer.invoke('screenshot-settings-set', patch),
   requestCaptureSession: (): void => ipcRenderer.send('capture:session-request'),
   onCaptureSession: (callback: (payload: {
@@ -726,7 +726,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     imageWidth: number
     imageHeight: number
     shotUrl: string
-  }) => void) => {
+  } | null) => void) => {
     const listener = (_: unknown, payload: Parameters<typeof callback>[0]) => callback(payload)
     ipcRenderer.on('capture:session', listener)
     return () => ipcRenderer.removeListener('capture:session', listener)

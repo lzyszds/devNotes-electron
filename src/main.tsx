@@ -47,6 +47,9 @@ if (document.documentElement.dataset.noSplash === '1') {
 }
 const isClipboardMode = params.has('clipboard')
 const isCaptureMode = params.has('capture')
+if (isCaptureMode) {
+  document.documentElement.dataset.captureMode = '1'
+}
 
 /*
  * 主题必须在任何组件渲染前挂到 <html> 上：React 挂载那一帧就按 data-app-theme

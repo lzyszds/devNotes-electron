@@ -180,25 +180,49 @@ import type { IpcMainInvokeEvent } from 'electron'
  * 编译不出 .node 或平台不对就返回 null，调用方退回 focusable: false +
  * showInactive 的过渡方案，保证非 mac 平台不崩。
  */
-let nonactivatingFn: ((handle: Buffer) => void) | null | undefined
+interface NativeMacWindowAddon {
+  makeNonActivating?: (handle: Buffer) => void
+  disableWindowAnimation?: (handle: Buffer) => void
+  prepareNonActivatingPanel?: (handle: Buffer) => void
+  showNonActivatingPanel?: (handle: Buffer) => void
+}
 
-function loadNonactivating(): ((handle: Buffer) => void) | null {
+let nativeMacWindowAddon: NativeMacWindowAddon | null | undefined
+
+function loadNativeMacWindowAddon(): NativeMacWindowAddon | null {
   if (process.platform !== 'darwin') return null
-  if (nonactivatingFn !== undefined) return nonactivatingFn
+  if (nativeMacWindowAddon !== undefined) return nativeMacWindowAddon
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const modulePath = app.isPackaged
       ? path.join(process.resourcesPath, 'native/nonactivating.node')
       : path.join(__dirname, '../native')
-    const mod = require(modulePath) as {
-      makeNonActivating?: (handle: Buffer) => void
-    }
-    nonactivatingFn = typeof mod.makeNonActivating === 'function' ? mod.makeNonActivating : null
+    nativeMacWindowAddon = require(modulePath) as NativeMacWindowAddon
   } catch (error) {
-    nonactivatingFn = null
+    nativeMacWindowAddon = null
     console.warn('[clipboard] 不抢焦点组件加载失败，退回鼠标操作模式：', error)
   }
-  return nonactivatingFn
+  return nativeMacWindowAddon
+}
+
+function loadNonactivating(): ((handle: Buffer) => void) | null {
+  const fn = loadNativeMacWindowAddon()?.makeNonActivating
+  return typeof fn === 'function' ? fn : null
+}
+
+function loadDisableWindowAnimation(): ((handle: Buffer) => void) | null {
+  const fn = loadNativeMacWindowAddon()?.disableWindowAnimation
+  return typeof fn === 'function' ? fn : null
+}
+
+function loadPrepareNonActivatingPanel(): ((handle: Buffer) => void) | null {
+  const fn = loadNativeMacWindowAddon()?.prepareNonActivatingPanel
+  return typeof fn === 'function' ? fn : null
+}
+
+function loadShowNonActivatingPanel(): ((handle: Buffer) => void) | null {
+  const fn = loadNativeMacWindowAddon()?.showNonActivatingPanel
+  return typeof fn === 'function' ? fn : null
 }
 
 /**
@@ -322,6 +346,10 @@ const captureSession = new CaptureSessionController({
     if (!mainWindow || mainWindow.isDestroyed()) createMainWindow()
     return mainWindow
   },
+  applyNonActivating: (handle) => loadNonactivating()?.(handle),
+  disableWindowAnimation: (handle) => loadDisableWindowAnimation()?.(handle),
+  prepareNonActivatingPanel: (handle) => loadPrepareNonActivatingPanel()?.(handle),
+  showNonActivatingPanel: (handle) => loadShowNonActivatingPanel()?.(handle),
 })
 
 /*
@@ -2808,16 +2836,41 @@ function setupIpc() {
   ipcMain.handle('start-capture', () => openCapture('translate'))
   /** 独立截图：框选完成后写入系统剪贴板，不拉起翻译页 */
   ipcMain.handle('start-screenshot', () => openCapture('screenshot'))
-  ipcMain.handle('screenshot-settings-get', () => ({
-    cornerRadius: Number(store.get('screenshot-corner-radius', 0)),
-    shadow: Boolean(store.get('screenshot-shadow', false)),
-  }))
-  ipcMain.handle('screenshot-settings-set', (_event, patch: { cornerRadius?: number; shadow?: boolean }) => {
-    const cornerRadius = Math.max(0, Math.min(32, Math.round(Number(patch?.cornerRadius) || 0)))
-    const shadow = Boolean(patch?.shadow)
+  ipcMain.handle('screenshot-settings-get', () => {
+    const cornerRadius = Number(store.get('screenshot-corner-radius', 0))
+    const shadow = Boolean(store.get('screenshot-shadow', false))
+    const storedShadowSize = store.get('screenshot-shadow-size')
+    const shadowSize = typeof storedShadowSize === 'number'
+      ? Math.max(0, Math.min(64, Math.round(storedShadowSize)))
+      : (shadow ? 24 : 0)
+    return {
+      cornerRadius: Math.max(0, Math.min(32, Math.round(Number.isFinite(cornerRadius) ? cornerRadius : 0))),
+      shadow: shadowSize > 0,
+      shadowSize,
+    }
+  })
+  ipcMain.handle('screenshot-settings-set', (_event, patch: { cornerRadius?: number; shadow?: boolean; shadowSize?: number }) => {
+    const prevRadius = Number(store.get('screenshot-corner-radius', 0))
+    const prevShadow = Boolean(store.get('screenshot-shadow', false))
+    const prevStoredShadowSize = store.get('screenshot-shadow-size')
+    const prevShadowSize = typeof prevStoredShadowSize === 'number' ? prevStoredShadowSize : (prevShadow ? 24 : 0)
+
+    const cornerRadius = patch?.cornerRadius !== undefined
+      ? Math.max(0, Math.min(32, Math.round(Number(patch.cornerRadius) || 0)))
+      : Math.max(0, Math.min(32, Math.round(Number.isFinite(prevRadius) ? prevRadius : 0)))
+
+    let shadowSize = prevShadowSize
+    if (patch?.shadowSize !== undefined) {
+      shadowSize = Math.max(0, Math.min(64, Math.round(Number(patch.shadowSize) || 0)))
+    } else if (patch?.shadow !== undefined) {
+      shadowSize = patch.shadow ? (prevShadowSize > 0 ? prevShadowSize : 24) : 0
+    }
+    const shadow = shadowSize > 0
+
     store.set('screenshot-corner-radius', cornerRadius)
     store.set('screenshot-shadow', shadow)
-    return { cornerRadius, shadow }
+    store.set('screenshot-shadow-size', shadowSize)
+    return { cornerRadius, shadow, shadowSize }
   })
 
   ipcMain.on('capture:ocr-ready', (event) => {
@@ -3601,6 +3654,8 @@ app.whenReady().then(async () => {
     console.error('Failed to initialize tray:', err)
   }
   createMainWindow()
+  // 主窗就绪后延迟预热截图常驻窗，不抢占冷启动资源，同时保证首次截图秒开
+  setTimeout(() => captureSession.warmUp(), 1200)
   // 登录时自动开启代理（有开关才拉起）：放在窗口/托盘建好之后，状态变化才能推到界面与托盘
   autoStartProxyIfEnabled(store)
   // 键鼠共享同样按持久化开关在登录后自动拉起，失败只记日志不阻塞启动

@@ -377,8 +377,8 @@ interface Window {
     /* 截图框选 */
     startCapture?: () => Promise<void>
     startScreenshot?: () => Promise<void>
-    screenshotSettingsGet?: () => Promise<{ cornerRadius: number; shadow: boolean }>
-    screenshotSettingsSet?: (patch: { cornerRadius?: number; shadow?: boolean }) => Promise<{ cornerRadius: number; shadow: boolean }>
+    screenshotSettingsGet?: () => Promise<{ cornerRadius: number; shadow: boolean; shadowSize?: number }>
+    screenshotSettingsSet?: (patch: { cornerRadius?: number; shadow?: boolean; shadowSize?: number }) => Promise<{ cornerRadius: number; shadow: boolean; shadowSize?: number }>
     requestCaptureSession?: () => void
     onCaptureSession?: (callback: (payload: {
       sessionId: string
@@ -387,7 +387,7 @@ interface Window {
       imageWidth: number
       imageHeight: number
       shotUrl: string
-    }) => void) => () => void
+    } | null) => void) => () => void
     notifyCaptureReady?: (sessionId: string) => void
     commitCapture?: (sessionId: string, png: ArrayBuffer, destination?: 'translate' | 'screenshot') => Promise<void>
     saveCapturePng?: (png: ArrayBuffer) => Promise<{ path: string; name: string } | null>

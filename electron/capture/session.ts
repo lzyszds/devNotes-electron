@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { BrowserWindow, dialog, screen, systemPreferences, type WebContents } from 'electron'
 import path from 'node:path'
-import { grabPrimaryDisplay } from './grab'
+import { grabDisplayAtCursor } from './grab'
 import {
   CAPTURE_PROTOCOL_SCHEME,
   clearCaptureProtocolSession,
@@ -18,6 +18,14 @@ import type {
 export interface CaptureSessionDeps {
   getMainWindow: () => BrowserWindow | null
   ensureMainWindow: () => BrowserWindow | null
+  /* macOS 下给截图窗附加 nonactivatingPanel，使截图出现与按键交互不激活主应用、不切菜单栏 */
+  applyNonActivating?: (handle: Buffer) => void
+  /* macOS 下关闭系统原生窗口弹出/淡出动画（NSWindowAnimationBehaviorNone），实现零动画无感落屏 */
+  disableWindowAnimation?: (handle: Buffer) => void
+  /* macOS 下以 alpha=0 + 穿透鼠标提前解除隐藏态挂起，让底图先画进 IOSurface 再显屏 */
+  prepareNonActivatingPanel?: (handle: Buffer) => void
+  /* macOS 下绕过 Electron show()/focus() 的 activateIgnoringOtherApps，防止前台应用瞬间失焦闪阴影 */
+  showNonActivatingPanel?: (handle: Buffer) => void
 }
 
 interface ActiveSession {
@@ -33,18 +41,35 @@ const OVERLAY_LOAD_TIMEOUT_MS = 10_000
 
 export class CaptureSessionController {
   private active: ActiveSession | null = null
+  private overlayWindow: BrowserWindow | null = null
+  private overlayLoaded = false
   private opening = false
   private quitting = false
 
   constructor(private readonly deps: CaptureSessionDeps) {}
 
+  /*
+   * 启动后在后台预热一个隐藏的截图遮罩窗口，避免每次按快捷键时现场新建 BrowserWindow
+   * 并重新加载 React（可省去约 250~400ms 的冷启动延迟，达到 QQNT 级秒开手感）。
+   */
+  warmUp(): void {
+    if (this.quitting) return
+    if (process.platform !== 'darwin' && process.platform !== 'win32') return
+    if (this.overlayWindow && !this.overlayWindow.isDestroyed()) return
+    const display = screen.getPrimaryDisplay()
+    this.ensureOverlayWindow(display.bounds)
+  }
+
   setQuitting(value: boolean): void {
     this.quitting = value
-    if (value) this.cancel('应用退出')
+    if (value) {
+      this.cancel('应用退出')
+      this.destroyOverlayWindow()
+    }
   }
 
   getWindow(): BrowserWindow | null {
-    const window = this.active?.window
+    const window = this.active?.window ?? this.overlayWindow
     return window && !window.isDestroyed() ? window : null
   }
 
@@ -56,10 +81,10 @@ export class CaptureSessionController {
         throw new Error('截图仅支持 macOS 和 Windows')
       }
       if (!await this.ensureScreenPermission()) return
-      const shot = await grabPrimaryDisplay()
-      const display = screen.getPrimaryDisplay()
+      const shot = await grabDisplayAtCursor()
       const sessionId = randomUUID()
-      const window = this.createWindow(display.bounds)
+      const window = this.ensureOverlayWindow(shot.bounds)
+      window.setBounds(shot.bounds, false)
       const loadTimer = setTimeout(() => {
         this.fail(new Error('截图界面加载超时，请重试'))
       }, OVERLAY_LOAD_TIMEOUT_MS)
@@ -72,8 +97,16 @@ export class CaptureSessionController {
         loadTimer,
       }
       setCaptureProtocolSession(sessionId, [shot])
-      this.attachWindowListeners(window, sessionId)
-      this.loadOverlay(window)
+      if (process.platform === 'darwin' && this.deps.prepareNonActivatingPanel) {
+        try {
+          this.deps.prepareNonActivatingPanel(window.getNativeWindowHandle())
+        } catch {
+          /* 原生预备方法不可用时静默跳过 */
+        }
+      }
+      if (this.overlayLoaded) {
+        window.webContents.send('capture:session', this.buildOverlayPayload(this.active))
+      }
     } catch (error) {
       if (!this.quitting) {
         await dialog.showMessageBox({
@@ -94,9 +127,19 @@ export class CaptureSessionController {
     active.phase = 'selecting'
     clearTimeout(active.loadTimer)
     if (active.window.isDestroyed()) return
+    // alwaysOnTop / visibleOnAllWorkspaces / nonactivating / 无动画已在建窗时一次性设好；
+    // macOS 优先走原生 orderFrontRegardless + makeKeyWindow，避免 Electron show()/focus()
+    // 激活主应用导致当前活跃窗口阴影闪一下。
+    if (process.platform === 'darwin' && this.deps.showNonActivatingPanel) {
+      try {
+        this.deps.showNonActivatingPanel(active.window.getNativeWindowHandle())
+        return
+      } catch {
+        /* 原生方法不可用时退回 Electron 标准展示路径 */
+      }
+    }
     active.window.show()
     active.window.focus()
-    active.window.setAlwaysOnTop(true, 'screen-saver', 1)
     active.window.moveTop()
   }
 
@@ -127,14 +170,19 @@ export class CaptureSessionController {
   sendSession(sender: WebContents): void {
     const active = this.active
     if (!active || active.window.webContents !== sender || active.window.isDestroyed()) return
-    sender.send('capture:session', {
+    // 统一走自定义协议 URL，避免与 did-finish-load 的协议地址不一致导致渲染层重复解码底图
+    sender.send('capture:session', this.buildOverlayPayload(active))
+  }
+
+  private buildOverlayPayload(active: ActiveSession): CaptureOverlaySession {
+    return {
       sessionId: active.id,
       displayId: active.shot.displayId,
       bounds: active.shot.bounds,
       imageWidth: active.shot.imageWidth,
       imageHeight: active.shot.imageHeight,
-      shotUrl: `data:image/png;base64,${active.shot.png.toString('base64')}`,
-    } satisfies CaptureOverlaySession)
+      shotUrl: `${CAPTURE_PROTOCOL_SCHEME}://${active.id}/${active.shot.displayId}.png`,
+    }
   }
 
   cancel(reason = '用户取消', sessionId?: string): void {
@@ -152,14 +200,33 @@ export class CaptureSessionController {
     }
   }
 
-  private teardown(active: ActiveSession): void {
+  private teardown(active: ActiveSession, destroy = false): void {
     clearTimeout(active.loadTimer)
     clearCaptureProtocolSession(active.id)
     if (this.active?.id === active.id) this.active = null
-    if (!active.window.isDestroyed()) {
-      active.window.setVisibleOnAllWorkspaces(false, { skipTransformProcessType: true })
-      active.window.hide()
-      active.window.close()
+    if (active.window.isDestroyed()) return
+    if (destroy || this.quitting) {
+      this.destroyOverlayWindow()
+      return
+    }
+    /*
+     * 隐藏并复位渲染层状态，保留常驻窗口供下次秒开：
+     * 不在 hide 时来回切换 setVisibleOnAllWorkspaces，避免 macOS 整屏重合成闪烁；
+     * 发送 null 会让 CaptureOverlay 立即卸载旧底图释放显存，下次只换底图即可显示。
+     */
+    active.window.setOpacity(0)
+    active.window.hide()
+    active.window.webContents.send('capture:session', null)
+  }
+
+  private destroyOverlayWindow(): void {
+    const window = this.overlayWindow
+    this.overlayWindow = null
+    this.overlayLoaded = false
+    if (window && !window.isDestroyed()) {
+      window.setVisibleOnAllWorkspaces(false, { skipTransformProcessType: true })
+      window.hide()
+      window.destroy()
     }
   }
 
@@ -167,7 +234,7 @@ export class CaptureSessionController {
     const active = this.active
     if (!active) return
     active.phase = 'failed'
-    this.teardown(active)
+    this.teardown(active, true)
     if (!this.quitting) {
       void dialog.showMessageBox({
         type: 'error',
@@ -177,14 +244,23 @@ export class CaptureSessionController {
     }
   }
 
-  private createWindow(bounds: Electron.Rectangle): BrowserWindow {
+  private ensureOverlayWindow(bounds: Electron.Rectangle): BrowserWindow {
+    if (this.overlayWindow && !this.overlayWindow.isDestroyed()) {
+      return this.overlayWindow
+    }
+    const useNonActivatingPanel = process.platform === 'darwin' && Boolean(this.deps.applyNonActivating)
     const window = new BrowserWindow({
       x: bounds.x,
       y: bounds.y,
       width: bounds.width,
       height: bounds.height,
       frame: false,
-      backgroundColor: '#10131d',
+      ...(useNonActivatingPanel ? { type: 'panel' as const } : {}),
+      /*
+       * 必须启用 transparent，避免 macOS 将覆盖整块显示器的不透明窗口切入/切出
+       * 全屏 direct-scanout 路径导致显示器和关闭瞬间整屏闪烁。
+       */
+      transparent: true,
       paintWhenInitiallyHidden: true,
       alwaysOnTop: true,
       skipTaskbar: true,
@@ -210,33 +286,55 @@ export class CaptureSessionController {
         backgroundThrottling: false,
       },
     })
+    // nonactivatingPanel 与无动画属性必须在 show 之前绑定，避免唤起时抢焦点或播放系统缩放弹出动画
+    if (process.platform === 'darwin') {
+      const handle = window.getNativeWindowHandle()
+      if (useNonActivatingPanel) {
+        try {
+          this.deps.applyNonActivating?.(handle)
+        } catch {
+          /* 原生组件不可用时退回普通置顶窗，不阻断截图 */
+        }
+      }
+      try {
+        this.deps.disableWindowAnimation?.(handle)
+      } catch {
+        /* 原生组件不可用时静默降级 */
+      }
+    }
     window.setAlwaysOnTop(true, 'screen-saver', 1)
     window.setVisibleOnAllWorkspaces(true, {
       visibleOnFullScreen: true,
       skipTransformProcessType: true,
     })
+    this.overlayWindow = window
+    this.overlayLoaded = false
+    this.attachOverlayWindowListeners(window)
+    this.loadOverlay(window)
     return window
   }
 
-  private attachWindowListeners(window: BrowserWindow, sessionId: string): void {
+  private attachOverlayWindowListeners(window: BrowserWindow): void {
     window.on('closed', () => {
-      if (this.active?.id === sessionId) this.cancel('遮罩窗口关闭', sessionId)
+      if (this.overlayWindow === window) {
+        this.overlayWindow = null
+        this.overlayLoaded = false
+      }
+      if (this.active?.window === window) this.cancel('遮罩窗口关闭', this.active.id)
     })
     window.webContents.on('render-process-gone', () => {
-      if (this.active?.id === sessionId) this.fail(new Error('截图渲染进程已退出'))
-    })
-    window.webContents.once('did-finish-load', () => {
-      const active = this.active
-      if (!active || active.id !== sessionId || window.isDestroyed()) return
-      const payload: CaptureOverlaySession = {
-        sessionId,
-        displayId: active.shot.displayId,
-        bounds: active.shot.bounds,
-        imageWidth: active.shot.imageWidth,
-        imageHeight: active.shot.imageHeight,
-        shotUrl: `${CAPTURE_PROTOCOL_SCHEME}://${sessionId}/${active.shot.displayId}.png`,
+      if (this.overlayWindow === window) {
+        this.overlayWindow = null
+        this.overlayLoaded = false
       }
-      window.webContents.send('capture:session', payload)
+      if (this.active?.window === window) this.fail(new Error('截图渲染进程已退出'))
+    })
+    window.webContents.on('did-finish-load', () => {
+      if (this.overlayWindow !== window || window.isDestroyed()) return
+      this.overlayLoaded = true
+      const active = this.active
+      if (!active || active.window !== window) return
+      window.webContents.send('capture:session', this.buildOverlayPayload(active))
     })
   }
 
