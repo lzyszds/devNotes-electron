@@ -29,6 +29,16 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.5.2',
+    date: '2026-12-27',
+    summary: '自 v3.5.1 以来的更新',
+    entries: [
+      { tag: 'improve', text: '截图与录屏模块迁移至 electron-capture-kit 独立包' },
+      { tag: 'new', text: '支持按 IP 手动配对并优化局域网多网卡设备发现与连接' },
+      { tag: 'fix', text: '修复一键加规则策略组 tag 匹配与路由目标容错' },
+    ],
+  },
+  {
     version: '3.5.1',
     date: '2026-12-27',
     summary: '自 v3.5.0 以来的更新',
