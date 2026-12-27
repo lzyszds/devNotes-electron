@@ -56,6 +56,9 @@ const logRing: DeskflowLogEntry[] = []
 
 const changeListeners = new Set<() => void>()
 const logListeners = new Set<(entry: DeskflowLogEntry) => void>()
+const unexpectedExitListeners = new Set<
+  (info: { code: number | null; signal: NodeJS.Signals | null }) => void
+>()
 
 /* ---------------- 路径 ---------------- */
 
@@ -97,6 +100,13 @@ export function subscribeCoreChange(cb: () => void): () => void {
 export function subscribeLog(cb: (entry: DeskflowLogEntry) => void): () => void {
   logListeners.add(cb)
   return () => logListeners.delete(cb)
+}
+
+export function subscribeUnexpectedExit(
+  cb: (info: { code: number | null; signal: NodeJS.Signals | null }) => void,
+): () => void {
+  unexpectedExitListeners.add(cb)
+  return () => unexpectedExitListeners.delete(cb)
 }
 
 export function pushLog(level: DeskflowLogEntry['level'], text: string): void {
@@ -839,6 +849,7 @@ export async function startCore(config: DeskflowCoreConfig): Promise<{ ok: boole
           lastError = `核心异常退出（code=${code ?? 'null'}, signal=${signal ?? 'none'}）`
           pushLog('error', lastError)
         }
+        for (const cb of unexpectedExitListeners) cb({ code, signal })
       } else {
         pushLog('info', 'Deskflow 核心已停止')
       }

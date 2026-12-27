@@ -29,8 +29,8 @@ const MDNS_SERVICE = '_devnotes-share._tcp.local'
 const BROADCAST_INTERVAL_MS = 4000
 const PEER_TTL_MS = 18000
 
-const WIN_FW_RULE_UDP = 'devNotes Deskflow Discovery (UDP)'
-const WIN_FW_RULE_TCP = 'devNotes Deskflow Control & Data (TCP)'
+const WIN_FW_RULE_UDP = 'devNotes Deskflow Discovery (UDP v2)'
+const WIN_FW_RULE_TCP = 'devNotes Deskflow Control & Data (TCP v2)'
 
 export interface LocalDiscoveryIdentity {
   deviceId: string
@@ -362,21 +362,23 @@ export function inspectWindowsFirewall(): {
   return { status: firewallStatus, message: firewallMessage }
 }
 
-/** Windows 首次或用户手动触发：通过 UAC 提权一次性添加 UDP + TCP 入站规则 */
+/** Windows 首次或用户手动触发：通过 UAC 提权一次性添加 UDP + TCP 入站规则（覆盖 Private/Domain/Public 全配置文件） */
 export async function setupWindowsFirewallRules(): Promise<{ ok: boolean; error?: string }> {
   if (process.platform !== 'win32') return { ok: true }
   const script = [
+    `Remove-NetFirewallRule -DisplayName 'devNotes Deskflow Discovery (UDP)' -ErrorAction SilentlyContinue`,
+    `Remove-NetFirewallRule -DisplayName 'devNotes Deskflow Control & Data (TCP)' -ErrorAction SilentlyContinue`,
     `Remove-NetFirewallRule -DisplayName '${WIN_FW_RULE_UDP}' -ErrorAction SilentlyContinue`,
     `Remove-NetFirewallRule -DisplayName '${WIN_FW_RULE_TCP}' -ErrorAction SilentlyContinue`,
-    `New-NetFirewallRule -DisplayName '${WIN_FW_RULE_UDP}' -Direction Inbound -Protocol UDP -LocalPort 24801,5353 -Action Allow -Profile Private,Domain | Out-Null`,
-    `New-NetFirewallRule -DisplayName '${WIN_FW_RULE_TCP}' -Direction Inbound -Protocol TCP -LocalPort 24800,24801,24803-24814 -Action Allow -Profile Private,Domain | Out-Null`,
+    `New-NetFirewallRule -DisplayName '${WIN_FW_RULE_UDP}' -Direction Inbound -Protocol UDP -LocalPort 24801,5353 -Action Allow -Profile Any | Out-Null`,
+    `New-NetFirewallRule -DisplayName '${WIN_FW_RULE_TCP}' -Direction Inbound -Protocol TCP -LocalPort 24800,24801,24803-24814 -Action Allow -Profile Any | Out-Null`,
   ].join('\r\n')
 
   const res = await runWinElevatedPowerShell(script)
   inspectWindowsFirewall()
   notifyChange()
   if (res.ok) {
-    pushLog('info', '已添加 Windows 防火墙入站放行规则（UDP 24801/5353，TCP 24800/24801/24803-24814）')
+    pushLog('info', '已添加 Windows 防火墙全配置文件入站放行规则（UDP 24801/5353，TCP 24800/24801/24803-24814）')
   } else if (res.error) {
     pushLog('warn', `添加 Windows 防火墙规则失败：${res.error}`)
   }
@@ -475,8 +477,9 @@ function sendUdpBroadcasts(): void {
   const payload = buildUdpPayload('hello')
   if (!payload) return
 
+  const ifaces = getEligibleInterfaces()
   const targets = new Set<string>(['255.255.255.255'])
-  for (const iface of getEligibleInterfaces()) {
+  for (const iface of ifaces) {
     if (iface.broadcast && iface.broadcast !== '0.0.0.0') {
       targets.add(iface.broadcast)
     }
@@ -488,21 +491,171 @@ function sendUdpBroadcasts(): void {
       /* 单个网卡禁止广播时跳过，不影响其他子网 */
     }
   }
+
+  // 多网卡/代理 TUN 环境下，绑定 0.0.0.0 的 socket 常把广播包路由进默认虚拟网卡；
+  // 额外按每张物理网卡的源 IP 发送一次子网广播，确保包从真实局域网口出去。
+  for (const iface of ifaces) {
+    if (!iface.broadcast || iface.broadcast === '0.0.0.0') continue
+    try {
+      const sender = dgram.createSocket('udp4')
+      sender.once('error', () => {
+        try {
+          sender.close()
+        } catch {
+          /* ignore */
+        }
+      })
+      sender.bind(0, iface.address, () => {
+        try {
+          sender.setBroadcast(true)
+          sender.send(payload, 0, payload.length, DISCOVERY_UDP_PORT, iface.broadcast, () => {
+            try {
+              sender.close()
+            } catch {
+              /* ignore */
+            }
+          })
+        } catch {
+          try {
+            sender.close()
+          } catch {
+            /* ignore */
+          }
+        }
+      })
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 function sendMdnsBurst(): void {
   if (!mdnsSocket || !mdnsBound || !identityGetter) return
   const identity = identityGetter()
-  const ips = getLocalIpv4List()
+  const ifaces = getEligibleInterfaces()
+  const ips = ifaces.map((i) => i.address)
   if (ips.length === 0) return
 
   const query = buildMdnsPtrQuery()
   const announce = buildMdnsAnnouncement(identity, ips)
+  for (const iface of ifaces) {
+    try {
+      mdnsSocket.setMulticastInterface(iface.address)
+      mdnsSocket.send(query, 0, query.length, MDNS_PORT, MDNS_ADDR)
+      mdnsSocket.send(announce, 0, announce.length, MDNS_PORT, MDNS_ADDR)
+    } catch {
+      /* 单个网卡不支持组播时跳过 */
+    }
+  }
+}
+
+/* ---------------- TCP 主动探测（绕过路由器禁广播 / 禁组播） ---------------- */
+
+/**
+ * 向指定 IP 的控制端口发起一次只读 TCP probe，获取对端身份并写入发现列表。
+ * 用于：1) 手动输入 IP 直接配对；2) 办公网禁广播时的 /24 子网主动兜底扫描。
+ */
+export function probePeerByIp(
+  ip: string,
+  ctrlPort = DISCOVERY_UDP_PORT,
+  timeoutMs = 1500,
+): Promise<DeskflowDiscoveredPeer | null> {
+  const cleanIp = ip.trim()
+  if (!cleanIp) return Promise.resolve(null)
+
+  return new Promise((resolve) => {
+    const socket = net.createConnection({ host: cleanIp, port: ctrlPort })
+    let settled = false
+    let buf = ''
+    const finish = (peer: DeskflowDiscoveredPeer | null) => {
+      if (settled) return
+      settled = true
+      socket.destroy()
+      resolve(peer)
+    }
+
+    socket.setTimeout(timeoutMs)
+    socket.once('timeout', () => finish(null))
+    socket.once('error', () => finish(null))
+    socket.once('connect', () => {
+      try {
+        socket.write(`${JSON.stringify({ type: 'probe' })}\n`, 'utf8')
+      } catch {
+        finish(null)
+      }
+    })
+    socket.on('data', (chunk: Buffer) => {
+      buf += chunk.toString('utf8')
+      const idx = buf.indexOf('\n')
+      if (idx < 0) return
+      try {
+        const data = JSON.parse(buf.slice(0, idx).trim()) as Record<string, unknown>
+        if (data.type !== 'probe-reply' || !data.id) {
+          finish(null)
+          return
+        }
+        const localId = identityGetter?.().deviceId
+        if (localId && String(data.id) === localId) {
+          finish(null)
+          return
+        }
+        const ips: string[] = Array.isArray(data.ips)
+          ? data.ips.map((x) => String(x || '').trim()).filter(Boolean)
+          : []
+        const incoming = {
+          id: String(data.id),
+          name: sanitizeScreenName(String(data.name || cleanIp)),
+          screenName: sanitizeScreenName(String(data.screenName || data.name || cleanIp)),
+          ips: Array.from(new Set([cleanIp, ...ips])),
+          ip: cleanIp,
+          ctrlPort: Number(data.ctrlPort) || ctrlPort,
+          dataPort: Number(data.dataPort) || 24800,
+          platform: String(data.platform || 'unknown'),
+        }
+        upsertPeer(incoming, 'udp')
+        finish(discoveredMap.get(incoming.id) || null)
+      } catch {
+        finish(null)
+      }
+    })
+  })
+}
+
+let subnetScanRunning = false
+
+/**
+ * 兜底 /24 子网 TCP 24801 并发探测：当路由器或 AP 隔离拦掉所有 UDP 广播和 mDNS 时，
+ * 用户点一次「扫描」仍可在约 1.5 秒内找到同网段开着 devNotes 的设备。
+ */
+export async function scanSubnetTcp(ctrlPort = DISCOVERY_UDP_PORT): Promise<void> {
+  if (subnetScanRunning) return
+  subnetScanRunning = true
   try {
-    mdnsSocket.send(query, 0, query.length, MDNS_PORT, MDNS_ADDR)
-    mdnsSocket.send(announce, 0, announce.length, MDNS_PORT, MDNS_ADDR)
-  } catch {
-    /* ignore */
+    const localIps = new Set(getLocalIpv4List())
+    const targets: string[] = []
+    const seenPrefixes = new Set<string>()
+    for (const iface of getEligibleInterfaces()) {
+      const parts = iface.address.split('.')
+      if (parts.length !== 4) continue
+      const prefix = `${parts[0]}.${parts[1]}.${parts[2]}`
+      if (seenPrefixes.has(prefix)) continue
+      seenPrefixes.add(prefix)
+      for (let last = 1; last <= 254; last += 1) {
+        const candidate = `${prefix}.${last}`
+        if (!localIps.has(candidate)) targets.push(candidate)
+      }
+    }
+    const CONCURRENCY = 64
+    let cursor = 0
+    const workers = Array.from({ length: Math.min(CONCURRENCY, targets.length) }, async () => {
+      while (cursor < targets.length) {
+        const ip = targets[cursor++]
+        await probePeerByIp(ip, ctrlPort, 450)
+      }
+    })
+    await Promise.all(workers)
+  } finally {
+    subnetScanRunning = false
   }
 }
 

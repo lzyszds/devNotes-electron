@@ -467,6 +467,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('deskflow:toggle-host'),
     pairPeer: (peerId: string): Promise<{ ok: boolean; error?: string }> =>
       ipcRenderer.invoke('deskflow:pair-peer', peerId),
+    pairByIp: (ip: string): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('deskflow:pair-by-ip', ip),
     respondPair: (requestId: string, accept: boolean): Promise<{ ok: boolean; error?: string }> =>
       ipcRenderer.invoke('deskflow:respond-pair', requestId, accept),
     updatePairedDevice: (

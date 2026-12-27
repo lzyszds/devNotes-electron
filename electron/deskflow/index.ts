@@ -105,6 +105,10 @@ export function installDeskflowIpc(
     coordinator.pairDiscoveredPeer(String(peerId || '')),
   )
 
+  ipcMain.handle('deskflow:pair-by-ip', (_e, ip: string) =>
+    coordinator.pairByIp(String(ip || '')),
+  )
+
   ipcMain.handle('deskflow:respond-pair', (_e, requestId: string, accept: boolean) =>
     coordinator.respondPairRequest(String(requestId || ''), Boolean(accept)),
   )
@@ -128,6 +132,8 @@ export function installDeskflowIpc(
 
   ipcMain.handle('deskflow:scan-peers', () => {
     discovery.triggerDiscoveryScan()
+    // 同步触发 /24 子网 TCP 24801 兜底探测，绕过禁 UDP 广播 / 禁 mDNS 的办公网路由器
+    void discovery.scanSubnetTcp()
     return coordinator.getRuntimeState()
   })
 

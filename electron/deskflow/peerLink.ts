@@ -15,7 +15,7 @@ import net, { type Server as TcpServer, type Socket as TcpSocket } from 'node:ne
 import path from 'node:path'
 import type Store from 'electron-store'
 import { deskflowDir, pushLog } from './core'
-import { getDiscoveredPeerById, probeReachableIp } from './discovery'
+import { getDiscoveredPeerById, getLocalIpv4List, probeReachableIp } from './discovery'
 import type {
   DeskflowDiscoveredPeer,
   DeskflowIncomingPairRequest,
@@ -78,6 +78,7 @@ export interface PeerLinkCallbacks {
     remoteIp: string,
     reply: (payload: Record<string, unknown>) => void,
   ) => void
+  onPeerOnline?: (peerId: string) => void
   onStateChanged: () => void
   onNotice: (level: 'info' | 'warn' | 'error', message: string) => void
 }
@@ -368,6 +369,7 @@ function bindPeerSocket(peerId: string, ip: string, socket: TcpSocket): PeerConn
 
   if (!wasOnline) {
     callbacksRef?.onStateChanged()
+    callbacksRef?.onPeerOnline?.(peerId)
   }
   return conn
 }
@@ -843,6 +845,23 @@ export function startPeerLink(store: Store, callbacks: PeerLinkCallbacks): void 
       attachLineReader(socket, (line) => {
         try {
           const data = JSON.parse(line) as Record<string, unknown>
+          if (data.type === 'probe') {
+            const ctx = callbacksRef?.getContext()
+            if (ctx) {
+              writeJsonLine(socket, {
+                type: 'probe-reply',
+                id: ctx.deviceId,
+                name: ctx.computerName,
+                screenName: ctx.screenName,
+                ips: getLocalIpv4List(),
+                ctrlPort: ctx.ctrlPort,
+                dataPort: ctx.dataPort,
+                platform: process.platform,
+              })
+            }
+            socket.end()
+            return
+          }
           if (data.type === 'pair-request') {
             handleIncomingPairRequest(data, socket, remoteIp)
             return

@@ -199,7 +199,7 @@ export function buildDeskflowSettingsIni(config: DeskflowCoreConfig, paths: Desk
     `remoteHost=${remoteHost}`,
     `invertYScroll=${config.invertYScroll ? 'true' : 'false'}`,
     `invertXScroll=${config.invertXScroll ? 'true' : 'false'}`,
-    `languageSync=${config.languageSync ? 'true' : 'false'}`,
+    'languageSync=false',
     '',
     '[security]',
     `tlsEnabled=${config.tlsEnabled ? 'true' : 'false'}`,

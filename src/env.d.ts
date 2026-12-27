@@ -286,6 +286,7 @@ interface Window {
       releaseHost: () => Promise<{ ok: boolean }>
       toggleHost: () => Promise<{ ok: boolean; mode: DeskflowSessionMode; error?: string }>
       pairPeer: (peerId: string) => Promise<{ ok: boolean; error?: string }>
+      pairByIp: (ip: string) => Promise<{ ok: boolean; error?: string }>
       respondPair: (requestId: string, accept: boolean) => Promise<{ ok: boolean; error?: string }>
       updatePairedDevice: (
         deviceId: string,
@@ -1159,7 +1160,6 @@ interface DeskflowConfig {
   switchDelayMs: number
   invertYScroll: boolean
   invertXScroll: boolean
-  languageSync: boolean
   autoStartOnBoot: boolean
   toggleHostShortcut: string
   customBinaryPath: string

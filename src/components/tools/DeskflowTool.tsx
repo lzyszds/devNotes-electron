@@ -173,6 +173,8 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
   const [dismissedError, setDismissedError] = useState('')
   const [nameDraft, setNameDraft] = useState('')
   const [delayDraft, setDelayDraft] = useState('250')
+  const [manualIp, setManualIp] = useState('')
+  const [manualPairing, setManualPairing] = useState(false)
   const [pairingId, setPairingId] = useState<string | null>(null)
   const [scanning, setScanning] = useState(false)
   const [fwBusy, setFwBusy] = useState(false)
@@ -558,6 +560,28 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
       }
     } finally {
       setPairingId(null)
+    }
+  }
+
+  const handlePairByIp = async () => {
+    const ip = manualIp.trim()
+    if (!api || !ip || manualPairing) return
+    setManualPairing(true)
+    try {
+      const res = await api.pairByIp(ip)
+      if (!res.ok) {
+        showToast(res.error || '通过 IP 配对失败', 'error')
+      } else {
+        spawnPulse()
+        playChime([523.25, 659.25, 880])
+        showToast(`已与 ${ip} 完成配对`, 'success')
+        setManualIp('')
+        setDiagOpen(false)
+        const cfg = await api.getConfig()
+        setConfig(cfg)
+      }
+    } finally {
+      setManualPairing(false)
     }
   }
 
@@ -1204,7 +1228,12 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
                   </div>
                   <div className="text-[13.5px] font-semibold text-ink-2">等待右侧设备</div>
                   <div className="mt-1 text-[11px] text-ink-muted">
-                    UDP 24801 + mDNS 双路自动发现
+                    UDP 24801 + mDNS + TCP 自动发现
+                  </div>
+                  <div className="mt-2.5">
+                    <Button size="xs" variant="outline" onClick={() => setDiagOpen(true)}>
+                      输入 IP 直连配对
+                    </Button>
                   </div>
                 </div>
               )}
@@ -1356,13 +1385,6 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
                         }
                       />
                     </SettingRow>
-                    <SettingRow title="同步输入法语言">
-                      <Switch
-                        size="sm"
-                        checked={config.languageSync}
-                        onChange={(checked) => void handleSaveConfig({ languageSync: checked })}
-                      />
-                    </SettingRow>
                   </div>
                   <div className="flex items-center justify-between border-t border-line-soft pt-2 text-[11px] text-ink-muted">
                     <span>Deskflow 核心来源</span>
@@ -1456,6 +1478,32 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
           <DialogTitle>局域网发现与连接诊断</DialogTitle>
           {state && (
             <div className="mt-3 space-y-3 text-[12px]">
+              {/* 路由器禁广播或跨网段时的手动 IP 直连配对 */}
+              <div className="rounded-[10px] border border-cobalt/30 bg-cobalt-wash/45 p-3 space-y-2">
+                <div className="text-[12px] font-semibold text-ink">
+                  通过 IP 直接配对（办公网禁广播 / 跨网段兜底）
+                </div>
+                <div className="flex items-center gap-2">
+                  <Input
+                    inputSize="sm"
+                    className="flex-1 font-mono"
+                    placeholder="输入对端本机显示的 IP，如 192.168.110.24"
+                    value={manualIp}
+                    onChange={(e) => setManualIp(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void handlePairByIp()
+                    }}
+                  />
+                  <Button
+                    size="sm"
+                    disabled={!manualIp.trim() || manualPairing}
+                    onClick={() => void handlePairByIp()}
+                  >
+                    {manualPairing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                    {manualPairing ? '连接中...' : '直接配对'}
+                  </Button>
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <div className="rounded-[10px] border border-line-soft bg-wash/60 p-2.5">
                   <div className="text-[10px] text-ink-muted">UDP 子网广播</div>

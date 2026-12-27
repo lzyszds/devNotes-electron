@@ -35,7 +35,7 @@ import type {
 export const DATA_PORT = 24800
 export const DEFAULT_TOGGLE_SHORTCUT = 'Ctrl+Alt+Shift+K'
 const STORE_KEY = 'deskflow:config'
-const WIN_FW_PROMPTED_KEY = 'deskflow:win-fw-prompted.v1'
+const WIN_FW_PROMPTED_KEY = 'deskflow:win-fw-prompted.v2'
 const DIRECTIONS: DeskflowDirection[] = ['right', 'left', 'up', 'down']
 
 let storeRef: Store | null = null
@@ -43,6 +43,11 @@ let mode: DeskflowSessionMode = 'idle'
 let switching = false
 let activeHostId: string | null = null
 let activeHostName = ''
+let activeHostIp = ''
+let activeHostDataPort = DATA_PORT
+let autoRestarting = false
+const recentCrashTimes: number[] = []
+const MAX_CRASHES_PER_MIN = 5
 let legacyServiceInfo: DeskflowLegacyServiceInfo = { installed: false, running: false, busy: false, error: '' }
 
 const eventListeners = new Set<(event: DeskflowPushEvent) => void>()
@@ -101,7 +106,6 @@ function buildDefaultConfig(): DeskflowConfig {
     switchDelayMs: 250,
     invertYScroll: false,
     invertXScroll: false,
-    languageSync: true,
     autoStartOnBoot: false,
     toggleHostShortcut: DEFAULT_TOGGLE_SHORTCUT,
     customBinaryPath: '',
@@ -168,7 +172,6 @@ export function loadConfig(): DeskflowConfig {
     switchDelayMs: Number(raw.switchDelayMs) || base.switchDelayMs,
     invertYScroll: Boolean(raw.invertYScroll),
     invertXScroll: Boolean(raw.invertXScroll),
-    languageSync: typeof raw.languageSync === 'boolean' ? raw.languageSync : base.languageSync,
     autoStartOnBoot: Boolean(raw.autoStartOnBoot),
     toggleHostShortcut:
       typeof raw.toggleHostShortcut === 'string' ? raw.toggleHostShortcut : DEFAULT_TOGGLE_SHORTCUT,
@@ -232,7 +235,6 @@ function buildCoreConfigForServer(cfg: DeskflowConfig): DeskflowCoreConfig {
     switchDelayMs: cfg.switchDelayMs,
     invertYScroll: cfg.invertYScroll,
     invertXScroll: cfg.invertXScroll,
-    languageSync: cfg.languageSync,
     customBinaryPath: cfg.customBinaryPath,
   }
 }
@@ -255,12 +257,30 @@ function buildCoreConfigForClient(cfg: DeskflowConfig, hostIp: string, dataPort:
     switchDelayMs: cfg.switchDelayMs,
     invertYScroll: cfg.invertYScroll,
     invertXScroll: cfg.invertXScroll,
-    languageSync: cfg.languageSync,
     customBinaryPath: cfg.customBinaryPath,
   }
 }
 
 /* ---------------- 核心操作：切换操作端 / 释放 ---------------- */
+
+async function notifyPeerClaimHost(cfg: DeskflowConfig, peer: DeskflowPairedDevice) {
+  const localIps = discovery.getLocalIpv4List()
+  const localScreen = makeScreenName(cfg.deviceId, cfg.computerName)
+  return peerLink.sendSignedMessage(
+    peer,
+    'claim-host',
+    {
+      hostId: cfg.deviceId,
+      hostName: cfg.computerName,
+      hostScreenName: localScreen,
+      hostIps: localIps,
+      dataPort: DATA_PORT,
+      directionFromHost: peer.direction,
+      enableClipboard: cfg.enableClipboard,
+    },
+    { waitAck: true, timeoutMs: 4500 },
+  )
+}
 
 export async function claimHost(): Promise<{ ok: boolean; error?: string }> {
   if (switching) return { ok: false, error: '正在切换操作端，请稍候' }
@@ -420,6 +440,8 @@ async function handleRemoteClaimHost(
     mode = 'controlled'
     activeHostId = fromId
     activeHostName = hostName
+    activeHostIp = hostIp
+    activeHostDataPort = dataPort
     if (paired && paired.lastIp !== hostIp) {
       saveConfig({
         pairedDevices: cfg.pairedDevices.map((d) =>
@@ -462,6 +484,23 @@ async function handleRemoteReleaseHost(
 export async function pairDiscoveredPeer(peerId: string): Promise<{ ok: boolean; error?: string }> {
   const peer = discovery.getDiscoveredPeerById(peerId)
   if (!peer) return { ok: false, error: '未在附近设备列表中找到该设备，请先重新扫描' }
+  return peerLink.initiatePair(peer)
+}
+
+/** 手动输入对端 IP 直接探测并配对（跨网段或路由器拦截广播时的兜底路径） */
+export async function pairByIp(rawIp: string): Promise<{ ok: boolean; error?: string }> {
+  const cleaned = rawIp.trim()
+  if (!cleaned) return { ok: false, error: '请输入对端局域网 IP 地址' }
+  const hostPort = cleaned.split(':')
+  const ip = hostPort[0].trim()
+  const port = Number(hostPort[1]) || peerLink.CTRL_PORT
+  const peer = await discovery.probePeerByIp(ip, port, 2500)
+  if (!peer) {
+    return {
+      ok: false,
+      error: `无法连接 ${ip}:${port}。请确认对端已打开新版 devNotes、在同一网络且 Windows 防火墙已放行 TCP 24801`,
+    }
+  }
   return peerLink.initiatePair(peer)
 }
 
@@ -548,13 +587,66 @@ export function initCoordinator(store: Store): void {
 
   core.subscribeCoreChange(() => {
     const snap = core.getCoreSnapshot(loadConfig().customBinaryPath)
-    // 如果 core 意外退出而协调器还停在 hosting/controlled，自动回落到 idle
-    if (!snap.coreRunning && !switching && mode !== 'idle') {
+    // 如果 core 意外退出且不在自动拉起恢复中，自动回落到 idle
+    if (!snap.coreRunning && !switching && !autoRestarting && mode !== 'idle') {
       mode = 'idle'
       activeHostId = null
       activeHostName = ''
     }
     emitState()
+  })
+
+  core.subscribeUnexpectedExit(({ signal }) => {
+    if (switching || autoRestarting || mode === 'idle') return
+    const now = Date.now()
+    while (recentCrashTimes.length > 0 && now - recentCrashTimes[0] > 60_000) {
+      recentCrashTimes.shift()
+    }
+    if (recentCrashTimes.length >= MAX_CRASHES_PER_MIN) {
+      core.pushLog('error', 'Deskflow 核心 1 分钟内多次异常退出，已暂停自动重启，请检查日志或关闭输入法同步')
+      return
+    }
+    recentCrashTimes.push(now)
+    const resumeMode = mode
+    autoRestarting = true
+    const reason =
+      signal === 'SIGABRT' && process.platform === 'darwin'
+        ? 'Deskflow 核心触发 macOS 输入法线程冲突（SIGABRT），正在自动重启恢复...'
+        : `Deskflow 核心意外退出（${signal || 'crash'}），正在自动重启恢复...`
+    core.pushLog('warn', reason)
+    emitState()
+
+    setTimeout(() => {
+      void (async () => {
+        try {
+          const current = loadConfig()
+          if (resumeMode === 'hosting') {
+            const res = await core.startCore(buildCoreConfigForServer(current))
+            if (res.ok) {
+              mode = 'hosting'
+              core.pushLog('info', 'Deskflow 核心已自动重启并恢复共享')
+            } else {
+              mode = 'idle'
+            }
+          } else if (resumeMode === 'controlled' && activeHostIp) {
+            const res = await core.startCore(
+              buildCoreConfigForClient(current, activeHostIp, activeHostDataPort),
+            )
+            if (res.ok) {
+              mode = 'controlled'
+              core.pushLog('info', 'Deskflow 被控端已自动重启并恢复连接')
+            } else {
+              mode = 'idle'
+            }
+          } else {
+            mode = 'idle'
+          }
+        } finally {
+          autoRestarting = false
+          emitState()
+        }
+      })()
+    }, 400)
   })
 
   core.subscribeLog((entry: DeskflowLogEntry) => {
@@ -624,8 +716,25 @@ export function initCoordinator(store: Store): void {
       const nextLegacy = current.legacyPendingDevices.filter(
         (item) => item.name.toLowerCase() !== device.name.toLowerCase(),
       )
-      saveConfig({ pairedDevices: nextPaired, legacyPendingDevices: nextLegacy })
+      const saved = saveConfig({ pairedDevices: nextPaired, legacyPendingDevices: nextLegacy })
       emitNotice('info', `已与 ${device.name} 完成配对`)
+      // 若本机已处于接管状态，配对完成后立刻重载服务端拓扑并下发 claim-host，避免必须手动开关一次
+      if (mode === 'hosting' && !switching) {
+        void (async () => {
+          const startRes = await core.startCore(buildCoreConfigForServer(saved))
+          if (startRes.ok) {
+            await notifyPeerClaimHost(saved, nextDevice)
+          }
+        })()
+      }
+    },
+    onPeerOnline: (peerId) => {
+      // 已配对设备后来上线/插回网线时，若本机正在接管则自动通知它接入当前会话
+      if (mode !== 'hosting' || switching) return
+      const current = loadConfig()
+      const peer = current.pairedDevices.find((d) => d.id === peerId)
+      if (!peer) return
+      void notifyPeerClaimHost(current, peer)
     },
     onControlMessage: (msg, remoteIp, reply) => {
       if (msg.type === 'claim-host') {

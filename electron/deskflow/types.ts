@@ -61,7 +61,6 @@ export interface DeskflowCoreConfig {
   switchDelayMs: number
   invertYScroll: boolean
   invertXScroll: boolean
-  languageSync: boolean
   customBinaryPath: string
 }
 
@@ -132,8 +131,6 @@ export interface DeskflowConfig {
   invertYScroll: boolean
   /** 被控时横向滚轮反转 */
   invertXScroll: boolean
-  /** 同步键盘布局/输入法语言 */
-  languageSync: boolean
   /** 登录后自动准备共享服务 */
   autoStartOnBoot: boolean
   /** 全局一键切换使用端快捷键（与主进程快捷键系统同步） */
