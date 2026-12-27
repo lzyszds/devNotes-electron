@@ -4,6 +4,8 @@ import {
   Check,
   Circle,
   Download,
+  Eye,
+  EyeOff,
   Film,
   Grid3X3,
   GripVertical,
@@ -33,6 +35,12 @@ import { applyAppTheme, normalizeAppTheme } from '../../utils/appTheme'
 import { isValidSelection, normalizeSelection, physicalSelection, type Selection } from './geometry'
 import { findVerticalOverlap, type FramePixels } from './scrollStitch'
 import { ScreenRegionRecorder, type RecordFormat, type RecordQuality } from './screenRecorder'
+import {
+  INLINE_TRANSLATE_TARGETS,
+  inferDefaultTargetLang,
+  translateOcrLines,
+  type InlineTranslateTarget,
+} from './inlineOcrTranslate'
 import './capture-overlay.css'
 
 interface CaptureWindowRect {
@@ -51,7 +59,8 @@ interface CaptureSession {
   imageHeight: number
   shotUrl: string
   windows?: CaptureWindowRect[]
-  appTheme?: 'glass' | 'macaron'
+  appTheme?: 'glass' | 'macaron' | 'tiangong-night' | 'tiangong-jade'
+  hideMainWindow?: boolean
 }
 
 type Tool =
@@ -600,9 +609,17 @@ export default function CaptureOverlay() {
   const [ocrError, setOcrError] = useState('')
   const [copiedOcrIdx, setCopiedOcrIdx] = useState<number | null>(null)
   const ocrRequestIdRef = useRef<number>(0)
+  const [ocrTranslateStatus, setOcrTranslateStatus] = useState<'idle' | 'running' | 'done' | 'error'>('idle')
+  const [ocrTranslations, setOcrTranslations] = useState<string[]>([])
+  const [ocrTranslateTarget, setOcrTranslateTarget] = useState<InlineTranslateTarget>('zh')
+  const [ocrShowTranslation, setOcrShowTranslation] = useState(false)
+  const [ocrTranslateError, setOcrTranslateError] = useState('')
+  const ocrTranslateAbortRef = useRef<AbortController | null>(null)
 
   const [activeTool, setActiveTool] = useState<Tool>('select')
   const [captureMode, setCaptureMode] = useState<CaptureMode>('region')
+  const [hideMainWindow, setHideMainWindow] = useState<boolean>(false)
+  const [togglingHideMain, setTogglingHideMain] = useState<boolean>(false)
   const [scrollDrive, setScrollDrive] = useState<ScrollDrive>('manual')
   const [scrollPhase, setScrollPhase] = useState<ScrollPhase>('ready')
   const [scrollFrames, setScrollFrames] = useState<number>(0)
@@ -719,6 +736,8 @@ export default function CaptureOverlay() {
 
   const clearOcrRevealTimers = useCallback(() => {
     ocrRequestIdRef.current = 0
+    ocrTranslateAbortRef.current?.abort()
+    ocrTranslateAbortRef.current = null
   }, [])
 
   const stopScrollEngine = useCallback(() => {
@@ -767,8 +786,15 @@ export default function CaptureOverlay() {
     setOcrText('')
     setOcrLines([])
     setOcrError('')
+    ocrTranslateAbortRef.current?.abort()
+    ocrTranslateAbortRef.current = null
+    setOcrTranslateStatus('idle')
+    setOcrTranslations([])
+    setOcrShowTranslation(false)
+    setOcrTranslateError('')
     setActiveTool('select')
     setCaptureMode('region')
+    setTogglingHideMain(false)
     setScrollPhase('ready')
     setScrollFrames(0)
     setScrollSize({ width: 0, height: 0 })
@@ -820,9 +846,21 @@ export default function CaptureOverlay() {
       if (payload.appTheme) {
         applyAppTheme(normalizeAppTheme(payload.appTheme))
       }
+      if (typeof payload.hideMainWindow === 'boolean') {
+        setHideMainWindow(payload.hideMainWindow)
+      }
       syncCaptureStyle()
       setSession((current) => {
-        if (current?.sessionId === payload.sessionId) return current
+        if (current?.sessionId === payload.sessionId) {
+          // 同一会话内实时切换「隐藏主窗」重抓底图时，保留已框选区域与标注，仅原地更新底图与窗口列表
+          if (
+            current.shotUrl === payload.shotUrl
+            && current.hideMainWindow === payload.hideMainWindow
+          ) {
+            return current
+          }
+          return payload
+        }
         readyNotifiedRef.current = null
         setError('')
         return payload
@@ -855,9 +893,10 @@ export default function CaptureOverlay() {
   }, [])
 
   const onImageLoad = () => {
-    if (!session || readyNotifiedRef.current === session.sessionId) return
+    if (!session) return
     const img = imageRef.current
     const sessionId = session.sessionId
+    const needNotifyReady = readyNotifiedRef.current !== sessionId
     const prepareSourceAndNotify = () => {
       if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
         // 缓存一份视口尺寸的采样画布，供放大镜取色与马赛克实时读取像素，避免重复缩放整张 5K 图
@@ -870,7 +909,7 @@ export default function CaptureOverlay() {
           sourceCanvasRef.current = canvas
         }
       }
-      notifyReadyWhenPainted(sessionId)
+      if (needNotifyReady) notifyReadyWhenPainted(sessionId)
     }
     if (img && typeof img.decode === 'function') {
       void img.decode().then(prepareSourceAndNotify, prepareSourceAndNotify)
@@ -992,8 +1031,15 @@ export default function CaptureOverlay() {
         const targetAnn = annotations.find((item) => item.id === highlightId)
         if (targetAnn) {
           const b = getAnnotationBounds(targetAnn, ctx)
+          const activeTheme = document.documentElement.getAttribute('data-app-theme')
           const accentColor =
-            document.documentElement.getAttribute('data-app-theme') === 'macaron' ? '#141518' : '#3b6cf5'
+            activeTheme === 'macaron'
+              ? '#141518'
+              : activeTheme === 'tiangong-night'
+                ? '#38f2b8'
+                : activeTheme === 'tiangong-jade'
+                  ? '#059669'
+                  : '#3b6cf5'
           ctx.save()
           ctx.strokeStyle = accentColor
           ctx.lineWidth = 1.25
@@ -1155,6 +1201,25 @@ export default function CaptureOverlay() {
     dockDragRef.current = null
     setDockDragging(false)
   }
+
+  const toggleHideMainWindow = useCallback(async () => {
+    if (togglingHideMain) return
+    const next = !hideMainWindow
+    setHideMainWindow(next)
+    setTogglingHideMain(true)
+    try {
+      const confirmedNext = await platform.native.setCaptureHideMainWindow?.(next)
+      if (typeof confirmedNext === 'boolean') {
+        setHideMainWindow(confirmedNext)
+      }
+      showToast(next ? '已隐藏主窗口（下次截屏自动隐藏）' : '已显示主窗口')
+    } catch {
+      setHideMainWindow(!next)
+      showToast('切换隐藏主窗口失败')
+    } finally {
+      setTogglingHideMain(false)
+    }
+  }, [hideMainWindow, showToast, togglingHideMain])
 
   const selectCaptureMode = (mode: CaptureMode) => {
     if (scrollRunningRef.current) stopScrollEngine()
@@ -2060,10 +2125,16 @@ export default function CaptureOverlay() {
     if (!current || !isValidSelection(current) || !image || image.naturalWidth === 0) return
     const reqId = Date.now()
     ocrRequestIdRef.current = reqId
+    ocrTranslateAbortRef.current?.abort()
+    ocrTranslateAbortRef.current = null
     setOcrStatus('running')
     setOcrText('')
     setOcrLines([])
     setOcrError('')
+    setOcrTranslateStatus('idle')
+    setOcrTranslations([])
+    setOcrShowTranslation(false)
+    setOcrTranslateError('')
     setOcrSweepKey((k) => k + 1)
     try {
       const displayed = image.getBoundingClientRect()
@@ -2099,6 +2170,9 @@ export default function CaptureOverlay() {
         setOcrText(text)
         setOcrLines(finalLines)
         setOcrStatus('done')
+        if (finalLines.length > 0) {
+          setOcrTranslateTarget(inferDefaultTargetLang(finalLines.map((line) => line.text)))
+        }
         if (!text) showToast('未在选区内识别到文字')
       } else if (outcome.status === 'unsupported') {
         setOcrStatus('error')
@@ -2117,6 +2191,54 @@ export default function CaptureOverlay() {
       showToast(msg)
     }
   }, [showToast])
+
+  /* 基于当前 OCR 识别行直接进行原位翻译，译文按行覆盖在截图对应文本块上 */
+  const runInlineTranslate = useCallback(async (targetOverride?: InlineTranslateTarget) => {
+    if (ocrLines.length === 0) return
+    const target = targetOverride ?? ocrTranslateTarget
+    ocrTranslateAbortRef.current?.abort()
+    const controller = new AbortController()
+    ocrTranslateAbortRef.current = controller
+    setOcrTranslateStatus('running')
+    setOcrTranslateError('')
+    try {
+      const outcome = await translateOcrLines(
+        ocrLines.map((line) => line.text),
+        target,
+        controller.signal,
+      )
+      if (controller.signal.aborted) return
+      if (outcome.ok) {
+        setOcrTranslations(outcome.results)
+        setOcrTranslateStatus('done')
+        setOcrShowTranslation(true)
+      } else {
+        const msg = outcome.error || '翻译失败'
+        setOcrTranslateStatus('error')
+        setOcrTranslateError(msg)
+        showToast(msg)
+      }
+    } catch (cause) {
+      if (controller.signal.aborted) return
+      const msg = cause instanceof Error ? cause.message : '翻译失败'
+      setOcrTranslateStatus('error')
+      setOcrTranslateError(msg)
+      showToast(msg)
+    } finally {
+      if (ocrTranslateAbortRef.current === controller) {
+        ocrTranslateAbortRef.current = null
+      }
+    }
+  }, [ocrLines, ocrTranslateTarget, showToast])
+
+  const cycleTranslateTarget = useCallback(() => {
+    const idx = INLINE_TRANSLATE_TARGETS.findIndex((item) => item.code === ocrTranslateTarget)
+    const next = INLINE_TRANSLATE_TARGETS[(idx + 1) % INLINE_TRANSLATE_TARGETS.length].code
+    setOcrTranslateTarget(next)
+    if (ocrTranslateStatus === 'done' || ocrTranslateStatus === 'running') {
+      void runInlineTranslate(next)
+    }
+  }, [ocrTranslateStatus, ocrTranslateTarget, runInlineTranslate])
 
   const resetSelection = () => {
     setConfirmed(false)
@@ -2142,6 +2264,12 @@ export default function CaptureOverlay() {
     setOcrText('')
     setOcrLines([])
     setOcrError('')
+    ocrTranslateAbortRef.current?.abort()
+    ocrTranslateAbortRef.current = null
+    setOcrTranslateStatus('idle')
+    setOcrTranslations([])
+    setOcrShowTranslation(false)
+    setOcrTranslateError('')
     dockCustomPosRef.current = false
     dockDragRef.current = null
     setDockDragging(false)
@@ -2539,36 +2667,46 @@ export default function CaptureOverlay() {
             </div>
           </div>
 
-          {/* 原位文本识别块：每收到后端一个 chunk 即刻出现并可点击复制 */}
+          {/* 原位文本识别块：每收到后端一个 chunk 即刻出现并可点击复制；译文模式下原位覆盖显示译文 */}
           {ocrLines.length > 0 && (
             <div
-              className="absolute inset-0 overflow-hidden"
+              className={`absolute inset-0 ${ocrShowTranslation ? 'overflow-visible' : 'overflow-hidden'}`}
               style={{ borderRadius: cornerRadius }}
             >
-              {ocrLines.map((line, idx) => (
-                <div
-                  key={`${idx}-${line.leftPct}-${line.topPct}`}
-                  className={`cap-ocr-hit is-lit ${copiedOcrIdx === idx ? 'is-copied' : ''}`}
-                  title={`单击复制：${line.text}`}
-                  style={{
-                    left: `${line.leftPct}%`,
-                    top: `${line.topPct}%`,
-                    width: `${line.widthPct}%`,
-                    height: `${line.heightPct}%`,
-                    fontSize: `${Math.max(10, Math.round((line.heightPct / 100) * selection.h * 0.78))}px`,
-                  }}
-                  onClick={() => {
-                    const selected = window.getSelection()?.toString()
-                    if (selected) return
-                    copyTextSafe(line.text)
-                    setCopiedOcrIdx(idx)
-                    setTimeout(() => setCopiedOcrIdx((cur) => (cur === idx ? null : cur)), 650)
-                    showToast(`已复制：${line.text.slice(0, 28)}${line.text.length > 28 ? '...' : ''}`)
-                  }}
-                >
-                  {line.text}
-                </div>
-              ))}
+              {ocrLines.map((line, idx) => {
+                const translated = ocrShowTranslation ? (ocrTranslations[idx] ?? '').trim() : ''
+                const displayText = translated || line.text
+                const fontScale = translated ? 0.72 : 0.78
+                return (
+                  <div
+                    key={`${idx}-${line.leftPct}-${line.topPct}`}
+                    className={`cap-ocr-hit is-lit ${translated ? 'is-translated' : ''} ${copiedOcrIdx === idx ? 'is-copied' : ''}`}
+                    title={
+                      translated
+                        ? `原文：${line.text}\n译文：${translated}\n（单击复制译文）`
+                        : `单击复制：${line.text}`
+                    }
+                    style={{
+                      left: `${line.leftPct}%`,
+                      top: `${line.topPct}%`,
+                      width: `${line.widthPct}%`,
+                      height: `${line.heightPct}%`,
+                      fontSize: `${Math.max(10, Math.round((line.heightPct / 100) * selection.h * fontScale))}px`,
+                    }}
+                    onClick={() => {
+                      const selected = window.getSelection()?.toString()
+                      if (selected) return
+                      copyTextSafe(displayText)
+                      setCopiedOcrIdx(idx)
+                      setTimeout(() => setCopiedOcrIdx((cur) => (cur === idx ? null : cur)), 650)
+                      const prefix = translated ? '已复制译文：' : '已复制：'
+                      showToast(`${prefix}${displayText.slice(0, 28)}${displayText.length > 28 ? '...' : ''}`)
+                    }}
+                  >
+                    {displayText}
+                  </div>
+                )
+              })}
             </div>
           )}
         </div>
@@ -2683,6 +2821,29 @@ export default function CaptureOverlay() {
             <span>录屏</span>
           </button>
         </div>
+
+        <div className="cap-vsep" />
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={hideMainWindow}
+          disabled={togglingHideMain}
+          className={`cap-hide-toggle ${hideMainWindow ? 'is-on' : ''}`}
+          onClick={() => void toggleHideMainWindow()}
+          title={hideMainWindow ? '截图/录屏时自动隐藏 devNotes 主窗口（点击关闭）' : '点击隐藏当前 devNotes 主窗口并刷新底图'}
+        >
+          {hideMainWindow ? (
+            <EyeOff className="cap-hide-toggle-icon size-[13px]" aria-hidden="true" />
+          ) : (
+            <Eye className="cap-hide-toggle-icon size-[13px]" aria-hidden="true" />
+          )}
+          <span>隐藏主窗</span>
+          <span className="cap-mini-switch" aria-hidden="true">
+            <span className="cap-mini-switch-thumb" />
+          </span>
+        </button>
+
         {confirmed && (
           <>
             <div className="cap-vsep" />
@@ -3305,16 +3466,56 @@ export default function CaptureOverlay() {
 
                 {ocrStatus !== 'idle' ? (
                   <div className="flex items-center gap-2 text-[11.5px] text-[var(--cap-ink-sec)]">
-                    <span className={`cap-ocr-status-dot ${ocrStatus === 'running' ? 'is-busy' : ''}`} />
+                    <span
+                      className={`cap-ocr-status-dot ${
+                        ocrStatus === 'running' || ocrTranslateStatus === 'running' ? 'is-busy' : ''
+                      }`}
+                    />
                     <span>
                       {ocrStatus === 'running'
                         ? (ocrLines.length > 0 ? `正在识别… 已出 ${ocrLines.length} 处` : '正在识别文字…')
-                        : ocrStatus === 'done'
-                          ? `已识别 ${ocrLines.length} 处文本`
-                          : (ocrError || '识别失败')}
+                        : ocrTranslateStatus === 'running'
+                          ? `正在译为${INLINE_TRANSLATE_TARGETS.find((t) => t.code === ocrTranslateTarget)?.label ?? '中'}…`
+                          : ocrStatus === 'done'
+                            ? (ocrShowTranslation && ocrTranslations.length > 0
+                              ? `已译 ${ocrTranslations.filter(Boolean).length} 处`
+                              : ocrTranslateStatus === 'error'
+                                ? (ocrTranslateError || '翻译失败')
+                                : `已识别 ${ocrLines.length} 处文本`)
+                            : (ocrError || '识别失败')}
                     </span>
                     {ocrStatus === 'done' && (
                       <>
+                        {ocrLines.length > 0 && (
+                          <>
+                            <button
+                              type="button"
+                              className="cap-sub-chip"
+                              title="切换翻译目标语言"
+                              onClick={cycleTranslateTarget}
+                            >
+                              译→{INLINE_TRANSLATE_TARGETS.find((t) => t.code === ocrTranslateTarget)?.label ?? '中'}
+                            </button>
+                            {ocrTranslateStatus === 'done' && ocrTranslations.length > 0 ? (
+                              <button
+                                type="button"
+                                className={`cap-sub-chip ${ocrShowTranslation ? 'is-active' : ''}`}
+                                onClick={() => setOcrShowTranslation((v) => !v)}
+                              >
+                                {ocrShowTranslation ? '原位译文' : '显示译文'}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className={`cap-sub-chip ${ocrTranslateStatus === 'running' ? 'is-active' : ''}`}
+                                disabled={ocrTranslateStatus === 'running'}
+                                onClick={() => void runInlineTranslate()}
+                              >
+                                {ocrTranslateStatus === 'running' ? '翻译中…' : '翻译'}
+                              </button>
+                            )}
+                          </>
+                        )}
                         <button
                           type="button"
                           className="cap-sub-chip"
@@ -3322,23 +3523,33 @@ export default function CaptureOverlay() {
                         >
                           重新识别
                         </button>
-                        <button
-                          type="button"
-                          className={`cap-sub-chip ${ocrShowBoxes ? 'is-active' : ''}`}
-                          onClick={() => setOcrShowBoxes((v) => !v)}
-                        >
-                          文本高亮
-                        </button>
+                        {!ocrShowTranslation && (
+                          <button
+                            type="button"
+                            className={`cap-sub-chip ${ocrShowBoxes ? 'is-active' : ''}`}
+                            onClick={() => setOcrShowBoxes((v) => !v)}
+                          >
+                            文本高亮
+                          </button>
+                        )}
                         {ocrText && (
                           <button
                             type="button"
                             className="cap-sub-chip is-active"
                             onClick={() => {
-                              copyTextSafe(ocrText)
-                              showToast(`已复制全部 ${ocrLines.length} 处识别文本`)
+                              const useTranslated = ocrShowTranslation && ocrTranslations.length > 0
+                              const content = useTranslated
+                                ? ocrTranslations.filter((t) => t.trim()).join('\n')
+                                : ocrText
+                              copyTextSafe(content)
+                              showToast(
+                                useTranslated
+                                  ? `已复制全部 ${ocrTranslations.filter((t) => t.trim()).length} 处译文`
+                                  : `已复制全部 ${ocrLines.length} 处识别文本`,
+                              )
                             }}
                           >
-                            复制全部
+                            {ocrShowTranslation && ocrTranslations.length > 0 ? '复制译文' : '复制全部'}
                           </button>
                         )}
                       </>
@@ -3349,6 +3560,10 @@ export default function CaptureOverlay() {
                       onClick={() => {
                         clearOcrRevealTimers()
                         setOcrStatus('idle')
+                        setOcrTranslateStatus('idle')
+                        setOcrTranslations([])
+                        setOcrShowTranslation(false)
+                        setOcrTranslateError('')
                       }}
                     >
                       关闭

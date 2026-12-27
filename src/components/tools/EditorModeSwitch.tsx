@@ -75,7 +75,7 @@ export default function EditorModeSwitch({
                 data-editor-mode={item.key}
                 className={`flex items-center justify-center rounded-full p-1 transition-colors ${
                   active
-                    ? 'bg-white text-ink shadow-[0_1px_2px_rgba(17,21,28,.08)]  '
+                    ? 'bg-sheet text-ink shadow-[0_1px_2px_rgba(17,21,28,.08)]  '
                     : 'text-faint hover:text-ink   '
                 }`}
               >
@@ -102,7 +102,7 @@ export default function EditorModeSwitch({
               data-editor-mode={item.key}
               className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full transition-all ${
                 active
-                  ? 'bg-white shadow-[0_1px_2px_rgba(17,21,28,.08)] font-semibold text-ink '
+                  ? 'bg-sheet shadow-[0_1px_2px_rgba(17,21,28,.08)] font-semibold text-ink '
                   : 'text-ink-muted  hover:text-ink '
               }`}
             >

@@ -102,7 +102,7 @@ export function BreathingEmptyState({
     <div
       ref={cardRef}
       className={cn(
-        'cf-breath relative flex w-full flex-col items-center overflow-hidden rounded-[22px] border border-line-soft bg-white/85 px-6 text-center',
+        'cf-breath relative flex w-full flex-col items-center overflow-hidden rounded-[22px] border border-line-soft bg-sheet/85 px-6 text-center',
         compact ? 'py-5' : 'max-w-[420px] py-8 mx-auto',
         className,
       )}
@@ -118,7 +118,7 @@ export function BreathingEmptyState({
 
           <div
             ref={leftRef}
-            className="absolute left-[34px] top-[32px] flex h-[84px] w-[70px] flex-col justify-end gap-[6px] rounded-[13px] border-[1.5px] border-dashed border-line-strong bg-white/45 px-[11px] pb-[13px] shadow-[0_8px_20px_-12px_rgba(48,44,36,0.3)]"
+            className="absolute left-[34px] top-[32px] flex h-[84px] w-[70px] flex-col justify-end gap-[6px] rounded-[13px] border-[1.5px] border-dashed border-line-strong bg-sheet/45 px-[11px] pb-[13px] shadow-[0_8px_20px_-12px_rgba(48,44,36,0.3)]"
           >
             <span className="h-[5px] rounded-full bg-line-strong/60" />
             <span className="h-[5px] w-[62%] rounded-full bg-line-strong/60" />
@@ -126,7 +126,7 @@ export function BreathingEmptyState({
 
           <div
             ref={rightRef}
-            className="absolute right-[34px] top-[34px] flex h-[84px] w-[70px] flex-col justify-between rounded-[13px] border border-line-soft bg-white/55 p-[11px] shadow-[0_10px_24px_-14px_rgba(48,44,36,0.32)] backdrop-blur-[6px]"
+            className="absolute right-[34px] top-[34px] flex h-[84px] w-[70px] flex-col justify-between rounded-[13px] border border-line-soft bg-sheet/55 p-[11px] shadow-[0_10px_24px_-14px_rgba(48,44,36,0.32)] backdrop-blur-[6px]"
           >
             <span className="h-[20px] w-[26px] self-end rounded-[6px] bg-line-strong/35" />
             <span className="h-[5px] w-[74%] rounded-full bg-line-strong/45" />

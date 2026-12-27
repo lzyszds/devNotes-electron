@@ -47,7 +47,7 @@ const Switch = React.forwardRef<
     >
       <SwitchPrimitives.Thumb
         className={cn(
-          "pointer-events-none block rounded-full bg-sheet shadow-[0_2px_6px_-1px_rgba(17,21,28,0.28),0_1px_0_rgba(255,255,255,0.98)_inset] ring-0 transition-[transform,width] duration-350 ease-[var(--spring)] data-[state=unchecked]:translate-x-0",
+          "pointer-events-none block rounded-full bg-[#ffffff] shadow-[0_2px_6px_-1px_rgba(0,0,0,0.28)] ring-0 transition-[transform,width] duration-350 ease-[var(--spring)] data-[state=unchecked]:translate-x-0",
           s.thumb
         )}
       />

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { BrowserWindow, dialog, screen, systemPreferences, type WebContents } from 'electron'
 import path from 'node:path'
-import { grabDisplayAtCursor } from './grab'
+import { grabDisplayAtCursor, grabDisplayById } from './grab'
 import {
   CAPTURE_PROTOCOL_SCHEME,
   clearCaptureProtocolSession,
@@ -29,8 +29,11 @@ export interface CaptureSessionDeps {
   showNonActivatingPanel?: (handle: Buffer) => void
   /* macOS 下枚举当前屏幕可见窗口（Z 序），供框选前自动吸附窗口外框 */
   listVisibleWindows?: () => CaptureWindowRect[]
-  /* 读取当前主应用皮肤（glass / macaron），确保常驻预热的截图窗每次唤起都能实时同步最新主题 */
-  getAppTheme?: () => 'glass' | 'macaron'
+  /* 读取当前主应用皮肤（glass / macaron / tiangong-*），确保常驻预热的截图窗每次唤起都能实时同步最新主题 */
+  getAppTheme?: () => 'glass' | 'macaron' | 'tiangong-night' | 'tiangong-jade'
+  /* 读取/保存「截图时隐藏当前应用主窗口」开关偏好 */
+  getHideMainWindow?: () => boolean
+  setHideMainWindow?: (enabled: boolean) => void
 }
 
 interface ActiveSession {
@@ -38,18 +41,26 @@ interface ActiveSession {
   destination: CaptureDestination
   phase: CapturePhase
   shot: DisplayShot
+  shotRev: number
   windows: CaptureWindowRect[]
   window: BrowserWindow
   loadTimer: ReturnType<typeof setTimeout>
+  mainWindowHiddenByCapture: boolean
 }
 
 const OVERLAY_LOAD_TIMEOUT_MS = 10_000
+const HIDE_MAIN_SETTLE_MS = 90
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
 
 export class CaptureSessionController {
   private active: ActiveSession | null = null
   private overlayWindow: BrowserWindow | null = null
   private overlayLoaded = false
   private opening = false
+  private togglingHideMain = false
   private quitting = false
 
   constructor(private readonly deps: CaptureSessionDeps) {}
@@ -87,6 +98,16 @@ export class CaptureSessionController {
         throw new Error('截图仅支持 macOS 和 Windows')
       }
       if (!await this.ensureScreenPermission()) return
+      let mainWindowHiddenByCapture = false
+      if (this.deps.getHideMainWindow?.()) {
+        const mainWin = this.deps.getMainWindow()
+        if (mainWin && !mainWin.isDestroyed() && mainWin.isVisible()) {
+          mainWin.hide()
+          mainWindowHiddenByCapture = true
+          // 给 WindowServer / DWM 一帧时间将主窗口从合成帧移除，避免截进底图
+          await waitMs(HIDE_MAIN_SETTLE_MS)
+        }
+      }
       const shot = await grabDisplayAtCursor()
       const windows = this.collectDisplayWindows(shot.bounds)
       const sessionId = randomUUID()
@@ -100,9 +121,11 @@ export class CaptureSessionController {
         destination,
         phase: 'preparing',
         shot,
+        shotRev: 0,
         windows,
         window,
         loadTimer,
+        mainWindowHiddenByCapture,
       }
       setCaptureProtocolSession(sessionId, [shot])
       if (process.platform === 'darwin' && this.deps.prepareNonActivatingPanel) {
@@ -182,6 +205,70 @@ export class CaptureSessionController {
     sender.send('capture:session', this.buildOverlayPayload(active))
   }
 
+  /*
+   * 截图界面内实时切换「隐藏当前应用主窗口」：
+   * 持久化偏好，并原地隐藏/恢复主窗口后开启内容保护无闪烁重抓当前屏幕底图，
+   * 让用户无需退出重截即可立刻看到干净的底层画面。
+   */
+  async setHideMainWindow(sender: WebContents, enabled: boolean): Promise<boolean> {
+    const next = Boolean(enabled)
+    this.deps.setHideMainWindow?.(next)
+
+    const active = this.active
+    if (!active || active.window.webContents !== sender || active.window.isDestroyed()) {
+      return next
+    }
+    if (active.phase !== 'selecting' || this.togglingHideMain) {
+      return next
+    }
+
+    this.togglingHideMain = true
+    try {
+      const mainWin = this.deps.getMainWindow()
+      let changedVisibility = false
+
+      if (next) {
+        if (mainWin && !mainWin.isDestroyed() && mainWin.isVisible()) {
+          mainWin.hide()
+          active.mainWindowHiddenByCapture = true
+          changedVisibility = true
+        }
+      } else if (active.mainWindowHiddenByCapture) {
+        if (mainWin && !mainWin.isDestroyed()) {
+          mainWin.showInactive()
+          changedVisibility = true
+        }
+        active.mainWindowHiddenByCapture = false
+      }
+
+      if (changedVisibility) {
+        // 开启内容保护使覆盖层在系统抓帧中隐身，原地重抓底图不引起整屏闪烁
+        active.window.setContentProtection(true)
+        try {
+          await waitMs(HIDE_MAIN_SETTLE_MS)
+          if (this.active?.id !== active.id || active.window.isDestroyed()) return next
+          const nextShot = await grabDisplayById(active.shot.displayId)
+          if (this.active?.id !== active.id || active.window.isDestroyed()) return next
+          active.shot = nextShot
+          active.shotRev += 1
+          active.windows = this.collectDisplayWindows(nextShot.bounds)
+          setCaptureProtocolSession(active.id, [nextShot])
+        } finally {
+          if (!active.window.isDestroyed()) {
+            active.window.setContentProtection(false)
+          }
+        }
+      }
+
+      if (this.active?.id === active.id && !active.window.isDestroyed()) {
+        active.window.webContents.send('capture:session', this.buildOverlayPayload(active))
+      }
+      return next
+    } finally {
+      this.togglingHideMain = false
+    }
+  }
+
   private collectDisplayWindows(bounds: Electron.Rectangle): CaptureWindowRect[] {
     if (process.platform !== 'darwin' || !this.deps.listVisibleWindows) return []
     try {
@@ -211,15 +298,17 @@ export class CaptureSessionController {
   }
 
   private buildOverlayPayload(active: ActiveSession): CaptureOverlaySession {
+    const revSuffix = active.shotRev > 0 ? `?r=${active.shotRev}` : ''
     return {
       sessionId: active.id,
       displayId: active.shot.displayId,
       bounds: active.shot.bounds,
       imageWidth: active.shot.imageWidth,
       imageHeight: active.shot.imageHeight,
-      shotUrl: `${CAPTURE_PROTOCOL_SCHEME}://${active.id}/${active.shot.displayId}.png`,
+      shotUrl: `${CAPTURE_PROTOCOL_SCHEME}://${active.id}/${active.shot.displayId}.png${revSuffix}`,
       windows: active.windows,
       appTheme: this.deps.getAppTheme?.() ?? 'glass',
+      hideMainWindow: Boolean(this.deps.getHideMainWindow?.()),
     }
   }
 
@@ -241,22 +330,31 @@ export class CaptureSessionController {
   private teardown(active: ActiveSession, destroy = false): void {
     clearTimeout(active.loadTimer)
     clearCaptureProtocolSession(active.id)
+    const shouldRestoreMain = active.mainWindowHiddenByCapture && !this.quitting
+    active.mainWindowHiddenByCapture = false
     if (this.active?.id === active.id) this.active = null
-    if (active.window.isDestroyed()) return
-    if (destroy || this.quitting) {
-      this.destroyOverlayWindow()
-      return
+    if (!active.window.isDestroyed()) {
+      if (destroy || this.quitting) {
+        this.destroyOverlayWindow()
+      } else {
+        /*
+         * 隐藏并复位渲染层状态，保留常驻窗口供下次秒开：
+         * 不在 hide 时来回切换 setVisibleOnAllWorkspaces，避免 macOS 整屏重合成闪烁；
+         * 发送 null 会让 CaptureOverlay 立即卸载旧底图释放显存，下次只换底图即可显示。
+         */
+        active.window.setIgnoreMouseEvents(false)
+        active.window.setContentProtection(false)
+        active.window.setOpacity(0)
+        active.window.hide()
+        active.window.webContents.send('capture:session', null)
+      }
     }
-    /*
-     * 隐藏并复位渲染层状态，保留常驻窗口供下次秒开：
-     * 不在 hide 时来回切换 setVisibleOnAllWorkspaces，避免 macOS 整屏重合成闪烁；
-     * 发送 null 会让 CaptureOverlay 立即卸载旧底图释放显存，下次只换底图即可显示。
-     */
-    active.window.setIgnoreMouseEvents(false)
-    active.window.setContentProtection(false)
-    active.window.setOpacity(0)
-    active.window.hide()
-    active.window.webContents.send('capture:session', null)
+    if (shouldRestoreMain) {
+      const mainWin = this.deps.getMainWindow()
+      if (mainWin && !mainWin.isDestroyed() && !mainWin.isVisible()) {
+        mainWin.showInactive()
+      }
+    }
   }
 
   private destroyOverlayWindow(): void {

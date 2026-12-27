@@ -42,11 +42,11 @@ export interface RecordingPreviewMeta {
   sizeBytes: number
   pendingGifEncoding?: boolean
   frameCount?: number
-  appTheme: 'glass' | 'macaron'
+  appTheme: 'glass' | 'macaron' | 'tiangong-night' | 'tiangong-jade'
 }
 
 export interface RecordingPreviewDeps {
-  getAppTheme: () => 'glass' | 'macaron'
+  getAppTheme: () => 'glass' | 'macaron' | 'tiangong-night' | 'tiangong-jade'
   onRequestRerecord: () => void
 }
 

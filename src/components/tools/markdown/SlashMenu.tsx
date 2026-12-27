@@ -255,7 +255,7 @@ export default function SlashMenu({ editor, providerRef: externalProviderRef, on
         createPortal(
           <div
             data-state={state}
-            className="fe-pop pointer-events-auto w-56 overflow-hidden rounded-xl border border-line/80 bg-white py-1 shadow-lg"
+            className="fe-pop pointer-events-auto w-56 overflow-hidden rounded-xl border border-line/80 bg-sheet py-1 shadow-lg"
             onMouseDown={(event) => event.preventDefault()}
           >
             {query && (

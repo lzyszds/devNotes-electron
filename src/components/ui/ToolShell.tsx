@@ -211,7 +211,7 @@ export default function ToolShell({
          * 顶部紧凑标题栏（h-11）：状态点 + 小图标块 + 标题 + 外层插槽 + 徽章，右侧是 actions。
          * 窄屏时标题截断、操作区横向滚动。
          */}
-        {showHeader && <header className={`h-11 px-3 md:px-4 flex items-center justify-between gap-3 flex-shrink-0 min-w-0 ${headerClassName}`}>
+        {showHeader && <header data-tool-shell-header className={`h-11 px-3 md:px-4 flex items-center justify-between gap-3 flex-shrink-0 min-w-0 border-b border-transparent ${headerClassName}`}>
           {headerSlot}
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <span
@@ -246,7 +246,7 @@ export default function ToolShell({
             className={`flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-4 [scrollbar-gutter:stable] ${contentClassName}`}
           >
             {rail && (
-              <div className="bg-white/55 border border-line rounded-2xl px-3 py-1.5 flex items-center justify-between gap-3 flex-wrap shadow-tile shrink-0">
+              <div className="bg-sheet/75 border border-line rounded-2xl px-3 py-1.5 flex items-center justify-between gap-3 flex-wrap shadow-tile shrink-0">
                 {rail}
               </div>
             )}
@@ -255,7 +255,7 @@ export default function ToolShell({
         ) : (
           <div className={`flex-1 min-h-0 flex flex-col overflow-hidden ${contentClassName}`}>
             {rail && (
-              <div className="mx-4 mt-3 bg-white/55 border border-line rounded-2xl px-3 py-1.5 flex items-center justify-between gap-3 flex-wrap shadow-tile shrink-0">
+              <div className="mx-4 mt-3 bg-sheet/75 border border-line rounded-2xl px-3 py-1.5 flex items-center justify-between gap-3 flex-wrap shadow-tile shrink-0">
                 {rail}
               </div>
             )}

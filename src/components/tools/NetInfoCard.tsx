@@ -107,7 +107,7 @@ export default function NetInfoCard() {
         type="button"
         onClick={onQuery}
         disabled={state.loading}
-        className="shrink-0 rounded-md bg-white px-2 py-0.5 text-[11px] font-semibold text-brand-600 shadow-sm hover:bg-brand-50 disabled:opacity-40  "
+        className="shrink-0 rounded-md bg-sheet px-2 py-0.5 text-[11px] font-semibold text-brand-600 shadow-sm hover:bg-brand-50 disabled:opacity-40  "
       >
         查询
       </button>
@@ -171,7 +171,7 @@ export default function NetInfoCard() {
               }}
               placeholder="192.168.1.10:8080"
               spellCheck={false}
-              className="min-w-0 flex-1 rounded-lg border border-notion-300 bg-white px-2.5 py-1.5 font-mono text-[12px] text-notion-ink outline-none focus:border-brand-400   "
+              className="min-w-0 flex-1 rounded-lg border border-notion-300 bg-sheet px-2.5 py-1.5 font-mono text-[12px] text-notion-ink outline-none focus:border-brand-400   "
             />
             <button
               type="button"

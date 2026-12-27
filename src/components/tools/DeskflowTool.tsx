@@ -30,6 +30,7 @@ import {
 } from 'lucide-react'
 import { getShortcutMap } from '../../utils/shortcutSettings'
 import {
+  AstrolabeCanvas,
   BreathingEmptyState,
   Button,
   CopyButton,
@@ -124,7 +125,14 @@ function discoverySourceLabel(source: DeskflowDiscoveredPeer['source']): string 
 }
 
 function CornerFiligree() {
-  return <span className="df-inner-frame" aria-hidden="true" />
+  return (
+    <>
+      <span className="tg-corner tg-corner-tl" aria-hidden="true" />
+      <span className="tg-corner tg-corner-tr" aria-hidden="true" />
+      <span className="tg-corner tg-corner-bl" aria-hidden="true" />
+      <span className="tg-corner tg-corner-br" aria-hidden="true" />
+    </>
+  )
 }
 
 function SettingRow({
@@ -830,83 +838,13 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
   return (
     <ToolShell icon={Monitor} title="键鼠共享" showHeader={false} scroll={false}>
       <div
-        className="df-celestial-stage flex min-h-0 flex-1 flex-col justify-between overflow-hidden rounded-tl-[20px] px-5 pb-4 pt-3.5"
+        className="df-celestial-stage flex min-h-0 flex-1 flex-col justify-between overflow-hidden px-5 pb-4 pt-1.5"
         data-mode={stageMode}
         onMouseMove={handleArenaMouseMove}
       >
-        {/* 云宫背景动效层：浑天仪双星环 + 祥云剪影 + 金环脉冲波 */}
+        {/* 云宫背景动效层：复用公共 AstrolabeCanvas + 金环脉冲波 */}
         <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
-          <svg
-            className="df-ring-cw absolute left-1/2 top-1/2 h-[520px] w-[520px] max-h-[88vw] max-w-[88vw]"
-            viewBox="0 0 500 500"
-            fill="none"
-          >
-            <circle
-              cx="250"
-              cy="250"
-              r="236"
-              stroke="var(--df-astro-1)"
-              strokeWidth="1"
-              strokeDasharray="4 10"
-            />
-            <circle cx="250" cy="250" r="218" stroke="var(--df-astro-2)" strokeWidth="0.8" />
-            <g stroke="var(--df-gold)" strokeOpacity="0.35" strokeWidth="1.2">
-              <line x1="250" y1="6" x2="250" y2="20" />
-              <line x1="250" y1="480" x2="250" y2="494" />
-              <line x1="6" y1="250" x2="20" y2="250" />
-              <line x1="480" y1="250" x2="494" y2="250" />
-            </g>
-          </svg>
-
-          <svg
-            className="df-ring-ccw absolute left-1/2 top-1/2 h-[370px] w-[370px] max-h-[70vw] max-w-[70vw]"
-            viewBox="0 0 400 400"
-            fill="none"
-          >
-            <circle
-              cx="200"
-              cy="200"
-              r="186"
-              stroke="var(--df-astro-2)"
-              strokeWidth="1"
-              strokeDasharray="14 8 2 8"
-            />
-            <circle
-              cx="200"
-              cy="200"
-              r="154"
-              stroke="var(--df-astro-1)"
-              strokeWidth="0.7"
-              strokeDasharray="2 6"
-            />
-          </svg>
-
-          <svg
-            className="df-cloud-a absolute -left-10 bottom-[13%] w-[420px] opacity-80"
-            viewBox="0 0 420 120"
-            fill="none"
-          >
-            <path
-              d="M10 95 C45 95, 55 62, 92 62 C110 62, 122 72, 134 72 C152 72, 165 40, 206 40 C244 40, 258 66, 286 66 C312 66, 326 52, 352 52 C382 52, 396 80, 412 95 Z"
-              fill="var(--df-cloud-fill)"
-              stroke="var(--df-cloud-stroke)"
-              strokeWidth="1.2"
-            />
-          </svg>
-
-          <svg
-            className="df-cloud-b absolute -right-10 top-[14%] w-[380px] opacity-75"
-            viewBox="0 0 420 120"
-            fill="none"
-          >
-            <path
-              d="M18 92 C48 92, 66 56, 108 56 C134 56, 146 70, 166 70 C188 70, 204 34, 246 34 C282 34, 298 64, 328 64 C354 64, 376 76, 404 92 Z"
-              fill="var(--df-cloud-fill)"
-              stroke="var(--df-cloud-stroke)"
-              strokeWidth="1.2"
-            />
-          </svg>
-
+          <AstrolabeCanvas showGrid={false} intensity="ceremonial" />
           {pulses.map((id) => (
             <span key={id} className="df-pulse-ring" />
           ))}

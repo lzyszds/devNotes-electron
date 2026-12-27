@@ -1090,7 +1090,7 @@ export default function AiChatTool() {
          * 小图标块 + 标题 + 模型胶囊 + 右端标准 Button（导出 / 清空）。
          */}
         {!isEmptySession && (
-          <header className="h-11 border-b border-line-soft bg-white/45 backdrop-blur-md px-3 md:px-4 flex items-center justify-between gap-3 shrink-0 min-w-0">
+          <header className="h-11 border-b border-line-soft bg-glass-strong/75 backdrop-blur-md px-3 md:px-4 flex items-center justify-between gap-3 shrink-0 min-w-0">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <span className="h-5 w-5 rounded-[5px] bg-cobalt text-white flex items-center justify-center shrink-0">
                 <Bot size={11} />
@@ -1193,7 +1193,7 @@ export default function AiChatTool() {
                             composerApiRef.current?.setText(prompt)
                             composerApiRef.current?.focus()
                           }}
-                          className="cursor-pointer rounded-full border border-line bg-white/70 px-3.5 py-1.5 text-xs text-ink-2 transition-colors hover:border-cobalt/30 hover:bg-cobalt-wash hover:text-cobalt"
+                          className="cursor-pointer rounded-full border border-line bg-sheet/80 px-3.5 py-1.5 text-xs text-ink-2 transition-colors hover:border-cobalt/30 hover:bg-cobalt-wash hover:text-cobalt"
                         >
                           {prompt}
                         </button>

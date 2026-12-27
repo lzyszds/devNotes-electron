@@ -74,15 +74,15 @@
    * 这类字面量，同一个灰在 70 个文件里各抄一遍，改色就得全仓搜。注册成令牌后
    * bg-notion-300 / text-notion-ink 一眼能看出是哪一档。
    */
-  --color-notion-50: #fbfbfa;
-  --color-notion-100: #f9f9f8;
-  --color-notion-150: #f3f3f1;
-  --color-notion-200: #eaeae7;
-  --color-notion-300: #e6e6e3;
-  --color-notion-ink: #191918;
-  --color-notion-muted: #787774;
-  --color-notion-faint: #9a9996;
-  --color-notion-char: #1c1c1c;
+  --color-notion-50: var(--cf-notion-50);
+  --color-notion-100: var(--cf-notion-100);
+  --color-notion-150: var(--cf-notion-150);
+  --color-notion-200: var(--cf-notion-200);
+  --color-notion-300: var(--cf-notion-300);
+  --color-notion-ink: var(--cf-notion-ink);
+  --color-notion-muted: var(--cf-notion-muted);
+  --color-notion-faint: var(--cf-notion-faint);
+  --color-notion-char: var(--cf-notion-char);
 }
 
 /*
@@ -783,9 +783,18 @@
  * 这里只管外观,所以不能带定位属性 —— 带 fixed 会和外层的 top/left 打架。
  */
   .tooltip-bubble {
-    @apply inline-block max-w-[260px] rounded-lg border border-[var(--cf-line)] bg-[var(--cf-glass-strong)] px-2 py-1 text-[11px] font-medium leading-relaxed text-[var(--cf-ink-2)] backdrop-blur-xl;
-    box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.35);
-    animation: tooltip-in 120ms cubic-bezier(0.22, 1, 0.36, 1);
+    display: inline-block;
+    max-width: 260px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(20, 21, 24, 0.9);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+    pointer-events: none;
+    animation: tooltip-in 140ms ease;
   }
 }
 

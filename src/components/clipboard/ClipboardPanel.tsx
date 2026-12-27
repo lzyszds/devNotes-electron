@@ -120,7 +120,7 @@ function detectColor(text: string): { swatch: string; label: string } | null {
 /** 底部快捷键提示的键帽 */
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded border border-notion-300 bg-white text-[10px] font-medium text-notion-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">
+    <kbd className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded border border-notion-300 bg-sheet text-[10px] font-medium text-notion-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">
       {children}
     </kbd>
   )
@@ -909,7 +909,7 @@ export default function ClipboardPanel() {
         void dropFilesToLan(Array.from(e.dataTransfer.files ?? []))
       }}
     >
-      <div className="flex flex-col h-full bg-white text-notion-ink overflow-hidden">
+      <div className="flex flex-col h-full bg-sheet text-notion-ink overflow-hidden">
         {/* 标题条：整条可拖动 + 液态胶囊分页切换 */}
         <header className="drag-region flex items-center gap-2 pl-3.5 pr-2.5 h-12 shrink-0 border-b border-notion-200/70">
           <div
@@ -934,7 +934,7 @@ export default function ClipboardPanel() {
                       ? { duration: 0 }
                       : { type: 'spring', stiffness: 460, damping: 34 }
                   }
-                  className="absolute inset-0 -z-10 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08)] border border-black/[0.04]"
+                  className="absolute inset-0 -z-10 rounded-full bg-sheet shadow-[0_1px_3px_rgba(0,0,0,0.08)] border border-black/[0.04]"
                 />
               )}
               <span>剪贴板</span>
@@ -960,7 +960,7 @@ export default function ClipboardPanel() {
                       ? { duration: 0 }
                       : { type: 'spring', stiffness: 460, damping: 34 }
                   }
-                  className="absolute inset-0 -z-10 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08)] border border-black/[0.04]"
+                  className="absolute inset-0 -z-10 rounded-full bg-sheet shadow-[0_1px_3px_rgba(0,0,0,0.08)] border border-black/[0.04]"
                 />
               )}
               <span
@@ -1005,7 +1005,7 @@ export default function ClipboardPanel() {
           <>
             {/* 搜索：聚焦仅柔和切换底色，不加黑框与外环 */}
             <div className="px-4 pt-3 pb-2.5 shrink-0">
-              <div className="flex items-center gap-2.5 h-9 px-3 rounded-[7px] border border-notion-300 bg-notion-50 transition-colors focus-within:bg-white">
+              <div className="flex items-center gap-2.5 h-9 px-3 rounded-[7px] border border-notion-300 bg-notion-50 transition-colors focus-within:bg-sheet">
                 <Search size={14} className="text-notion-muted shrink-0" />
                 <input
                   ref={searchRef}
@@ -1186,7 +1186,7 @@ export default function ClipboardPanel() {
                                   type="button"
                                   disabled={lanSending}
                                   onClick={(e) => void sendEntryToLan(entry, e)}
-                                  className="inline-flex items-center justify-center h-5 w-5 rounded text-notion-muted hover:text-[#3b6cf5] hover:bg-[#3b6cf5]/10 disabled:opacity-40 transition-colors"
+                                  className="inline-flex items-center justify-center h-5 w-5 rounded text-notion-muted hover:text-cobalt hover:bg-cobalt-wash disabled:opacity-40 transition-colors"
                                 >
                                   <Send size={11} />
                                 </button>
@@ -1250,7 +1250,7 @@ export default function ClipboardPanel() {
                     type="button"
                     onClick={() => void copyLanUrl()}
                     title={`${lanStatus.url}（点击复制）`}
-                    className="min-w-0 flex-1 flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-notion-300/80 hover:border-[#3b6cf5]/50 text-left transition-colors"
+                    className="min-w-0 flex-1 flex items-center gap-1 px-2 py-0.5 rounded-md bg-sheet border border-notion-300/80 hover:border-cobalt-line text-left transition-colors"
                   >
                     <code className="truncate font-mono text-[10.5px] text-notion-muted flex-1">
                       {lanStatus.url.replace(/^https?:\/\//, '')}
@@ -1270,8 +1270,8 @@ export default function ClipboardPanel() {
                     onClick={() => setQrOpen((v) => !v)}
                     className={`inline-flex items-center justify-center h-6 w-6 rounded-md border transition-colors shrink-0 disabled:opacity-40 ${
                       qrOpen
-                        ? 'border-[#3b6cf5]/40 bg-[#3b6cf5]/10 text-[#3b6cf5]'
-                        : 'border-notion-300 bg-white text-notion-muted hover:text-notion-ink'
+                        ? 'border-cobalt-line bg-cobalt-wash text-cobalt'
+                        : 'border-notion-300 bg-sheet text-notion-muted hover:text-notion-ink'
                     }`}
                   >
                     <QrCode size={13} />
@@ -1289,7 +1289,7 @@ export default function ClipboardPanel() {
                     transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                     className="overflow-hidden"
                   >
-                    <div className="mt-2 flex items-center gap-3 rounded-[11px] border border-notion-300 bg-white p-2.5 shadow-[0_6px_20px_rgba(0,0,0,0.06)]">
+                    <div className="mt-2 flex items-center gap-3 rounded-[11px] border border-notion-300 bg-sheet p-2.5 shadow-[0_6px_20px_rgba(0,0,0,0.06)]">
                       <img
                         src={lanQr}
                         alt="局域网扫码连接"
@@ -1305,7 +1305,7 @@ export default function ClipboardPanel() {
                           <button
                             type="button"
                             onClick={() => void copyLanUrl()}
-                            className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-[#3b6cf5] hover:underline"
+                            className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-cobalt hover:underline"
                           >
                             {urlCopied ? <Check size={11} /> : <Copy size={11} />}
                             <span>{urlCopied ? '已复制链接' : '复制完整链接'}</span>
@@ -1320,7 +1320,7 @@ export default function ClipboardPanel() {
 
             {/* 快捷发送框 */}
             <div className="shrink-0 px-3.5 pb-2.5">
-              <div className="rounded-[11px] border border-notion-300 bg-notion-50 p-2.5 transition-colors focus-within:bg-white">
+              <div className="rounded-[11px] border border-notion-300 bg-notion-50 p-2.5 transition-colors focus-within:bg-sheet">
                 <textarea
                   ref={lanComposerRef}
                   rows={3}
@@ -1341,7 +1341,7 @@ export default function ClipboardPanel() {
                     <button
                       type="button"
                       onClick={() => void pasteAndSendToLan()}
-                      className="inline-flex items-center gap-1 h-7 px-2 rounded-[7px] border border-notion-300 bg-white text-[11.5px] font-medium text-notion-ink hover:bg-notion-150 transition-colors"
+                      className="inline-flex items-center gap-1 h-7 px-2 rounded-[7px] border border-notion-300 bg-sheet text-[11.5px] font-medium text-notion-ink hover:bg-notion-150 transition-colors"
                     >
                       <ClipboardPaste size={12} className="text-notion-muted" />
                       <span>粘贴并发送</span>
@@ -1349,7 +1349,7 @@ export default function ClipboardPanel() {
                     <button
                       type="button"
                       onClick={() => void pickFilesToLan()}
-                      className="inline-flex items-center gap-1 h-7 px-2 rounded-[7px] border border-notion-300 bg-white text-[11.5px] font-medium text-notion-ink hover:bg-notion-150 transition-colors"
+                      className="inline-flex items-center gap-1 h-7 px-2 rounded-[7px] border border-notion-300 bg-sheet text-[11.5px] font-medium text-notion-ink hover:bg-notion-150 transition-colors"
                     >
                       <Paperclip size={12} className="text-notion-muted" />
                       <span>添加文件</span>
@@ -1397,7 +1397,7 @@ export default function ClipboardPanel() {
                         <span
                           className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
                             item.dir === 'in'
-                              ? 'bg-[#3b6cf5]/10 text-[#3b6cf5]'
+                              ? 'bg-cobalt-wash text-cobalt'
                               : 'bg-emerald-50 text-emerald-700'
                           }`}
                         >
@@ -1420,7 +1420,7 @@ export default function ClipboardPanel() {
                               <button
                                 type="button"
                                 onClick={() => void copyFeedItem(item)}
-                                className="inline-flex items-center justify-center h-6 w-6 rounded text-notion-muted hover:text-notion-ink hover:bg-white transition-colors"
+                                className="inline-flex items-center justify-center h-6 w-6 rounded text-notion-muted hover:text-notion-ink hover:bg-sheet transition-colors"
                               >
                                 {copied ? (
                                   <Check size={11.5} className="text-emerald-600" />
@@ -1456,7 +1456,7 @@ export default function ClipboardPanel() {
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: reducedMotion ? 0 : 0.16 }}
-                  className="absolute inset-0 z-20 flex items-center justify-center p-3 bg-white/78 backdrop-blur-sm"
+                  className="absolute inset-0 z-20 flex items-center justify-center p-3 bg-sheet/78 backdrop-blur-sm"
                 >
                   <LiquidDropzone
                     fill
@@ -1566,7 +1566,7 @@ export default function ClipboardPanel() {
           <div
             style={{ left: ctxMenu.x, top: ctxMenu.y }}
             onClick={(e) => e.stopPropagation()}
-            className="fixed z-[85] w-[164px] rounded-xl border border-notion-300 bg-white/95 backdrop-blur-md p-1 shadow-[0_12px_32px_rgba(25,25,24,0.14)] animate-in fade-in-0 zoom-in-95 duration-100"
+            className="fixed z-[85] w-[164px] rounded-xl border border-notion-300 bg-sheet/95 backdrop-blur-md p-1 shadow-[0_12px_32px_rgba(25,25,24,0.14)] animate-in fade-in-0 zoom-in-95 duration-100"
           >
             {ctxMenu.entry.type === 'image' ? (
               <>
@@ -1608,7 +1608,7 @@ export default function ClipboardPanel() {
                 setCtxMenu(null)
                 void sendEntryToLan(target)
               }}
-              className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12px] font-medium text-[#3b6cf5] hover:bg-[#3b6cf5]/10 transition-colors"
+              className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12px] font-medium text-cobalt hover:bg-cobalt-wash transition-colors"
             >
               <Send size={13} />
               <span>一键局域网互传</span>
@@ -1662,7 +1662,7 @@ export default function ClipboardPanel() {
         createPortal(
           <div
             style={{ left: hoverImg.left, top: hoverImg.top }}
-            className="pointer-events-none fixed z-[88] w-[280px] max-h-[220px] rounded-xl border border-notion-300 bg-white/95 p-1.5 shadow-[0_14px_38px_rgba(25,25,24,0.18)] backdrop-blur-md animate-in fade-in-0 zoom-in-95 duration-120 flex items-center justify-center"
+            className="pointer-events-none fixed z-[88] w-[280px] max-h-[220px] rounded-xl border border-notion-300 bg-sheet/95 p-1.5 shadow-[0_14px_38px_rgba(25,25,24,0.18)] backdrop-blur-md animate-in fade-in-0 zoom-in-95 duration-120 flex items-center justify-center"
           >
             <img
               src={hoverImg.src}
@@ -1682,7 +1682,7 @@ export default function ClipboardPanel() {
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[460px] rounded-xl border border-notion-300 bg-white shadow-[0_20px_50px_rgba(25,25,24,0.22)] overflow-hidden animate-in zoom-in-95 duration-150"
+              className="w-full max-w-[460px] rounded-xl border border-notion-300 bg-sheet shadow-[0_20px_50px_rgba(25,25,24,0.22)] overflow-hidden animate-in zoom-in-95 duration-150"
             >
               <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-notion-200 bg-notion-50">
                 <div className="flex items-center gap-2">
@@ -1716,7 +1716,7 @@ export default function ClipboardPanel() {
                     }
                   }}
                   placeholder="输入内容…"
-                  className="w-full resize-none rounded-lg border border-notion-300 bg-notion-50 px-3 py-2 text-[12.5px] leading-relaxed text-notion-ink outline-none transition-colors focus:bg-white"
+                  className="w-full resize-none rounded-lg border border-notion-300 bg-notion-50 px-3 py-2 text-[12.5px] leading-relaxed text-notion-ink outline-none transition-colors focus:bg-sheet"
                 />
               </div>
               <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-notion-200 bg-notion-50">
@@ -1725,7 +1725,7 @@ export default function ClipboardPanel() {
                   <button
                     type="button"
                     onClick={() => setEditingEntry(null)}
-                    className="h-7 px-2.5 rounded-md border border-notion-300 bg-white text-[11.5px] font-medium text-notion-ink hover:bg-notion-150 transition-colors"
+                    className="h-7 px-2.5 rounded-md border border-notion-300 bg-sheet text-[11.5px] font-medium text-notion-ink hover:bg-notion-150 transition-colors"
                   >
                     取消
                   </button>
@@ -1733,7 +1733,7 @@ export default function ClipboardPanel() {
                     type="button"
                     disabled={editingSaving}
                     onClick={() => void saveEditedText(true)}
-                    className="h-7 px-2.5 rounded-md border border-notion-300 bg-white text-[11.5px] font-medium text-notion-ink hover:bg-notion-150 disabled:opacity-50 transition-colors"
+                    className="h-7 px-2.5 rounded-md border border-notion-300 bg-sheet text-[11.5px] font-medium text-notion-ink hover:bg-notion-150 disabled:opacity-50 transition-colors"
                   >
                     保存并复制
                   </button>

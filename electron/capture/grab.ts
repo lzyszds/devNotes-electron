@@ -107,6 +107,11 @@ export async function grabPrimaryDisplay(): Promise<DisplayShot> {
   return grabDisplay(screen.getPrimaryDisplay())
 }
 
+export async function grabDisplayById(displayId: string): Promise<DisplayShot> {
+  const matched = screen.getAllDisplays().find((item) => String(item.id) === String(displayId))
+  return grabDisplay(matched ?? screen.getPrimaryDisplay())
+}
+
 /*
  * 根据显示器 ID 查询对应的 desktopCapturer 屏幕源 ID，供渲染层通过
  * getUserMedia(chromeMediaSource: 'desktop') 启动高帧率视频 / GIF 录屏。

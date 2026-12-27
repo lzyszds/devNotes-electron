@@ -50,6 +50,17 @@
   --cf-cat-reminder: #7A55D2;
   --cf-cat-code: #9A6A14;
 
+  /* Notion 暖灰阶默认真值（供 @theme inline 映射，云宫暗色主题可在 tiangong-tokens.css 覆盖） */
+  --cf-notion-50: #fbfbfa;
+  --cf-notion-100: #f9f9f8;
+  --cf-notion-150: #f3f3f1;
+  --cf-notion-200: #eaeae7;
+  --cf-notion-300: #e6e6e3;
+  --cf-notion-ink: #191918;
+  --cf-notion-muted: #787774;
+  --cf-notion-faint: #9a9996;
+  --cf-notion-char: #1c1c1c;
+
   /* 玻璃与通透材质 */
   --cf-glass: rgba(255, 255, 255, .66);
   --cf-glass-strong: rgba(255, 255, 255, .82);
@@ -127,4 +138,21 @@
   border-radius: 50%;
   filter: blur(100px);
   background: radial-gradient(circle at 50% 50%, rgba(255, 178, 214, .32), rgba(255, 178, 214, 0) 70%);
+}
+
+/*
+ * 左侧导航统一圆角彩色徽章图标（毛玻璃默认皮肤）：
+ * 与马卡龙同源的 22x22 轻浮雕色块徽章，五组低饱和冷调色按序轮转，悬停微放大。
+ */
+aside nav .icon {
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 3px 8px -5px rgba(23, 31, 53, 0.28), 0 1px 2px rgba(17, 21, 28, 0.06);
+}
+aside nav > button:nth-child(5n + 1) .icon { background: #E6EEFF; color: #3B5BD9; }
+aside nav > button:nth-child(5n + 2) .icon { background: #DCF6EE; color: #0E8A6E; }
+aside nav > button:nth-child(5n + 3) .icon { background: #EDE7FC; color: #7A55D2; }
+aside nav > button:nth-child(5n + 4) .icon { background: #FDF1D9; color: #9A6A14; }
+aside nav > button:nth-child(5n + 5) .icon { background: #FDE9E8; color: #D1453B; }
+aside nav > button:hover .icon {
+  transform: scale(1.05);
 }

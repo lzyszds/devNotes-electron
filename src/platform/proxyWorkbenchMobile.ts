@@ -1330,6 +1330,10 @@ export function createMobileProxyWorkbench(): ProxyWorkbenchApi {
       return api.getState()
     },
 
+    async pickTunApp() {
+      return []
+    },
+
     async setAutoStart() {
       // Android 系统不允许普通应用给自己挂开机自启，这里只回显当前状态
       return api.getState()

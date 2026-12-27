@@ -36,6 +36,8 @@ export interface CaptureWindowRect {
   title: string
 }
 
+export type CaptureAppTheme = 'glass' | 'macaron' | 'tiangong-night' | 'tiangong-jade'
+
 export interface CaptureOverlaySession {
   sessionId: string
   displayId: string
@@ -44,7 +46,8 @@ export interface CaptureOverlaySession {
   imageHeight: number
   shotUrl: string
   windows?: CaptureWindowRect[]
-  appTheme?: 'glass' | 'macaron'
+  appTheme?: CaptureAppTheme
+  hideMainWindow?: boolean
 }
 
 export interface CaptureSessionSnapshot {

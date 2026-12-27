@@ -91,7 +91,7 @@ export default function MarkdownStatusBar({
         </span>
 
         {/* 悬停看明细。贴左端向上弹，不再占用编辑区右下角 */}
-        <div className="absolute bottom-full left-0 mb-2 hidden flex-col gap-1.5 rounded-2xl border border-line bg-white/95 p-3 shadow-float backdrop-blur-xl group-hover:flex min-w-[176px]">
+        <div className="absolute bottom-full left-0 mb-2 hidden flex-col gap-1.5 rounded-2xl border border-line bg-sheet/95 p-3 shadow-float backdrop-blur-xl group-hover:flex min-w-[176px]">
           <div className="mb-0.5 border-b border-line-soft pb-1.5 text-[10px] font-bold uppercase tracking-wider text-faint ">
             文档数据统计
           </div>

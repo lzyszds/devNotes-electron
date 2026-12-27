@@ -308,7 +308,7 @@ export default function EncodeTool({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="搜索算法，如 sha / morse / 进制"
-                  className="w-full h-8 pl-7 pr-7 rounded-[7px] border border-notion-300 bg-white text-[12px] text-notion-ink outline-none placeholder:text-notion-faint focus:border-notion-char"
+                  className="w-full h-8 pl-7 pr-7 rounded-[7px] border border-notion-300 bg-sheet text-[12px] text-notion-ink outline-none placeholder:text-notion-faint focus:border-notion-char"
                 />
                 {query && (
                   <button

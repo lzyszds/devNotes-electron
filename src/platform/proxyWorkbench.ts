@@ -29,6 +29,7 @@ import type {
   RuleTestInput,
   SubscriptionInput,
   SubscriptionPatch,
+  TunAppRule,
 } from '../components/proxy/proxyTypes'
 
 export interface ProxyWorkbenchApi {
@@ -61,6 +62,8 @@ export interface ProxyWorkbenchApi {
   testRule(input: RuleTestInput): Promise<RuleMatchResult>
   setLocalPort(port: number): Promise<ProxyRuntimeState>
   setTunEnabled(enabled: boolean): Promise<ProxyRuntimeState>
+  /** 打开系统文件选择器挑选要加入 TUN 白名单的应用（.app / .exe） */
+  pickTunApp(): Promise<TunAppRule[]>
   setMitmEnabled(enabled: boolean): Promise<MitmStatus>
   getMitmStatus(): Promise<MitmStatus>
   generateMitmCa(): Promise<MitmStatus>
@@ -102,6 +105,7 @@ const METHOD_LABELS: Record<BridgeMethod, string> = {
   testRule: 'proxyTestRule',
   setLocalPort: 'proxySetLocalPort',
   setTunEnabled: 'proxySetTunEnabled',
+  pickTunApp: 'proxyPickTunApp',
   setMitmEnabled: 'proxySetMitmEnabled',
   getMitmStatus: 'proxyGetMitmStatus',
   generateMitmCa: 'proxyGenerateMitmCa',

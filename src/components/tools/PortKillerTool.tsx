@@ -371,7 +371,7 @@ export default function PortKillerTool() {
       {/* 强杀二次确认。杀掉一个进程不可逆，必须先把「杀的是谁」摆清楚 */}
       {pendingKill && (
         <div className="absolute inset-0 z-[60] flex items-center justify-center bg-[#1C1C1C]/45 px-4">
-          <div className="w-full max-w-[440px] rounded-2xl bg-white  border border-notion-300  shadow-2xl overflow-hidden">
+          <div className="w-full max-w-[440px] rounded-2xl bg-sheet  border border-notion-300  shadow-2xl overflow-hidden">
             <div className="flex items-start gap-3 px-5 pt-5">
               <span className="w-10 h-10 rounded-xl bg-rose-50  text-rose-600  flex items-center justify-center shrink-0">
                 <ShieldAlert size={19} />

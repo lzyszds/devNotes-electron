@@ -366,7 +366,7 @@ export default function MarketSymbolDetail({
           <button
             type="button"
             onClick={onBack}
-            className="shrink-0 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-line bg-white text-xs text-ink-2 hover:bg-glass-fill"
+            className="shrink-0 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-line bg-sheet text-xs text-ink-2 hover:bg-glass-fill"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             返回
@@ -376,7 +376,7 @@ export default function MarketSymbolDetail({
             onClick={() => void handleRefreshAll()}
             disabled={refreshingAll}
             title="刷新走势、资金流与资讯"
-            className="shrink-0 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-line bg-white text-xs text-ink-2 hover:bg-glass-fill disabled:opacity-50"
+            className="shrink-0 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl border border-line bg-sheet text-xs text-ink-2 hover:bg-glass-fill disabled:opacity-50"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${
@@ -445,7 +445,7 @@ export default function MarketSymbolDetail({
       </div>
 
       {/* 大走势图 */}
-      <section className="rounded-2xl border border-line/80 bg-white p-4 shadow-xs">
+      <section className="rounded-2xl border border-line/80 bg-sheet p-4 shadow-xs">
         <div className="flex items-center justify-between gap-3 mb-3">
           <div className="text-xs font-bold text-ink">价格走势</div>
           <div className="flex items-center gap-1 bg-wash/90 p-0.5 rounded-lg">
@@ -465,7 +465,7 @@ export default function MarketSymbolDetail({
             ))}
           </div>
         </div>
-        <div className="relative h-[200px] rounded-xl bg-gradient-to-b from-glass-fill/80 to-white border border-line overflow-hidden">
+        <div className="relative h-[200px] rounded-xl bg-gradient-to-b from-glass-fill/80 to-sheet border border-line overflow-hidden">
           {chart.line ? (
             <svg
               className="w-full h-full"
@@ -516,7 +516,7 @@ export default function MarketSymbolDetail({
       </section>
 
       {/* 盘口 */}
-      <section className="rounded-2xl border border-line/80 bg-white p-4 shadow-xs space-y-3">
+      <section className="rounded-2xl border border-line/80 bg-sheet p-4 shadow-xs space-y-3">
         <div className="text-xs font-bold text-ink">盘口摘要</div>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
           {isEquity || !isContract ? (
@@ -601,7 +601,7 @@ export default function MarketSymbolDetail({
 
       {/* 基本面：仅股票 */}
       {isEquity && (
-        <section className="rounded-2xl border border-line/80 bg-white p-4 shadow-xs space-y-3">
+        <section className="rounded-2xl border border-line/80 bg-sheet p-4 shadow-xs space-y-3">
           <div className="text-xs font-bold text-ink">基本面</div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <Metric
@@ -628,7 +628,7 @@ export default function MarketSymbolDetail({
       )}
 
       {/* 实时资金流：公开成交记录按主动买卖方向聚合，口径不冒充大单或账户净流入 */}
-      <section className="rounded-2xl border border-line/80 bg-white p-4 shadow-xs space-y-3">
+      <section className="rounded-2xl border border-line/80 bg-sheet p-4 shadow-xs space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div className="text-xs font-bold text-ink flex items-center gap-1.5">
             <Activity className="w-3.5 h-3.5 text-ink-muted" />
@@ -680,7 +680,7 @@ export default function MarketSymbolDetail({
       </section>
 
       {/* 时间线：最近成交按时间倒序，买卖方向用颜色区分 */}
-      <section className="rounded-2xl border border-line/80 bg-white p-4 shadow-xs space-y-3">
+      <section className="rounded-2xl border border-line/80 bg-sheet p-4 shadow-xs space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div className="text-xs font-bold text-ink">时间线（最近成交）</div>
           <span className="text-[10px] text-faint">Gate 公开成交流</span>
@@ -721,7 +721,7 @@ export default function MarketSymbolDetail({
       </section>
 
       {/* 相关资讯：股票标的聚合东财个股资讯与 Gate 快讯，加密货币走 Gate Moments */}
-      <section className="rounded-2xl border border-line/80 bg-white p-4 shadow-xs space-y-3">
+      <section className="rounded-2xl border border-line/80 bg-sheet p-4 shadow-xs space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div className="text-xs font-bold text-ink flex items-center gap-1.5">
             <Newspaper className="w-3.5 h-3.5 text-ink-muted" />

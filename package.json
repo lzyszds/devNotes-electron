@@ -162,7 +162,6 @@
       "node_modules/@arcships/light-ocr-win32-*/**/*",
       "node_modules/@arcships/light-ocr-darwin-*/**/*",
       "!node_modules/@arcships/**/src/**/*.d.ts",
-      "!node_modules/@arcships/**/*.md",
       "!node_modules/@arcships/**/*.map",
       "!node_modules/@assistant-ui/**/src/**",
       "!node_modules/@assistant-ui/**/*.md",
@@ -263,7 +262,12 @@
     "dmg": {
       "format": "ULFO"
     },
-    "extraResources": [],
+    "extraResources": [
+      {
+        "from": "electron/lightOcrServe.cjs",
+        "to": "lightOcrServe.cjs"
+      }
+    ],
     "asarUnpack": [
       "node_modules/@xitanggg/**/*.node",
       "node_modules/@arcships/light-ocr/**/*",

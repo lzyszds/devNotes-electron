@@ -39,19 +39,29 @@ export type LightOcrOutcome =
   | { status: 'unsupported' }
   | { status: 'failed'; reason: string }
 
-const CLI_RELATIVE = path.join('@arcships', 'light-ocr', 'src', 'cli.cjs')
+const ENTRY_RELATIVE = path.join('@arcships', 'light-ocr', 'src', 'index.cjs')
 
-function cliFile(): string | null {
-  // 打包后：resourcesPath/app.asar.unpacked/node_modules/@arcships/light-ocr/src/cli.cjs
+function lightOcrEntryFile(): string | null {
+  // 打包后：resourcesPath/app.asar.unpacked/node_modules/@arcships/light-ocr/src/index.cjs
   const packaged = path.join(
     process.resourcesPath,
     'app.asar.unpacked',
     'node_modules',
-    CLI_RELATIVE,
+    ENTRY_RELATIVE,
   )
   if (existsSync(packaged)) return packaged
   // 开发态：dist-electron 的上一级就是仓库根
-  const dev = path.join(__dirname, '..', 'node_modules', CLI_RELATIVE)
+  const dev = path.join(__dirname, '..', 'node_modules', ENTRY_RELATIVE)
+  if (existsSync(dev)) return dev
+  return null
+}
+
+function serveScriptFile(): string | null {
+  // 打包后：通过 extraResources 释放到 resourcesPath/lightOcrServe.cjs
+  const packaged = path.join(process.resourcesPath, 'lightOcrServe.cjs')
+  if (existsSync(packaged)) return packaged
+  // 开发态：仓库 electron/lightOcrServe.cjs
+  const dev = path.join(__dirname, '..', 'electron', 'lightOcrServe.cjs')
   if (existsSync(dev)) return dev
   return null
 }
@@ -159,15 +169,20 @@ async function ensureEngine(
   if (child && !child.killed) return
   if (booting) return booting
 
-  const cli = cliFile()
-  if (!cli) throw new Error('unsupported')
+  const entry = lightOcrEntryFile()
+  const script = serveScriptFile()
+  if (!entry || !script) throw new Error('unsupported')
 
   // 起引擎要 0.7s 左右：先给个「正在启动」的起点，之后由 server 的 ready 推进
   onProgress?.({ progress: 0, status: '准备识别引擎', weight: 6 })
-  const script = path.join(path.dirname(cli), 'serve.cjs')
   booting = new Promise<void>((resolve, reject) => {
     const proc = spawn(process.execPath, [script], {
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', LIGHT_OCR_PROVIDER: provider },
+      env: {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: '1',
+        LIGHT_OCR_PROVIDER: provider,
+        LIGHT_OCR_ENTRY: entry,
+      },
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     })
@@ -280,7 +295,7 @@ export async function lightOcrRecognize(
   dataUrl: string,
   options: LightOcrOptions = {}
 ): Promise<LightOcrOutcome> {
-  if (!cliFile()) return { status: 'unsupported' }
+  if (!lightOcrEntryFile() || !serveScriptFile()) return { status: 'unsupported' }
 
   const match = /^data:image\/png;base64,(.+)$/i.exec(dataUrl)
   if (!match) return { status: 'failed', reason: '不是 PNG dataURL' }

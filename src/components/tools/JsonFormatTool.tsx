@@ -8,9 +8,8 @@ import {
   Download,
   AlertTriangle,
   History,
-  ChevronRight,
-  ChevronDown,
   Braces,
+  Layers,
   ListTree,
   Type,
 } from "lucide-react";
@@ -30,125 +29,11 @@ import {
   ToolShell,
   CopyButton,
   PreviewButton,
+  JsonTreeView,
   iconButtonClass,
 } from "../ui";
 import Tooltip from "../ui/Tooltip";
-
-/* --- Tree View Components --- */
-
-const JsonTreeView = ({ data }: { data: any }) => {
-  return (
-    <div className="font-mono text-[13px] leading-relaxed select-text">
-      <TreeNode value={data} isLast={true} />
-    </div>
-  );
-};
-
-const TreeNode = ({
-  label,
-  value,
-  isLast,
-}: {
-  label?: string;
-  value: any;
-  isLast: boolean;
-}) => {
-  const [isExpanded, setIsExpanded] = useState(true);
-
-  const isObject = value !== null && typeof value === "object";
-  const isArray = Array.isArray(value);
-  const isEmpty =
-    isObject &&
-    (isArray ? value.length === 0 : Object.keys(value).length === 0);
-
-  const renderValue = (val: any) => {
-    if (val === null)
-      return <span className="text-danger  font-bold italic">null</span>;
-    if (typeof val === "string")
-      return <span className="text-jade ">"{val}"</span>;
-    if (typeof val === "number")
-      return <span className="text-cobalt  font-bold">{val}</span>;
-    if (typeof val === "boolean")
-      return <span className="text-ochre  font-bold">{val.toString()}</span>;
-    return null;
-  };
-
-  if (!isObject) {
-    return (
-      <div className="flex items-start py-0.5 group">
-        {label && (
-          <span className="text-ink font-bold mr-2">"{label}":</span>
-        )}
-        {renderValue(value)}
-        {!isLast && <span className="text-faint">,</span>}
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col">
-      <div
-        className="flex items-center py-0.5 cursor-pointer group hover:bg-wash rounded px-1 -ml-1 transition-colors"
-        onClick={() => !isEmpty && setIsExpanded(!isExpanded)}
-      >
-        <div className="w-4 h-4 flex items-center justify-center mr-1 text-faint">
-          {!isEmpty &&
-            (isExpanded ? (
-              <ChevronDown size={12} />
-            ) : (
-              <ChevronRight size={12} />
-            ))}
-        </div>
-        {label && (
-          <span className="text-ink font-bold mr-2">"{label}":</span>
-        )}
-        <span className="text-ink-muted font-bold">
-          {isArray ? "[" : "{"}
-          {!isExpanded && !isEmpty && (
-            <span className="mx-1 text-faint text-[10px]">...</span>
-          )}
-          {!isExpanded && (isArray ? "]" : "}")}
-        </span>
-        {!isExpanded && !isLast && <span className="text-ink-muted">,</span>}
-        {!isExpanded && isArray && value.length > 0 && (
-          <span className="ml-3 text-[10px] font-bold text-ink-muted uppercase tracking-tighter bg-wash border border-line px-1.5 rounded">
-            {value.length} 个项目
-          </span>
-        )}
-      </div>
-
-      {isExpanded && !isEmpty && (
-        <div className="ml-4 border-l border-line pl-4 transition-all">
-          {isArray
-            ? value.map((item, i) => (
-                <TreeNode
-                  key={i}
-                  value={item}
-                  isLast={i === value.length - 1}
-                />
-              ))
-            : Object.entries(value).map(([key, val], i, arr) => (
-                <TreeNode
-                  key={key}
-                  label={key}
-                  value={val}
-                  isLast={i === arr.length - 1}
-                />
-              ))}
-        </div>
-      )}
-
-      {isExpanded && (
-        <div className="py-0.5">
-          <span className="text-ink-muted font-bold ml-5">
-            {isArray ? "]" : "}"}
-            {!isLast && <span className="text-ink-muted">,</span>}
-          </span>
-        </div>
-      )}
-    </div>
-  );
-};
+import { deepParseNestedJson } from "../ui/JsonTreeView";
 
 /* --- Utility Functions --- */
 
@@ -181,6 +66,8 @@ export default function JsonFormatTool() {
   // 原始 JSON 与结果都是本地 state；有内容就不让 Keep-Alive 淘汰
   useToolDirty("json-toolbox", !!(input || output));
   const [viewMode, setViewMode] = useState<"text" | "tree">("text");
+  // 默认开启自动递归解析：美化与排序时自动把内嵌的 JSON 字符串解包为真实对象
+  const [recursiveParse, setRecursiveParse] = useState(true);
   const [showHistory, setShowHistory] = useState(false);
 
   const { history, saveHistory, clearHistory, removeHistoryItem } =
@@ -203,17 +90,34 @@ export default function JsonFormatTool() {
     }
   }, [output]);
 
-  const formatJson = () => {
+  const formatJson = (recursive = recursiveParse) => {
     if (!input.trim()) return;
     try {
       const parsed = JSON.parse(input);
-      const formatted = JSON.stringify(parsed, null, 2);
+      const target = recursive ? deepParseNestedJson(parsed) : parsed;
+      const formatted = JSON.stringify(target, null, 2);
       setOutput(formatted);
       setError("");
       saveHistory(input, input.slice(0, 30) + "...");
     } catch (err) {
       setError("JSON 格式错误: " + (err as Error).message);
       setOutput("");
+    }
+  };
+
+  const toggleRecursiveParse = () => {
+    const next = !recursiveParse;
+    setRecursiveParse(next);
+    // 已有输出结果时，切换开关立即按新模式重算处理结果
+    if (input.trim() && output) {
+      try {
+        const parsed = JSON.parse(input);
+        const target = next ? deepParseNestedJson(parsed) : parsed;
+        setOutput(JSON.stringify(target, null, 2));
+        setError("");
+      } catch {
+        // 输入暂不合法时仅切换开关，不覆盖当前提示
+      }
     }
   };
 
@@ -233,7 +137,8 @@ export default function JsonFormatTool() {
     if (!input.trim()) return;
     try {
       const parsed = JSON.parse(input);
-      const sorted = sortObjectKeys(parsed);
+      const target = recursiveParse ? deepParseNestedJson(parsed) : parsed;
+      const sorted = sortObjectKeys(target);
       setOutput(JSON.stringify(sorted, null, 2));
       setError("");
       saveHistory(input, "JSON 排序记录");
@@ -270,10 +175,21 @@ export default function JsonFormatTool() {
             <History size={15} />
             <span>历史记录</span>
           </Button>
-          <Button variant="default" size="sm" onClick={formatJson}>
+          <Button variant="default" size="sm" onClick={() => formatJson()}>
             <Wand2 size={15} />
             <span>美化</span>
           </Button>
+          <Tooltip content={recursiveParse ? "已开启：美化与排序会自动递归解包内嵌 JSON 字符串" : "已关闭：保持内嵌 JSON 字符串原样不解包"}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={toggleRecursiveParse}
+              className={recursiveParse ? BTN_ACTIVE : undefined}
+            >
+              <Layers size={15} />
+              <span>递归解析</span>
+            </Button>
+          </Tooltip>
           <Button variant="outline" size="sm" onClick={compressJson}>
             <Minimize2 size={15} />
             <span>压缩</span>

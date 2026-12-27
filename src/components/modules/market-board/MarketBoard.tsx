@@ -1377,7 +1377,7 @@ export default function MarketBoard({
     >
       <div className="absolute inset-0 flex flex-col bg-transparent text-ink select-none">
         {/* 顶栏控制条：与笔记/智聊同一套 h-11 玻璃细条，不再是独立的实心白条 */}
-        <div className="h-11 px-3 md:px-4 border-b border-line-soft flex items-center justify-between gap-3 shrink-0 bg-white/45 backdrop-blur-md">
+        <div className="h-11 px-3 md:px-4 border-b border-line-soft flex items-center justify-between gap-3 shrink-0 bg-sheet/45 backdrop-blur-md">
           {/* 左侧：标签组与源状态 */}
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="bg-[rgba(17,21,28,0.045)] p-0.5 rounded-full flex items-center text-xs font-medium shrink-0">
@@ -1405,7 +1405,7 @@ export default function MarketBoard({
                     key={key}
                     onClick={() => handleMarketChange(key)}
                     className={`px-3 py-1 rounded-full transition-all flex items-center gap-1.5 text-xs ${activeTab
-                      ? "bg-white text-ink font-semibold shadow-[0_1px_2px_rgba(17,21,28,.08)]"
+                      ? "bg-sheet text-ink font-semibold shadow-[0_1px_2px_rgba(17,21,28,.08)]"
                       : "text-ink-muted hover:text-ink"
                       }`}
                   >
@@ -1437,7 +1437,7 @@ export default function MarketBoard({
             <div className="relative w-auto h-8" ref={searchBoxRef}>
               {market !== "position" && market !== "news" ? (
                 <>
-                  <div className="h-8 flex items-center bg-[rgba(17,21,28,0.04)] focus-within:bg-white border border-transparent focus-within:border-cobalt/40 rounded-full pl-3 pr-1">
+                  <div className="h-8 flex items-center bg-[rgba(17,21,28,0.04)] focus-within:bg-sheet border border-transparent focus-within:border-cobalt/40 rounded-full pl-3 pr-1">
                     <Search className="w-3.5 h-3.5 text-faint mr-1.5 shrink-0" />
                     <input
                       value={input}
@@ -1498,7 +1498,7 @@ export default function MarketBoard({
                     </button>
                   </div>
                   {searchOpen && (
-                    <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-40 rounded-xl border border-line bg-white shadow-lg overflow-hidden">
+                    <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-40 rounded-xl border border-line bg-sheet shadow-lg overflow-hidden">
                       <div className="px-3 py-2 border-b border-line bg-glass-fill/80">
                         <p className="text-[10px] text-ink-muted leading-relaxed">
                           热门搜索：
@@ -1640,7 +1640,7 @@ export default function MarketBoard({
         </div>
 
         {/* 主体布局：左侧滚动主内容 + 右侧折叠/独立盯盘侧栏 */}
-        <div className="flex-1 min-h-0 flex overflow-hidden p-4 py-2 bg-white/45">
+        <div className="flex-1 min-h-0 flex overflow-hidden p-4 py-2 bg-sheet/45">
           <div
             className={`flex-1 min-w-0 min-h-0 flex flex-col gap-4 ${market === "news" ||
               market === "research" ||
@@ -1693,7 +1693,7 @@ export default function MarketBoard({
               !(detailOpen && active) &&
               (market === "position" &&
                 (credentialStatus?.configured !== true || showCredentialForm) ? (
-                <section className="max-w-xl mx-auto w-full mt-8 rounded-2xl border border-line bg-white p-6 shadow-xs">
+                <section className="max-w-xl mx-auto w-full mt-8 rounded-2xl border border-line bg-sheet p-6 shadow-xs">
                   <div className="flex items-start gap-3">
                     <div className="p-2 rounded-xl bg-wash">
                       <KeyRound className="w-5 h-5 text-ink-muted" />
@@ -1833,7 +1833,7 @@ export default function MarketBoard({
                             type="button"
                             onClick={() => setHotFilter(key)}
                             className={`px-2.5 py-1 rounded-lg ${hotFilter === key
-                              ? "bg-white text-ink shadow-xs"
+                              ? "bg-sheet text-ink shadow-xs"
                               : "text-ink-muted hover:text-ink"
                               }`}
                           >
@@ -1896,7 +1896,7 @@ export default function MarketBoard({
                   )}
                   {/* 资产权益与盈亏 4 栏精简概览卡片 */}
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                    <div className="p-3.5 rounded-2xl border border-line/80 bg-gradient-to-b from-glass-fill/70 to-white shadow-xs">
+                    <div className="p-3.5 rounded-2xl border border-line/80 bg-gradient-to-b from-glass-fill/70 to-sheet shadow-xs">
                       <div className="flex items-center justify-between text-faint mb-1.5">
                         <span className="text-[11px] font-medium text-ink-muted">
                           合约总资产权益
@@ -1923,10 +1923,10 @@ export default function MarketBoard({
 
                     <div
                       className={`p-3.5 rounded-2xl border shadow-xs ${pnlValue == null
-                        ? "border-line/80 bg-gradient-to-b from-glass-fill/70 to-white"
+                        ? "border-line/80 bg-gradient-to-b from-glass-fill/70 to-sheet"
                         : pnlValue >= 0
-                          ? "border-emerald-200/80 bg-gradient-to-b from-emerald-50/40 to-white"
-                          : "border-rose-200/80 bg-gradient-to-b from-rose-50/40 to-white"
+                          ? "border-jade/30 bg-gradient-to-b from-jade-wash/60 to-sheet"
+                          : "border-danger/30 bg-gradient-to-b from-danger-wash/60 to-sheet"
                         }`}
                     >
                       <div className="flex items-center justify-between text-faint mb-1.5">
@@ -1969,7 +1969,7 @@ export default function MarketBoard({
                       </div>
                     </div>
 
-                    <div className="p-3.5 rounded-2xl border border-line/80 bg-gradient-to-b from-glass-fill/70 to-white shadow-xs">
+                    <div className="p-3.5 rounded-2xl border border-line/80 bg-gradient-to-b from-glass-fill/70 to-sheet shadow-xs">
                       <div className="flex items-center justify-between text-faint mb-1.5">
                         <span className="text-[11px] font-medium text-ink-muted">
                           可用保证金余额
@@ -2000,7 +2000,7 @@ export default function MarketBoard({
                     </div>
 
                     {/* 第 4 张：totalAsset + unrealisedPnl */}
-                    <div className="p-3.5 rounded-2xl border border-line/80 bg-gradient-to-b from-glass-fill/70 to-white shadow-xs">
+                    <div className="p-3.5 rounded-2xl border border-line/80 bg-gradient-to-b from-glass-fill/70 to-sheet shadow-xs">
                       <div className="flex items-center justify-between text-faint mb-1.5">
                         <span className="text-[11px] font-medium text-ink-muted">
                           总资产估值
@@ -2114,8 +2114,8 @@ export default function MarketBoard({
                           key={item.symbol}
                           onClick={() => handleSelectSymbol(item.symbol)}
                           className={`text-left p-3.5 rounded-2xl border transition-all ${selectedSymbol === item.symbol
-                            ? "border-cobalt bg-white shadow-xs ring-2 ring-cobalt/5"
-                            : "border-line/80 bg-gradient-to-b from-glass-fill/70 to-white shadow-xs hover:border-line-strong"
+                            ? "border-cobalt bg-sheet shadow-xs ring-2 ring-cobalt/5"
+                            : "border-line/80 bg-gradient-to-b from-glass-fill/70 to-sheet shadow-xs hover:border-line-strong"
                             }`}
                         >
                           <div className="flex items-center justify-between mb-2">
@@ -2183,7 +2183,7 @@ export default function MarketBoard({
                       Array.from({ length: 3 - highlights.length }, (_, i) => (
                         <div
                           key={`placeholder-${i}`}
-                          className="min-h-[100px] p-3.5 rounded-2xl border border-dashed border-line bg-white/60 flex items-center justify-center text-[11px] text-faint"
+                          className="min-h-[100px] p-3.5 rounded-2xl border border-dashed border-line bg-sheet/60 flex items-center justify-center text-[11px] text-faint"
                         >
                           {loading && !quotes.length
                             ? "行情同步中…"
@@ -2259,7 +2259,7 @@ export default function MarketBoard({
             <aside className="hidden xl:flex w-68 pl-3 flex-col justify-between shrink-0 overflow-y-auto">
               <div className="space-y-3.5">
                 {/* 标的概览与 24h K 线微图 */}
-                <section className="p-3.5 rounded-2xl bg-white border border-line/80 shadow-xs">
+                <section className="p-3.5 rounded-2xl bg-sheet border border-line/80 shadow-xs">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 min-w-0">
                       {active && <SymbolIcon item={active} size={26} />}
@@ -2479,7 +2479,7 @@ export default function MarketBoard({
                 {(active?.kind === "contract" ||
                   active?.symbol.includes("_")) &&
                   activeQuote?.longRatio != null && (
-                    <section className="p-3 rounded-2xl bg-white border border-line/80 shadow-xs">
+                    <section className="p-3 rounded-2xl bg-sheet border border-line/80 shadow-xs">
                       <div className="flex justify-between text-[10px] font-mono mb-1">
                         <span className="text-jade font-semibold">
                           多头 {(activeQuote.longRatio * 100).toFixed(1)}%
@@ -2499,7 +2499,7 @@ export default function MarketBoard({
                   )}
 
                 {/* 价格预警 */}
-                <section className="p-3.5 rounded-2xl bg-white border border-line/80 shadow-xs space-y-2">
+                <section className="p-3.5 rounded-2xl bg-sheet border border-line/80 shadow-xs space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-ink flex items-center gap-1.5">
                       <Bell className="w-3.5 h-3.5" />

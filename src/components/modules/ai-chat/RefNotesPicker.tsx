@@ -182,7 +182,7 @@ const NoteRow: FC<{
     >
       <span
         className={`mt-0.5 flex size-3.5 shrink-0 items-center justify-center rounded border ${
-          selected ? 'border-cobalt bg-cobalt text-white' : 'border-line-strong bg-white'
+          selected ? 'border-cobalt bg-cobalt text-white' : 'border-line-strong bg-sheet'
         }`}
       >
         {selected ? <Check size={9} strokeWidth={3} /> : null}

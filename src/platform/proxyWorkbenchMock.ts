@@ -534,6 +534,16 @@ export function createMockProxyWorkbench(): ProxyWorkbenchApi {
       emit({ type: 'state', state: { ...runtime } })
       return { ...runtime }
     },
+    async pickTunApp() {
+      return [
+        {
+          name: 'Gemini',
+          matchType: 'path',
+          value: '/Applications/Gemini.app',
+          enabled: true,
+        },
+      ]
+    },
     async setMitmEnabled(enabled) {
       await delay(140)
       runtime = { ...runtime, mitmActive: enabled }

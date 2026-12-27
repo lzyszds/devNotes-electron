@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>devNotes · 键鼠共享 · 云宫拓扑</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    :root {
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
+      --spring: cubic-bezier(0.34, 1.48, 0.64, 1);
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif;
+      --font-serif: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+      --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* ================= DUAL CELESTIAL THEMES ================= */
+    /* 1. 九霄玄墨 (Night Celestial Palace - Default) */
+    body[data-theme="night"] {
+      --bg-base: #060913;
+      --bg-grad: radial-gradient(ellipse at 50% 22%, #162244 0%, #0a1022 54%, #05070f 100%);
+      --grid-line: rgba(94, 234, 212, 0.055);
+      --cloud-fill: rgba(148, 185, 255, 0.09);
+      --cloud-stroke: rgba(243, 201, 105, 0.28);
+      --astrolabe: rgba(243, 201, 105, 0.16);
+      --astrolabe-2: rgba(56, 242, 184, 0.14);
+      --node-bg: rgba(13, 19, 36, 0.78);
+      --node-border: rgba(243, 201, 105, 0.22);
+      --node-linked-border: rgba(56, 242, 184, 0.65);
+      --node-shadow: 0 20px 50px -16px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      --ink: #f1f5f9;
+      --ink-muted: #94a3b8;
+      --ink-subtle: #64748b;
+      --gold: #f3c969;
+      --gold-soft: rgba(243, 201, 105, 0.14);
+      --jade: #38f2b8;
+      --jade-soft: rgba(56, 242, 184, 0.14);
+      --jade-ink: #5eead4;
+      --bar-bg: rgba(12, 17, 32, 0.78);
+      --bar-border: rgba(255, 255, 255, 0.1);
+      --svc-bg: linear-gradient(135deg, rgba(16, 46, 40, 0.76) 0%, rgba(12, 32, 34, 0.72) 100%);
+      --svc-border: rgba(56, 242, 184, 0.30);
+    }
+
+    /* 2. 玉宇云白 (Misty Jade Day Palace - Echoes Mint Card) */
+    body[data-theme="jade"] {
+      --bg-base: #eefaf5;
+      --bg-grad: radial-gradient(ellipse at 50% 18%, #ffffff 0%, #eefaf5 48%, #e4ecfb 100%);
+      --grid-line: rgba(5, 150, 105, 0.055);
+      --cloud-fill: rgba(255, 255, 255, 0.78);
+      --cloud-stroke: rgba(16, 185, 129, 0.18);
+      --astrolabe: rgba(217, 155, 42, 0.22);
+      --astrolabe-2: rgba(5, 150, 105, 0.18);
+      --node-bg: rgba(255, 255, 255, 0.84);
+      --node-border: rgba(16, 185, 129, 0.24);
+      --node-linked-border: rgba(5, 150, 105, 0.68);
+      --node-shadow: 0 18px 44px -18px rgba(15, 76, 58, 0.16), inset 0 1px 0 #ffffff;
+      --ink: #162420;
+      --ink-muted: #4b635b;
+      --ink-subtle: #7c948b;
+      --gold: #c98a1c;
+      --gold-soft: rgba(217, 155, 42, 0.13);
+      --jade: #059669;
+      --jade-soft: rgba(16, 185, 129, 0.14);
+      --jade-ink: #047857;
+      --bar-bg: rgba(255, 255, 255, 0.82);
+      --bar-border: rgba(16, 185, 129, 0.22);
+      --svc-bg: linear-gradient(135deg, rgba(242, 253, 248, 0.92) 0%, rgba(231, 250, 241, 0.9) 100%);
+      --svc-border: rgba(16, 185, 129, 0.32);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      font-family: var(--font-sans);
+      color: var(--ink);
+      background: var(--bg-grad);
+      overflow: hidden;
+      transition: background 0.55s var(--ease), color 0.35s var(--ease);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .celestial-grid {
+      background-color: var(--bg-base);
+      background-image:
+        linear-gradient(var(--grid-line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid-line) 1px, transparent 1px),
+        var(--bg-grad);
+      background-size: 44px 44px, 44px 44px, 100% 100%;
+    }
+
+    .glass {
+      backdrop-filter: blur(20px) saturate(1.35);
+      -webkit-backdrop-filter: blur(20px) saturate(1.35);
+    }
+
+    /* Rotating Celestial Astrolabe Rings */
+    @keyframes orbitCW { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
+    @keyframes orbitCCW { from { transform: translate(-50%, -50%) rotate(360deg); } to { transform: translate(-50%, -50%) rotate(0deg); } }
+    .ring-cw { animation: orbitCW 68s linear infinite; }
+    .ring-ccw { animation: orbitCCW 46s linear infinite; }
+    .ring-fast { animation-duration: 14s; }
+
+    /* Drifting Cloud Layers */
+    @keyframes driftLeft {
+      0%, 100% { transform: translateX(0px) translateY(0px); }
+      50% { transform: translateX(-28px) translateY(-6px); }
+    }
+    @keyframes driftRight {
+      0%, 100% { transform: translateX(0px) translateY(0px); }
+      50% { transform: translateX(28px) translateY(5px); }
+    }
+    .cloud-a { animation: driftLeft 18s ease-in-out infinite; }
+    .cloud-b { animation: driftRight 22s ease-in-out infinite; }
+
+    /* Energy Cable Flow */
+    @keyframes spiritFlow {
+      to { stroke-dashoffset: -48; }
+    }
+    .cable-jade {
+      stroke-dasharray: 8 16;
+      animation: spiritFlow 0.9s linear infinite;
+    }
+    .cable-gold {
+      stroke-dasharray: 3 21;
+      animation: spiritFlow 1.35s linear infinite;
+    }
+
+    /* Node Styling with Neo-Chinese Corner Filigree */
+    .tiangong-node {
+      background: var(--node-bg);
+      border: 1px solid var(--node-border);
+      box-shadow: var(--node-shadow);
+      transition: transform 0.32s var(--spring), border-color 0.3s var(--ease), box-shadow 0.3s var(--ease);
+    }
+    .tiangong-node:hover {
+      transform: translateY(-2px);
+    }
+    .tiangong-node.linked {
+      border-color: var(--node-linked-border);
+      box-shadow: 0 0 34px -10px var(--jade-soft), var(--node-shadow);
+    }
+
+    /* Delicate Corner Ornaments */
+    .corner {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border-color: var(--gold);
+      opacity: 0.65;
+      pointer-events: none;
+    }
+    .corner-tl { top: 6px; left: 6px; border-top: 1.5px solid; border-left: 1.5px solid; border-top-left-radius: 3px; }
+    .corner-tr { top: 6px; right: 6px; border-top: 1.5px solid; border-right: 1.5px solid; border-top-right-radius: 3px; }
+    .corner-bl { bottom: 6px; left: 6px; border-bottom: 1.5px solid; border-left: 1.5px solid; border-bottom-left-radius: 3px; }
+    .corner-br { bottom: 6px; right: 6px; border-bottom: 1.5px solid; border-right: 1.5px solid; border-bottom-right-radius: 3px; }
+
+    /* Ripple Shockwave on Engage */
+    @keyframes celestialPulse {
+      0% { transform: translate(-50%, -50%) scale(0.35); opacity: 0.85; }
+      100% { transform: translate(-50%, -50%) scale(1.65); opacity: 0; }
+    }
+    .pulse-ring {
+      position: absolute;
+      top: 50%; left: 50%;
+      width: 340px; height: 340px;
+      border-radius: 999px;
+      border: 1.5px solid var(--gold);
+      pointer-events: none;
+      animation: celestialPulse 1.15s var(--ease) forwards;
+    }
+
+    /* Tactile Switch */
+    .jade-switch {
+      position: relative;
+      width: 42px;
+      height: 22px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.28);
+      border: 1px solid var(--bar-border);
+      cursor: pointer;
+      transition: background 0.3s var(--ease);
+    }
+    .jade-switch[aria-checked="true"] {
+      background: var(--jade);
+      border-color: var(--jade);
+    }
+    .jade-switch .thumb {
+      position: absolute;
+      top: 2px; left: 2px;
+      width: 16px; height: 16px;
+      border-radius: 999px;
+      background: #ffffff;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.22);
+      transition: transform 0.34s var(--spring);
+    }
+    .jade-switch[aria-checked="true"] .thumb {
+      transform: translateX(20px);
+    }
+
+    .tactile { transition: transform 0.18s var(--spring), opacity 0.2s; }
+    .tactile:active { transform: scale(0.96); }
+  </style>
+</head>
+<body data-theme="night" class="celestial-grid relative select-none">
+
+  <!-- ================= CELESTIAL BACKGROUND LAYER (CLOUDS + ASTROLABE) ================= -->
+  <div id="fx-layer" class="pointer-events-none fixed inset-0 overflow-hidden z-0">
+    <!-- Subtle Ambient Aura -->
+    <div id="ambient-aura" class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[560px] h-[560px] rounded-full opacity-25 transition-all duration-700"
+         style="background: radial-gradient(circle, var(--jade) 0%, var(--gold-soft) 36%, transparent 70%);"></div>
+
+    <!-- Rotating Celestial Astrolabe (浑天仪星环) -->
+    <svg id="astrolabe-outer" class="ring-cw absolute top-1/2 left-1/2 w-[540px] h-[540px] max-w-[92vw] max-h-[92vw]" viewBox="0 0 500 500" fill="none">
+      <circle cx="250" cy="250" r="236" stroke="var(--astrolabe)" stroke-width="1" stroke-dasharray="4 10"/>
+      <circle cx="250" cy="250" r="218" stroke="var(--astrolabe-2)" stroke-width="0.8"/>
+      <!-- 12 Celestial Ticks -->
+      <g stroke="var(--gold)" stroke-opacity="0.35" stroke-width="1.2">
+        <line x1="250" y1="6" x2="250" y2="20"/>
+        <line x1="250" y1="480" x2="250" y2="494"/>
+        <line x1="6" y1="250" x2="20" y2="250"/>
+        <line x1="480" y1="250" x2="494" y2="250"/>
+      </g>
+    </svg>
+
+    <svg id="astrolabe-inner" class="ring-ccw absolute top-1/2 left-1/2 w-[380px] h-[380px] max-w-[74vw] max-h-[74vw]" viewBox="0 0 400 400" fill="none">
+      <circle cx="200" cy="200" r="186" stroke="var(--astrolabe-2)" stroke-width="1" stroke-dasharray="14 8 2 8"/>
+      <circle cx="200" cy="200" r="154" stroke="var(--astrolabe)" stroke-width="0.7" stroke-dasharray="2 6"/>
+    </svg>
+
+    <!-- Layered Drifting Auspicious Clouds (祥云剪影) -->
+    <svg class="cloud-a absolute bottom-[12%] -left-12 w-[440px] opacity-80" viewBox="0 0 420 120" fill="none">
+      <path d="M10 95 C45 95, 55 62, 92 62 C110 62, 122 72, 134 72 C152 72, 165 40, 206 40 C244 40, 258 66, 286 66 C312 66, 326 52, 352 52 C382 52, 396 80, 412 95 Z"
+            fill="var(--cloud-fill)" stroke="var(--cloud-stroke)" stroke-width="1.2"/>
+    </svg>
+    <svg class="cloud-b absolute top-[14%] -right-10 w-[400px] opacity-75" viewBox="0 0 420 120" fill="none">
+      <path d="M18 92 C48 92, 66 56, 108 56 C134 56, 146 70, 166 70 C188 70, 204 34, 246 34 C282 34, 298 64, 328 64 C354 64, 376 76, 404 92 Z"
+            fill="var(--cloud-fill)" stroke="var(--cloud-stroke)" stroke-width="1.2"/>
+    </svg>
+  </div>
+
+  <!-- ================= MAIN LAYOUT ================= -->
+  <div id="arena" class="relative z-10 w-full h-full flex flex-col justify-between px-4 sm:px-7 py-4 max-w-[1120px] mx-auto">
+
+    <!-- TOP BAR: Minimal Celestial Header -->
+    <header class="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2 rounded-full glass"
+            style="background: var(--bar-bg); border: 1px solid var(--bar-border);">
+      <div class="flex items-center gap-2.5 pl-1">
+        <span class="w-2.5 h-2.5 rounded-full" style="background: var(--jade); box-shadow: 0 0 10px var(--jade);"></span>
+        <span class="text-[14px] font-bold tracking-wider" style="font-family: var(--font-serif); color: var(--gold);">云宫拓扑</span>
+        <span class="hidden sm:inline font-mono text-[11px]" style="color: var(--ink-muted);">TIANGONG · DESKFLOW v1.27.0</span>
+      </div>
+
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <!-- Theme Switch: 九霄玄墨 vs 玉宇云白 -->
+        <div class="flex items-center p-0.5 rounded-full text-[11.5px]" style="background: rgba(128,128,128,0.12); border: 1px solid var(--bar-border);">
+          <button id="theme-night" class="tactile px-2.5 py-1 rounded-full font-semibold" style="background: var(--gold); color: #12151f;">九霄玄墨</button>
+          <button id="theme-jade" class="tactile px-2.5 py-1 rounded-full" style="color: var(--ink-muted);">玉宇云白</button>
+        </div>
+
+        <!-- Easter Egg: Play Yun Gong Xun Yin Synth Riff -->
+        <button id="btn-riff" class="tactile px-3 py-1 rounded-full text-[11.5px] font-medium flex items-center gap-1.5"
+                style="background: var(--gold-soft); color: var(--gold); border: 1px solid var(--node-border);">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          <span id="riff-label">云宫律动</span>
+        </button>
+
+        <button id="btn-scan" class="tactile px-3 py-1 rounded-full text-[11.5px] font-medium"
+                style="background: var(--jade-soft); color: var(--jade-ink); border: 1px solid var(--svc-border);">
+          扫描节点
+        </button>
+
+        <button id="btn-drawer" class="tactile px-2.5 py-1 rounded-full text-[11.5px] font-mono"
+                style="background: rgba(128,128,128,0.12); color: var(--ink-muted); border: 1px solid var(--bar-border);">
+          日志 <span id="log-badge">29</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- CENTER STAGE: TIANGONG TOPOLOGY NODES & GOLDEN-JADE CONDUITS -->
+    <main class="relative flex-1 flex items-center justify-center my-2">
+      <!-- Curved Conduit SVG Layer -->
+      <svg id="conduit-svg" class="absolute inset-0 w-full h-full pointer-events-none overflow-visible"></svg>
+
+      <div class="w-full flex flex-col md:flex-row items-center justify-between gap-6 md:gap-4 px-1">
+
+        <!-- Left Celestial Node: Studio-Win11 -->
+        <button id="node-win" data-peer="win"
+                class="tiangong-node relative w-[225px] rounded-[20px] p-4 text-left glass cursor-pointer">
+          <span class="corner corner-tl"></span><span class="corner corner-tr"></span>
+          <span class="corner corner-bl"></span><span class="corner corner-br"></span>
+
+          <div class="flex items-center justify-between font-mono text-[10.5px] mb-2">
+            <span id="win-status" style="color: var(--ink-muted);">○ 候命星宿</span>
+            <span id="win-rtt" style="color: var(--gold);">2.1 ms</span>
+          </div>
+          <div class="text-[14.5px] font-bold truncate" style="color: var(--ink);">Studio-Win11.lan</div>
+          <div class="font-mono text-[11px] mt-0.5" style="color: var(--ink-muted);">192.168.110.42 · Windows</div>
+          <div id="win-cta" class="mt-3 text-[11.5px] font-medium" style="color: var(--jade-ink);">+ 点击引线通灵</div>
+        </button>
+
+        <!-- Center Core: 凌霄主枢 (Local Mac mini) -->
+        <div id="node-local"
+             class="tiangong-node relative w-[290px] rounded-[26px] p-5 text-center glass">
+          <span class="corner corner-tl"></span><span class="corner corner-tr"></span>
+          <span class="corner corner-bl"></span><span class="corner corner-br"></span>
+
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-mono mb-2"
+               style="background: var(--gold-soft); color: var(--gold);">
+            <span>凌霄主枢 // MACOS LOCAL</span>
+          </div>
+
+          <div class="text-[19px] font-bold tracking-tight" style="color: var(--ink);">macdeMac-mini-4.lan</div>
+          <button id="copy-ip" class="tactile mt-1 font-mono text-[12px] hover:underline" style="color: var(--ink-muted);">
+            192.168.110.6 · UDP 24801
+          </button>
+
+          <button id="btn-engage"
+                  class="tactile mt-4 w-full py-2.5 rounded-full text-[12.5px] font-bold tracking-wide transition-all"
+                  style="background: linear-gradient(135deg, var(--jade) 0%, #10b981 100%); color: #05140f; box-shadow: 0 8px 22px -6px var(--jade);">
+            启动天宫接管
+          </button>
+
+          <div id="core-sub" class="mt-2.5 text-[11px]" style="color: var(--ink-muted);">
+            开启后滑出屏幕边缘，键鼠与剪贴板即刻穿云直达
+          </div>
+        </div>
+
+        <!-- Right Celestial Node: MacBook Pro -->
+        <button id="node-mbp" data-peer="mbp"
+                class="tiangong-node relative w-[225px] rounded-[20px] p-4 text-left glass cursor-pointer">
+          <span class="corner corner-tl"></span><span class="corner corner-tr"></span>
+          <span class="corner corner-bl"></span><span class="corner corner-br"></span>
+
+          <div class="flex items-center justify-between font-mono text-[10.5px] mb-2">
+            <span id="mbp-status" style="color: var(--ink-muted);">○ 候命星宿</span>
+            <span id="mbp-rtt" style="color: var(--gold);">1.2 ms</span>
+          </div>
+          <div class="text-[14.5px] font-bold truncate" style="color: var(--ink);">MacBook-Pro-M4.lan</div>
+          <div class="font-mono text-[11px] mt-0.5" style="color: var(--ink-muted);">192.168.110.18 · macOS</div>
+          <div id="mbp-cta" class="mt-3 text-[11.5px] font-medium" style="color: var(--jade-ink);">+ 点击引线通灵</div>
+        </button>
+
+      </div>
+    </main>
+
+    <!-- BOTTOM DOCK: LIVE HARMONIC WAVEFORM + MINT PERSISTENT SERVICE BAR -->
+    <footer class="flex flex-col gap-2.5">
+
+      <!-- Dual-Track Golden-Jade HID Oscilloscope -->
+      <div class="rounded-[18px] px-4 py-2.5 glass flex items-center gap-4"
+           style="background: var(--bar-bg); border: 1px solid var(--bar-border);">
+        <div class="shrink-0">
+          <div class="text-[10.5px] font-mono uppercase tracking-wider" style="color: var(--gold);">云宫迅音 · HID 灵波</div>
+          <div id="wave-readout" class="text-[12.5px] font-mono font-bold mt-0.5" style="color: var(--jade-ink);">移动鼠标或点「云宫律动」</div>
+        </div>
+        <div class="flex-1 h-[40px] relative">
+          <canvas id="wave-canvas" class="w-full h-full block"></canvas>
+        </div>
+        <div class="hidden sm:flex items-center gap-2 font-mono text-[11px] shrink-0" style="color: var(--ink-muted);">
+          <span>Ctrl+Alt+Shift+K</span>
+        </div>
+      </div>
+
+      <!-- Signature Mint-Jade System Persistent Service Strip -->
+      <div class="rounded-[16px] px-4 py-2.5 glass flex flex-wrap items-center justify-between gap-2.5"
+           style="background: var(--svc-bg); border: 1px solid var(--svc-border);">
+        <div class="flex items-center gap-2.5 flex-wrap text-[12px]">
+          <span class="font-bold" style="color: var(--jade-ink);">系统常驻服务</span>
+          <span id="svc-pill" class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold"
+                style="background: var(--jade-soft); color: var(--jade-ink);">托管运行中</span>
+          <span class="hidden md:inline text-[11.5px]" style="color: var(--ink-muted);">
+            mDNS 自动发现 · 锁屏与重启不中断 · TLS 1.3 加密
+          </span>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <button id="btn-reload" class="tactile px-2.5 py-1 rounded-full text-[11px] font-medium"
+                  style="background: var(--bar-bg); color: var(--ink); border: 1px solid var(--bar-border);">重载服务</button>
+          <div class="flex items-center gap-2">
+            <span class="text-[11.5px] font-medium" style="color: var(--ink-muted);">托管</span>
+            <button id="svc-switch" class="jade-switch" role="switch" aria-checked="true" aria-label="系统常驻服务开关">
+              <span class="thumb"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </footer>
+  </div>
+
+  <!-- ================= SLIDE-OVER DIAGNOSTIC & LOG DRAWER ================= -->
+  <aside id="drawer"
+         class="fixed top-4 right-4 bottom-4 w-[300px] max-w-[calc(100vw-32px)] rounded-[20px] glass p-4 flex flex-col gap-3 z-40 transition-all duration-300"
+         style="background: var(--bar-bg); border: 1px solid var(--node-border); transform: translateX(340px); opacity: 0; pointer-events: none;">
+    <div class="flex items-center justify-between">
+      <span class="text-[13px] font-bold" style="color: var(--gold); font-family: var(--font-serif);">天宫巡检与日志</span>
+      <button id="drawer-close" class="tactile w-7 h-7 rounded-full flex items-center justify-center" style="background: rgba(128,128,128,0.14); color: var(--ink-muted);">✕</button>
+    </div>
+    <button id="btn-diag" class="tactile w-full py-2 rounded-[11px] text-[12px] font-semibold"
+            style="background: var(--jade-soft); color: var(--jade-ink); border: 1px solid var(--svc-border);">
+      一键自检 mDNS 与 UDP 24801
+    </button>
+    <div id="diag-out" class="hidden text-[11px] font-mono p-2.5 rounded-[10px]" style="background: rgba(128,128,128,0.1); color: var(--jade-ink);"></div>
+    <div id="log-list" class="flex-1 overflow-y-auto flex flex-col gap-1.5 font-mono text-[11px]"></div>
+  </aside>
+
+  <!-- Toast -->
+  <div id="toast-box" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2"></div>
+
+  <script>
+    // ================= PENTATONIC + YUN GONG XUN YIN SYNTH =================
+    let audioCtx = null;
+    function getAC() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playChime(freqs = [523.25, 659.25, 783.99], dur = 0.22) {
+      const ctx = getAC(); if (!ctx) return;
+      freqs.forEach((f, idx) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'triangle';
+        const t0 = ctx.currentTime + idx * 0.045;
+        o.frequency.setValueAtTime(f, t0);
+        g.gain.setValueAtTime(0.08, t0);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(t0); o.stop(t0 + dur);
+      });
+    }
+
+    // Play an original pentatonic electronic riff inspired by classic celestial synth vibes
+    let riffTimer = null;
+    let waveEnergy = 0.16;
+    function playCelestialRiff() {
+      const ctx = getAC(); if (!ctx) return;
+      if (riffTimer) {
+        clearInterval(riffTimer);
+        riffTimer = null;
+        document.getElementById('riff-label').textContent = '云宫律动';
+        return;
+      }
+      document.getElementById('riff-label').textContent = '奏乐中 · 点停';
+      // Pentatonic bright electronic arpeggio (D E G A B D5)
+      const notes = [587.33, 659.25, 783.99, 880, 783.99, 659.25, 987.77, 1174.66, 880, 783.99, 659.25, 587.33];
+      let step = 0;
+      const hit = () => {
+        const f = notes[step % notes.length];
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = step % 4 === 0 ? 'sawtooth' : 'triangle';
+        o.frequency.setValueAtTime(f, ctx.currentTime);
+        g.gain.setValueAtTime(0.055, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.16);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(); o.stop(ctx.currentTime + 0.17);
+        waveEnergy = Math.min(1, waveEnergy + 0.55);
+        step++;
+        if (step >= 24) {
+          clearInterval(riffTimer);
+          riffTimer = null;
+          document.getElementById('riff-label').textContent = '云宫律动';
+        }
+      };
+      hit();
+      riffTimer = setInterval(hit, 155);
+    }
+
+    // ================= STATE =================
+    const state = {
+      theme: 'night',
+      engaged: true,
+      serviceOn: true,
+      peers: {
+        win: { name: 'Studio-Win11.lan', linked: false, rtt: '2.1 ms' },
+        mbp: { name: 'MacBook-Pro-M4.lan', linked: true, rtt: '1.2 ms' }
+      },
+      drawerOpen: false,
+      logCount: 29,
+      logs: [
+        { t: '12:26:40', m: '凌霄主枢 macdeMac-mini-4.lan (192.168.110.6) 已就绪' },
+        { t: '12:26:42', m: '已引线通灵 MacBook-Pro-M4.lan (1.2 ms · TLS 1.3)' },
+        { t: '12:26:45', m: '系统常驻服务托管运行中 (UDP 24801)' }
+      ]
+    };
+
+    function addLog(m) {
+      const t = new Date().toTimeString().slice(0, 8);
+      state.logs.unshift({ t, m });
+      state.logCount += 1;
+      document.getElementById('log-badge').textContent = state.logCount;
+      renderLogs();
+    }
+
+    function renderLogs() {
+      const el = document.getElementById('log-list');
+      el.innerHTML = state.logs.map(l => `
+        <div class="p-2 rounded-[10px]" style="background: rgba(128,128,128,0.1);">
+          <span style="color: var(--gold);">${l.t}</span> <span style="color: var(--ink);">${l.m}</span>
+        </div>
+      `).join('');
+    }
+
+    function toast(msg) {
+      const box = document.getElementById('toast-box');
+      const d = document.createElement('div');
+      d.className = 'px-4 py-1.5 rounded-full text-[12px] font-medium glass transition-all duration-300';
+      d.style.cssText = 'background: var(--bar-bg); border: 1px solid var(--gold); color: var(--ink); opacity: 0; transform: translateY(-6px);';
+      d.textContent = msg;
+      box.appendChild(d);
+      requestAnimationFrame(() => { d.style.opacity = '1'; d.style.transform = 'translateY(0)'; });
+      setTimeout(() => {
+        d.style.opacity = '0'; d.style.transform = 'translateY(-6px)';
+        setTimeout(() => d.remove(), 260);
+      }, 2100);
+    }
+
+    function spawnPulse() {
+      const layer = document.getElementById('fx-layer');
+      const r = document.createElement('div');
+      r.className = 'pulse-ring';
+      layer.appendChild(r);
+      setTimeout(() => r.remove(), 1200);
+    }
+
+    // ================= DRAW CURVED GOLDEN-JADE CONDUITS =================
+    function drawConduits() {
+      const svg = document.getElementById('conduit-svg');
+      const cEl = document.getElementById('node-local');
+      const wEl = document.getElementById('node-win');
+      const mEl = document.getElementById('node-mbp');
+      if (!svg || !cEl || !wEl || !mEl) return;
+
+      const sR = svg.getBoundingClientRect();
+      const cR = cEl.getBoundingClientRect();
+      const buildCable = (aR, bR, active) => {
+        const x1 = aR.left + aR.width / 2 - sR.left;
+        const y1 = aR.top + aR.height / 2 - sR.top;
+        const x2 = bR.left + bR.width / 2 - sR.left;
+        const y2 = bR.top + bR.height / 2 - sR.top;
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2 + 28;
+        const d = `M ${x1} ${y1} Q ${mx} ${my} ${x2} ${y2}`;
+        if (!active) {
+          return `<path d="${d}" fill="none" stroke="var(--node-border)" stroke-width="1.4" stroke-dasharray="4 7" />`;
+        }
+        return `
+          <path d="${d}" fill="none" stroke="var(--jade-soft)" stroke-width="7" stroke-linecap="round" />
+          <path d="${d}" fill="none" stroke="var(--jade)" stroke-width="2.4" stroke-linecap="round" class="cable-jade" />
+          <path d="${d}" fill="none" stroke="var(--gold)" stroke-width="2" stroke-linecap="round" class="cable-gold" />
+        `;
+      };
+
+      svg.innerHTML = buildCable(wEl.getBoundingClientRect(), cR, state.peers.win.linked && state.engaged)
+                    + buildCable(cR, mEl.getBoundingClientRect(), state.peers.mbp.linked && state.engaged);
+    }
+
+    // ================= SYNC UI =================
+    function syncUI() {
+      // Nodes
+      ['win', 'mbp'].forEach(k => {
+        const p = state.peers[k];
+        const card = document.getElementById(`node-${k}`);
+        const st = document.getElementById(`${k}-status`);
+        const cta = document.getElementById(`${k}-cta`);
+        const rtt = document.getElementById(`${k}-rtt`);
+        const isLive = p.linked && state.engaged;
+        card.classList.toggle('linked', isLive);
+        st.textContent = isLive ? '✦ 灵脉已通 · TLS' : (p.linked ? '○ 已配对 · 待接管' : '○ 候命星宿');
+        st.style.color = isLive ? 'var(--jade-ink)' : 'var(--ink-muted)';
+        cta.textContent = p.linked ? '点击断开光缆' : '+ 点击引线通灵';
+        rtt.textContent = p.rtt;
+      });
+
+      const localCard = document.getElementById('node-local');
+      localCard.classList.toggle('linked', state.engaged);
+      const btn = document.getElementById('btn-engage');
+      const sub = document.getElementById('core-sub');
+      if (state.engaged) {
+        btn.textContent = '✦ 凌霄已接管 · 点击待命';
+        btn.style.background = 'linear-gradient(135deg, var(--jade) 0%, #10b981 100%)';
+        btn.style.color = state.theme === 'night' ? '#04140e' : '#ffffff';
+        sub.textContent = '已接管本机键鼠 · 滑出边缘即刻穿云跨屏';
+      } else {
+        btn.textContent = '启动天宫接管';
+        btn.style.background = 'var(--gold-soft)';
+        btn.style.color = 'var(--gold)';
+        sub.textContent = '当前待命 · 点击按钮唤醒全屏星环与键鼠通道';
+      }
+
+      // Service bar
+      document.getElementById('svc-switch').setAttribute('aria-checked', String(state.serviceOn));
+      document.getElementById('svc-pill').textContent = state.serviceOn ? '托管运行中' : '已暂停';
+
+      // Theme buttons
+      const nBtn = document.getElementById('theme-night');
+      const jBtn = document.getElementById('theme-jade');
+      if (state.theme === 'night') {
+        nBtn.style.background = 'var(--gold)'; nBtn.style.color = '#12151f';
+        jBtn.style.background = 'transparent'; jBtn.style.color = 'var(--ink-muted)';
+      } else {
+        jBtn.style.background = 'var(--jade)'; jBtn.style.color = '#ffffff';
+        nBtn.style.background = 'transparent'; nBtn.style.color = 'var(--ink-muted)';
+      }
+
+      requestAnimationFrame(drawConduits);
+    }
+
+    // ================= DUAL-TRACK OSCILLOSCOPE =================
+    const canvas = document.getElementById('wave-canvas');
+    const ctx2d = canvas.getContext('2d');
+    let phase = 0;
+
+    document.getElementById('arena').addEventListener('mousemove', (e) => {
+      const spd = Math.hypot(e.movementX || 0, e.movementY || 0);
+      waveEnergy = Math.min(1, waveEnergy + spd * 0.015);
+      const hz = Math.min(1000, Math.round(125 + spd * 12));
+      document.getElementById('wave-readout').textContent = `${hz} Hz · ${state.engaged ? '灵脉同步中' : '待命监听'}`;
+    });
+
+    function animateWave() {
+      const r = canvas.getBoundingClientRect();
+      if (canvas.width !== Math.floor(r.width) || canvas.height !== Math.floor(r.height)) {
+        canvas.width = Math.max(120, Math.floor(r.width));
+        canvas.height = Math.max(32, Math.floor(r.height));
+      }
+      const w = canvas.width, h = canvas.height;
+      ctx2d.clearRect(0, 0, w, h);
+
+      const cs = getComputedStyle(document.body);
+      const jadeCol = cs.getPropertyValue('--jade').trim() || '#38f2b8';
+      const goldCol = cs.getPropertyValue('--gold').trim() || '#f3c969';
+
+      // Track 1: Jade Primary Wave
+      ctx2d.beginPath();
+      const amp1 = (h * 0.38) * waveEnergy;
+      for (let x = 0; x < w; x += 3) {
+        const env = Math.sin((x / w) * Math.PI);
+        const y = h / 2 + Math.sin(x * 0.042 + phase) * amp1 * env;
+        if (x === 0) ctx2d.moveTo(x, y); else ctx2d.lineTo(x, y);
+      }
+      ctx2d.strokeStyle = jadeCol;
+      ctx2d.lineWidth = 2;
+      ctx2d.stroke();
+
+      // Track 2: Gold Harmonic Overtones
+      ctx2d.beginPath();
+      const amp2 = (h * 0.26) * waveEnergy;
+      for (let x = 0; x < w; x += 4) {
+        const env = Math.sin((x / w) * Math.PI);
+        const y = h / 2 + Math.cos(x * 0.068 - phase * 1.25) * amp2 * env;
+        if (x === 0) ctx2d.moveTo(x, y); else ctx2d.lineTo(x, y);
+      }
+      ctx2d.strokeStyle = goldCol;
+      ctx2d.globalAlpha = 0.72;
+      ctx2d.lineWidth = 1.4;
+      ctx2d.stroke();
+      ctx2d.globalAlpha = 1;
+
+      phase += 0.14;
+      waveEnergy = Math.max(0.14, waveEnergy * 0.94);
+      requestAnimationFrame(animateWave);
+    }
+
+    // ================= LISTENERS =================
+    document.getElementById('btn-engage').addEventListener('click', () => {
+      state.engaged = !state.engaged;
+      waveEnergy = 0.95;
+      if (state.engaged) {
+        spawnPulse();
+        playChime([587.33, 783.99, 1174.66]);
+        toast('✦ 凌霄主枢已接管 · 键鼠通灵就绪');
+        addLog('凌霄主枢已开启接管');
+      } else {
+        playChime([659.25, 440], 0.16);
+        toast('已进入云端待命状态');
+        addLog('凌霄主枢已切回待命');
+      }
+      syncUI();
+    });
+
+    document.querySelectorAll('[data-peer]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.peer;
+        const p = state.peers[k];
+        p.linked = !p.linked;
+        if (p.linked) {
+          state.engaged = true;
+          spawnPulse();
+          playChime([523.25, 659.25, 880]);
+          toast(`✦ 已引线通灵 ${p.name}`);
+          addLog(`已连通节点 ${p.name} (${p.rtt})`);
+        } else {
+          playChime([523.25, 392], 0.14);
+          toast(`已断开 ${p.name}`);
+          addLog(`已断开节点 ${p.name}`);
+        }
+        waveEnergy = 0.85;
+        syncUI();
+      });
+    });
+
+    document.getElementById('theme-night').addEventListener('click', () => {
+      state.theme = 'night';
+      document.body.setAttribute('data-theme', 'night');
+      playChime([587.33], 0.1);
+      syncUI();
+    });
+    document.getElementById('theme-jade').addEventListener('click', () => {
+      state.theme = 'jade';
+      document.body.setAttribute('data-theme', 'jade');
+      playChime([783.99], 0.1);
+      syncUI();
+    });
+
+    document.getElementById('btn-riff').addEventListener('click', playCelestialRiff);
+
+    document.getElementById('btn-scan').addEventListener('click', () => {
+      spawnPulse();
+      waveEnergy = 0.9;
+      playChime([659.25, 880], 0.15);
+      state.peers.win.rtt = (1.6 + Math.random() * 0.9).toFixed(1) + ' ms';
+      state.peers.mbp.rtt = (0.9 + Math.random() * 0.6).toFixed(1) + ' ms';
+      addLog('天宫扫描完成：局域网 2 个星宿节点延迟已刷新');
+      toast('扫描完成 · 节点延迟已刷新');
+      syncUI();
+    });
+
+    document.getElementById('copy-ip').addEventListener('click', () => {
+      playChime([880], 0.08);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText('192.168.110.6').catch(() => {});
+      }
+      toast('已复制本机地址 · 192.168.110.6');
+    });
+
+    document.getElementById('svc-switch').addEventListener('click', () => {
+      state.serviceOn = !state.serviceOn;
+      playChime(state.serviceOn ? [587.33, 880] : [440], 0.12);
+      addLog(state.serviceOn ? '系统常驻服务已启用托管' : '系统常驻服务已暂停');
+      toast(state.serviceOn ? '系统常驻服务：托管运行中' : '系统常驻服务已暂停');
+      syncUI();
+    });
+
+    document.getElementById('btn-reload').addEventListener('click', () => {
+      state.serviceOn = true;
+      spawnPulse();
+      playChime([659.25, 987.77], 0.14);
+      addLog('系统常驻服务已重载');
+      toast('系统常驻服务已重载');
+      syncUI();
+    });
+
+    const setDrawer = (open) => {
+      state.drawerOpen = open;
+      const d = document.getElementById('drawer');
+      d.style.transform = open ? 'translateX(0)' : 'translateX(340px)';
+      d.style.opacity = open ? '1' : '0';
+      d.style.pointerEvents = open ? 'auto' : 'none';
+    };
+    document.getElementById('btn-drawer').addEventListener('click', () => setDrawer(!state.drawerOpen));
+    document.getElementById('drawer-close').addEventListener('click', () => setDrawer(false));
+
+    document.getElementById('btn-diag').addEventListener('click', () => {
+      const out = document.getElementById('diag-out');
+      out.classList.remove('hidden');
+      out.textContent = '巡检中...';
+      setTimeout(() => {
+        playChime([587.33, 783.99, 1174.66], 0.18);
+        out.textContent = '✓ 4/4 通过：en0 (192.168.110.6) / mDNS / UDP 24801 / 防火墙放行';
+        addLog('天宫巡检通过：网络与端口状态正常');
+      }, 450);
+    });
+
+    window.addEventListener('resize', drawConduits);
+
+    renderLogs();
+    syncUI();
+    requestAnimationFrame(animateWave);
+  </script>
+</body>
+</html>

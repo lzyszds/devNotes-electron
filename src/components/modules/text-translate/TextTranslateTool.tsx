@@ -1149,18 +1149,18 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
       scroll={false}
     >
       {/* 主画布：干净的纯白编辑面，彻底去掉多层嵌套边框 */}
-      <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-white/45 dark:bg-[#191919]">
+      <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-glass-strong/75">
         {/* ================= 1. 顶部区域：正中「灵动语言岛」 + 右上角极简辅助图标 ================= */}
         <div className="relative px-3 md:px-5 pt-2.5 md:pt-4 pb-2 flex items-center justify-between md:justify-center gap-1.5 shrink-0">
           {/* 顶部灵动语言岛：与代理页同款液态药丸（LiquidTabPill 视觉）：圆角轨道 + 白色浮起药丸 */}
           <div className="min-w-0 max-w-full overflow-x-auto scrollbar-hide">
-            <div className="inline-flex items-center gap-0.5 p-1 rounded-full bg-wash dark:bg-[#252524]/85 shadow-[inset_0_1px_2px_rgba(25,25,24,0.04)]">
+            <div className="inline-flex items-center gap-0.5 p-1 rounded-full bg-wash shadow-[inset_0_1px_2px_rgba(25,25,24,0.04)]">
               {/* 源语言选择 Popover */}
               <Popover open={sourceMenuOpen} onOpenChange={setSourceMenuOpen}>
                 <PopoverTrigger asChild>
                   <button
                     type="button"
-                    className={`h-7 px-3 justify-center rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-all duration-200 whitespace-nowrap shrink-0 bg-white dark:bg-[#1B1B1A] text-notion-ink dark:text-[#ECECEB] shadow-[0_2px_8px_-2px_rgba(25,25,24,0.12)] ${sourceMenuOpen ? 'ring-1 ring-line-strong dark:ring-[#353533]' : ''}`}
+                    className={`h-7 px-3 justify-center rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-all duration-200 whitespace-nowrap shrink-0 bg-sheet text-notion-ink shadow-[0_2px_8px_-2px_rgba(25,25,24,0.12)] ${sourceMenuOpen ? 'ring-1 ring-line-strong dark:ring-[#353533]' : ''}`}
                     title="选择源语言"
                   >
                     <Languages size={13} className="shrink-0" />
@@ -1250,7 +1250,7 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
                 <button
                   type="button"
                   className={`h-7 px-3 justify-center rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-all duration-200 whitespace-nowrap shrink-0 ${targetMenuOpen
-                    ? 'bg-white dark:bg-[#1B1B1A] text-notion-ink dark:text-[#ECECEB] shadow-[0_2px_8px_-2px_rgba(25,25,24,0.12)]'
+                    ? 'bg-sheet text-notion-ink shadow-[0_2px_8px_-2px_rgba(25,25,24,0.12)]'
                     : 'text-notion-ink dark:text-[#ECECEB] hover:bg-white/70 dark:hover:bg-[#1B1B1A]/70'
                     }`}
                   title="选择目标语言"
@@ -1361,7 +1361,7 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
                 <button
                   type="button"
                   className={`hidden sm:inline-flex flex-1 min-w-0 justify-center h-7 px-2.5 rounded-full text-[12px] font-semibold items-center gap-1.5 transition-all duration-200 whitespace-nowrap ${engineMenuOpen
-                    ? 'bg-white dark:bg-[#1B1B1A] text-notion-ink dark:text-[#ECECEB] shadow-[0_2px_8px_-2px_rgba(25,25,24,0.12)]'
+                    ? 'bg-sheet text-notion-ink shadow-[0_2px_8px_-2px_rgba(25,25,24,0.12)]'
                     : 'text-notion-ink dark:text-[#ECECEB] hover:bg-white/70 dark:hover:bg-[#1B1B1A]/70'
                     }`}
                   title={engineSummary}

@@ -287,7 +287,7 @@ export default function RegexpTool() {
         />
 
         <div className="p-4 space-y-3">
-          <div className="flex items-center gap-2 h-10 rounded-[7px] border border-notion-300 bg-white px-3.5 focus-within:border-notion-char focus-within:ring-2 focus-within:ring-neutral-900/10 transition">
+          <div className="flex items-center gap-2 h-10 rounded-[7px] border border-notion-300 bg-sheet px-3.5 focus-within:border-notion-char focus-within:ring-2 focus-within:ring-neutral-900/10 transition">
             <span className="text-base font-mono text-notion-faint">/</span>
             <input
               type="text"

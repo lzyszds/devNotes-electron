@@ -87,7 +87,7 @@ function SwatchGrid({
     // 拦住 mousedown，否则点色块会让编辑区失焦、选区随即消失
     <div
       onMouseDown={(event) => event.preventDefault()}
-      className="mb-1 grid grid-cols-8 gap-1 rounded-lg border border-line/80 bg-white p-1.5 shadow-lg  "
+      className="mb-1 grid grid-cols-8 gap-1 rounded-lg border border-line/80 bg-sheet p-1.5 shadow-lg  "
     >
       {colors.map((color) => (
         <button
@@ -357,7 +357,7 @@ export default function SelectionToolbar({
           {panel === 'size' && (
             <div
               onMouseDown={(event) => event.preventDefault()}
-              className="mb-1 flex items-center gap-0.5 rounded-lg border border-line/80 bg-white px-1 py-0.5 shadow-lg  "
+              className="mb-1 flex items-center gap-0.5 rounded-lg border border-line/80 bg-sheet px-1 py-0.5 shadow-lg  "
             >
               {FONT_SIZES.map((item) => (
                 <button
@@ -382,7 +382,7 @@ export default function SelectionToolbar({
               // 方向随浮条变（见上），间距的 mb/mt 也跟着换；限高防止长内容撑出窗口
               className={`${
                 panel === 'ai' ? 'mt-1' : 'mb-1'
-              } max-h-[min(60vh,320px)] w-[260px] overflow-y-auto rounded-lg border border-line/80 bg-white p-1 shadow-lg  `}
+              } max-h-[min(60vh,320px)] w-[260px] overflow-y-auto rounded-lg border border-line/80 bg-sheet p-1 shadow-lg  `}
             >
               {NOTE_AI_ACTIONS.map((action) => {
                 const busy = aiRunning === action.id

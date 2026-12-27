@@ -140,7 +140,7 @@ export default function SpringSegmented<T extends string>({
           : state.stretching
             ? 'transform 125ms var(--ease), width 125ms var(--ease)'
             : motion === 'liquid'
-              ? 'transform 380ms var(--spring), width 380ms var(--spring)'
+              ? 'transform 220ms var(--ease), width 220ms var(--ease)'
               : undefined,
       }
     : undefined

@@ -1,0 +1,1131 @@
+/*
+ * ==========================================================================
+ * devNotes · 云宫拓扑设计令牌（Tiangong Celestial Design Tokens）
+ *
+ * 唯一真值来源：双主题（九霄玄墨 tiangong-night / 玉宇云白 tiangong-jade）
+ * 视觉参数严格对齐 docs/tiangong-reference.html。
+ *
+ * 作用域与隔离原则：
+ * 1. :root 仅提供 --tg-* 默认回退值（从现有 --cf-* 派生），确保在毛玻璃 / 马卡龙
+ *    主题下渲染云宫原子组件时视觉依然协调，且不干扰原版主题的任何像素。
+ * 2. 九霄玄墨与玉宇云白两套完整主题分别限定在：
+ *    - html[data-app-theme="tiangong-night"] / body[data-theme="night"]
+ *    - html[data-app-theme="tiangong-jade"]  / body[data-theme="jade"]
+ *    并在该作用域内把云宫变量桥接到 --cf-*，保证全站既有页面切换主题后自动适配、
+ *    无文字反白或低对比度问题。
+ * ==========================================================================
+ */
+
+:root {
+  /* 物理缓动与弹簧曲线（与云宫规范对齐） */
+  --tg-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --tg-spring: cubic-bezier(0.34, 1.48, 0.64, 1);
+
+  /* 同心圆角体系：主容器 24px -> 卡片 18px -> 内嵌块 11px -> 胶囊 999px */
+  --tg-radius-shell: 24px;
+  --tg-radius-card: 18px;
+  --tg-radius-inner: 11px;
+  --tg-radius-pill: 999px;
+
+  /* 玻璃材质参数 */
+  --tg-blur: 20px;
+  --tg-saturate: 1.35;
+
+  /* 字体栈 */
+  --tg-font-serif: 'Songti SC', 'STSong', 'Noto Serif SC', Georgia, serif;
+
+  /* 非云宫主题下的语义令牌回退（从 --cf-* 派生，零硬编码冷灰） */
+  --tg-bg-base: var(--cf-desk);
+  --tg-bg-grad: radial-gradient(
+    ellipse at 50% 18%,
+    var(--cf-sheet) 0%,
+    var(--cf-desk) 55%,
+    var(--cf-wash-strong) 100%
+  );
+  --tg-grid-line: color-mix(in srgb, var(--cf-jade) 6%, transparent);
+  --tg-cloud-fill: color-mix(in srgb, var(--cf-sheet) 78%, transparent);
+  --tg-cloud-stroke: color-mix(in srgb, var(--cf-jade) 22%, transparent);
+  --tg-astrolabe: color-mix(in srgb, var(--cf-ochre) 24%, transparent);
+  --tg-astrolabe-2: color-mix(in srgb, var(--cf-jade) 20%, transparent);
+
+  --tg-node-bg: color-mix(in srgb, var(--cf-sheet) 86%, transparent);
+  --tg-node-border: color-mix(in srgb, var(--cf-ochre) 26%, var(--cf-line));
+  --tg-node-linked-border: color-mix(in srgb, var(--cf-jade) 66%, transparent);
+  --tg-node-shadow: var(--cf-shadow-float);
+
+  --tg-ink: var(--cf-ink);
+  --tg-ink-muted: var(--cf-muted);
+  --tg-ink-subtle: var(--cf-faint);
+
+  --tg-gold: var(--cf-ochre);
+  --tg-gold-soft: color-mix(in srgb, var(--cf-ochre) 14%, transparent);
+  --tg-jade: var(--cf-jade);
+  --tg-jade-soft: color-mix(in srgb, var(--cf-jade) 14%, transparent);
+  --tg-jade-ink: var(--cf-jade);
+
+  --tg-danger: var(--cf-danger);
+  --tg-danger-soft: color-mix(in srgb, var(--cf-danger) 13%, transparent);
+  --tg-danger-border: color-mix(in srgb, var(--cf-danger) 36%, transparent);
+
+  --tg-bar-bg: color-mix(in srgb, var(--cf-sheet) 84%, transparent);
+  --tg-bar-border: var(--cf-line);
+  --tg-svc-bg: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--cf-jade-wash) 92%, var(--cf-sheet)) 0%,
+    color-mix(in srgb, var(--cf-jade-wash) 78%, var(--cf-sheet)) 100%
+  );
+  --tg-svc-border: color-mix(in srgb, var(--cf-jade) 32%, transparent);
+  --tg-switch-track: color-mix(in srgb, var(--cf-ink) 16%, transparent);
+  --tg-switch-thumb: #ffffff;
+}
+
+/* ==========================================================================
+ * 主题一：九霄玄墨（Night Celestial Palace）
+ * ========================================================================== */
+
+html[data-app-theme='tiangong-night'],
+body[data-theme='night'],
+[data-tiangong-scope='night'] {
+  color-scheme: dark;
+
+  /* 规范短名变量（兼容云宫参考样板） */
+  --bg-base: #060913;
+  --bg-grad: radial-gradient(ellipse at 50% 22%, #162244 0%, #0a1022 54%, #05070f 100%);
+  --grid-line: rgba(94, 234, 212, 0.055);
+  --cloud-fill: rgba(148, 185, 255, 0.09);
+  --cloud-stroke: rgba(243, 201, 105, 0.28);
+  --astrolabe: rgba(243, 201, 105, 0.16);
+  --astrolabe-2: rgba(56, 242, 184, 0.14);
+  --node-bg: rgba(13, 19, 36, 0.78);
+  --node-border: rgba(243, 201, 105, 0.22);
+  --node-linked-border: rgba(56, 242, 184, 0.65);
+  --node-shadow: 0 18px 44px -16px rgba(0, 0, 0, 0.65);
+  --ink: #f1f5f9;
+  --ink-muted: #94a3b8;
+  --ink-subtle: #64748b;
+  --gold: #f3c969;
+  --gold-soft: rgba(243, 201, 105, 0.14);
+  --jade: #38f2b8;
+  --jade-soft: rgba(56, 242, 184, 0.14);
+  --jade-ink: #5eead4;
+  --bar-bg: rgba(12, 17, 32, 0.78);
+  --bar-border: rgba(255, 255, 255, 0.1);
+  --svc-bg: linear-gradient(135deg, rgba(16, 46, 40, 0.76) 0%, rgba(12, 32, 34, 0.72) 100%);
+  --svc-border: rgba(56, 242, 184, 0.3);
+
+  /* --tg-* 语义真值 */
+  --tg-bg-base: var(--bg-base);
+  --tg-bg-grad: var(--bg-grad);
+  --tg-grid-line: var(--grid-line);
+  --tg-cloud-fill: var(--cloud-fill);
+  --tg-cloud-stroke: var(--cloud-stroke);
+  --tg-astrolabe: var(--astrolabe);
+  --tg-astrolabe-2: var(--astrolabe-2);
+  --tg-node-bg: var(--node-bg);
+  --tg-node-border: var(--node-border);
+  --tg-node-linked-border: var(--node-linked-border);
+  --tg-node-shadow: var(--node-shadow);
+  --tg-ink: var(--ink);
+  --tg-ink-muted: var(--ink-muted);
+  --tg-ink-subtle: var(--ink-subtle);
+  --tg-gold: var(--gold);
+  --tg-gold-soft: var(--gold-soft);
+  --tg-jade: var(--jade);
+  --tg-jade-soft: var(--jade-soft);
+  --tg-jade-ink: var(--jade-ink);
+  --tg-danger: #f87171;
+  --tg-danger-soft: rgba(248, 113, 113, 0.14);
+  --tg-danger-border: rgba(248, 113, 113, 0.36);
+  --tg-bar-bg: var(--bar-bg);
+  --tg-bar-border: var(--bar-border);
+  --tg-svc-bg: var(--svc-bg);
+  --tg-svc-border: var(--svc-border);
+  --tg-switch-track: rgba(148, 163, 184, 0.28);
+  --tg-switch-thumb: #ffffff;
+
+  /* 桥接到全站 --cf-* 语义令牌，确保既有页面无反白、高对比度 */
+  --cf-desk: #060913;
+  --cf-sheet: #0d1324;
+  --cf-wash: #111930;
+  --cf-wash-strong: #172240;
+
+  --cf-ink: #f1f5f9;
+  --cf-ink-2: #cbd5e1;
+  --cf-muted: #94a3b8;
+  --cf-faint: #64748b;
+
+  --cf-line: rgba(255, 255, 255, 0.08);
+  --cf-line-soft: rgba(255, 255, 255, 0.05);
+  --cf-line-strong: rgba(255, 255, 255, 0.16);
+
+  /* 主动作色在九霄玄墨下映射为翡翠灵光，保留克制对比 */
+  --cf-accent: #10b981;
+  --cf-accent-light: #38f2b8;
+  --cf-accent-deep: #059669;
+  --cf-accent-wash: rgba(56, 242, 184, 0.14);
+  --cf-accent-line: rgba(56, 242, 184, 0.34);
+
+  --cf-jade: #38f2b8;
+  --cf-jade-wash: rgba(56, 242, 184, 0.14);
+  --cf-ochre: #f3c969;
+  --cf-ochre-wash: rgba(243, 201, 105, 0.14);
+  --cf-danger: #f87171;
+  --cf-danger-wash: rgba(248, 113, 113, 0.14);
+  --cf-plum: #a78bfa;
+  --cf-plum-wash: rgba(167, 139, 250, 0.14);
+
+  /* Notion 暖灰令牌在九霄玄墨下映射为玄墨深阶，彻底消除翻译/剪贴板/笔记工具栏反白 */
+  --cf-notion-50: #0d1324;
+  --cf-notion-100: #111930;
+  --cf-notion-150: #16213d;
+  --cf-notion-200: #1d2b4d;
+  --cf-notion-300: rgba(243, 201, 105, 0.2);
+  --cf-notion-ink: #f1f5f9;
+  --cf-notion-muted: #94a3b8;
+  --cf-notion-faint: #64748b;
+  --cf-notion-char: #38f2b8;
+
+  --cf-glass: rgba(13, 19, 36, 0.78);
+  --cf-glass-strong: rgba(12, 17, 32, 0.9);
+  --cf-glass-line: rgba(255, 255, 255, 0.09);
+  --cf-glass-fill: rgba(13, 19, 36, 0.62);
+  --cf-blur: 20px;
+
+  --cf-shadow-float: 0 18px 44px -16px rgba(0, 0, 0, 0.68);
+  --cf-shadow-lift: 0 26px 58px -20px rgba(0, 0, 0, 0.78);
+  --cf-shadow-tile: 0 12px 28px -16px rgba(0, 0, 0, 0.62);
+  --cf-shadow-well:
+    inset 0 1.5px 4px rgba(0, 0, 0, 0.42),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+  --cf-glow:
+    0 0 0 1px rgba(56, 242, 184, 0.45),
+    0 10px 26px -12px rgba(56, 242, 184, 0.45);
+}
+
+/* ==========================================================================
+ * 主题二：玉宇云白（Misty Jade Day Palace）
+ * ========================================================================== */
+
+html[data-app-theme='tiangong-jade'],
+body[data-theme='jade'],
+[data-tiangong-scope='jade'] {
+  color-scheme: light;
+
+  /* 规范短名变量（兼容云宫参考样板） */
+  --bg-base: #eefaf5;
+  --bg-grad: radial-gradient(ellipse at 50% 18%, #ffffff 0%, #eefaf5 48%, #e4ecfb 100%);
+  --grid-line: rgba(5, 150, 105, 0.055);
+  --cloud-fill: rgba(255, 255, 255, 0.78);
+  --cloud-stroke: rgba(16, 185, 129, 0.18);
+  --astrolabe: rgba(217, 155, 42, 0.22);
+  --astrolabe-2: rgba(5, 150, 105, 0.18);
+  --node-bg: rgba(255, 255, 255, 0.84);
+  --node-border: rgba(16, 185, 129, 0.24);
+  --node-linked-border: rgba(5, 150, 105, 0.68);
+  --node-shadow: 0 18px 44px -18px rgba(15, 76, 58, 0.16), inset 0 1px 0 #ffffff;
+  --ink: #162420;
+  --ink-muted: #4b635b;
+  --ink-subtle: #7c948b;
+  --gold: #c98a1c;
+  --gold-soft: rgba(217, 155, 42, 0.13);
+  --jade: #059669;
+  --jade-soft: rgba(16, 185, 129, 0.14);
+  --jade-ink: #047857;
+  --bar-bg: rgba(255, 255, 255, 0.82);
+  --bar-border: rgba(16, 185, 129, 0.22);
+  --svc-bg: linear-gradient(135deg, rgba(242, 253, 248, 0.92) 0%, rgba(231, 250, 241, 0.9) 100%);
+  --svc-border: rgba(16, 185, 129, 0.32);
+
+  /* --tg-* 语义真值 */
+  --tg-bg-base: var(--bg-base);
+  --tg-bg-grad: var(--bg-grad);
+  --tg-grid-line: var(--grid-line);
+  --tg-cloud-fill: var(--cloud-fill);
+  --tg-cloud-stroke: var(--cloud-stroke);
+  --tg-astrolabe: var(--astrolabe);
+  --tg-astrolabe-2: var(--astrolabe-2);
+  --tg-node-bg: var(--node-bg);
+  --tg-node-border: var(--node-border);
+  --tg-node-linked-border: var(--node-linked-border);
+  --tg-node-shadow: var(--node-shadow);
+  --tg-ink: var(--ink);
+  --tg-ink-muted: var(--ink-muted);
+  --tg-ink-subtle: var(--ink-subtle);
+  --tg-gold: var(--gold);
+  --tg-gold-soft: var(--gold-soft);
+  --tg-jade: var(--jade);
+  --tg-jade-soft: var(--jade-soft);
+  --tg-jade-ink: var(--jade-ink);
+  --tg-danger: #d1453b;
+  --tg-danger-soft: rgba(209, 69, 59, 0.1);
+  --tg-danger-border: rgba(209, 69, 59, 0.32);
+  --tg-bar-bg: var(--bar-bg);
+  --tg-bar-border: var(--bar-border);
+  --tg-svc-bg: var(--svc-bg);
+  --tg-svc-border: var(--svc-border);
+  --tg-switch-track: rgba(75, 99, 91, 0.22);
+  --tg-switch-thumb: #ffffff;
+
+  /* 桥接到全站 --cf-* 语义令牌 */
+  --cf-desk: #eefaf5;
+  --cf-sheet: #ffffff;
+  --cf-wash: #edf7f2;
+  --cf-wash-strong: #e1f1eb;
+
+  --cf-ink: #162420;
+  --cf-ink-2: #314942;
+  --cf-muted: #4b635b;
+  --cf-faint: #7c948b;
+
+  --cf-line: rgba(16, 185, 129, 0.16);
+  --cf-line-soft: rgba(16, 185, 129, 0.1);
+  --cf-line-strong: rgba(16, 185, 129, 0.28);
+
+  --cf-accent: #059669;
+  --cf-accent-light: #10b981;
+  --cf-accent-deep: #047857;
+  --cf-accent-wash: #e8f7f0;
+  --cf-accent-line: rgba(5, 150, 105, 0.28);
+
+  --cf-jade: #059669;
+  --cf-jade-wash: #e7faf1;
+  --cf-ochre: #c98a1c;
+  --cf-ochre-wash: #fdf4e3;
+  --cf-danger: #d1453b;
+  --cf-danger-wash: #fdecea;
+  --cf-plum: #7a55d2;
+  --cf-plum-wash: #f1edfc;
+
+  /* Notion 暖灰令牌在玉宇云白下映射为薄荷玉白阶 */
+  --cf-notion-50: #f5fcf9;
+  --cf-notion-100: #eefaf5;
+  --cf-notion-150: #e7f6ef;
+  --cf-notion-200: #dbf0e6;
+  --cf-notion-300: rgba(16, 185, 129, 0.22);
+  --cf-notion-ink: #162420;
+  --cf-notion-muted: #4b635b;
+  --cf-notion-faint: #7c948b;
+  --cf-notion-char: #059669;
+
+  --cf-glass: rgba(255, 255, 255, 0.78);
+  --cf-glass-strong: rgba(255, 255, 255, 0.9);
+  --cf-glass-line: rgba(16, 185, 129, 0.22);
+  --cf-glass-fill: rgba(255, 255, 255, 0.62);
+  --cf-blur: 20px;
+
+  --cf-shadow-float:
+    0 1px 0 #ffffff inset,
+    0 18px 44px -18px rgba(15, 76, 58, 0.16);
+  --cf-shadow-lift:
+    0 1px 0 #ffffff inset,
+    0 24px 56px -20px rgba(15, 76, 58, 0.24);
+  --cf-shadow-tile:
+    0 1px 0 #ffffff inset,
+    0 10px 24px -16px rgba(15, 76, 58, 0.18);
+  --cf-shadow-well:
+    inset 0 1.5px 4px rgba(15, 76, 58, 0.08),
+    0 1px 0 rgba(255, 255, 255, 0.92);
+  --cf-glow:
+    0 0 0 1px rgba(5, 150, 105, 0.36),
+    0 10px 26px -12px rgba(5, 150, 105, 0.36);
+}
+
+/* ==========================================================================
+ * 背景画布覆盖（仅在云宫双主题激活时生效）
+ * ========================================================================== */
+
+html[data-app-theme='tiangong-night'] body,
+html[data-app-theme='tiangong-jade'] body {
+  background-color: var(--tg-bg-base);
+  color: var(--tg-ink);
+}
+
+/* 纯净深空/云白渐变底：去掉全屏 44px 坐标纸网格，避免主画布像贴纸一样压在方格纸上 */
+html[data-app-theme='tiangong-night'] .cf-backdrop,
+html[data-app-theme='tiangong-jade'] .cf-backdrop {
+  background-color: var(--tg-bg-base);
+  background-image: var(--tg-bg-grad);
+  background-size: 100% 100%;
+}
+
+html[data-app-theme='tiangong-night'] .cf-backdrop::before,
+html[data-app-theme='tiangong-night'] .cf-backdrop::after,
+html[data-app-theme='tiangong-night'] .cf-backdrop .cf-orb {
+  opacity: 0.22;
+}
+
+html[data-app-theme='tiangong-jade'] .cf-backdrop::before {
+  background: radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.18), rgba(16, 185, 129, 0) 68%);
+}
+
+html[data-app-theme='tiangong-jade'] .cf-backdrop::after {
+  background: radial-gradient(circle at 50% 50%, rgba(217, 155, 42, 0.14), rgba(217, 155, 42, 0) 68%);
+}
+
+html[data-app-theme='tiangong-jade'] .cf-backdrop .cf-orb {
+  background: radial-gradient(circle at 50% 50%, rgba(56, 242, 184, 0.14), rgba(56, 242, 184, 0) 70%);
+}
+
+/* ==========================================================================
+ * Phase 0：全局壳层覆盖（顶栏 / 窄导航 / 主画布 / 二级侧栏 / 浮层 / L3 纸面）
+ * 严格限定在 html[data-app-theme="tiangong-*"] 下，对 glass / macaron 零匹配。
+ * ========================================================================== */
+
+/* 1. 悬浮顶栏（去掉过重投影，避免压在主画布顶边上加重割裂感） */
+html[data-app-theme='tiangong-night'] .drag-region > header,
+html[data-app-theme='tiangong-jade'] .drag-region > header {
+  background: var(--tg-bar-bg);
+  border: 1px solid var(--tg-bar-border);
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(var(--tg-blur)) saturate(var(--tg-saturate));
+  backdrop-filter: blur(var(--tg-blur)) saturate(var(--tg-saturate));
+}
+
+html[data-app-theme='tiangong-night'] .drag-region > header button[aria-pressed='true'],
+html[data-app-theme='tiangong-night'] .drag-region > header button.bg-cobalt-wash,
+html[data-app-theme='tiangong-jade'] .drag-region > header button[aria-pressed='true'],
+html[data-app-theme='tiangong-jade'] .drag-region > header button.bg-cobalt-wash {
+  background: var(--tg-jade-soft);
+  color: var(--tg-jade-ink);
+  border-color: var(--tg-svc-border);
+}
+
+html[data-app-theme='tiangong-night'] .drag-region > header button[title*='⌘K'],
+html[data-app-theme='tiangong-jade'] .drag-region > header button[title*='⌘K'] {
+  background: var(--tg-node-bg);
+  border: 1px solid var(--tg-bar-border);
+  color: var(--tg-ink-muted);
+  transition: background 0.18s var(--tg-ease), border-color 0.18s var(--tg-ease), color 0.18s var(--tg-ease);
+}
+
+html[data-app-theme='tiangong-night'] .drag-region > header button[title*='⌘K']:hover,
+html[data-app-theme='tiangong-jade'] .drag-region > header button[title*='⌘K']:hover {
+  border-color: var(--tg-node-border);
+  color: var(--tg-ink);
+}
+
+/* 2. 左侧窄导航栏 */
+html[data-app-theme='tiangong-night'] aside nav > button,
+html[data-app-theme='tiangong-jade'] aside nav > button {
+  border-radius: 10px;
+  color: var(--tg-ink-muted);
+  border: 1px solid transparent;
+  transition: background 0.18s var(--tg-ease), color 0.18s var(--tg-ease);
+}
+
+html[data-app-theme='tiangong-night'] aside nav > button:hover,
+html[data-app-theme='tiangong-jade'] aside nav > button:hover {
+  background: var(--tg-bar-bg);
+  color: var(--tg-ink);
+}
+
+html[data-app-theme='tiangong-night'] aside nav > button[aria-current='page'],
+html[data-app-theme='tiangong-night'] aside nav > button.bg-white,
+html[data-app-theme='tiangong-jade'] aside nav > button[aria-current='page'],
+html[data-app-theme='tiangong-jade'] aside nav > button.bg-white {
+  background: var(--tg-node-bg);
+  color: var(--tg-jade-ink);
+  border-color: var(--tg-svc-border);
+  font-weight: 600;
+  box-shadow: 0 0 18px -6px var(--tg-jade-soft), var(--cf-shadow-tile);
+}
+
+/* 云宫九霄玄墨：五组深空宝石琉璃图标徽章 */
+html[data-app-theme='tiangong-night'] aside nav .icon {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 4px 10px -4px rgba(0, 0, 0, 0.55);
+}
+html[data-app-theme='tiangong-night'] aside nav > button:nth-child(5n + 1) .icon {
+  background: rgba(56, 242, 184, 0.15);
+  color: #38f2b8;
+  border-color: rgba(56, 242, 184, 0.3);
+}
+html[data-app-theme='tiangong-night'] aside nav > button:nth-child(5n + 2) .icon {
+  background: rgba(243, 201, 105, 0.15);
+  color: #f3c969;
+  border-color: rgba(243, 201, 105, 0.3);
+}
+html[data-app-theme='tiangong-night'] aside nav > button:nth-child(5n + 3) .icon {
+  background: rgba(125, 211, 252, 0.15);
+  color: #7dd3fc;
+  border-color: rgba(125, 211, 252, 0.28);
+}
+html[data-app-theme='tiangong-night'] aside nav > button:nth-child(5n + 4) .icon {
+  background: rgba(196, 181, 253, 0.15);
+  color: #c4b5fd;
+  border-color: rgba(196, 181, 253, 0.28);
+}
+html[data-app-theme='tiangong-night'] aside nav > button:nth-child(5n + 5) .icon {
+  background: rgba(252, 165, 165, 0.15);
+  color: #fca5a5;
+  border-color: rgba(252, 165, 165, 0.28);
+}
+
+/* 云宫玉宇云白：五组白边玉色琉璃图标徽章 */
+html[data-app-theme='tiangong-jade'] aside nav .icon {
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 3px 8px -4px rgba(15, 76, 58, 0.24), 0 1px 2px rgba(15, 76, 58, 0.06);
+}
+html[data-app-theme='tiangong-jade'] aside nav > button:nth-child(5n + 1) .icon {
+  background: #ddf7ec;
+  color: #059669;
+}
+html[data-app-theme='tiangong-jade'] aside nav > button:nth-child(5n + 2) .icon {
+  background: #fbf0d9;
+  color: #b7791f;
+}
+html[data-app-theme='tiangong-jade'] aside nav > button:nth-child(5n + 3) .icon {
+  background: #e1effc;
+  color: #2b6cb0;
+}
+html[data-app-theme='tiangong-jade'] aside nav > button:nth-child(5n + 4) .icon {
+  background: #efeafb;
+  color: #6d4ac7;
+}
+html[data-app-theme='tiangong-jade'] aside nav > button:nth-child(5n + 5) .icon {
+  background: #fceae8;
+  color: #c53b32;
+}
+
+/* 3. 主工作台画布容器（靠柔和底色色阶区分面，不再套金边与大投影） */
+html[data-app-theme='tiangong-night'] main,
+html[data-app-theme='tiangong-night'] main[data-tool-canvas] {
+  background-color: #0b101d;
+  background-image: none;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 22px;
+  box-shadow: none;
+}
+
+html[data-app-theme='tiangong-jade'] main,
+html[data-app-theme='tiangong-jade'] main[data-tool-canvas] {
+  background-color: rgba(255, 255, 255, 0.56);
+  background-image: none;
+  border: 1px solid rgba(16, 185, 129, 0.12);
+  border-radius: 22px;
+  box-shadow: none;
+}
+
+/* 侧栏「+ 新增」按钮对齐云宫翡翠主色，避免在玄墨/玉白主题下冒出硬编码靛蓝 */
+html[data-app-theme='tiangong-night'] [data-workspace-new-btn] {
+  background: linear-gradient(150deg, #10b981 0%, #059669 100%);
+  color: #ecfdf5;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+html[data-app-theme='tiangong-jade'] [data-workspace-new-btn] {
+  background: linear-gradient(150deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 14px -8px rgba(5, 150, 105, 0.55);
+}
+
+/* 4. 二级侧栏与激活项 */
+html[data-app-theme='tiangong-night'] [data-workspace-sidebar],
+html[data-app-theme='tiangong-night'] .workspace-list-panel,
+html[data-app-theme='tiangong-jade'] [data-workspace-sidebar],
+html[data-app-theme='tiangong-jade'] .workspace-list-panel {
+  background: var(--tg-bar-bg);
+  border-color: var(--tg-bar-border);
+}
+
+html[data-app-theme='tiangong-night'] .note-card--active,
+html[data-app-theme='tiangong-night'] [data-note-active='true'],
+html[data-app-theme='tiangong-jade'] .note-card--active,
+html[data-app-theme='tiangong-jade'] [data-note-active='true'] {
+  position: relative;
+  background: var(--tg-node-bg);
+  border: 1px solid var(--tg-svc-border);
+  border-radius: 10px;
+  box-shadow: 0 0 18px -8px var(--tg-jade-soft);
+}
+
+html[data-app-theme='tiangong-night'] .note-card--active::before,
+html[data-app-theme='tiangong-night'] [data-note-active='true']::before,
+html[data-app-theme='tiangong-jade'] .note-card--active::before,
+html[data-app-theme='tiangong-jade'] [data-note-active='true']::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--tg-jade);
+}
+
+/* 5. ToolShell 40px 紧凑顶栏（仅作用于 data-tool-shell-header，不误伤设置页/概览页等普通 <header>） */
+html[data-app-theme='tiangong-night'] [data-tool-shell-header],
+html[data-app-theme='tiangong-jade'] [data-tool-shell-header] {
+  background: var(--tg-bar-bg);
+  border-bottom-color: var(--tg-bar-border);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
+}
+
+/* 6. L3 沉浸阅读纸面（笔记双内核：纯静无纹理、高对比度，覆盖 index.css 硬编码浅色字色） */
+html[data-app-theme='tiangong-night'] .milkdown-notes-editor,
+html[data-app-theme='tiangong-night'] .milkdown-notes-editor .milkdown-scroll,
+html[data-app-theme='tiangong-night'] .cherry-notes-editor {
+  background: #0b101d;
+  color: #d6dfec;
+}
+
+html[data-app-theme='tiangong-night'] :is(.cherry-notes-editor .cherry-markdown,
+  .milkdown-notes-editor .milkdown-content) {
+  color: #cbd5e1;
+}
+
+html[data-app-theme='tiangong-night'] :is(.cherry-notes-editor .cherry-markdown,
+  .milkdown-notes-editor .milkdown-content) :is(h1, h2, h3, h4) {
+  color: #f1f5f9;
+}
+
+html[data-app-theme='tiangong-night'] :is(.cherry-notes-editor .cherry-markdown,
+  .milkdown-notes-editor .milkdown-content) :is(h5, h6) {
+  color: #94a3b8;
+}
+
+html[data-app-theme='tiangong-night'] :is(.cherry-notes-editor .cherry-markdown,
+  .milkdown-notes-editor .milkdown-content) h2 {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+html[data-app-theme='tiangong-night'] :is(.cherry-notes-editor .cherry-markdown,
+  .milkdown-notes-editor .milkdown-content) strong {
+  color: #f8fafc;
+}
+
+html[data-app-theme='tiangong-night'] :is(.cherry-notes-editor .cherry-markdown,
+  .milkdown-notes-editor .milkdown-content) a {
+  color: #5eead4;
+  border-bottom-color: rgba(94, 234, 212, 0.35);
+}
+
+html[data-app-theme='tiangong-night'] :is(.cherry-notes-editor .cherry-markdown,
+  .milkdown-notes-editor .milkdown-content) code:not(pre code) {
+  background-color: rgba(148, 163, 184, 0.14);
+  color: #e2e8f0;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: none;
+}
+
+html[data-app-theme='tiangong-night'] :is(.cherry-notes-editor .cherry-markdown,
+  .milkdown-notes-editor .milkdown-content) mark {
+  background: rgba(243, 201, 105, 0.22);
+  color: #fde68a;
+  border-radius: 4px;
+  padding: 0.06em 0.32em;
+}
+
+html[data-app-theme='tiangong-night'] :is(.cherry-notes-editor .cherry-markdown,
+  .milkdown-notes-editor .milkdown-content) :is(th, td) {
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+html[data-app-theme='tiangong-night'] :is(.cherry-notes-editor .cherry-markdown,
+  .milkdown-notes-editor .milkdown-content) th {
+  background: rgba(255, 255, 255, 0.04);
+  color: #e2e8f0;
+}
+
+html[data-app-theme='tiangong-night'] :is(.cherry-notes-editor .cherry-markdown,
+  .milkdown-notes-editor .milkdown-content) hr {
+  background: linear-gradient(to right, transparent, rgba(255, 255, 255, 0.14), transparent);
+}
+
+html[data-app-theme='tiangong-jade'] .milkdown-notes-editor,
+html[data-app-theme='tiangong-jade'] .milkdown-notes-editor .milkdown-scroll,
+html[data-app-theme='tiangong-jade'] .cherry-notes-editor {
+  background: #ffffff;
+  color: var(--tg-ink);
+}
+
+html[data-app-theme='tiangong-night'] .milkdown-notes-editor .milkdown-content pre,
+html[data-app-theme='tiangong-night'] .milkdown-notes-editor .milkdown-content :not(pre) > code {
+  background: #111930;
+  border: 1px solid var(--tg-bar-border);
+  color: var(--tg-ink);
+}
+
+html[data-app-theme='tiangong-night'] .milkdown-notes-editor .milkdown-content blockquote,
+html[data-app-theme='tiangong-jade'] .milkdown-notes-editor .milkdown-content blockquote {
+  background: var(--tg-jade-soft);
+  border: 1px solid var(--tg-svc-border);
+  border-left: 3px solid var(--tg-jade);
+  border-radius: 10px;
+  color: var(--cf-ink-2);
+}
+
+/* 7. 工作区概览（.ws-*）云宫双主题适配 */
+html[data-app-theme='tiangong-night'] .ws-home-tag,
+html[data-app-theme='tiangong-jade'] .ws-home-tag {
+  background: var(--tg-gold-soft);
+  border: 1px solid var(--tg-node-border);
+  color: var(--tg-gold);
+}
+
+html[data-app-theme='tiangong-night'] .ws-home-ghost,
+html[data-app-theme='tiangong-jade'] .ws-home-ghost {
+  background: var(--tg-bar-bg);
+  border: 1px solid var(--tg-bar-border);
+  color: var(--tg-ink);
+  box-shadow: none;
+}
+
+html[data-app-theme='tiangong-night'] .ws-home-ghost:hover,
+html[data-app-theme='tiangong-jade'] .ws-home-ghost:hover {
+  background: var(--tg-node-bg);
+  border-color: var(--tg-node-border);
+  color: var(--tg-ink);
+  box-shadow: none;
+}
+
+html[data-app-theme='tiangong-night'] .ws-home-primary {
+  background: linear-gradient(150deg, #10b981 0%, #059669 100%);
+  color: #ecfdf5;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 16px -10px rgba(16, 185, 129, 0.6);
+}
+
+html[data-app-theme='tiangong-jade'] .ws-home-primary {
+  background: linear-gradient(150deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8px 18px -10px rgba(5, 150, 105, 0.55);
+}
+
+/* 概览卡片靠柔和底色色阶与极轻发丝线分区，不再靠满屏亮边框硬框 */
+html[data-app-theme='tiangong-night'] .ws-glance,
+html[data-app-theme='tiangong-night'] .ws-status-card,
+html[data-app-theme='tiangong-night'] .ws-panel {
+  background: #111829;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+html[data-app-theme='tiangong-jade'] .ws-glance,
+html[data-app-theme='tiangong-jade'] .ws-status-card,
+html[data-app-theme='tiangong-jade'] .ws-panel {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(16, 185, 129, 0.12);
+  box-shadow: 0 6px 18px -14px rgba(15, 76, 58, 0.12), inset 0 1px 0 #ffffff;
+}
+
+html[data-app-theme='tiangong-night'] .ws-status-card:hover {
+  border-color: rgba(56, 242, 184, 0.28);
+  background: #162036;
+}
+
+html[data-app-theme='tiangong-jade'] .ws-status-card:hover {
+  border-color: var(--tg-svc-border);
+  background: rgba(255, 255, 255, 0.96);
+}
+
+html[data-app-theme='tiangong-night'] .ws-link,
+html[data-app-theme='tiangong-jade'] .ws-link {
+  color: var(--tg-jade-ink);
+}
+
+html[data-app-theme='tiangong-night'] .ws-note-row + .ws-note-row,
+html[data-app-theme='tiangong-night'] .ws-agenda-row + .ws-agenda-row,
+html[data-app-theme='tiangong-night'] .ws-panel-foot,
+html[data-app-theme='tiangong-jade'] .ws-note-row + .ws-note-row,
+html[data-app-theme='tiangong-jade'] .ws-agenda-row + .ws-agenda-row,
+html[data-app-theme='tiangong-jade'] .ws-panel-foot {
+  border-top-color: var(--tg-bar-border);
+}
+
+html[data-app-theme='tiangong-night'] .ws-note-row:hover,
+html[data-app-theme='tiangong-night'] .ws-agenda-row:hover,
+html[data-app-theme='tiangong-jade'] .ws-note-row:hover,
+html[data-app-theme='tiangong-jade'] .ws-agenda-row:hover {
+  background: var(--tg-jade-soft);
+}
+
+html[data-app-theme='tiangong-night'] .ws-empty-cta,
+html[data-app-theme='tiangong-jade'] .ws-empty-cta {
+  background: var(--tg-bar-bg);
+  border: 1px solid var(--tg-bar-border);
+  color: var(--tg-ink);
+}
+
+html[data-app-theme='tiangong-night'] .ws-empty-cta:hover,
+html[data-app-theme='tiangong-jade'] .ws-empty-cta:hover {
+  background: var(--tg-jade-soft);
+  border-color: var(--tg-svc-border);
+  color: var(--tg-jade-ink);
+}
+
+/* 8. 九霄玄墨下中和既有硬编码 bg-white / bg-white/*，消除暗色下的刺眼白块 */
+html[data-app-theme='tiangong-night'] .bg-white {
+  background-color: var(--cf-sheet);
+}
+
+html[data-app-theme='tiangong-night'] .bg-white\/95,
+html[data-app-theme='tiangong-night'] .bg-white\/90,
+html[data-app-theme='tiangong-night'] .bg-white\/85,
+html[data-app-theme='tiangong-night'] .bg-white\/80,
+html[data-app-theme='tiangong-night'] .bg-white\/75,
+html[data-app-theme='tiangong-night'] .bg-white\/70,
+html[data-app-theme='tiangong-night'] .bg-white\/60,
+html[data-app-theme='tiangong-night'] .bg-white\/55,
+html[data-app-theme='tiangong-night'] .bg-white\/50,
+html[data-app-theme='tiangong-night'] .bg-white\/45 {
+  background-color: var(--tg-node-bg);
+}
+
+/* L2 代理与行情卡片：云宫双主题下补充细金边界与轻悬浮手感 */
+html[data-app-theme='tiangong-night'] .proxy-v2 .px-card,
+html[data-app-theme='tiangong-jade'] .proxy-v2 .px-card {
+  background: var(--tg-node-bg);
+  border-color: var(--tg-node-border);
+  box-shadow: var(--tg-node-shadow);
+}
+
+html[data-app-theme='tiangong-night'] .proxy-v2 .px-node-row.is-sel,
+html[data-app-theme='tiangong-jade'] .proxy-v2 .px-node-row.is-sel {
+  background: var(--tg-jade-soft);
+}
+
+/* L2 日程日历（.cal-* / .day-cell）：九霄玄墨与玉宇云白完整适配 */
+html[data-app-theme='tiangong-night'] .cal-seal,
+html[data-app-theme='tiangong-jade'] .cal-seal {
+  background: var(--tg-gold-soft);
+  border: 1px solid var(--tg-node-border);
+  box-shadow: none;
+  color: var(--tg-gold);
+}
+
+html[data-app-theme='tiangong-night'] .cal-segmented,
+html[data-app-theme='tiangong-jade'] .cal-segmented {
+  background: var(--tg-bar-bg);
+  border: 1px solid var(--tg-bar-border);
+}
+
+html[data-app-theme='tiangong-night'] .cal-segmented button[aria-pressed='true'],
+html[data-app-theme='tiangong-night'] .cal-segmented button[aria-selected='true'],
+html[data-app-theme='tiangong-jade'] .cal-segmented button[aria-pressed='true'],
+html[data-app-theme='tiangong-jade'] .cal-segmented button[aria-selected='true'] {
+  background: var(--tg-jade-soft);
+  color: var(--tg-jade-ink);
+  box-shadow: inset 0 0 0 1px var(--tg-svc-border);
+}
+
+html[data-app-theme='tiangong-night'] .cal-filter-btn:hover,
+html[data-app-theme='tiangong-jade'] .cal-filter-btn:hover {
+  background: var(--tg-bar-bg);
+}
+
+html[data-app-theme='tiangong-night'] .cal-filter-btn[aria-pressed='true'],
+html[data-app-theme='tiangong-jade'] .cal-filter-btn[aria-pressed='true'] {
+  background: var(--tg-node-bg);
+  color: var(--tg-ink);
+  border-color: var(--tg-svc-border);
+  box-shadow: none;
+}
+
+html[data-app-theme='tiangong-night'] .cal-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+html[data-app-theme='tiangong-night'] .day-cell {
+  background: rgba(13, 19, 36, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: none;
+}
+
+html[data-app-theme='tiangong-night'] .day-cell.weekend {
+  background: rgba(17, 25, 48, 0.72);
+}
+
+html[data-app-theme='tiangong-night'] .day-cell.other {
+  background: rgba(10, 15, 29, 0.42);
+  border-color: rgba(255, 255, 255, 0.04);
+}
+
+html[data-app-theme='tiangong-night'] .day-cell.today {
+  background: linear-gradient(165deg, rgba(56, 242, 184, 0.14), rgba(13, 19, 36, 0.88) 76%);
+  border-color: rgba(56, 242, 184, 0.35);
+}
+
+html[data-app-theme='tiangong-night'] .day-cell:hover {
+  background: rgba(20, 30, 56, 0.92);
+  border-color: var(--tg-node-border);
+  box-shadow: none;
+}
+
+html[data-app-theme='tiangong-night'] .day-cell.selected {
+  background: rgba(16, 34, 42, 0.94);
+  border-color: var(--tg-jade);
+  box-shadow: 0 0 0 1px rgba(56, 242, 184, 0.45), 0 10px 24px -12px rgba(56, 242, 184, 0.45);
+}
+
+html[data-app-theme='tiangong-night'] .day-cell.today .day-number,
+html[data-app-theme='tiangong-jade'] .day-cell.today .day-number {
+  background: var(--tg-jade);
+  color: var(--tg-bg-base);
+}
+
+html[data-app-theme='tiangong-jade'] .day-cell {
+  background: rgba(255, 255, 255, 0.68);
+  border-color: rgba(16, 185, 129, 0.14);
+  box-shadow: none;
+}
+
+html[data-app-theme='tiangong-jade'] .day-cell.weekend {
+  background: rgba(235, 248, 242, 0.72);
+}
+
+html[data-app-theme='tiangong-jade'] .day-cell.other {
+  background: rgba(255, 255, 255, 0.3);
+  border-color: rgba(16, 185, 129, 0.08);
+}
+
+html[data-app-theme='tiangong-jade'] .day-cell.today {
+  background: linear-gradient(165deg, rgba(5, 150, 105, 0.12), rgba(255, 255, 255, 0.85) 76%);
+  border-color: rgba(5, 150, 105, 0.28);
+}
+
+html[data-app-theme='tiangong-jade'] .day-cell:hover,
+html[data-app-theme='tiangong-jade'] .day-cell.selected {
+  background: #ffffff;
+  border-color: var(--tg-jade);
+  box-shadow: 0 0 0 1px rgba(5, 150, 105, 0.35), 0 10px 24px -12px rgba(5, 150, 105, 0.25);
+}
+
+html[data-app-theme='tiangong-night'] .border-black\/\[0\.04\],
+html[data-app-theme='tiangong-night'] .border-black\/\[0\.06\],
+html[data-app-theme='tiangong-night'] .border-black\/\[0\.08\] {
+  border-color: var(--tg-bar-border);
+}
+
+/* 九霄玄墨下中和顶栏图标按钮与通用 hover:bg-white/*，避免悬停泛灰白 */
+html[data-app-theme='tiangong-night'] .hover\:bg-white:hover,
+html[data-app-theme='tiangong-night'] .hover\:bg-white\/90:hover,
+html[data-app-theme='tiangong-night'] .hover\:bg-white\/80:hover,
+html[data-app-theme='tiangong-night'] .hover\:bg-white\/70:hover,
+html[data-app-theme='tiangong-night'] .hover\:bg-white\/60:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* Tooltip 统一沿用截图工具无边框深色圆胶囊，九霄玄墨下微提亮底色以区分深背景 */
+html[data-app-theme='tiangong-night'] [data-slot='tooltip-content'],
+html[data-app-theme='tiangong-night'] .tooltip-bubble,
+html[data-app-theme='tiangong-night'] .stt-tip {
+  background-color: rgba(24, 33, 58, 0.94);
+  color: #ffffff;
+}
+
+/* ==========================================================================
+ * 云宫公共原子组件材质与动效原语（仅作用于 transform / opacity）
+ * ========================================================================== */
+
+.tg-celestial-grid {
+  background-color: var(--tg-bg-base);
+  background-image:
+    linear-gradient(var(--tg-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--tg-grid-line) 1px, transparent 1px),
+    var(--tg-bg-grad);
+  background-size: 44px 44px, 44px 44px, 100% 100%;
+}
+
+.tg-glass {
+  backdrop-filter: blur(var(--tg-blur)) saturate(var(--tg-saturate));
+  -webkit-backdrop-filter: blur(var(--tg-blur)) saturate(var(--tg-saturate));
+}
+
+/* TiangongCard */
+.tg-card {
+  position: relative;
+  background: var(--tg-node-bg);
+  border: 1px solid var(--tg-node-border);
+  box-shadow: var(--tg-node-shadow);
+  color: var(--tg-ink);
+  transition:
+    transform 300ms var(--tg-spring),
+    border-color 280ms var(--tg-ease),
+    box-shadow 280ms var(--tg-ease);
+}
+
+.tg-card[data-interactive='true']:hover {
+  transform: translateY(-2px);
+}
+
+.tg-card[data-linked='true'] {
+  border-color: var(--tg-node-linked-border);
+  box-shadow:
+    0 0 34px -10px var(--tg-jade-soft),
+    var(--tg-node-shadow);
+}
+
+/* 10px L 形细金角饰 */
+.tg-corner {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-color: var(--tg-gold);
+  opacity: 0.65;
+  pointer-events: none;
+  transition: border-color 260ms var(--tg-ease), opacity 260ms var(--tg-ease);
+}
+
+.tg-card[data-linked='true'] .tg-corner {
+  border-color: var(--tg-jade);
+  opacity: 0.8;
+}
+
+.tg-corner-tl {
+  top: 8px;
+  left: 8px;
+  border-top-width: 1.5px;
+  border-top-style: solid;
+  border-left-width: 1.5px;
+  border-left-style: solid;
+  border-top-left-radius: 12px;
+}
+
+.tg-corner-tr {
+  top: 8px;
+  right: 8px;
+  border-top-width: 1.5px;
+  border-top-style: solid;
+  border-right-width: 1.5px;
+  border-right-style: solid;
+  border-top-right-radius: 12px;
+}
+
+.tg-corner-bl {
+  bottom: 8px;
+  left: 8px;
+  border-bottom-width: 1.5px;
+  border-bottom-style: solid;
+  border-left-width: 1.5px;
+  border-left-style: solid;
+  border-bottom-left-radius: 12px;
+}
+
+.tg-corner-br {
+  bottom: 8px;
+  right: 8px;
+  border-bottom-width: 1.5px;
+  border-bottom-style: solid;
+  border-right-width: 1.5px;
+  border-right-style: solid;
+  border-bottom-right-radius: 12px;
+}
+
+/* JadeSwitch：翡翠弹簧开关 */
+.tg-jade-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  border-radius: var(--tg-radius-pill);
+  background: var(--tg-switch-track);
+  border: 1px solid var(--tg-bar-border);
+  cursor: pointer;
+  transition:
+    background-color 280ms var(--tg-ease),
+    border-color 280ms var(--tg-ease),
+    box-shadow 280ms var(--tg-ease);
+}
+
+.tg-jade-switch[aria-checked='true'] {
+  background: var(--tg-jade);
+  border-color: var(--tg-jade);
+  box-shadow: 0 0 14px -3px var(--tg-jade-soft);
+}
+
+.tg-jade-switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tg-jade-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  border-radius: var(--tg-radius-pill);
+  background: var(--tg-switch-thumb);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.22);
+  transition: transform 340ms var(--tg-spring);
+}
+
+/* ServiceBar：底部薄荷翡翠常驻服务条 */
+.tg-service-bar {
+  background: var(--tg-svc-bg);
+  border: 1px solid var(--tg-svc-border);
+  color: var(--tg-ink);
+  box-shadow: var(--tg-node-shadow);
+  transition:
+    border-color 260ms var(--tg-ease),
+    box-shadow 260ms var(--tg-ease);
+}
+
+/* AstrolabeCanvas：L1 仪式页旋转星环与祥云剪影 */
+@keyframes tg-orbit-cw {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes tg-orbit-ccw {
+  from {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+}
+
+@keyframes tg-drift-left {
+  0%,
+  100% {
+    transform: translateX(0px) translateY(0px);
+  }
+  50% {
+    transform: translateX(-28px) translateY(-6px);
+  }
+}
+
+@keyframes tg-drift-right {
+  0%,
+  100% {
+    transform: translateX(0px) translateY(0px);
+  }
+  50% {
+    transform: translateX(28px) translateY(5px);
+  }
+}
+
+.tg-ring-cw {
+  animation: tg-orbit-cw 68s linear infinite;
+}
+
+.tg-ring-ccw {
+  animation: tg-orbit-ccw 46s linear infinite;
+}
+
+.tg-cloud-a {
+  animation: tg-drift-left 18s ease-in-out infinite;
+}
+
+.tg-cloud-b {
+  animation: tg-drift-right 22s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tg-ring-cw,
+  .tg-ring-ccw,
+  .tg-cloud-a,
+  .tg-cloud-b {
+    animation: none;
+  }
+  .tg-card,
+  .tg-jade-switch,
+  .tg-jade-switch-thumb,
+  .tg-service-bar {
+    transition: none;
+  }
+}

@@ -39,22 +39,19 @@
   overflow: hidden;
 }
 
-/* tactile 卡片：细边 + 内高光 + 柔和浮影（参考 .t-card） */
+/* tactile 卡片：细边 + 柔和浮影 */
 .px-card {
   background: var(--cf-sheet);
   border: 1px solid var(--cf-line);
   box-shadow:
     0 6px 20px -12px color-mix(in srgb, var(--cf-ink) 12%, transparent),
-    0 1px 2px color-mix(in srgb, var(--cf-ink) 4%, transparent),
-    inset 0 1px 0 color-mix(in srgb, #ffffff 95%, transparent);
+    0 1px 2px color-mix(in srgb, var(--cf-ink) 4%, transparent);
 }
 
-/* 凹陷 well：内阴影 + 底部高光（参考 .t-well），用于分段器轨道、电源开关底座 */
+/* 凹陷 well：柔和内阴影，用于分段器轨道、电源开关底座（去掉底部白色外高光，避免暗色主题白底边） */
 .px-well {
   background: var(--cf-wash);
-  box-shadow:
-    inset 0 1.5px 4px color-mix(in srgb, var(--cf-ink) 9%, transparent),
-    0 1px 0 color-mix(in srgb, #ffffff 85%, transparent);
+  box-shadow: inset 0 1.5px 4px color-mix(in srgb, var(--cf-ink) 9%, transparent);
 }
 
 /* 弹簧分段器：轨道 + 绝对定位滑块；sm 总高 28px、md 总高 32px，与 Button / Input / Select 像素级齐平 */
@@ -76,7 +73,8 @@
     0 3px 10px -3px color-mix(in srgb, var(--cf-ink) 16%, transparent),
     0 1px 2px color-mix(in srgb, var(--cf-ink) 6%, transparent);
   pointer-events: none;
-  transition: transform 0.42s var(--px-spring), width 0.42s var(--px-spring);
+  /* 采用无过冲缓出曲线，关闭分段胶囊滑块的左右回弹抖动 */
+  transition: transform 0.22s var(--px-ease), width 0.22s var(--px-ease);
 }
 .px-seg button {
   position: relative;

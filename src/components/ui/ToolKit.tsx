@@ -129,7 +129,7 @@ export function Segmented<T extends string>({
 export function pillClass(active: boolean, extra = '') {
   // 胶囊形：全站筛选类按钮统一走这一套，改圆角只改这里
   return `inline-flex items-center gap-1 h-7 px-3 rounded-full text-[11px] transition-all duration-150 shrink-0 cursor-pointer ${active
-    ? 'font-semibold bg-cobalt-wash text-cobalt-deep border border-cobalt-line shadow-[0_1px_2px_rgba(59,91,217,.12),inset_0_1px_0_rgba(255,255,255,.85)]'
+    ? 'font-semibold bg-cobalt-wash text-cobalt-deep border border-cobalt-line shadow-[0_1px_2px_rgba(59,91,217,.12)]'
     : 'font-medium text-ink-muted border border-transparent hover:bg-sheet/80 hover:text-ink'
     } ${extra}`
 }
@@ -175,7 +175,7 @@ interface ToolEmptyProps {
 export function ToolEmpty({ icon: Icon, title, hint, className = '' }: ToolEmptyProps) {
   return (
     <div
-      className={`flex flex-col items-center justify-center gap-2.5 rounded-[16px] border border-dashed border-line-strong/70 bg-sheet/55 px-6 py-9 text-center ${className}`}
+      className={`flex flex-col items-center justify-center gap-2.5 px-6 py-9 text-center ${className}`}
     >
       <span className="flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-sheet text-cobalt/80 shadow-tile">
         <Icon size={19} />
@@ -210,7 +210,7 @@ interface ToolNoticeProps {
 export function ToolNotice({ tone = 'info', icon: Icon, children, className = '' }: ToolNoticeProps) {
   return (
     <div
-      className={`flex shrink-0 items-start gap-2.5 rounded-[14px] border px-3.5 py-2.5 text-xs leading-relaxed shadow-[0_1px_0_rgba(255,255,255,0.75)_inset,0_2px_8px_-4px_rgba(17,21,28,0.08)] ${NOTICE_TONES[tone]} ${className}`}
+      className={`flex shrink-0 items-start gap-2.5 rounded-[14px] border px-3.5 py-2.5 text-xs leading-relaxed shadow-[0_2px_8px_-4px_rgba(17,21,28,0.08)] ${NOTICE_TONES[tone]} ${className}`}
     >
       {Icon && <Icon size={14} className="mt-0.5 shrink-0" />}
       <div className="min-w-0 flex-1 font-medium">{children}</div>

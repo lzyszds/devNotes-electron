@@ -11,7 +11,8 @@
  * 会失控；代理子系统内部模块之间也不该反向 import main.ts（会成环）。
  */
 import net from 'node:net'
-import { ipcMain } from 'electron'
+import path from 'node:path'
+import { dialog, ipcMain } from 'electron'
 import type Store from 'electron-store'
 import * as core from './core'
 import * as clashApi from './clashApi'
@@ -35,6 +36,7 @@ import type {
   SubscriptionInput,
   SubscriptionPatch,
   SubscriptionSource,
+  TunAppRule,
 } from './types'
 
 export * from './types'
@@ -549,6 +551,31 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
     const binary = await core.ensureCore()
     await tun.setTunEnabled(Boolean(enabled), binary)
     return core.getRuntimeState(store)
+  }))
+  ipcMain.handle('proxy:pick-tun-app', wrap(async (): Promise<TunAppRule[]> => {
+    const isMac = process.platform === 'darwin'
+    const isWin = process.platform === 'win32'
+    const result = await dialog.showOpenDialog({
+      title: '选择需要通过 TUN 代理的应用',
+      defaultPath: isMac ? '/Applications' : undefined,
+      properties: ['openFile', 'multiSelections'],
+      filters: isMac
+        ? [{ name: '应用程序', extensions: ['app'] }]
+        : isWin
+          ? [{ name: '可执行文件', extensions: ['exe'] }]
+          : undefined,
+    })
+    if (result.canceled || !result.filePaths.length) return []
+    return result.filePaths.map((filePath) => {
+      const ext = path.extname(filePath)
+      const base = path.basename(filePath, ext) || path.basename(filePath)
+      return {
+        name: base,
+        matchType: 'path',
+        value: filePath,
+        enabled: true,
+      }
+    })
   }))
 
   /* ---- 节点 ---- */

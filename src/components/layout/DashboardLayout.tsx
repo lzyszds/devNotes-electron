@@ -208,14 +208,14 @@ const RAIL_ITEMS: RailItem[] = [
   {
     kind: "route",
     id: "overview",
-    label: "概览",
+    label: "工作概览",
     tooltip: "工作区概览",
     keepSidebar: false,
   },
   {
     kind: "route",
     id: "markdown-notes",
-    label: "笔记",
+    label: "文档笔记",
     tooltip: "Markdown 笔记",
     keepSidebar: true,
     hasRouteMenu: true,
@@ -223,7 +223,7 @@ const RAIL_ITEMS: RailItem[] = [
   {
     kind: "route",
     id: "ai-chat",
-    label: "智聊",
+    label: "AI 智聊",
     tooltip: "AI 在线会话",
     keepSidebar: true,
     hasRouteMenu: true,
@@ -231,14 +231,14 @@ const RAIL_ITEMS: RailItem[] = [
   {
     kind: "route",
     id: "network-proxy",
-    label: "代理",
+    label: "网络代理",
     tooltip: "网络代理",
     keepSidebar: false,
   },
   {
     kind: "route",
     id: "text-translate",
-    label: "翻译",
+    label: "文本翻译",
     tooltip: "文本翻译",
     keepSidebar: false,
     hasRouteMenu: true,
@@ -246,7 +246,7 @@ const RAIL_ITEMS: RailItem[] = [
   {
     kind: "route",
     id: "snippets",
-    label: "代码",
+    label: "代码片段",
     tooltip: "代码片段库",
     keepSidebar: true,
     hasRouteMenu: true,
@@ -254,7 +254,7 @@ const RAIL_ITEMS: RailItem[] = [
   {
     kind: "route",
     id: computerSuiteId,
-    label: "电脑",
+    label: "电脑配置",
     tooltip: "电脑配置（右键直达子工具）",
     keepSidebar: false,
     hasRouteMenu: true,
@@ -262,7 +262,7 @@ const RAIL_ITEMS: RailItem[] = [
   {
     kind: "route",
     id: shareSuiteId,
-    label: "共享",
+    label: "局域共享",
     tooltip: "局域网互传与键鼠共享（右键直达子应用）",
     keepSidebar: false,
     hasRouteMenu: true,
@@ -270,33 +270,33 @@ const RAIL_ITEMS: RailItem[] = [
   {
     kind: "route",
     id: "market-board",
-    label: "行情",
+    label: "实时行情",
     tooltip: "合约与现货行情看板",
     keepSidebar: false,
   },
   {
     kind: "route",
     id: "git-workbench",
-    label: "Git",
+    label: "Git 工作台",
     tooltip: "Git 工作台",
     keepSidebar: false,
   },
   {
     kind: "collection",
-    label: "工具",
+    label: "常用工具",
     tooltip: "常用工具箱（右键切换已开工具）",
   },
   {
     kind: "route",
     id: "calendar",
-    label: "日历",
+    label: "日程日历",
     tooltip: "日程提醒、天气",
     keepSidebar: false,
   },
   {
     kind: "route",
     id: "design-system",
-    label: "设计",
+    label: "设计系统",
     tooltip: "组件设计系统展示",
     keepSidebar: false,
   },
@@ -681,16 +681,17 @@ export default function DashboardLayout({
       onFocus={onPrefetch}
       onPointerDown={onPrefetch}
       aria-label={label}
-      className={`relative w-full h-8 px-2.5 flex items-center gap-2 rounded-lg text-xs transition-colors cursor-pointer ${active
-        ? "bg-white text-ink font-semibold shadow-[0_1px_2px_rgba(17,21,28,0.08)]"
-        : "text-ink-muted hover:text-ink hover:bg-white/60"
+      aria-current={active ? "page" : undefined}
+      className={`relative w-full h-[34px] px-2 flex items-center gap-2.5 rounded-[10px] border border-transparent text-[12.5px] transition-colors cursor-pointer ${active
+        ? "bg-sheet text-ink font-semibold shadow-[0_1px_2px_rgba(17,21,28,0.08)]"
+        : "text-ink-muted hover:text-ink hover:bg-sheet/65"
         }`}
     >
-      {/* 图标统一 14px、固定宽，名字右对齐才不会一长一短地跳 */}
-      <span className="icon w-3.5 flex-shrink-0 grid place-items-center [&>svg]:w-3.5 [&>svg]:h-3.5">
+      {/* 全站统一 22x22 圆角彩色徽章图标，各主题在对应 CSS 中定制色板 */}
+      <span className="icon w-[22px] h-[22px] rounded-[7px] flex-shrink-0 grid place-items-center [&>svg]:w-[12px] [&>svg]:h-[12px] transition-transform duration-150">
         {children}
       </span>
-      <span className="name">{label}</span>
+      <span className="name truncate">{label}</span>
     </button>
   ));
 
@@ -1812,8 +1813,8 @@ export default function DashboardLayout({
 
       {/* 顶栏：悬浮玻璃胶囊，整条可拖窗口 */}
       <div className="relative z-30 flex-shrink-0 flex items-center gap-3 px-4 pt-3 pb-3 drag-region select-none">
-        {/* 悬浮玻璃胶囊：外壳不再自绘白底与边框，视觉全部由「玻璃底 + 大投影 + 整圆角」表达 */}
-        <header className="rounded-full bg-glass border-0 shadow-float backdrop-blur-[22px] backdrop-saturate-[1.6] h-11 px-2 flex items-center justify-between flex-1 min-w-0">
+        {/* 悬浮玻璃胶囊：固定 1px 透明边框占位，确保四套主题切换时顶栏与内容区零像素抖动 */}
+        <header className="rounded-full bg-glass border border-transparent shadow-float backdrop-blur-[22px] backdrop-saturate-[1.6] h-11 px-2 flex items-center justify-between flex-1 min-w-0">
           {/* 左侧：macOS 红绿灯 + 侧栏折叠 + 面包屑 */}
           <div className="no-drag flex items-center gap-2 min-w-0">
             <div className="flex items-center pl-1 pr-1">
@@ -2136,8 +2137,8 @@ export default function DashboardLayout({
           {/* 底部固定入口已移除（云同步 / 设置）：设置走顶栏与 ⌘,，同步入口在设置弹窗里 */}
         </aside>
 
-        {/* 画布是一张浮起的大玻璃瓷片：顶部两团径向光晕 + 玻璃白底，圆角 22px 与悬浮顶栏同一套浮层语法 */}
-        <main className="rounded-[22px] mr-4 mb-4 bg-[radial-gradient(720px_260px_at_100%_-8%,rgba(99,132,255,0.12),rgba(99,132,255,0)_68%),radial-gradient(520px_220px_at_0%_0%,rgba(120,224,205,0.08),rgba(120,224,205,0)_70%),var(--cf-glass-strong)] shadow-float flex-1 flex flex-row overflow-hidden min-w-0 relative">
+        {/* 画布是一张浮起的大玻璃瓷片：固定 1px 透明边框占位，确保四套主题切换时画布零像素位移 */}
+        <main className="rounded-[22px] mr-4 mb-4 border border-transparent bg-[radial-gradient(720px_260px_at_100%_-8%,rgba(99,132,255,0.12),rgba(99,132,255,0)_68%),radial-gradient(520px_220px_at_0%_0%,rgba(120,224,205,0.08),rgba(120,224,205,0)_70%),var(--cf-glass-strong)] shadow-float flex-1 flex flex-row overflow-hidden min-w-0 relative">
           <ResizablePanelGroup
             direction="horizontal"
             className="h-full w-full overflow-hidden rounded-[inherit]"

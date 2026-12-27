@@ -15,17 +15,17 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Bot,
-  Check,
-  Copy,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   FileWarning,
   HelpCircle,
   Info,
-  LayoutGrid,
   Loader2,
   Maximize2,
   Minimize2,
   Monitor,
-  Plus,
+  Paperclip,
   RefreshCw,
   Send,
   Smartphone,
@@ -35,6 +35,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import {
+  AstrolabeCanvas,
   BreathingEmptyState,
   Button,
   Dialog,
@@ -43,15 +44,13 @@ import {
   DragDropOverlay,
   InlineConfirm,
   Input,
+  JadeSwitch,
   Popover,
   PopoverContent,
   PopoverTrigger,
-  SpringCardDeck,
   SpringSegmented,
-  StackedCardPocket,
-  StatusShimmerPill,
-  Switch,
   Textarea,
+  TiangongCard,
   ToolbarSearch,
   ToolNotice,
   ToolShell,
@@ -390,246 +389,7 @@ function PeerDetail({
  * 磁吸设备卡匣 + 立体叠牌收纳舱（无滚动条，弹簧滚轮翻页）
  * ------------------------------------------------------------------ */
 
-function PeerCardRow({
-  peer,
-  active,
-  count,
-  onSelect,
-  onRename,
-  onRemove,
-}: {
-  peer: LanPeer
-  active: boolean
-  count: number
-  onSelect: () => void
-  onRename: (alias: string) => void
-  onRemove: () => void
-}) {
-  const Icon = deviceIcon(peer.kind)
-  return (
-    <div
-      className={`group/dev flex items-center gap-0.5 rounded-[12px] border pr-1 transition-all duration-150 ${
-        active
-          ? 'border-cobalt-line bg-sheet shadow-tile'
-          : peer.online
-            ? 'border-line-soft bg-sheet/80 hover:border-line hover:bg-sheet hover:shadow-tile'
-            : 'border-transparent bg-wash/45 hover:border-line-soft hover:bg-sheet/85'
-      }`}
-    >
-      <button
-        type="button"
-        onClick={onSelect}
-        className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left"
-      >
-        <span
-          className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] transition-colors ${
-            active
-              ? 'bg-cobalt-wash text-cobalt'
-              : peer.online
-                ? 'bg-jade-wash/80 text-jade'
-                : 'bg-wash text-ink-muted'
-          }`}
-        >
-          <Icon size={13} />
-          {peer.online && (
-            <span
-              aria-hidden="true"
-              className="absolute -right-0.5 -top-0.5 flex h-2 w-2"
-            >
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-jade opacity-55" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-jade ring-[1.5px] ring-sheet" />
-            </span>
-          )}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[12px] font-medium text-ink">{peerLabel(peer)}</p>
-          <p className="truncate font-mono text-[10px] text-ink-muted">
-            {peer.online ? peer.ip : `${formatRelative(peer.lastSeen)} · ${peer.ip}`}
-          </p>
-        </div>
-        <span
-          className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
-            active ? 'bg-cobalt-wash text-cobalt' : 'bg-wash text-ink-muted'
-          }`}
-        >
-          {count}
-        </span>
-      </button>
 
-      <Popover>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            aria-label={`查看 ${peerLabel(peer)} 设备详情`}
-            title="设备详情"
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] text-ink-muted opacity-45 transition-opacity hover:bg-wash-strong hover:text-ink hover:opacity-100 group-hover/dev:opacity-80"
-          >
-            <Info size={12} />
-          </button>
-        </PopoverTrigger>
-        <PopoverContent align="start" side="right" className="w-auto p-0">
-          <PeerDetail peer={peer} onRename={onRename} onRemove={onRemove} />
-        </PopoverContent>
-      </Popover>
-    </div>
-  )
-}
-
-/**
- * 左侧设备卡匣：在线设备磁吸置顶，离线历史设备默认展开展示，
- * 可手动收起为「立体叠牌」，点击展开为弹簧滚轮翻页卡匣，彻底告别生硬滚动条。
- */
-function DeviceDeckSection({
-  peers,
-  selectedPeerId,
-  totalEntries,
-  peerEntryCounts,
-  onSelectPeer,
-  onRenamePeer,
-  onRemovePeer,
-  onClearOffline,
-}: {
-  peers: LanPeer[]
-  selectedPeerId: string
-  totalEntries: number
-  peerEntryCounts: Map<string, number>
-  onSelectPeer: (id: string) => void
-  onRenamePeer: (id: string, alias: string) => void
-  onRemovePeer: (id: string) => void
-  onClearOffline: () => void
-}) {
-  const onlinePeers = useMemo(() => peers.filter((p) => p.online), [peers])
-  const offlinePeers = useMemo(() => peers.filter((p) => !p.online), [peers])
-  const [offlineOpen, setOfflineOpen] = useState(true)
-
-  // 如果当前正筛选着某台离线设备，自动展开离线卡匣
-  useEffect(() => {
-    if (selectedPeerId !== 'all' && offlinePeers.some((p) => p.id === selectedPeerId)) {
-      setOfflineOpen(true)
-    }
-  }, [selectedPeerId, offlinePeers])
-
-  const previewNames = useMemo(() => {
-    const names = offlinePeers.slice(0, 2).map((p) => peerLabel(p))
-    return offlinePeers.length > 2 ? `${names.join('、')} 等` : names.join('、')
-  }, [offlinePeers])
-
-  const renderPeer = useCallback(
-    (peer: LanPeer) => (
-      <PeerCardRow
-        peer={peer}
-        active={selectedPeerId === peer.id}
-        count={peerEntryCounts.get(peer.id) ?? 0}
-        onSelect={() => onSelectPeer(selectedPeerId === peer.id ? 'all' : peer.id)}
-        onRename={(alias) => onRenamePeer(peer.id, alias)}
-        onRemove={() => onRemovePeer(peer.id)}
-      />
-    ),
-    [selectedPeerId, peerEntryCounts, onSelectPeer, onRenamePeer, onRemovePeer],
-  )
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
-      {/* 标题行 */}
-      <div className="flex items-center justify-between px-1">
-        <span className="text-[11px] font-semibold text-ink-muted">已接入设备</span>
-        {onlinePeers.length > 0 ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-jade-wash px-1.5 py-0.5 font-mono text-[10px] font-semibold text-jade">
-            <span className="h-1.5 w-1.5 rounded-full bg-jade" />
-            {onlinePeers.length} 在线
-          </span>
-        ) : (
-          <span className="text-[11px] font-medium text-ink-muted">
-            {peers.length > 0 ? `${peers.length} 台` : '暂无'}
-          </span>
-        )}
-      </div>
-
-      {/* 置顶：全部设备 */}
-      <button
-        type="button"
-        onClick={() => onSelectPeer('all')}
-        className={`flex w-full shrink-0 items-center gap-2 rounded-[12px] border px-2 py-1.5 text-left transition-all duration-150 ${
-          selectedPeerId === 'all'
-            ? 'border-cobalt-line bg-sheet shadow-tile'
-            : 'border-line-soft bg-sheet/65 hover:border-line hover:bg-sheet'
-        }`}
-      >
-        <span
-          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] ${
-            selectedPeerId === 'all'
-              ? 'bg-cobalt-wash text-cobalt'
-              : 'bg-wash text-ink-muted'
-          }`}
-        >
-          <LayoutGrid size={13} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[12px] font-medium text-ink">全部设备</p>
-          <p className="truncate font-mono text-[10px] text-ink-muted">
-            {onlinePeers.length > 0
-              ? `${onlinePeers.length} 台在线`
-              : peers.length > 0
-                ? `共 ${peers.length} 台历史设备`
-                : '等待扫码连接'}
-          </p>
-        </div>
-        <span
-          className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
-            selectedPeerId === 'all'
-              ? 'bg-cobalt-wash text-cobalt'
-              : 'bg-wash text-ink-muted'
-          }`}
-        >
-          {totalEntries}
-        </span>
-      </button>
-
-      {/* 在线设备区（磁吸置顶） */}
-      {onlinePeers.length > 0 && (
-        <SpringCardDeck
-          items={onlinePeers}
-          keyExtractor={(p) => p.id}
-          prevLabel="上一页在线设备"
-          nextLabel="下一页在线设备"
-          renderItem={renderPeer}
-        />
-      )}
-
-      {/* 离线历史设备：默认展开展示，可收起为 3D 叠牌 */}
-      {offlinePeers.length > 0 && (
-        <StackedCardPocket
-          className="mt-0.5"
-          title="离线历史"
-          count={offlinePeers.length}
-          preview={previewNames}
-          open={offlineOpen}
-          onOpenChange={setOfflineOpen}
-          action={
-            <InlineConfirm
-              size="sm"
-              label="清理"
-              confirmLabel="确认清理"
-              confirmedLabel="已清理"
-              icon={null}
-              onConfirm={onClearOffline}
-              className="shrink-0 !rounded-[8px] !shadow-none"
-            />
-          }
-        >
-          <SpringCardDeck
-            items={offlinePeers}
-            pageSize={5}
-            keyExtractor={(p) => p.id}
-            prevLabel="上一页离线设备"
-            nextLabel="下一页离线设备"
-            renderItem={renderPeer}
-          />
-        </StackedCardPocket>
-      )}
-    </div>
-  )
-}
 
 /** 列表单行：点击文字可编辑，点击图片可预览，右侧提供原地复制与行内确认删除 */
 function TransferRow({
@@ -1007,7 +767,7 @@ function ImageViewer({
   }
 
   const toolButton =
-    'flex h-7 w-7 items-center justify-center rounded-lg text-white/85 transition-colors hover:bg-white/15 hover:text-white disabled:opacity-40'
+    'flex h-7 w-7 items-center justify-center rounded-lg text-white/85 transition-colors hover:bg-sheet/15 hover:text-white disabled:opacity-40'
 
   return (
     <dialog
@@ -1096,7 +856,7 @@ function ImageViewer({
             }}
             disabled={viewer.loading}
             title="原始像素 / 适应窗口"
-            className="h-7 rounded-lg px-2 text-[11.5px] font-medium text-white/85 transition-colors hover:bg-white/15 hover:text-white disabled:opacity-40"
+            className="h-7 rounded-lg px-2 text-[11.5px] font-medium text-white/85 transition-colors hover:bg-sheet/15 hover:text-white disabled:opacity-40"
           >
             {view.scale > 1.02 ? '适应' : '1:1'}
           </button>
@@ -1556,6 +1316,51 @@ function DesktopLanTransferTool({ isActive = true }: { isActive?: boolean }) {
     return counts
   }, [inbox])
 
+  // 上舱多设备轨道 + 离线历史滚轮翻页状态（每页 6 台，3×2 网格，不出现上下滚动条）
+  const onlinePeers = useMemo(() => peers.filter((p) => p.online), [peers])
+  const offlinePeers = useMemo(() => peers.filter((p) => !p.online), [peers])
+  const [offlineOpen, setOfflineOpen] = useState(false)
+  const [offlinePage, setOfflinePage] = useState(0)
+  const offlineWheelLockRef = useRef(0)
+  const OFFLINE_PAGE_SIZE = 6
+  const totalOfflinePages = Math.max(1, Math.ceil(offlinePeers.length / OFFLINE_PAGE_SIZE))
+
+  useEffect(() => {
+    setOfflinePage((p) => Math.min(p, totalOfflinePages - 1))
+  }, [totalOfflinePages])
+
+  const pagedOfflinePeers = useMemo(
+    () =>
+      offlinePeers.slice(
+        offlinePage * OFFLINE_PAGE_SIZE,
+        (offlinePage + 1) * OFFLINE_PAGE_SIZE,
+      ),
+    [offlinePeers, offlinePage],
+  )
+
+  const selectedPeer = useMemo(
+    () => (selectedPeerId === 'all' ? null : peers.find((p) => p.id === selectedPeerId) ?? null),
+    [peers, selectedPeerId],
+  )
+
+  const handleOfflineWheel = useCallback(
+    (e: React.WheelEvent<HTMLDivElement>) => {
+      if (totalOfflinePages <= 1) return
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+      if (Math.abs(delta) < 12) return
+      e.preventDefault()
+      const now = Date.now()
+      if (now - offlineWheelLockRef.current < 220) return
+      offlineWheelLockRef.current = now
+      setOfflinePage((p) =>
+        delta > 0
+          ? Math.min(totalOfflinePages - 1, p + 1)
+          : Math.max(0, p - 1),
+      )
+    },
+    [totalOfflinePages],
+  )
+
   // 合并收发并按方向、设备、关键词筛选
   const entries = useMemo<UnifiedEntry[]>(() => {
     const inItems: UnifiedEntry[] = inbox.map((item) => ({
@@ -1673,73 +1478,11 @@ function DesktopLanTransferTool({ isActive = true }: { isActive?: boolean }) {
     <ToolShell
       icon={ArrowUpFromLine}
       title="局域网互传"
+      showHeader={false}
       scroll={false}
-      badge={
-        <StatusShimmerPill
-          text={status.running ? '服务在线' : starting ? '启动中' : '未开启'}
-          color={status.running ? 'var(--cf-jade)' : 'var(--cf-ochre)'}
-          busy={starting}
-        />
-      }
-      actions={
-        <div className="flex items-center gap-1.5 rounded-full border border-cobalt-line bg-cobalt-wash/55 py-0.5 pl-2.5 pr-1">
-          <span className="hidden sm:inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-ink-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-cobalt shadow-[0_0_0_3px_rgba(59,91,217,0.16)]" />
-            局域网地址
-          </span>
-          {status.url && parsedUrl ? (
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => void copyLanUrl()}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  void copyLanUrl()
-                }
-              }}
-              title={`${status.url}（点击复制）`}
-              className="cursor-pointer rounded-full border border-line bg-sheet px-2.5 py-1 shadow-well transition-colors hover:border-cobalt-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt/30"
-            >
-              <code className="block whitespace-nowrap font-mono text-[11.5px] font-medium tracking-tight text-ink select-all">
-                <span className="font-normal text-ink-muted">{parsedUrl.scheme}</span>
-                <span>{parsedUrl.middle}</span>
-                <span className="font-semibold text-cobalt">{parsedUrl.token}</span>
-                <span>{parsedUrl.tail}</span>
-              </code>
-            </div>
-          ) : (
-            <span className="px-2 text-[11px] text-ink-muted">
-              请确认电脑已连接 Wi-Fi
-            </span>
-          )}
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={!status.url}
-            onClick={() => void copyLanUrl()}
-            className="h-6 rounded-full bg-sheet px-2 text-[11px]"
-          >
-            {urlCopied ? <Check size={10.5} className="text-jade" /> : <Copy size={10.5} />}
-            <span>{urlCopied ? '已复制' : '复制'}</span>
-          </Button>
-          <Tooltip content="刷新随机口令（旧地址立即失效）">
-            <Button
-              variant="outline"
-              size="xs"
-              disabled={starting}
-              onClick={() => void regenerate()}
-              className="h-6 rounded-full bg-sheet px-2 text-[11px]"
-            >
-              <RefreshCw size={10.5} className={starting ? 'animate-spin' : ''} />
-              <span>刷新</span>
-            </Button>
-          </Tooltip>
-        </div>
-      }
     >
       <div
-        className="relative flex-1 min-h-0 flex flex-col bg-transparent overflow-hidden"
+        className="relative isolate flex-1 min-h-0 flex flex-col overflow-hidden px-3 pb-3 pt-1 sm:px-4 sm:pb-4"
         onDragEnter={(e) => {
           if (!e.dataTransfer?.types?.includes('Files')) return
           e.preventDefault()
@@ -1765,255 +1508,611 @@ function DesktopLanTransferTool({ isActive = true }: { isActive?: boolean }) {
           void handleDrop(api?.filePathsFromFiles?.(Array.from(e.dataTransfer.files ?? [])) ?? [])
         }}
       >
+        {/* 轻仪式云宫背景：收敛星环 + 极淡灵光（不加祥云，保证消息流高可读） */}
+        <AstrolabeCanvas
+          showGrid={false}
+          showClouds={false}
+          intensity="subtle"
+          className="-z-10"
+        />
+
         <DragDropOverlay phase={dropPhase} count={dropCount} />
 
-        {/*
-          独立双栏悬浮胶囊布局：按自身容器宽度（@container）而非视口断点响应，
-          左侧工具二级列表展开时（~760-850px）收紧左栏到 252px 给传输流留足宽度，
-          收起工具列表或大屏时（>=960px）展开到 292px。
-        */}
-        <div className="@container flex-1 min-h-0 w-full overflow-hidden">
-          <div className="mx-auto grid h-full w-full max-w-[1220px] grid-cols-1 gap-3.5 overflow-y-auto px-3.5 py-3 @[680px]:grid-cols-[252px_minmax(0,1fr)] @[680px]:overflow-hidden @[960px]:grid-cols-[292px_minmax(0,1fr)] @[960px]:gap-4 @[960px]:px-5">
-            {/* 左栏悬浮胶囊 */}
-            <aside className="flex min-h-0 flex-col gap-3 rounded-[20px] border border-line bg-sheet/92 p-3.5 shadow-float @[680px]:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {/* 1. 扫码即传卡片 */}
+        {/* 单栏「上舱·下流」统一云宫主卡（8px/12px 四角同心细金角饰） */}
+        <TiangongCard
+          corners
+          glass={false}
+          radius="shell"
+          className="mx-auto flex min-h-0 w-full max-w-[1160px] flex-1 flex-col overflow-hidden"
+        >
+          {/* ================= 上舱：常驻悬停放大二维码 + 地址栏 + 多设备轨道 ================= */}
+          <div
+            className="shrink-0 flex flex-col gap-2.5 p-3.5"
+            style={{
+              borderBottom: '1px solid var(--tg-bar-border)',
+              background: 'var(--tg-bar-bg)',
+            }}
+          >
+            <div className="flex items-center gap-3.5">
+              {/* 常驻二维码：悬停直接放大，点击也可全屏弹窗 */}
               <button
                 type="button"
                 onClick={() => qr && setQrZoomOpen(true)}
                 disabled={!qr}
-                title={qr ? '点击放大二维码' : '等待服务开启'}
-                className="group/qr flex w-full items-center gap-2.5 rounded-[14px] border border-line bg-sheet p-2.5 text-left transition-all duration-200 ease-[var(--ease)] hover:-translate-y-0.5 hover:border-cobalt-line hover:shadow-tile disabled:cursor-default disabled:hover:translate-y-0"
+                title={qr ? '悬停放大 · 点击全屏查看二维码' : '等待服务开启'}
+                className="relative z-25 flex h-[74px] w-[74px] shrink-0 origin-top-left cursor-zoom-in items-center justify-center rounded-[12px] bg-[#ffffff] p-1.5 shadow-md transition-transform duration-300 ease-[var(--tg-spring)] hover:z-30 hover:scale-[1.62] hover:shadow-[0_18px_40px_rgba(0,0,0,0.45),0_0_0_2px_var(--tg-jade)] disabled:cursor-default disabled:hover:scale-100"
               >
-                <div className="relative flex h-[56px] w-[56px] shrink-0 items-center justify-center rounded-[10px] border border-line bg-white p-1">
-                  {qr ? (
-                    <img
-                      src={qr}
-                      alt="局域网互传连接二维码"
-                      className="block h-full w-full"
-                      draggable={false}
-                    />
-                  ) : (
-                    <span className="text-center text-[10px] leading-tight text-ink-muted">
-                      {starting ? '启动中' : '未连接'}
-                    </span>
-                  )}
-                  {qr && (
-                    <span className="absolute -bottom-1 -right-1 flex h-4.5 w-4.5 items-center justify-center rounded-[6px] bg-ink text-white opacity-0 scale-90 transition-all duration-200 group-hover/qr:opacity-100 group-hover/qr:scale-100">
-                      <Maximize2 size={9} />
-                    </span>
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <h2 className="text-[13px] font-semibold text-ink">扫码即传</h2>
-                  <p className="mt-0.5 text-[11px] leading-[1.45] text-ink-muted">
-                    同局域网扫码互传图片、文件与文字
-                  </p>
-                </div>
+                {qr ? (
+                  <img
+                    src={qr}
+                    alt="局域网互传连接二维码"
+                    className="block h-full w-full"
+                    draggable={false}
+                  />
+                ) : (
+                  <span className="text-center text-[10px] leading-tight text-ink-muted">
+                    {starting ? '启动中' : '未连接'}
+                  </span>
+                )}
               </button>
 
-              {/* 2. 已接入设备：磁吸置顶 + 立体叠牌收纳舱 */}
-              <DeviceDeckSection
-                peers={peers}
-                selectedPeerId={selectedPeerId}
-                totalEntries={inbox.length + outbox.length}
-                peerEntryCounts={peerEntryCounts}
-                onSelectPeer={(id) => {
-                  captureRects()
-                  setSelectedPeerId(id)
-                }}
-                onRenamePeer={(id, alias) => void renamePeer(id, alias)}
-                onRemovePeer={(id) => void removePeer(id)}
-                onClearOffline={() => void clearOfflinePeers()}
-              />
-
-              {/* 4. 底部固定设置行：收到自动复制 */}
-              <div className="mt-auto flex shrink-0 items-center justify-between gap-2 rounded-[11px] border border-line bg-wash/75 px-2.5 py-2">
-                <div className="min-w-0">
-                  <p className="truncate text-[12px] font-medium text-ink">收到自动复制</p>
-                  <p className="truncate text-[10.5px] text-ink-muted">新内容自动写入剪贴板</p>
-                </div>
-                <Switch checked={autoCopy} onChange={setAutoCopy} ariaLabel="收到自动复制" />
-              </div>
-            </aside>
-
-            {/* 右栏悬浮胶囊：筛选条 + 传输流 + 两层发送区 */}
-            <main className="@container/stream flex min-h-[460px] flex-col overflow-hidden rounded-[20px] border border-line bg-sheet/92 shadow-float @[680px]:min-h-0">
-              {/* 顶部工具栏：单行紧凑不折行 */}
-              <div className="flex shrink-0 items-center gap-2 border-b border-line-soft px-3.5 py-2.5">
-                <SpringSegmented
-                  value={filter}
-                  options={filterOptions}
-                  motion="liquid"
-                  size="sm"
-                  ariaLabel="筛选传输记录"
-                  className="shrink-0"
-                  onChange={(next) => {
-                    captureRects()
-                    setFilter(next)
-                  }}
-                />
-
-                <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2">
-                  <ToolbarSearch
-                    value={query}
-                    onChange={setQuery}
-                    placeholder="搜索文字或文件名…"
-                    ariaLabel="搜索互传记录"
-                    className="min-w-[110px] max-w-[210px] flex-1"
-                  />
-                  {entries.length > 0 && (
-                    <InlineConfirm
-                      label="清空"
-                      confirmLabel="确认清空"
-                      onConfirm={clearCurrent}
-                      className="shrink-0 !h-8 [&_.ic-trigger]:!px-3 [&_.ic-trigger]:!text-[12px] [&_.ic-confirm-btn]:!h-6 [&_.ic-cancel-btn]:!h-6"
+              {/* 二维码右侧两行：Row 1 地址 + 自动复制，Row 2 多设备筛选轨道 */}
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                {/* Row 1 */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div
+                    className="flex min-w-0 flex-1 max-w-[540px] items-center gap-2 rounded-full px-3 py-1"
+                    style={{
+                      background: 'var(--tg-node-bg)',
+                      border: '1px solid var(--tg-svc-border)',
+                    }}
+                  >
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{
+                        background: status.running ? 'var(--tg-jade)' : 'var(--tg-gold)',
+                        boxShadow: status.running ? '0 0 8px var(--tg-jade)' : undefined,
+                      }}
                     />
+                    <span
+                      className="shrink-0 text-[11px] font-semibold"
+                      style={{ color: 'var(--tg-jade-ink)' }}
+                    >
+                      局域网地址
+                    </span>
+                    {status.url && parsedUrl ? (
+                      <button
+                        type="button"
+                        onClick={() => void copyLanUrl()}
+                        title={`${status.url}（点击复制）`}
+                        className="min-w-0 flex-1 truncate text-left font-mono text-[11px] text-ink hover:underline cursor-pointer"
+                      >
+                        {status.url}
+                      </button>
+                    ) : (
+                      <span className="min-w-0 flex-1 truncate text-[11px] text-ink-muted">
+                        请确认电脑已连接 Wi-Fi
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      disabled={!status.url}
+                      onClick={() => void copyLanUrl()}
+                      className="shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium transition-opacity hover:opacity-85 disabled:opacity-40 cursor-pointer"
+                      style={{
+                        background: 'var(--tg-jade-soft)',
+                        color: 'var(--tg-jade-ink)',
+                      }}
+                    >
+                      {urlCopied ? '已复制' : '复制'}
+                    </button>
+                    <Tooltip content="刷新随机口令（旧地址立即失效）">
+                      <button
+                        type="button"
+                        disabled={starting}
+                        onClick={() => void regenerate()}
+                        aria-label="刷新访问口令"
+                        className="shrink-0 rounded-full p-1 text-ink-muted transition-colors hover:text-ink disabled:opacity-40 cursor-pointer"
+                      >
+                        <RefreshCw size={11.5} className={starting ? 'animate-spin' : ''} />
+                      </button>
+                    </Tooltip>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <span className="hidden xl:inline text-[11px] text-faint">
+                      悬停左侧二维码可放大
+                    </span>
+                    <div
+                      className="flex items-center gap-2 rounded-full px-2.5 py-1"
+                      style={{
+                        background: 'var(--tg-node-bg)',
+                        border: '1px solid var(--tg-bar-border)',
+                      }}
+                    >
+                      <span className="text-[11px] text-ink-muted">收到自动复制</span>
+                      <JadeSwitch
+                        size="sm"
+                        checked={autoCopy}
+                        onChange={setAutoCopy}
+                        ariaLabel="收到自动复制"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Row 2: 多设备水平胶囊轨道 */}
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      captureRects()
+                      setSelectedPeerId('all')
+                    }}
+                    className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors cursor-pointer"
+                    style={
+                      selectedPeerId === 'all'
+                        ? {
+                            background: 'var(--tg-jade-soft)',
+                            color: 'var(--tg-jade-ink)',
+                            borderColor: 'var(--tg-svc-border)',
+                          }
+                        : {
+                            background: 'var(--tg-node-bg)',
+                            color: 'var(--tg-ink-muted)',
+                            borderColor: 'var(--tg-bar-border)',
+                          }
+                    }
+                  >
+                    <span>全部设备</span>
+                    <span className="font-mono text-[10.5px] opacity-80 tabular-nums">
+                      {inbox.length + outbox.length}
+                    </span>
+                  </button>
+
+                  {onlinePeers.map((peer) => {
+                    const active = selectedPeerId === peer.id
+                    const count = peerEntryCounts.get(peer.id) ?? 0
+                    return (
+                      <button
+                        key={peer.id}
+                        type="button"
+                        onClick={() => {
+                          captureRects()
+                          setSelectedPeerId(active ? 'all' : peer.id)
+                        }}
+                        className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors cursor-pointer"
+                        style={
+                          active
+                            ? {
+                                background: 'var(--tg-jade-soft)',
+                                color: 'var(--tg-jade-ink)',
+                                borderColor: 'var(--tg-svc-border)',
+                              }
+                            : {
+                                background: 'var(--tg-node-bg)',
+                                color: 'var(--tg-ink)',
+                                borderColor: 'var(--tg-bar-border)',
+                              }
+                        }
+                      >
+                        <span
+                          className="h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{ background: 'var(--tg-jade)' }}
+                        />
+                        <span className="max-w-[140px] truncate">{peerLabel(peer)}</span>
+                        <span className="font-mono text-[10.5px] opacity-75 tabular-nums">
+                          {count}
+                        </span>
+                      </button>
+                    )
+                  })}
+
+                  {offlinePeers.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setOfflineOpen((v) => !v)}
+                      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-3 text-[11.5px] font-medium transition-colors cursor-pointer"
+                      style={{
+                        background: 'var(--tg-gold-soft)',
+                        color: 'var(--tg-gold)',
+                        borderColor: 'var(--tg-node-border)',
+                      }}
+                    >
+                      <span>离线历史 ({offlinePeers.length})</span>
+                      <ChevronDown
+                        size={12}
+                        className={`transition-transform duration-200 ${offlineOpen ? 'rotate-180' : ''}`}
+                      />
+                    </button>
                   )}
                 </div>
               </div>
+            </div>
 
-              {/* 按日期分组的无外框传输流 */}
+            {/* 离线历史设备：零跳动展开 + 滚轮翻页 3×2 网格（彻底去除上下滚动条） */}
+            {offlinePeers.length > 0 && (
               <div
-                ref={listRef}
-                className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3.5 py-2 [scrollbar-gutter:stable]"
+                className="tactile-collapse"
+                data-open={offlineOpen ? 'true' : 'false'}
               >
-                {entries.length === 0 ? (
-                  <div className="flex h-full min-h-[260px] items-center justify-center py-4">
-                    <BreathingEmptyState
-                      icon={ArrowDownToLine}
-                      title={
-                        query.trim() || selectedPeerId !== 'all'
-                          ? '没有匹配的互传记录'
-                          : filter === 'out'
-                            ? '还没有发出的内容'
-                            : '还没有收到内容'
-                      }
-                      hint={
-                        query.trim() || selectedPeerId !== 'all'
-                          ? '试试清空搜索词或切换回「全部设备」'
-                          : '对方扫码即可上传图片、文件或文字；也可以在下方直接发送'
-                      }
-                      className="border-0 bg-transparent shadow-none"
-                    />
-                  </div>
-                ) : (
-                  groupedEntries.map((group) => (
-                    <div key={group.label} className="mb-2">
-                      <div className="px-2 pb-1 pt-2 text-[11px] font-semibold tracking-wide text-ink-muted">
-                        {group.label}
-                      </div>
-                      <div className="flex flex-col gap-0.5">
-                        {group.items.map((entry) => (
-                          <div
-                            key={entry.key}
-                            ref={(el) => {
-                              if (el) itemRefs.current.set(entry.key, el)
-                              else itemRefs.current.delete(entry.key)
+                <div
+                  className="mt-1 flex flex-col gap-2.5 pt-2.5"
+                  style={{ borderTop: '1px dashed var(--tg-bar-border)' }}
+                  onWheel={handleOfflineWheel}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span
+                      className="text-[11.5px] font-semibold"
+                      style={{ color: 'var(--tg-gold)' }}
+                    >
+                      离线历史设备（点击任意设备筛选记录
+                      {totalOfflinePages > 1 ? ' · 滚轮翻页' : ''}）
+                    </span>
+
+                    <div className="flex items-center gap-2">
+                      {totalOfflinePages > 1 && (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={offlinePage === 0}
+                            onClick={() => setOfflinePage((p) => Math.max(0, p - 1))}
+                            aria-label="上一页离线设备"
+                            className="grid h-6 w-6 place-items-center rounded-full border text-ink-muted transition-colors hover:text-ink disabled:opacity-30 cursor-pointer"
+                            style={{
+                              background: 'var(--tg-node-bg)',
+                              borderColor: 'var(--tg-bar-border)',
                             }}
                           >
-                            <TransferRow
-                              entry={entry}
-                              thumb={entry.inbox ? thumbs[entry.inbox.id] : undefined}
-                              fresh={freshId === entry.key}
-                              peerName={entry.inbox ? inboxPeerLabel(entry.inbox) : undefined}
-                              onEdit={
-                                (entry.dir === 'in' && entry.inbox?.kind === 'text') ||
-                                (entry.dir === 'out' && entry.outbox?.kind === 'text')
-                                  ? () => openTextEditor(entry)
-                                  : undefined
-                              }
-                              onCopy={
-                                entry.dir === 'in' && entry.inbox
-                                  ? () => copyInbox(entry.inbox!)
-                                  : entry.outbox && entry.outbox.kind === 'text'
-                                    ? () => {
-                                        const txt =
-                                          entry.outbox!.kind === 'text' ? entry.outbox!.text : ''
-                                        return copyText(txt)
-                                      }
-                                    : undefined
-                              }
-                              onReveal={
-                                entry.dir === 'in' && entry.inbox
-                                  ? () => void api?.lanInboxReveal?.(entry.inbox!.id)
-                                  : undefined
-                              }
-                              onPreview={
-                                entry.dir === 'in' && entry.inbox
-                                  ? () => void openPreview(entry.inbox!)
-                                  : undefined
-                              }
-                              onDelete={() => {
-                                if (entry.dir === 'in' && entry.inbox) void deleteInbox(entry.inbox.id)
-                                else if (entry.outbox) void removeOutbox(entry.outbox.id)
-                              }}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
+                            <ChevronLeft size={12} />
+                          </button>
+                          <span className="px-1 font-mono text-[10.5px] text-ink-muted tabular-nums">
+                            {offlinePage + 1} / {totalOfflinePages}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={offlinePage >= totalOfflinePages - 1}
+                            onClick={() =>
+                              setOfflinePage((p) => Math.min(totalOfflinePages - 1, p + 1))
+                            }
+                            aria-label="下一页离线设备"
+                            className="grid h-6 w-6 place-items-center rounded-full border text-ink-muted transition-colors hover:text-ink disabled:opacity-30 cursor-pointer"
+                            style={{
+                              background: 'var(--tg-node-bg)',
+                              borderColor: 'var(--tg-bar-border)',
+                            }}
+                          >
+                            <ChevronRight size={12} />
+                          </button>
+                        </div>
+                      )}
 
-              {/* 底部两层现代发送区：提示语按流容器宽按需显示，绝不折行 */}
-              <div className="shrink-0 border-t border-line-soft bg-wash/45 px-3.5 py-2.5">
-                <div className="rounded-[15px] border border-line-strong bg-sheet px-3 pb-2 pt-2.5 shadow-tile transition-all duration-200 focus-within:border-cobalt focus-within:ring-2 focus-within:ring-cobalt/15">
-                  <textarea
-                    ref={composerRef}
-                    rows={1}
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                        e.preventDefault()
-                        void sendText()
-                      }
-                    }}
-                    placeholder="输入文字发送给已连接设备，或将任意文件拖入窗口…"
-                    className="block max-h-[112px] min-h-[24px] w-full resize-none border-0 bg-transparent px-0.5 text-[13.5px] leading-[1.55] text-ink placeholder:text-faint focus:outline-none"
-                  />
-                  <div className="mt-2 flex items-center justify-between gap-2 border-t border-line-soft pt-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="xs"
-                        className="shrink-0 whitespace-nowrap"
-                        onClick={async () => {
-                          if (!api?.lanOutboxPick) return
-                          captureRects()
-                          setOutbox(await api.lanOutboxPick())
-                        }}
-                      >
-                        <Plus size={12.5} />
-                        <span>添加文件</span>
-                      </Button>
-                      <span className="hidden whitespace-nowrap text-[11px] text-ink-muted @[560px]/stream:inline">
-                        支持拖拽图片或文件
-                      </span>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span className="hidden whitespace-nowrap text-[11px] text-ink-muted @[640px]/stream:inline">
-                        Enter 发送 · Shift+Enter 换行
-                      </span>
-                      <Button
-                        variant="default"
-                        size="xs"
-                        onClick={() => void sendText()}
-                        disabled={!draft.trim()}
-                        className="shrink-0 whitespace-nowrap px-3"
-                      >
-                        <span>发送</span>
-                        <Send size={12} />
-                      </Button>
+                      <InlineConfirm
+                        label="清理离线历史"
+                        confirmLabel="确认清理"
+                        onConfirm={() => void clearOfflinePeers()}
+                        className="shrink-0 !h-6 [&_.ic-trigger]:!px-2.5 [&_.ic-trigger]:!text-[11px] [&_.ic-confirm-btn]:!h-5 [&_.ic-cancel-btn]:!h-5"
+                      />
                     </div>
                   </div>
+
+                  {/* 3 列 × 2 行定高分页网格（无垂直滚动条） */}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
+                    {pagedOfflinePeers.map((peer) => {
+                      const active = selectedPeerId === peer.id
+                      const count = peerEntryCounts.get(peer.id) ?? 0
+                      return (
+                        <div
+                          key={peer.id}
+                          className="group/off flex items-center gap-1 rounded-[12px] border pr-1.5 transition-colors"
+                          style={
+                            active
+                              ? {
+                                  background: 'var(--tg-jade-soft)',
+                                  borderColor: 'var(--tg-svc-border)',
+                                }
+                              : {
+                                  background: 'var(--tg-node-bg)',
+                                  borderColor: 'var(--tg-bar-border)',
+                                }
+                          }
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              captureRects()
+                              setSelectedPeerId(active ? 'all' : peer.id)
+                            }}
+                            className="flex min-w-0 flex-1 items-center justify-between gap-2.5 px-3 py-2 text-left cursor-pointer"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-[12px] font-semibold text-ink">
+                                {peerLabel(peer)}
+                              </div>
+                              <div className="mt-0.5 truncate font-mono text-[10.5px] text-ink-muted">
+                                {formatRelative(peer.lastSeen)} · {peer.ip}
+                              </div>
+                            </div>
+                            <span
+                              className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[10.5px] font-semibold tabular-nums"
+                              style={
+                                active
+                                  ? {
+                                      background: 'var(--tg-jade)',
+                                      color: 'var(--tg-bg-base)',
+                                    }
+                                  : {
+                                      background: 'var(--tg-bar-bg)',
+                                      color: 'var(--tg-ink-muted)',
+                                    }
+                              }
+                            >
+                              {count}
+                            </span>
+                          </button>
+
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label={`查看 ${peerLabel(peer)} 设备详情`}
+                                title="设备详情 / 改备注"
+                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ink-muted opacity-0 transition-opacity hover:bg-wash hover:text-ink group-hover/off:opacity-85 cursor-pointer"
+                              >
+                                <Info size={12} />
+                              </button>
+                            </PopoverTrigger>
+                            <PopoverContent align="end" side="bottom" className="w-auto p-0">
+                              <PeerDetail
+                                peer={peer}
+                                onRename={(alias) => void renamePeer(peer.id, alias)}
+                                onRemove={() => void removePeer(peer.id)}
+                              />
+                            </PopoverContent>
+                          </Popover>
+                        </div>
+                      )
+                    })}
+                  </div>
+
+                  {/* 翻页圆点指示器 */}
+                  {totalOfflinePages > 1 && (
+                    <div className="flex items-center justify-center gap-1.5 pt-0.5">
+                      {Array.from({ length: totalOfflinePages }).map((_, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          aria-label={`第 ${idx + 1} 页`}
+                          onClick={() => setOfflinePage(idx)}
+                          className="h-1.5 rounded-full transition-all duration-200 cursor-pointer"
+                          style={{
+                            width: idx === offlinePage ? 16 : 6,
+                            background:
+                              idx === offlinePage
+                                ? 'var(--tg-gold)'
+                                : 'var(--tg-bar-border)',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
-            </main>
+            )}
           </div>
-        </div>
+
+          {/* ================= 中部筛选与搜索条 ================= */}
+          <div
+            className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2"
+            style={{ borderBottom: '1px solid var(--tg-bar-border)' }}
+          >
+            <div className="flex flex-wrap items-center gap-2.5">
+              <SpringSegmented
+                value={filter}
+                options={filterOptions}
+                motion="spring"
+                size="sm"
+                ariaLabel="筛选传输记录"
+                className="shrink-0"
+                onChange={(next) => {
+                  captureRects()
+                  setFilter(next)
+                }}
+              />
+              {selectedPeer && (
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-ink-muted">
+                  <span>
+                    当前筛选：{peerLabel(selectedPeer)} ({selectedPeer.ip})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      captureRects()
+                      setSelectedPeerId('all')
+                    }}
+                    className="rounded-full p-0.5 text-ink-muted hover:text-ink cursor-pointer"
+                    aria-label="取消设备筛选"
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              )}
+            </div>
+
+            <div className="flex min-w-0 items-center gap-2">
+              <ToolbarSearch
+                value={query}
+                onChange={setQuery}
+                placeholder="搜索文字或文件名…"
+                ariaLabel="搜索互传记录"
+                className="w-[180px] sm:w-[220px]"
+              />
+              {entries.length > 0 && (
+                <InlineConfirm
+                  label="清空"
+                  confirmLabel="确认清空"
+                  onConfirm={clearCurrent}
+                  className="shrink-0 !h-7 [&_.ic-trigger]:!px-2.5 [&_.ic-trigger]:!text-[11.5px] [&_.ic-confirm-btn]:!h-5 [&_.ic-cancel-btn]:!h-5"
+                />
+              )}
+            </div>
+          </div>
+
+          {/* ================= 全宽传输消息流 ================= */}
+          <div
+            ref={listRef}
+            className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 py-2.5 [scrollbar-gutter:stable]"
+          >
+            {entries.length === 0 ? (
+              <div className="flex h-full min-h-[220px] items-center justify-center py-4">
+                <BreathingEmptyState
+                  icon={ArrowDownToLine}
+                  title={
+                    query.trim() || selectedPeerId !== 'all'
+                      ? '没有匹配的互传记录'
+                      : filter === 'out'
+                        ? '还没有发出的内容'
+                        : '还没有收到内容'
+                  }
+                  hint={
+                    query.trim() || selectedPeerId !== 'all'
+                      ? '试试清空搜索词或切换回「全部设备」'
+                      : '对方扫码即可上传图片、文件或文字；也可以在下方直接发送'
+                  }
+                  className="border-0 bg-transparent shadow-none"
+                />
+              </div>
+            ) : (
+              groupedEntries.map((group) => (
+                <div key={group.label} className="mb-2">
+                  <div className="px-2 pb-1 pt-2 text-[11px] font-semibold tracking-wide text-ink-muted">
+                    {group.label}
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    {group.items.map((entry) => (
+                      <div
+                        key={entry.key}
+                        ref={(el) => {
+                          if (el) itemRefs.current.set(entry.key, el)
+                          else itemRefs.current.delete(entry.key)
+                        }}
+                      >
+                        <TransferRow
+                          entry={entry}
+                          thumb={entry.inbox ? thumbs[entry.inbox.id] : undefined}
+                          fresh={freshId === entry.key}
+                          peerName={entry.inbox ? inboxPeerLabel(entry.inbox) : undefined}
+                          onEdit={
+                            (entry.dir === 'in' && entry.inbox?.kind === 'text') ||
+                            (entry.dir === 'out' && entry.outbox?.kind === 'text')
+                              ? () => openTextEditor(entry)
+                              : undefined
+                          }
+                          onCopy={
+                            entry.dir === 'in' && entry.inbox
+                              ? () => copyInbox(entry.inbox!)
+                              : entry.outbox && entry.outbox.kind === 'text'
+                                ? () => {
+                                    const txt =
+                                      entry.outbox!.kind === 'text' ? entry.outbox!.text : ''
+                                    return copyText(txt)
+                                  }
+                                : undefined
+                          }
+                          onReveal={
+                            entry.dir === 'in' && entry.inbox
+                              ? () => void api?.lanInboxReveal?.(entry.inbox!.id)
+                              : undefined
+                          }
+                          onPreview={
+                            entry.dir === 'in' && entry.inbox
+                              ? () => void openPreview(entry.inbox!)
+                              : undefined
+                          }
+                          onDelete={() => {
+                            if (entry.dir === 'in' && entry.inbox) void deleteInbox(entry.inbox.id)
+                            else if (entry.outbox) void removeOutbox(entry.outbox.id)
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* ================= 底部 Telegram 风格极简圆胶囊输入框 ================= */}
+          <div
+            className="shrink-0 px-3.5 py-2.5 sm:px-4"
+            style={{
+              borderTop: '1px solid var(--tg-bar-border)',
+              background: 'var(--tg-bar-bg)',
+            }}
+          >
+            <div
+              className="flex items-end gap-2 rounded-[24px] px-2 py-1.5 transition-colors duration-150 focus-within:border-cobalt"
+              style={{
+                background: 'var(--tg-node-bg)',
+                border: '1px solid var(--tg-node-border)',
+              }}
+            >
+              <Tooltip content="添加文件（支持拖拽图片或任意文件）">
+                <button
+                  type="button"
+                  aria-label="添加文件"
+                  onClick={async () => {
+                    if (!api?.lanOutboxPick) return
+                    captureRects()
+                    setOutbox(await api.lanOutboxPick())
+                  }}
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-wash hover:text-ink cursor-pointer"
+                >
+                  <Paperclip size={16} />
+                </button>
+              </Tooltip>
+
+              <textarea
+                ref={composerRef}
+                rows={1}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault()
+                    void sendText()
+                  }
+                }}
+                placeholder="输入文字发送给已连接设备，或将任意文件拖入窗口…"
+                className="my-1 block max-h-[120px] min-h-[24px] flex-1 resize-none border-0 bg-transparent px-1 text-[13.5px] leading-[1.55] text-ink placeholder:text-faint focus:outline-none"
+              />
+
+              <Tooltip content="发送（Enter 发送 · Shift+Enter 换行）">
+                <button
+                  type="button"
+                  aria-label="发送消息"
+                  onClick={() => void sendText()}
+                  disabled={!draft.trim()}
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-full transition-all duration-150 active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                  style={
+                    draft.trim()
+                      ? {
+                          background: 'var(--tg-jade)',
+                          color: 'var(--tg-bg-base)',
+                          boxShadow: '0 4px 14px -4px var(--tg-jade)',
+                        }
+                      : {
+                          background: 'var(--tg-bar-bg)',
+                          color: 'var(--tg-ink-muted)',
+                        }
+                  }
+                >
+                  <Send size={14} />
+                </button>
+              </Tooltip>
+            </div>
+          </div>
+        </TiangongCard>
 
         {/* 原图预览 */}
         {viewer && <ImageViewer viewer={viewer} onClose={() => setViewer(null)} />}
@@ -2083,7 +2182,7 @@ function DesktopLanTransferTool({ isActive = true }: { isActive?: boolean }) {
             </DialogTitle>
             {qr && (
               <div className="mt-3 flex flex-col items-center gap-3">
-                <div className="rounded-[14px] border border-line bg-white p-3 shadow-tile">
+                <div className="rounded-[14px] border border-line bg-sheet p-3 shadow-tile">
                   <img src={qr} alt="局域网扫码连接" className="block h-[220px] w-[220px]" />
                 </div>
                 {status.url && (

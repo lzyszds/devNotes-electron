@@ -331,7 +331,7 @@ export function FloatingBarShell({ children, className = '' }: FloatingBarShellP
         if ((event.target as HTMLElement).closest('input, textarea')) return
         event.preventDefault()
       }}
-      className={`flex items-center gap-0.5 rounded-lg border border-line/80 bg-white px-1 py-0.5 shadow-lg   ${className}`}
+      className={`flex items-center gap-0.5 rounded-lg border border-line/80 bg-sheet px-1 py-0.5 shadow-lg   ${className}`}
     >
       {children}
     </div>

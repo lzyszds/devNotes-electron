@@ -331,7 +331,7 @@ const CodeAction: FC<{ label: string; onClick: () => void; children: ReactNode }
     onClick={onClick}
     aria-label={label}
     title={label}
-    className="flex cursor-pointer items-center gap-1 rounded-md border border-line bg-white/90 px-1.5 py-1 text-[11px] text-ink-muted backdrop-blur-sm transition-colors hover:border-cobalt/30 hover:text-ink focus-visible:ring-1 focus-visible:ring-cobalt focus-visible:outline-none"
+    className="flex cursor-pointer items-center gap-1 rounded-md border border-line bg-sheet/90 px-1.5 py-1 text-[11px] text-ink-muted backdrop-blur-sm transition-colors hover:border-cobalt/30 hover:text-ink focus-visible:ring-1 focus-visible:ring-cobalt focus-visible:outline-none"
   >
     {children}
   </button>
@@ -618,7 +618,7 @@ const ToolCallAxis: FC<{
             <img
               src={rec.preview.dataUrl}
               alt={rec.preview.alt || rec.summary}
-              className="mt-1.5 h-36 w-36 rounded-md border border-line bg-white object-contain"
+              className="mt-1.5 h-36 w-36 rounded-md border border-line bg-sheet object-contain"
             />
           ) : null}
           {rec.preview?.type === 'link' ? (
@@ -1130,7 +1130,7 @@ export const ComposerRefPill: FC<{ label: string; onRemove: () => void }> = ({ l
     <button
       type="button"
       onClick={onRemove}
-      className="flex size-4 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-white/70 hover:text-ink"
+      className="flex size-4 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-sheet/80 hover:text-ink"
       aria-label={`移除引用 ${label}`}
     >
       <X size={10} />

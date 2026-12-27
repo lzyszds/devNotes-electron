@@ -349,9 +349,9 @@ export default function MarketReportWorkbench({
   return (
     <div className="h-full min-h-0 flex flex-col">
       {/* 单一主工作区白卡：与行情其他 Tab 保持同一外框与留白尺度 */}
-      <section className="flex-1 min-h-0 rounded-2xl border border-line/80 bg-white shadow-xs flex flex-col overflow-hidden">
+      <section className="flex-1 min-h-0 rounded-2xl border border-line/80 bg-sheet shadow-xs flex flex-col overflow-hidden">
         {/* 顶栏控制条：标题 + 历史批次切换 + 触发/刷新/配置 */}
-        <header className="shrink-0 px-4 py-2.5 border-b border-line flex flex-wrap items-center justify-between gap-3 bg-white">
+        <header className="shrink-0 px-4 py-2.5 border-b border-line flex flex-wrap items-center justify-between gap-3 bg-sheet">
           <div className="flex items-center gap-2.5 min-w-0">
             <h2 className="text-sm font-semibold text-ink flex items-center gap-1.5 shrink-0">
               <BrainCircuit className="w-4 h-4 text-ink" />
@@ -373,7 +373,7 @@ export default function MarketReportWorkbench({
                       onClick={() => setSelectedReport(r)}
                       className={`px-2.5 py-1 rounded-lg font-mono tabular-nums transition-colors ${
                         isCurrent
-                          ? "bg-white text-ink font-semibold shadow-xs"
+                          ? "bg-sheet text-ink font-semibold shadow-xs"
                           : "text-ink-muted hover:text-ink"
                       }`}
                     >
@@ -518,7 +518,7 @@ export default function MarketReportWorkbench({
           onClick={() => setOpenConfig(false)}
         >
           <div
-            className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-line overflow-hidden"
+            className="w-full max-w-md bg-sheet rounded-2xl shadow-xl border border-line overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-3.5 border-b border-line flex items-center justify-between">
@@ -629,7 +629,7 @@ export default function MarketReportWorkbench({
               <button
                 type="button"
                 onClick={() => setOpenConfig(false)}
-                className="h-8 px-3.5 rounded-xl border border-line bg-white text-xs font-medium text-ink-muted hover:bg-glass-fill transition"
+                className="h-8 px-3.5 rounded-xl border border-line bg-sheet text-xs font-medium text-ink-muted hover:bg-glass-fill transition"
               >
                 取消
               </button>
@@ -747,7 +747,7 @@ function LiveRunProgressBar({
                   active
                     ? "bg-cobalt text-white border-cobalt font-medium"
                     : done
-                    ? "bg-white text-ink-muted border-line/80"
+                    ? "bg-sheet text-ink-muted border-line/80"
                     : failed
                     ? "bg-danger-wash text-danger border-rose-200"
                     : "bg-wash/60 text-faint border-transparent"

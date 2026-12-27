@@ -34,7 +34,7 @@ interface PreviewMeta {
   sizeBytes: number
   pendingGifEncoding?: boolean
   frameCount?: number
-  appTheme?: 'glass' | 'macaron'
+  appTheme?: 'glass' | 'macaron' | 'tiangong-night' | 'tiangong-jade'
 }
 
 const PLAYBACK_RATES = [0.5, 1, 1.5, 2] as const

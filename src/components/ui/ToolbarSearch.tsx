@@ -37,7 +37,7 @@ export default function ToolbarSearch({
   return (
     <div
       className={cn(
-        'group flex min-w-0 items-center gap-2 rounded-full border border-line bg-sheet/95 px-3 shadow-[inset_0_1px_2px_rgba(17,21,28,0.045),0_1px_0_rgba(255,255,255,0.92)] transition-all duration-200 ease-[var(--ease)] hover:border-line-strong focus-within:border-cobalt focus-within:bg-sheet focus-within:ring-2 focus-within:ring-cobalt/18',
+        'group flex min-w-0 items-center gap-2 rounded-full border border-line bg-sheet/95 px-3 shadow-[inset_0_1px_2px_rgba(17,21,28,0.045)] transition-all duration-200 ease-[var(--ease)] hover:border-line-strong focus-within:border-cobalt focus-within:bg-sheet focus-within:ring-2 focus-within:ring-cobalt/18',
         extra ? 'h-9 pr-1.5' : 'h-8',
         className,
       )}

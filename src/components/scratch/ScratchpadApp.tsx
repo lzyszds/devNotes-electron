@@ -124,7 +124,7 @@ export default function ScratchpadApp() {
   }
 
   return (
-    <div className="flex flex-col h-screen bg-white text-notion-ink overflow-hidden">
+    <div className="flex flex-col h-screen bg-sheet text-notion-ink overflow-hidden">
       {/* 标题条：整条可拖动，按钮都在 no-drag 里 */}
       <header
         className="drag-region flex items-center gap-1.5 pl-2.5 pr-1.5 h-9 shrink-0 bg-notion-50 border-b border-notion-300"

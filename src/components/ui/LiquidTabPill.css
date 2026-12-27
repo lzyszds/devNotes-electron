@@ -19,9 +19,10 @@
   background: var(--cf-sheet);
   box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--cf-ink) 14%, transparent);
   pointer-events: none;
+  /* 采用无过冲缓出曲线，关闭胶囊切换时的左右回弹抖动 */
   transition:
-    transform 0.44s var(--px-spring),
-    width 0.44s var(--px-spring);
+    transform 0.22s var(--px-ease),
+    width 0.22s var(--px-ease);
 }
 .px-liq button {
   position: relative;

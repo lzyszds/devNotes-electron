@@ -94,7 +94,7 @@ export default function AiReviewPanel({ noteId, onInsert }: AiReviewPanelProps) 
       <button
         type="button"
         onClick={() => setCollapsed(false)}
-        className="fixed bottom-4 right-4 z-[75] flex items-center gap-2 rounded-xl border border-line/80 bg-white px-3 py-2 shadow-xl transition-colors hover:bg-white/70   "
+        className="fixed bottom-4 right-4 z-[75] flex items-center gap-2 rounded-xl border border-line/80 bg-sheet px-3 py-2 shadow-xl transition-colors hover:bg-sheet/70   "
       >
         {running ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin text-cobalt " />
@@ -110,7 +110,7 @@ export default function AiReviewPanel({ noteId, onInsert }: AiReviewPanelProps) 
   }
 
   return (
-    <div className="fixed bottom-4 right-4 z-[75] flex h-[min(70vh,560px)] w-[420px] flex-col overflow-hidden rounded-xl border border-line/80 bg-white shadow-2xl  ">
+    <div className="fixed bottom-4 right-4 z-[75] flex h-[min(70vh,560px)] w-[420px] flex-col overflow-hidden rounded-xl border border-line/80 bg-sheet shadow-2xl  ">
       <div className="flex flex-shrink-0 items-center gap-2 border-b border-line/80 px-3 py-2 ">
         {running ? (
           <Loader2 className="h-3.5 w-3.5 flex-shrink-0 animate-spin text-cobalt " />
@@ -148,7 +148,7 @@ export default function AiReviewPanel({ noteId, onInsert }: AiReviewPanelProps) 
           <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-faint">
             原文
           </p>
-          <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-line/80 bg-white/70 p-2 text-[11px] leading-relaxed text-ink-muted select-text   ">
+          <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-line/80 bg-sheet/70 p-2 text-[11px] leading-relaxed text-ink-muted select-text   ">
             {task.original}
           </pre>
         </section>
@@ -168,7 +168,7 @@ export default function AiReviewPanel({ noteId, onInsert }: AiReviewPanelProps) 
           </p>
           <pre
             ref={resultRef}
-            className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-emerald-200/80 bg-white p-2 text-[11px] leading-relaxed text-ink select-text   "
+            className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-emerald-200/80 bg-sheet p-2 text-[11px] leading-relaxed text-ink select-text   "
           >
             {running ? (
               streamed ? (
@@ -196,7 +196,7 @@ export default function AiReviewPanel({ noteId, onInsert }: AiReviewPanelProps) 
             <button
               type="button"
               onClick={cancelAiReview}
-              className="rounded-lg border border-line/80 bg-white px-3 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:bg-wash    "
+              className="rounded-lg border border-line/80 bg-sheet px-3 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:bg-wash    "
             >
               取消
             </button>
@@ -207,7 +207,7 @@ export default function AiReviewPanel({ noteId, onInsert }: AiReviewPanelProps) 
               <button
                 type="button"
                 onClick={() => void copy()}
-                className="flex items-center gap-1 rounded-lg border border-line/80 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:bg-wash    "
+                className="flex items-center gap-1 rounded-lg border border-line/80 bg-sheet px-2.5 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:bg-wash    "
               >
                 <Copy className="h-3 w-3" />
                 复制

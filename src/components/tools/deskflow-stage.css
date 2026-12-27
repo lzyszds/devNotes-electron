@@ -8,7 +8,6 @@
 
 .df-celestial-stage {
   position: relative;
-  border-top-left-radius: 20px;
   --df-gold: var(--cf-ochre);
   --df-gold-soft: color-mix(in srgb, var(--cf-ochre) 14%, transparent);
   --df-jade-soft: color-mix(in srgb, var(--cf-jade) 15%, transparent);
@@ -147,17 +146,9 @@
   border-color: color-mix(in srgb, var(--cf-ochre) 52%, transparent);
 }
 
-/* 内嵌同心细金框：与卡片外边留 6px 呼吸间距，替代贴边粗角饰 */
-.df-inner-frame {
-  position: absolute;
-  inset: 6px;
-  border-radius: inherit;
-  border: 1px solid color-mix(in srgb, var(--cf-ochre) 18%, transparent);
-  pointer-events: none;
-}
-
-.df-tiangong-node[data-linked='true'] .df-inner-frame {
-  border-color: color-mix(in srgb, var(--cf-jade) 24%, transparent);
+.df-tiangong-node[data-linked='true'] .tg-corner {
+  border-color: var(--tg-jade);
+  opacity: 0.85;
 }
 
 /* 接管 / 扫描时的金环冲击波 */

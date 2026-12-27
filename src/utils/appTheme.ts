@@ -1,22 +1,29 @@
 /*
  * 应用主题基础设施：两套皮肤严格隔离，互不串味。
  *
- * - glass   毛玻璃（默认）：完全沿用 HEAD 的 src/glass.css（冷白 + 彩色光斑 + 靛蓝），
- *           不注入任何额外覆盖规则。
- * - macaron 马卡龙：暖奶油纸面 + 粉彩模切贴纸 + 触感文件袋（design/v4/），
- *           所有覆盖规则严格收在 src/macaron.css 的 html[data-app-theme="macaron"] 下。
+ * - glass           毛玻璃（默认）：完全沿用 HEAD 的 src/glass.css（冷白 + 彩色光斑 + 靛蓝），
+ *                   不注入任何额外覆盖规则。
+ * - macaron         马卡龙：暖奶油纸面 + 粉彩模切贴纸 + 触感文件袋（design/v4/），
+ *                   所有覆盖规则严格收在 src/macaron.css 的 html[data-app-theme="macaron"] 下。
+ * - tiangong-night  云宫 · 九霄玄墨：玄墨星海 + 翡翠灵光 + 鎏金角饰（src/tiangong-tokens.css）。
+ * - tiangong-jade   云宫 · 玉宇云白：薄荷云白 + 翡翠灵光 + 暖金点缀（src/tiangong-tokens.css）。
  *
  * 真正决定当前主题的是 uiPrefsStore 里的 appTheme（zustand persist →
  * electron-store / localStorage 的 ui-prefs-persist-v1）。这里额外提供同步读取
  * 兜底 peekStoredAppTheme()，让 main.tsx 在 React 挂载前先把属性挂到 <html> 上，
- * 避免冷启动先闪一帧默认毛玻璃再跳到马卡龙。
+ * 避免冷启动先闪一帧默认毛玻璃再跳到目标皮肤。
  */
 
-export type AppThemeId = 'glass' | 'macaron'
+export type AppThemeId = 'glass' | 'macaron' | 'tiangong-night' | 'tiangong-jade'
 
 export const DEFAULT_APP_THEME: AppThemeId = 'glass'
 
-export const APP_THEME_IDS: readonly AppThemeId[] = ['glass', 'macaron']
+export const APP_THEME_IDS: readonly AppThemeId[] = [
+  'glass',
+  'macaron',
+  'tiangong-night',
+  'tiangong-jade',
+]
 
 /** uiPrefsStore 的 persist 键，与 store/uiPrefsStore.ts 的 PERSIST_NAME 保持一致 */
 const UI_PREFS_PERSIST_KEY = 'ui-prefs-persist-v1'
@@ -31,11 +38,22 @@ export function normalizeAppTheme(raw: unknown): AppThemeId {
   if (raw === 'macaron' || raw === 'frosted-macaron') {
     return 'macaron'
   }
+  if (raw === 'tiangong-night' || raw === 'night') {
+    return 'tiangong-night'
+  }
+  if (raw === 'tiangong-jade' || raw === 'jade') {
+    return 'tiangong-jade'
+  }
   return 'glass'
 }
 
 export function isAppThemeId(value: unknown): value is AppThemeId {
-  return value === 'glass' || value === 'macaron'
+  return (
+    value === 'glass' ||
+    value === 'macaron' ||
+    value === 'tiangong-night' ||
+    value === 'tiangong-jade'
+  )
 }
 
 /**
@@ -100,8 +118,24 @@ export function applyAppTheme(theme: AppThemeId): void {
   const normalized = normalizeAppTheme(theme)
 
   root.setAttribute('data-theme', 'notion-warm')
-  root.classList.remove('dark')
+  // 九霄玄墨为深色主题，挂载 .dark 让已有 dark: 变体同步生效；其余三套主题均为浅色
+  if (normalized === 'tiangong-night') {
+    root.classList.add('dark')
+  } else {
+    root.classList.remove('dark')
+  }
   root.setAttribute('data-app-theme', normalized)
+
+  // 同步 body[data-theme="night" | "jade"]，对齐云宫设计系统双主题契约
+  if (document.body) {
+    if (normalized === 'tiangong-night') {
+      document.body.setAttribute('data-theme', 'night')
+    } else if (normalized === 'tiangong-jade') {
+      document.body.setAttribute('data-theme', 'jade')
+    } else {
+      document.body.removeAttribute('data-theme')
+    }
+  }
 
   // 清理旧实验稿遗留的触感类与窗口布局属性
   root.classList.remove('theme-tactile')

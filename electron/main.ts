@@ -386,7 +386,14 @@ const captureSession = new CaptureSessionController({
   getAppTheme: () => {
     const prefs = store.get('ui-prefs-persist-v1') as { state?: { appTheme?: unknown } } | undefined
     const raw = prefs?.state?.appTheme
-    return raw === 'macaron' || raw === 'frosted-macaron' ? 'macaron' : 'glass'
+    if (raw === 'macaron' || raw === 'frosted-macaron') return 'macaron'
+    if (raw === 'tiangong-night' || raw === 'night') return 'tiangong-night'
+    if (raw === 'tiangong-jade' || raw === 'jade') return 'tiangong-jade'
+    return 'glass'
+  },
+  getHideMainWindow: () => Boolean(store.get('capture-hide-main-window', false)),
+  setHideMainWindow: (enabled: boolean) => {
+    store.set('capture-hide-main-window', Boolean(enabled))
   },
 })
 
@@ -2926,6 +2933,10 @@ function setupIpc() {
     captureSession.markReady(event.sender, sessionId)
   })
 
+  ipcMain.handle('capture:set-hide-main-window', (event, enabled: boolean) =>
+    captureSession.setHideMainWindow(event.sender, enabled),
+  )
+
   ipcMain.handle('capture:commit', (event, payload: { sessionId: string; png: ArrayBuffer; destination?: 'translate' | 'screenshot' }) =>
     captureSession.commit(event.sender, payload.sessionId, payload.png, payload.destination)
   )
@@ -3007,7 +3018,11 @@ function setupIpc() {
       openRecordingPreviewWindow(payload, {
         getAppTheme: () => {
           const prefs = store.get('ui-prefs-persist-v1') as { state?: { appTheme?: string } } | undefined
-          return prefs?.state?.appTheme === 'macaron' ? 'macaron' : 'glass'
+          const raw = prefs?.state?.appTheme
+          if (raw === 'macaron' || raw === 'frosted-macaron') return 'macaron'
+          if (raw === 'tiangong-night' || raw === 'night') return 'tiangong-night'
+          if (raw === 'tiangong-jade' || raw === 'jade') return 'tiangong-jade'
+          return 'glass'
         },
         onRequestRerecord: () => {
           void captureSession.open('screenshot')
@@ -3036,7 +3051,11 @@ function setupIpc() {
       openRecordingPreviewGifJobWindow(payload, {
         getAppTheme: () => {
           const prefs = store.get('ui-prefs-persist-v1') as { state?: { appTheme?: string } } | undefined
-          return prefs?.state?.appTheme === 'macaron' ? 'macaron' : 'glass'
+          const raw = prefs?.state?.appTheme
+          if (raw === 'macaron' || raw === 'frosted-macaron') return 'macaron'
+          if (raw === 'tiangong-night' || raw === 'night') return 'tiangong-night'
+          if (raw === 'tiangong-jade' || raw === 'jade') return 'tiangong-jade'
+          return 'glass'
         },
         onRequestRerecord: () => {
           void captureSession.open('screenshot')

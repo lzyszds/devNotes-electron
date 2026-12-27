@@ -395,9 +395,11 @@ interface Window {
       imageHeight: number
       shotUrl: string
       windows?: Array<{ x: number; y: number; width: number; height: number; title: string }>
-      appTheme?: 'glass' | 'macaron'
+      appTheme?: 'glass' | 'macaron' | 'tiangong-night' | 'tiangong-jade'
+      hideMainWindow?: boolean
     } | null) => void) => () => void
     notifyCaptureReady?: (sessionId: string) => void
+    setCaptureHideMainWindow?: (enabled: boolean) => Promise<boolean>
     commitCapture?: (sessionId: string, png: ArrayBuffer, destination?: 'translate' | 'screenshot') => Promise<void>
     saveCapturePng?: (png: ArrayBuffer) => Promise<{ path: string; name: string } | null>
     getCaptureDesktopSource?: (displayId: string) => Promise<string | null>
@@ -435,7 +437,7 @@ interface Window {
       sizeBytes: number
       pendingGifEncoding?: boolean
       frameCount?: number
-      appTheme?: 'glass' | 'macaron'
+      appTheme?: 'glass' | 'macaron' | 'tiangong-night' | 'tiangong-jade'
     }) => void) => () => void
     takeRecordingPreviewGifJob?: (id: string) => Promise<{
       width: number
@@ -456,7 +458,7 @@ interface Window {
       sizeBytes: number
       pendingGifEncoding?: boolean
       frameCount?: number
-      appTheme?: 'glass' | 'macaron'
+      appTheme?: 'glass' | 'macaron' | 'tiangong-night' | 'tiangong-jade'
     } | null>
     saveRecordingPreview?: () => Promise<{ path: string; name: string } | null>
     copyRecordingPreview?: () => Promise<{ path: string; name: string } | null>

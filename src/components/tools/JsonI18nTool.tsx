@@ -88,7 +88,7 @@ const UI = {
   btnIcon: "inline-flex items-center justify-center h-7 w-7 rounded-lg text-ink-muted transition-colors hover:bg-wash hover:text-ink shrink-0 cursor-pointer",
   select: "shrink-0",
   input:
-    "h-8 px-2.5 rounded-[7px] border border-line bg-white text-[13px] text-ink outline-none transition focus:border-cobalt placeholder:text-faint",
+    "h-8 px-2.5 rounded-[7px] border border-line bg-sheet text-[13px] text-ink outline-none transition focus:border-cobalt placeholder:text-faint",
   segment: "flex h-7 p-0.5 bg-wash border border-line rounded-lg shrink-0",
   segmentItem: "h-full px-2.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer",
   panel:
@@ -1156,7 +1156,7 @@ export default function JsonI18nTool() {
               className="absolute inset-0 bg-black/25 backdrop-blur-[1px]"
               onClick={() => setShowSettingsModal(false)}
             />
-            <div className="relative w-full max-w-[560px] max-h-[82vh] bg-white rounded-xl border border-line shadow-[0_20px_50px_-12px_rgba(25,25,24,0.16)] flex flex-col overflow-hidden">
+            <div className="relative w-full max-w-[560px] max-h-[82vh] bg-sheet rounded-xl border border-line shadow-[0_20px_50px_-12px_rgba(25,25,24,0.16)] flex flex-col overflow-hidden">
               <div className="flex items-center justify-between px-5 h-12 border-b border-line bg-glass-fill shrink-0">
                 <span className="flex items-center gap-2 text-xs font-bold text-ink">
                   <Settings2 size={14} className="text-ink-muted" />
@@ -1299,7 +1299,7 @@ export default function JsonI18nTool() {
                     {protectedTerms.map((term) => (
                       <span
                         key={term}
-                        className="h-7 inline-flex items-center gap-1 px-2 bg-white  border border-ochre/20  text-ochre  rounded-lg text-xs font-mono"
+                        className="h-7 inline-flex items-center gap-1 px-2 bg-sheet  border border-ochre/20  text-ochre  rounded-lg text-xs font-mono"
                       >
                         {term}
                         <Tooltip content="删除保护词">

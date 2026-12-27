@@ -121,7 +121,7 @@ export default function TableTools({ editor, providerRef }: TableToolsProps) {
   if (!inCell) return null
 
   return renderPortal(
-    <div className="flex items-center gap-1 rounded-lg border border-line/80 bg-white/95 p-1 shadow-lg backdrop-blur-xl  ">
+    <div className="flex items-center gap-1 rounded-lg border border-line/80 bg-sheet/95 p-1 shadow-lg backdrop-blur-xl  ">
       <Tooltip content="在当前行下方插入一行" placement="top">
         <button
           type="button"

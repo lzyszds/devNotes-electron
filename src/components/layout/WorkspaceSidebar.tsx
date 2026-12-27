@@ -178,6 +178,7 @@ export function WorkspaceNewButton({
   return (
     <button
       type="button"
+      data-workspace-new-btn
       onClick={onClick}
       title={title}
       className={cn(

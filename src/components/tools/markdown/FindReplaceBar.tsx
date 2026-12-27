@@ -140,7 +140,7 @@ export default function FindReplaceBar({ editor, open, onClose }: FindReplaceBar
   return (
     <div
       data-state={state}
-      className="fe-pop absolute right-2 top-2 z-30 flex w-[22rem] max-w-[calc(100%-1rem)] flex-col gap-1.5 rounded-lg border border-line/80 bg-white/95 p-2 shadow-lg backdrop-blur-sm  "
+      className="fe-pop absolute right-2 top-2 z-30 flex w-[22rem] max-w-[calc(100%-1rem)] flex-col gap-1.5 rounded-lg border border-line/80 bg-sheet/95 p-2 shadow-lg backdrop-blur-sm  "
     >
       <div className="flex items-center gap-1.5">
         <div className="relative flex min-w-0 flex-1 items-center">
@@ -154,7 +154,7 @@ export default function FindReplaceBar({ editor, open, onClose }: FindReplaceBar
               if (event.key === 'Escape') close()
             }}
             placeholder="查找"
-            className="h-7 w-full rounded-md border border-line/80 bg-white/70 pl-7 pr-2 text-xs text-ink outline-none placeholder:text-faint focus:border-cobalt   "
+            className="h-7 w-full rounded-md border border-line/80 bg-sheet/70 pl-7 pr-2 text-xs text-ink outline-none placeholder:text-faint focus:border-cobalt   "
           />
         </div>
 
@@ -203,7 +203,7 @@ export default function FindReplaceBar({ editor, open, onClose }: FindReplaceBar
             if (event.key === 'Escape') close()
           }}
           placeholder="替换为"
-          className="h-7 min-w-0 flex-1 rounded-md border border-line/80 bg-white/70 px-2 text-xs text-ink outline-none placeholder:text-faint focus:border-cobalt   "
+          className="h-7 min-w-0 flex-1 rounded-md border border-line/80 bg-sheet/70 px-2 text-xs text-ink outline-none placeholder:text-faint focus:border-cobalt   "
         />
         <Tooltip content="替换当前">
           <button

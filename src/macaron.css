@@ -196,11 +196,6 @@ html[data-app-theme="macaron"] .drag-region > header button[title*="⌘K"] kbd {
 /* ================= 4. 左侧导航列（白纸选中态 + 模切粉彩贴纸图标） ================= */
 
 html[data-app-theme="macaron"] aside nav > button {
-  height: 34px;
-  border-radius: 10px;
-  padding-left: 7px;
-  padding-right: 9px;
-  gap: 9px;
   color: var(--cf-muted);
   transition: background .18s var(--cf-ease), color .18s var(--cf-ease), box-shadow .18s var(--cf-ease);
 }
@@ -225,21 +220,13 @@ html[data-app-theme="macaron"] aside nav > button.bg-white {
     0 3px 8px -6px rgba(48, 44, 36, .36);
 }
 
-/* 左侧导航图标：转为 22×22 模切粉彩贴纸，白描边 + 暖褐硬投影，五色按序轮转 */
+/* 左侧导航图标：转为 22×22 模切粉彩贴纸，白描边 + 暖褐硬投影，五色按序轮转（尺寸与其余主题保持一致） */
 html[data-app-theme="macaron"] aside nav .icon {
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
   border: 2px solid #FFFFFF;
   background: var(--mac-butter);
   color: var(--cf-ink);
   box-shadow: var(--mac-shadow-sticker);
   transition: transform .18s var(--cf-ease), box-shadow .18s var(--cf-ease);
-}
-
-html[data-app-theme="macaron"] aside nav .icon > svg {
-  width: 11px;
-  height: 11px;
 }
 
 html[data-app-theme="macaron"] aside nav > button:nth-child(5n + 1) .icon { background: var(--mac-butter); }
@@ -324,9 +311,9 @@ html[data-app-theme="macaron"] [data-note-active="true"]::before {
 
 /* ================= 7. ToolShell 顶栏与 Milkdown 编辑器纸面 ================= */
 
-html[data-app-theme="macaron"] [data-tool-canvas] header {
+html[data-app-theme="macaron"] [data-tool-shell-header] {
   background: rgba(251, 251, 248, .72);
-  border-bottom: 1px solid var(--cf-line-soft);
+  border-bottom-color: var(--cf-line-soft);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
@@ -428,10 +415,6 @@ html[data-app-theme="macaron"] .ws-glance {
  * 卡片自身是暖白磨砂袋面，::before 是微斜 -1.4deg 的粉彩背页色卡，
  * 不改动 JSX 结构即可在马卡龙主题下获得叠层插袋质感。
  */
-html[data-app-theme="macaron"] .ws-status-grid {
-  padding-top: 6px;
-}
-
 html[data-app-theme="macaron"] .ws-status-card {
   position: relative;
   isolation: isolate;
@@ -561,8 +544,17 @@ html[data-app-theme="macaron"] a[class*="linear-gradient(150deg,#5B7BF0"]:active
   transform: translateY(0) scale(.99);
 }
 
-/* 浮层容器：弹窗、右键菜单、下拉选项框 */
-html[data-app-theme="macaron"] :where([role="dialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper] > *) {
+/*
+ * 浮层容器：弹窗、右键菜单、下拉选项框与 Popover。
+ * Radix Tooltip 同样挂在 [data-radix-popper-content-wrapper] 下，但气泡本身是深墨底白字（bg-ink/92 text-white），
+ * 必须排除掉，否则会被铺成纸白底（--cf-sheet）且圆角被撑到 16px，导致白底白字完全看不清。
+ */
+html[data-app-theme="macaron"] :where(
+  [role="dialog"],
+  [role="menu"],
+  [role="listbox"],
+  [data-radix-popper-content-wrapper] > :not([data-slot="tooltip-content"]):not([role="tooltip"]):not(:has([role="tooltip"]))
+) {
   border-radius: 16px;
   background: var(--cf-sheet);
   border: 1px solid rgba(255, 255, 255, .86);

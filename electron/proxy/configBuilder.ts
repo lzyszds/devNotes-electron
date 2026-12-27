@@ -106,7 +106,15 @@ export function normalizeProfile(profile: ProxyProfile | null): ProxyProfile {
     ruleSets: Array.isArray(source?.ruleSets) ? source.ruleSets : [],
     dns: { ...DEFAULT_DNS, ...(source?.dns ?? {}) },
     mitm: source?.mitm ?? { enabled: false, hostnames: [], urlRewrites: [], headerRewrites: [], mapLocals: [], maxBodyBytes: 2 * 1024 * 1024 },
-    tun: source?.tun ?? { enabled: false, autoRoute: true, strictRoute: false, stack: 'mixed' },
+    tun: {
+      enabled: false,
+      autoRoute: true,
+      strictRoute: false,
+      stack: 'mixed',
+      appMode: 'all',
+      appWhitelist: [],
+      ...(source?.tun ?? {}),
+    },
   }
 }
 
@@ -472,6 +480,54 @@ function buildTunInbound(tun: TunConfig): Json {
   }
 }
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * 构建 TUN「仅代理指定应用（白名单）」时的直连放行规则。
+ *
+ * 为什么放在 ip_is_private 之后、clash_mode / 自定义规则之前：
+ * macOS 普通 utun 无法在网卡层按进程过滤流量，所有非局域网流量都会进 tun-in；
+ * 用一条 `inbound: [tun-in]` 且「进程不在白名单中」-> `direct` 的逻辑规则，
+ * 让非白名单应用在内核入口立刻直连放行，不走代理节点、不吃全局/自定义规则，
+ * 同时不影响经由系统代理（mixed-in）进入的浏览器流量。
+ *
+ * 为什么用 De Morgan 展开 `!(A || B) == (!A && !B)`：
+ * sing-box 同一规则对象的多个字段是 AND 关系，把 process_name 与 process_path_regex
+ * 拆成同级取反条件放进外层 logical-and，既无需多层嵌套，又能同时兼容进程名与 .app 路径前缀。
+ */
+function buildTunWhitelistBypassRule(tun: TunConfig): Json | null {
+  if (tun.appMode !== 'whitelist') return null
+  const active = (tun.appWhitelist ?? []).filter((item) => item && item.enabled !== false && item.value.trim())
+  const processNames: string[] = []
+  const pathRegexes: string[] = []
+  for (const item of active) {
+    const raw = item.value.trim()
+    if (item.matchType === 'path') {
+      const normalized = raw.replace(/[\\/]+$/, '')
+      if (!normalized) continue
+      // 锚定前缀并允许后续子路径：/Applications/Gemini.app 会自动覆盖主进程与所有 Helper 子进程
+      pathRegexes.push(`^${escapeRegExp(normalized)}([\\/]|$)`)
+    } else {
+      processNames.push(raw)
+    }
+  }
+  if (!processNames.length && !pathRegexes.length) {
+    // 开启了白名单模式但尚未添加任何启用应用：TUN 通道全部直连，避免误代理其他应用
+    return { inbound: [SB_TUN_IN], outbound: SB_DIRECT }
+  }
+  const conditions: Json[] = [{ inbound: [SB_TUN_IN] }]
+  if (processNames.length) conditions.push({ process_name: processNames, invert: true })
+  if (pathRegexes.length) conditions.push({ process_path_regex: pathRegexes, invert: true })
+  return {
+    type: 'logical',
+    mode: 'and',
+    rules: conditions,
+    outbound: SB_DIRECT,
+  }
+}
+
 /* ---------------- 规则 ---------------- */
 
 const CN_TLD = /\.(cn|xn--fiqs8s|com\.cn|net\.cn|org\.cn|gov\.cn|edu\.cn)$/i
@@ -658,8 +714,11 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
   })()
 
   const proxyDetour = seenTags.has(GROUP.main) ? GROUP.main : SB_DIRECT
+  // TUN 白名单模式下关闭 FakeIP：避免非白名单应用拿到 198.18.x.x 假 IP 影响内网/VPN/网银等，
+  // 改由真实 IP DNS 分流 + sniff 识别域名，白名单应用照常走代理、其他应用直连无感。
+  const tunWhitelistMode = tunEnabled && profile.tun?.appMode === 'whitelist'
   // TUN 下系统 DNS 被劫持进 sing-box，需要在 route 里把 DNS 查询截到内部解析器
-  const useFakeIp = tunEnabled && Boolean(profile.dns.fakeIpRange)
+  const useFakeIp = tunEnabled && !tunWhitelistMode && Boolean(profile.dns.fakeIpRange)
   const routeRules: Json[] = []
   if (tunEnabled) {
     routeRules.push({ action: 'sniff' })
@@ -671,6 +730,8 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
   if (hasPrivateRuleSet) {
     routeRules.push({ rule_set: [BUILTIN_RULESET_PRIVATE], outbound: SB_DIRECT })
   }
+  const tunBypassRule = tunEnabled ? buildTunWhitelistBypassRule(profile.tun) : null
+  if (tunBypassRule) routeRules.push(tunBypassRule)
   /*
    * 全局 / 直连两种模式靠 clash_mode 规则表达。
    *

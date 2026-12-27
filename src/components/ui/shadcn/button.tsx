@@ -22,20 +22,20 @@ import { cn } from "@/lib/utils"
  * - icon:    h-8 w-8 rounded-[9px]
  */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-semibold transition-all duration-150 ease-[var(--ease)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt/35 active:translate-y-[0.5px] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 cursor-pointer [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-semibold transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-150 ease-[var(--ease)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt/35 active:translate-y-[0.5px] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 cursor-pointer [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "text-white bg-[linear-gradient(150deg,#5B7BF0_0%,#3B5BD9_58%,#2F49C4_100%)] shadow-[0_1px_0_rgba(255,255,255,.32)_inset,0_8px_18px_-10px_rgba(59,91,217,.75),0_1px_2px_rgba(42,68,180,.22)] hover:brightness-[1.06]",
+          "border border-transparent bg-cobalt text-white shadow-[0_6px_16px_-8px_color-mix(in_srgb,var(--cf-accent)_65%,transparent)] hover:brightness-[1.06]",
         destructive:
-          "border border-danger/25 bg-sheet text-danger shadow-[0_1px_0_rgba(255,255,255,.9)_inset,0_1px_2px_rgba(15,23,34,.04)] hover:bg-danger-wash",
+          "border border-danger/25 bg-sheet text-danger shadow-[0_1px_2px_rgba(15,23,34,.05)] hover:bg-danger-wash",
         outline:
-          "border border-line bg-sheet text-ink shadow-[0_1px_0_rgba(255,255,255,.95)_inset,0_1px_2px_rgba(15,23,34,.05)] hover:border-line-strong hover:bg-wash/70",
+          "border border-line bg-sheet text-ink shadow-[0_1px_2px_rgba(15,23,34,.05)] hover:border-line-strong hover:bg-wash/70",
         secondary:
-          "bg-wash text-ink shadow-[0_1px_0_rgba(255,255,255,.8)_inset] hover:bg-wash-strong",
+          "border border-transparent bg-wash text-ink hover:bg-wash-strong",
         ghost:
-          "text-ink-muted hover:bg-wash/80 hover:text-ink",
+          "border border-transparent text-ink-muted hover:bg-wash/80 hover:text-ink",
         link: "text-cobalt underline-offset-4 hover:underline",
       },
       size: {

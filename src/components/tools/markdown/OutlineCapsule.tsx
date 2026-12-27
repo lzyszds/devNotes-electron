@@ -168,7 +168,7 @@ export default function OutlineCapsule({
         )}
 
         <div
-          className={`absolute inset-x-0 bottom-0 z-50 flex max-h-[75%] flex-col rounded-t-2xl border-t border-line bg-white shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]   ${
+          className={`absolute inset-x-0 bottom-0 z-50 flex max-h-[75%] flex-col rounded-t-2xl border-t border-line bg-sheet shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]   ${
             expanded ? 'translate-y-0' : 'translate-y-full'
           }`}
         >
@@ -311,7 +311,7 @@ export default function OutlineCapsule({
             if (!expanded) onExpandedChange(true)
           }}
           style={{ height: expanded ? undefined : capsuleHeight }}
-          className={`relative overflow-hidden border border-black/[0.08] bg-white/95 backdrop-blur-xl transition-[width,height,box-shadow,border-color,border-radius] duration-300 ease-[cubic-bezier(0.34,1.25,0.64,1)] ${
+          className={`relative overflow-hidden border border-black/[0.08] bg-sheet/95 backdrop-blur-xl transition-[width,height,box-shadow,border-color,border-radius] duration-300 ease-[cubic-bezier(0.34,1.25,0.64,1)] ${
             expanded
               ? 'h-[340px] max-h-full w-[212px] rounded-[14px] shadow-2xl ring-1 ring-black/[0.06]'
               : 'w-[30px] cursor-pointer rounded-[12px] shadow-sm hover:shadow-md'
@@ -548,7 +548,7 @@ export default function OutlineCapsule({
       )}
 
       {/* ---------------------------------------------------------------- 迷你悬浮功能操作胶囊 */}
-      <div className="w-[32px] flex flex-col items-center gap-1 p-1 rounded-[12px] border border-black/[0.08] bg-white/95 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-md select-none">
+      <div className="w-[32px] flex flex-col items-center gap-1 p-1 rounded-[12px] border border-black/[0.08] bg-sheet/95 shadow-[0_2px_8px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-md select-none">
         {/* 无标题且页面已滚动时，把返回顶部收进功能胶囊顶部，不必为它单开一个空壳 */}
         {!expanded && items.length === 0 && readPercent > 0 && (
           <>

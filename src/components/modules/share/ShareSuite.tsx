@@ -109,26 +109,23 @@ export default function ShareSuite({ subApp, onSelect, isActive = true }: ShareS
     [onSelect],
   )
 
-  // 外层统一铺一层 bg-sheet/85，并通过 ToolShellSurfaceProvider 让内部子应用的 ToolShell
-  // 不再叠第二层底色：这样顶栏与内容区完全同色，且切换子应用做 opacity 渐显时底色不会闪透。
+  // 外层透出主画布背景，去掉顶部白条断层与双重胶囊嵌套，让「局域网互传 / 键鼠共享」与下方网格舞台浑然一体
   return (
     <ToolShellSurfaceProvider transparent>
-      <div className="h-full w-full bg-sheet/85 rounded-tl-[20px] flex flex-col overflow-hidden relative">
-        <div className="shrink-0 flex h-11.5 items-center justify-center px-3">
-        <nav
-          aria-label="共享子应用切换"
-          className="rounded-full border border-glass-line bg-glass-strong/85 p-1 shadow-float backdrop-blur-xl backdrop-saturate-150"
-        >
-          <SpringSegmented
-            ariaLabel="共享子应用"
-            motion="spring"
-            size="sm"
-            value={subApp}
-            onChange={handleSelectSub}
-            options={SHARE_APP_OPTIONS}
-          />
-        </nav>
-      </div>
+      <div className="tg-celestial-grid relative flex h-full w-full flex-col overflow-hidden">
+        <div className="relative z-20 flex h-12 shrink-0 items-center justify-center px-3 pt-1">
+          <nav aria-label="共享子应用切换" className="inline-flex">
+            <SpringSegmented
+              ariaLabel="共享子应用"
+              motion="spring"
+              size="sm"
+              value={subApp}
+              onChange={handleSelectSub}
+              options={SHARE_APP_OPTIONS}
+              className="tg-glass border border-line bg-glass-strong/85 shadow-tile"
+            />
+          </nav>
+        </div>
 
       <div ref={contentRef} className="relative min-h-0 flex-1">
         {shareApps.map((app) => {

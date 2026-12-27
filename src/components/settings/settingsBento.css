@@ -43,10 +43,44 @@ html[data-app-theme="macaron"] .settings-bento-stage {
   --sb-sticker-bg: var(--mac-butter, #f3e5bc);
   --sb-sticker-fg: #1a1916;
   --sb-sticker-border: #ffffff;
-  --sb-card-radius: 22px;
+  --sb-card-radius: 20px;
   --sb-card-shadow:
     0 2px 8px -4px rgba(48, 44, 36, 0.12),
     0 1px 2px rgba(48, 44, 36, 0.05);
+}
+
+html[data-app-theme="tiangong-night"] .settings-bento-stage {
+  --sb-stage-bg: #060913;
+  --sb-dots: rgba(56, 242, 184, 0.085);
+  --sb-card: #0d1324;
+  --sb-well: #111930;
+  --sb-sticker-bg: rgba(243, 201, 105, 0.16);
+  --sb-sticker-fg: #f3c969;
+  --sb-sticker-border: rgba(243, 201, 105, 0.34);
+  --sb-card-radius: 20px;
+  --sb-card-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.08) inset,
+    0 18px 40px -16px rgba(0, 0, 0, 0.68);
+}
+
+html[data-app-theme="tiangong-night"] .settings-bento-stage .sb-well {
+  box-shadow:
+    inset 0 1.5px 4px rgba(0, 0, 0, 0.38),
+    0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+html[data-app-theme="tiangong-jade"] .settings-bento-stage {
+  --sb-stage-bg: #eefaf5;
+  --sb-dots: rgba(5, 150, 105, 0.08);
+  --sb-card: #ffffff;
+  --sb-well: #edf7f2;
+  --sb-sticker-bg: rgba(217, 155, 42, 0.14);
+  --sb-sticker-fg: #c98a1c;
+  --sb-sticker-border: rgba(217, 155, 42, 0.32);
+  --sb-card-radius: 20px;
+  --sb-card-shadow:
+    0 1px 0 #ffffff inset,
+    0 14px 34px -18px rgba(15, 76, 58, 0.16);
 }
 
 /* 顶部悬浮弹簧药丸筛选 Dock（保留当前款，主色跟随主题 --cf-accent） */
@@ -70,10 +104,11 @@ html[data-app-theme="macaron"] .settings-bento-stage {
   border-radius: 999px;
   background: var(--sb-accent);
   pointer-events: none;
+  /* 采用无过冲缓出曲线，平滑落位，关闭左右回弹抖动 */
   transition:
-    transform 0.42s var(--sb-spring),
-    width 0.42s var(--sb-spring),
-    background-color 0.28s var(--sb-ease);
+    transform 0.22s var(--sb-ease),
+    width 0.22s var(--sb-ease),
+    background-color 0.22s var(--sb-ease);
 }
 
 .settings-bento-stage .sb-filter-btn {

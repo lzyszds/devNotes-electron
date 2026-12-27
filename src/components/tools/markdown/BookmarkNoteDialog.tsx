@@ -52,7 +52,7 @@ export default function BookmarkNoteDialog({
       <div
         data-state={state}
         onMouseDown={(event) => event.stopPropagation()}
-        className="fe-pop w-full max-w-sm rounded-2xl border border-line/80 bg-white p-4 shadow-2xl  "
+        className="fe-pop w-full max-w-sm rounded-2xl border border-line/80 bg-sheet p-4 shadow-2xl  "
       >
         <div className="flex items-center gap-2">
           <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-cobalt/10 text-cobalt ">
@@ -78,7 +78,7 @@ export default function BookmarkNoteDialog({
           }}
           maxLength={200}
           placeholder="写一句备注，方便以后认出来（可留空）"
-          className="mt-3 h-9 w-full rounded-[10px] border border-line/80 bg-white/70 px-3 text-[13px] text-ink outline-none transition-all placeholder:text-faint focus:border-cobalt focus:ring-2 focus:ring-cobalt/10   "
+          className="mt-3 h-9 w-full rounded-[10px] border border-line/80 bg-sheet/70 px-3 text-[13px] text-ink outline-none transition-all placeholder:text-faint focus:border-cobalt focus:ring-2 focus:ring-cobalt/10   "
         />
 
         <div className="mt-3 flex justify-end gap-2">

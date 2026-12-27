@@ -587,10 +587,10 @@ export function PositionsDataTable({
                   e.stopPropagation();
                   onSelect(pos.contract);
                 }}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all inline-flex items-center gap-1 ${
+                className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-[background-color,border-color,color] duration-150 inline-flex items-center gap-1 ${
                   isSelected
-                    ? "bg-cobalt text-white shadow-xs"
-                    : "border border-line text-ink-muted hover:bg-cobalt hover:text-white hover:border-cobalt"
+                    ? "border-cobalt bg-cobalt text-white shadow-xs"
+                    : "border-line text-ink-muted hover:bg-cobalt hover:text-white hover:border-cobalt"
                 }`}
               >
                 <Eye className="w-3 h-3" />

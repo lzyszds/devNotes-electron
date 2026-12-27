@@ -19,11 +19,13 @@ import OverlaySection from './sections/OverlaySection'
 import LayoutSection from './sections/LayoutSection'
 import FeedbackSection from './sections/FeedbackSection'
 import DataSection from './sections/DataSection'
+import TiangongSection from './sections/TiangongSection'
 
 const LazyTactileSection = lazy(() => import('./sections/TactileSection'))
 
 const SECTION_BY_GROUP: Record<DsGroupId, ComponentType> = {
   foundations: FoundationsSection,
+  tiangong: TiangongSection,
   tactile: LazyTactileSection,
   action: ActionSection,
   form: FormSection,
@@ -99,10 +101,10 @@ export default function DesignSystemLab() {
               }}
               aria-current={!trimmedQuery && activeTab === 'all' ? 'true' : undefined}
               className={cn(
-                'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-all duration-200 ease-[var(--spring)]',
+                'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-[background-color,border-color,color,box-shadow] duration-150 ease-[var(--ease)]',
                 !trimmedQuery && activeTab === 'all'
-                  ? 'bg-cobalt text-white shadow-[0_1px_0_rgba(255,255,255,.3)_inset,0_4px_12px_-4px_rgba(59,91,217,.55)]'
-                  : 'border border-line bg-sheet/80 text-ink-muted hover:border-line-strong hover:bg-sheet hover:text-ink',
+                  ? 'border-cobalt bg-cobalt text-white shadow-[0_4px_12px_-4px_color-mix(in_srgb,var(--cf-accent)_55%,transparent)]'
+                  : 'border-line bg-sheet/80 text-ink-muted hover:border-line-strong hover:bg-sheet hover:text-ink',
               )}
             >
               <LayoutGrid size={12} />
@@ -123,10 +125,10 @@ export default function DesignSystemLab() {
                   aria-current={isActive ? 'true' : undefined}
                   title={group.hint}
                   className={cn(
-                    'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-all duration-200 ease-[var(--spring)]',
+                    'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-[background-color,border-color,color,box-shadow] duration-150 ease-[var(--ease)]',
                     isActive
-                      ? 'bg-cobalt text-white shadow-[0_1px_0_rgba(255,255,255,.3)_inset,0_4px_12px_-4px_rgba(59,91,217,.55)]'
-                      : 'border border-line bg-sheet/80 text-ink-muted hover:border-line-strong hover:bg-sheet hover:text-ink',
+                      ? 'border-cobalt bg-cobalt text-white shadow-[0_4px_12px_-4px_color-mix(in_srgb,var(--cf-accent)_55%,transparent)]'
+                      : 'border-line bg-sheet/80 text-ink-muted hover:border-line-strong hover:bg-sheet hover:text-ink',
                   )}
                 >
                   <Icon size={12} />

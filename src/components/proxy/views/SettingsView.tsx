@@ -5,14 +5,14 @@
  * 没有对应的写入接口，做一个改了不生效的输入框会让人以为保存成功了。
  */
 import { useEffect, useRef, useState } from 'react'
-import { Copy, Trash2 } from 'lucide-react'
-import { Button, Input, Select, Switch, ToolCard, ToolCardHeader, iconButtonClass } from '@/components/ui'
+import { Copy, FolderPlus, Plus, Trash2, X } from 'lucide-react'
+import { Button, Input, Select, SpringSegmented, Switch, ToolCard, ToolCardHeader, ToolTag, iconButtonClass } from '@/components/ui'
 import { useToast } from '@/components/ui/Toast'
 import { copyText } from '@/utils/clipboard'
 import { cn } from '@/lib/utils'
 import { getProxyWorkbench } from '@/platform/proxyWorkbench'
 import { activeProfileOf, useProxyStore } from '../useProxyStore'
-import type { CoreLogEntry, DnsConfig, SpeedTestConfig } from '../proxyTypes'
+import type { CoreLogEntry, DnsConfig, SpeedTestConfig, TunAppMode, TunAppRule } from '../proxyTypes'
 
 const TEST_URL_PRESETS = [
   'http://cp.cloudflare.com/generate_204',
@@ -48,6 +48,29 @@ const TUN_STACKS: Array<{ value: 'system' | 'gvisor' | 'mixed'; label: string }>
   { value: 'gvisor', label: 'gvisor' },
 ]
 
+const TUN_APP_MODES: ReadonlyArray<{ value: TunAppMode; label: string }> = [
+  { value: 'all', label: '全部应用' },
+  { value: 'whitelist', label: '仅指定应用' },
+]
+
+/** 根据手动输入内容自动判断是应用路径还是进程名，减少用户切换类型的心智负担 */
+function parseManualTunApp(raw: string): TunAppRule | null {
+  const value = raw.trim()
+  if (!value) return null
+  const isPath =
+    value.startsWith('/') ||
+    value.startsWith('~/') ||
+    /^[a-zA-Z]:[\\/]/.test(value) ||
+    /\.(app|exe)$/i.test(value)
+  if (isPath) {
+    const cleaned = value.replace(/[\\/]+$/, '')
+    const seg = cleaned.split(/[\\/]/).pop() || cleaned
+    const name = seg.replace(/\.(app|exe)$/i, '') || seg
+    return { name, matchType: 'path', value: cleaned, enabled: true }
+  }
+  return { name: value, matchType: 'process', value, enabled: true }
+}
+
 export default function SettingsView() {
   const runtime = useProxyStore((s) => s.runtime)
   const config = useProxyStore((s) => s.config)
@@ -60,6 +83,7 @@ export default function SettingsView() {
   const [port, setPort] = useState(String(runtime.localPort))
   const [level, setLevel] = useState<CoreLogEntry['level'] | 'all'>('all')
   const [autoScroll, setAutoScroll] = useState(true)
+  const [tunAppDraft, setTunAppDraft] = useState('')
   const logRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => setPort(String(runtime.localPort)), [runtime.localPort])
@@ -124,14 +148,61 @@ export default function SettingsView() {
     }
   }
 
-  const saveTun = async (patch: Partial<typeof profile.tun>) => {
+  const saveTun = async (patch: Partial<typeof profile.tun>, toastText?: string) => {
     if (!profile) return
     try {
       await getProxyWorkbench().updateProfile(profile.id, { tun: { ...profile.tun, ...patch } })
       await refreshConfig()
+      if (toastText) showToast(toastText)
     } catch (error) {
       showErrorToast(error)
     }
+  }
+
+  const tunAppMode: TunAppMode = profile?.tun.appMode ?? 'all'
+  const tunWhitelist: TunAppRule[] = profile?.tun.appWhitelist ?? []
+  const enabledWhitelistCount = tunWhitelist.filter((item) => item.enabled !== false).length
+
+  const mergeTunWhitelist = async (incoming: TunAppRule[], toastLabel: string) => {
+    if (!incoming.length) return
+    const existing = tunWhitelist
+    const seen = new Set(existing.map((item) => `${item.matchType}:${item.value.toLowerCase()}`))
+    const added = incoming.filter((item) => !seen.has(`${item.matchType}:${item.value.toLowerCase()}`))
+    if (!added.length) {
+      showToast('该应用已在白名单中')
+      return
+    }
+    await saveTun({ appMode: 'whitelist', appWhitelist: [...existing, ...added] }, toastLabel)
+  }
+
+  const pickTunApp = async () => {
+    try {
+      const picked = await getProxyWorkbench().pickTunApp()
+      if (!picked.length) return
+      await mergeTunWhitelist(
+        picked,
+        picked.length === 1 ? `已添加 ${picked[0].name} 到 TUN 白名单` : `已添加 ${picked.length} 个应用到 TUN 白名单`,
+      )
+    } catch (error) {
+      showErrorToast(error)
+    }
+  }
+
+  const addManualTunApp = async () => {
+    const parsed = parseManualTunApp(tunAppDraft)
+    if (!parsed) return
+    setTunAppDraft('')
+    await mergeTunWhitelist([parsed], `已添加 ${parsed.name} 到 TUN 白名单`)
+  }
+
+  const toggleTunApp = (index: number, enabled: boolean) => {
+    const next = tunWhitelist.map((item, idx) => (idx === index ? { ...item, enabled } : item))
+    void saveTun({ appWhitelist: next })
+  }
+
+  const removeTunApp = (index: number) => {
+    const next = tunWhitelist.filter((_, idx) => idx !== index)
+    void saveTun({ appWhitelist: next }, '已从 TUN 白名单移除')
   }
 
   const visibleLogs = logs.filter((entry) => level === 'all' || entry.level === level)
@@ -273,7 +344,16 @@ export default function SettingsView() {
 
       {profile && (
         <ToolCard fill={false}>
-          <ToolCardHeader title="TUN 增强模式" meta={runtime.tunActive ? '虚拟网卡已接管' : '未启用'} />
+          <ToolCardHeader
+            title="TUN 增强模式"
+            meta={
+              runtime.tunActive
+                ? tunAppMode === 'whitelist'
+                  ? `虚拟网卡已接管（仅 ${enabledWhitelistCount} 个白名单应用）`
+                  : '虚拟网卡已接管'
+                : '未启用'
+            }
+          />
           <div className="space-y-4 p-4">
             <Switch
               checked={runtime.tunActive}
@@ -293,6 +373,99 @@ export default function SettingsView() {
                 label="严格路由（strict route）"
                 description="拦截不符合规则的流量，Windows 上需要管理员权限"
               />
+            </div>
+
+            <div className="space-y-3 border-t border-line-soft pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="block text-[13px] font-medium text-ink">TUN 作用范围</span>
+                  <span className="block text-[12px] text-ink-muted">
+                    {tunAppMode === 'whitelist'
+                      ? '仅下方启用的应用通过 TUN 走代理规则，其余应用的 TUN 流量直连放行（同时自动关闭 FakeIP）；浏览器走系统代理不受影响'
+                      : '全部不走系统代理的流量均通过 TUN 按分流规则处理'}
+                  </span>
+                </div>
+                <SpringSegmented
+                  value={tunAppMode}
+                  options={TUN_APP_MODES}
+                  onChange={(appMode) =>
+                    void saveTun(
+                      { appMode },
+                      appMode === 'whitelist' ? '已切换为仅指定应用模式' : '已切换为全部应用模式',
+                    )
+                  }
+                  size="sm"
+                  ariaLabel="TUN 作用范围"
+                />
+              </div>
+
+              {tunAppMode === 'whitelist' && (
+                <div className="space-y-2.5">
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      void addManualTunApp()
+                    }}
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    <Button type="button" variant="outline" size="sm" onClick={() => void pickTunApp()}>
+                      <FolderPlus size={14} />
+                      选择应用
+                    </Button>
+                    <Input
+                      inputSize="sm"
+                      value={tunAppDraft}
+                      onChange={(event) => setTunAppDraft(event.target.value)}
+                      placeholder="或输入进程名 / 路径（如 Gemini、curl）"
+                      aria-label="添加 TUN 白名单应用"
+                      className="min-w-[200px] flex-1 font-mono"
+                    />
+                    <Button type="submit" variant="outline" size="sm" disabled={!tunAppDraft.trim()}>
+                      <Plus size={14} />
+                      添加
+                    </Button>
+                  </form>
+
+                  <div className="divide-y divide-line-soft rounded-[11px] border border-line-soft bg-wash/50">
+                    {tunWhitelist.length === 0 ? (
+                      <p className="px-3.5 py-3 text-[12.5px] text-ink-muted">
+                        尚未添加应用：当前 TUN 通道不会代理任何应用，点击「选择应用」挑选 Gemini 等程序即可。
+                      </p>
+                    ) : (
+                      tunWhitelist.map((item, index) => (
+                        <div key={`${item.matchType}:${item.value}`} className="flex items-center gap-3 px-3.5 py-2">
+                          <Switch
+                            size="xs"
+                            checked={item.enabled !== false}
+                            onChange={(enabled) => toggleTunApp(index, enabled)}
+                            aria-label={`启用 ${item.name}`}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="truncate text-[13px] font-medium text-ink">{item.name}</span>
+                              <ToolTag tone={item.matchType === 'path' ? 'brand' : 'slate'}>
+                                {item.matchType === 'path' ? '应用路径' : '进程名'}
+                              </ToolTag>
+                            </div>
+                            <p className="truncate font-mono text-[11.5px] text-ink-muted" title={item.value}>
+                              {item.value}
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label={`移除 ${item.name}`}
+                            onClick={() => removeTunApp(index)}
+                          >
+                            <X size={13} />
+                          </Button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </ToolCard>

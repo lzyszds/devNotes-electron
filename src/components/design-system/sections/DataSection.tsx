@@ -7,7 +7,7 @@
  */
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Button, CountUp, NoteCard, ToolHistoryOverlay, VirtualList, type NoteVariant } from '@/components/ui'
+import { Button, CountUp, JsonTreeView, NoteCard, ToolHistoryOverlay, VirtualList, type NoteVariant } from '@/components/ui'
 import { DataTable } from '@/components/ui/data-table'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { HistoryItem } from '@/hooks/useToolHistory'
@@ -32,6 +32,7 @@ export default function DataSection() {
       <HistoryDemo item={itemOf('tool-history-overlay')} />
       <CountUpDemo item={itemOf('count-up')} />
       <VirtualListDemo item={itemOf('virtual-list')} />
+      <JsonTreeViewDemo item={itemOf('json-tree-view')} />
     </DsSection>
   )
 }
@@ -284,6 +285,37 @@ function VirtualListDemo({ item }: { item: DsComponent }) {
                 </div>
               )}
             />
+          </div>
+        </DsRow>
+      )}
+    />
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* JsonTreeView：可折叠 JSON 树形视图                                    */
+/* ------------------------------------------------------------------ */
+
+const SAMPLE_JSON_TREE = {
+  app: 'devNotes',
+  version: 2,
+  enabled: true,
+  endpoints: ['https://example.com/a', 'https://example.com/b'],
+  meta: {
+    author: 'team',
+    deprecated: null,
+  },
+}
+
+function JsonTreeViewDemo({ item }: { item: DsComponent }) {
+  return (
+    <DsItem
+      item={item}
+      stacked
+      body={() => (
+        <DsRow label="支持逐级折叠、搜索高亮与节点悬停复制" className="w-full">
+          <div className="w-full rounded-[11px] border border-line-soft bg-sheet p-3">
+            <JsonTreeView data={SAMPLE_JSON_TREE} />
           </div>
         </DsRow>
       )}

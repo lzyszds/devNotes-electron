@@ -49,6 +49,8 @@
   --cap-ocr-box-bg: rgba(59, 108, 245, 0.12);
   --cap-ocr-box-hover: rgba(59, 108, 245, 0.22);
   --cap-ocr-box-border: rgba(59, 108, 245, 0.4);
+  --cap-ocr-tr-bg: rgba(255, 255, 255, 0.92);
+  --cap-ocr-tr-ink: #141824;
   --cap-ring-grad: conic-gradient(from var(--cap-ocr-angle), transparent 0%, #3b6cf5 18%, #2dd4bf 35%, #8b5cf6 52%, transparent 72%);
   color: var(--cap-ink);
 }
@@ -89,7 +91,87 @@ html[data-app-theme="macaron"] .cap-root {
   --cap-ocr-box-bg: rgba(253, 230, 138, 0.4);
   --cap-ocr-box-hover: rgba(187, 247, 208, 0.58);
   --cap-ocr-box-border: rgba(20, 21, 24, 0.26);
+  --cap-ocr-tr-bg: rgba(255, 252, 244, 0.94);
+  --cap-ocr-tr-ink: #141518;
   --cap-ring-grad: conic-gradient(from var(--cap-ocr-angle), transparent 0%, #f59e0b 18%, #34d399 36%, #f472b6 54%, transparent 74%);
+}
+
+/* Theme 3a: 云宫 · 九霄玄墨 (Tiangong Night) */
+html[data-app-theme="tiangong-night"] .cap-root {
+  --cap-shell-bg: rgba(12, 17, 32, 0.88);
+  --cap-sub-bg: linear-gradient(90deg, rgba(16, 46, 40, 0.78) 0%, rgba(13, 19, 36, 0.86) 100%);
+  --cap-shell-shadow:
+    0 0 0 1px rgba(243, 201, 105, 0.24),
+    0 20px 44px -14px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --cap-hairline: rgba(243, 201, 105, 0.18);
+  --cap-ink: #f1f5f9;
+  --cap-ink-sec: #94a3b8;
+  --cap-accent: #38f2b8;
+  --cap-pill-bg: #111930;
+  --cap-pill-shadow: 0 2px 8px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(56, 242, 184, 0.28);
+  --cap-well-bg: rgba(56, 242, 184, 0.1);
+  --cap-well-inset: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  --cap-well-hover: rgba(17, 25, 48, 0.92);
+  --cap-hover-bg: rgba(56, 242, 184, 0.12);
+  --cap-tag-bg: rgba(243, 201, 105, 0.16);
+  --cap-tag-ink: #f3c969;
+  --cap-cta-bg: linear-gradient(135deg, #38f2b8 0%, #10b981 100%);
+  --cap-cta-ink: #04140e;
+  --cap-cta-shadow: 0 6px 16px -4px rgba(56, 242, 184, 0.45);
+  --cap-range-track: rgba(243, 201, 105, 0.22);
+  --cap-range-thumb-bg: #f1f5f9;
+  --cap-range-thumb-ring: rgba(56, 242, 184, 0.42);
+  --cap-swatch-ring-in: #0d1324;
+  --cap-swatch-ring-out: #38f2b8;
+  --cap-danger: #f87171;
+  --cap-scan-line: #38f2b8;
+  --cap-scan-glow: rgba(56, 242, 184, 0.52);
+  --cap-grid-dot: rgba(243, 201, 105, 0.42);
+  --cap-ocr-box-bg: rgba(56, 242, 184, 0.16);
+  --cap-ocr-box-hover: rgba(243, 201, 105, 0.24);
+  --cap-ocr-box-border: rgba(56, 242, 184, 0.45);
+  --cap-ocr-tr-bg: rgba(11, 17, 32, 0.92);
+  --cap-ocr-tr-ink: #f1f5f9;
+}
+
+/* Theme 3b: 云宫 · 玉宇云白 (Tiangong Jade) */
+html[data-app-theme="tiangong-jade"] .cap-root {
+  --cap-shell-bg: rgba(255, 255, 255, 0.88);
+  --cap-sub-bg: linear-gradient(90deg, rgba(242, 253, 248, 0.9) 0%, rgba(231, 250, 241, 0.88) 100%);
+  --cap-shell-shadow:
+    0 0 0 1px rgba(16, 185, 129, 0.22),
+    0 18px 38px -12px rgba(15, 76, 58, 0.18),
+    inset 0 1px 0 #ffffff;
+  --cap-hairline: rgba(16, 185, 129, 0.16);
+  --cap-ink: #162420;
+  --cap-ink-sec: #4b635b;
+  --cap-accent: #059669;
+  --cap-pill-bg: #ffffff;
+  --cap-pill-shadow: 0 2px 6px rgba(15, 76, 58, 0.14), 0 0 0 0.5px rgba(16, 185, 129, 0.18);
+  --cap-well-bg: rgba(16, 185, 129, 0.08);
+  --cap-well-inset: inset 0 1px 1.5px rgba(15, 76, 58, 0.06);
+  --cap-well-hover: #ffffff;
+  --cap-hover-bg: rgba(16, 185, 129, 0.1);
+  --cap-tag-bg: rgba(217, 155, 42, 0.14);
+  --cap-tag-ink: #c98a1c;
+  --cap-cta-bg: linear-gradient(135deg, #059669 0%, #10b981 100%);
+  --cap-cta-ink: #ffffff;
+  --cap-cta-shadow: 0 5px 14px -4px rgba(5, 150, 105, 0.38);
+  --cap-range-track: rgba(16, 185, 129, 0.22);
+  --cap-range-thumb-bg: #ffffff;
+  --cap-range-thumb-ring: rgba(5, 150, 105, 0.35);
+  --cap-swatch-ring-in: #ffffff;
+  --cap-swatch-ring-out: #059669;
+  --cap-danger: #d1453b;
+  --cap-scan-line: #059669;
+  --cap-scan-glow: rgba(16, 185, 129, 0.45);
+  --cap-grid-dot: rgba(5, 150, 105, 0.42);
+  --cap-ocr-box-bg: rgba(16, 185, 129, 0.14);
+  --cap-ocr-box-hover: rgba(217, 155, 42, 0.22);
+  --cap-ocr-box-border: rgba(5, 150, 105, 0.42);
+  --cap-ocr-tr-bg: rgba(250, 255, 252, 0.94);
+  --cap-ocr-tr-ink: #162420;
 }
 
 /* Theme 3: 暗黑 */
@@ -128,6 +210,8 @@ html.dark .cap-root {
   --cap-ocr-box-bg: rgba(99, 140, 255, 0.16);
   --cap-ocr-box-hover: rgba(99, 140, 255, 0.28);
   --cap-ocr-box-border: rgba(99, 140, 255, 0.45);
+  --cap-ocr-tr-bg: rgba(22, 25, 34, 0.93);
+  --cap-ocr-tr-ink: #f4f4f5;
   --cap-ring-grad: conic-gradient(from var(--cap-ocr-angle), transparent 0%, #638cff 18%, #2dd4bf 35%, #a78bfa 52%, transparent 72%);
 }
 
@@ -603,6 +687,82 @@ html.dark .cap-root {
   opacity: 0.65;
 }
 
+.cap-top-hud > .cap-mode-btn {
+  height: 30px;
+}
+
+/* 顶部悬浮栏内的微型触感开关（隐藏当前应用主窗口）：30px 外高，与模式切换槽严丝合缝齐平 */
+.cap-hide-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 7px 0 10px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--cap-ink-sec);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.18s ease, opacity 0.16s ease;
+}
+
+.cap-hide-toggle:hover {
+  background: var(--cap-hover-bg);
+  color: var(--cap-ink);
+}
+
+.cap-hide-toggle.is-on {
+  background: var(--cap-pill-bg);
+  color: var(--cap-ink);
+  box-shadow: var(--cap-pill-shadow);
+  font-weight: 600;
+}
+
+.cap-hide-toggle.is-on .cap-hide-toggle-icon {
+  color: var(--cap-accent);
+}
+
+.cap-hide-toggle:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.cap-mini-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 26px;
+  height: 15px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--cap-well-bg);
+  box-shadow: var(--cap-well-inset);
+  flex-shrink: 0;
+  transition: background 0.2s var(--cap-ease), box-shadow 0.2s var(--cap-ease);
+}
+
+.cap-hide-toggle.is-on .cap-mini-switch {
+  background: var(--cap-accent);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+.cap-mini-switch-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 2.5px rgba(20, 21, 24, 0.26);
+  transform: translateX(0);
+  transition: transform 0.24s var(--cap-spring);
+}
+
+.cap-hide-toggle.is-on .cap-mini-switch-thumb {
+  transform: translateX(11px);
+}
+
 .cap-mode-tag {
   font-size: 9.5px;
   font-weight: 600;
@@ -925,6 +1085,37 @@ html.dark .cap-root {
 .cap-ocr-hit::selection {
   background: color-mix(in srgb, var(--cap-accent) 36%, transparent);
   color: transparent;
+}
+
+/* 原位译文覆盖块：实感高可读底色直接覆盖原文字块，悬停时平滑展开完整译文 */
+.cap-ocr-hit.is-translated {
+  color: var(--cap-ocr-tr-ink);
+  background: var(--cap-ocr-tr-bg);
+  box-shadow: 0 0 0 1px var(--cap-ocr-box-border), 0 2px 8px -2px rgba(0, 0, 0, 0.16);
+  padding: 0 4px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  z-index: 2;
+}
+
+.cap-ocr-hit.is-translated:hover {
+  z-index: 20;
+  width: max-content !important;
+  max-width: min(440px, 85vw);
+  height: auto !important;
+  min-height: 1.55em;
+  padding: 3px 7px;
+  white-space: normal;
+  word-break: break-word;
+  background: var(--cap-ocr-tr-bg);
+  box-shadow: 0 0 0 1.5px var(--cap-scan-line), 0 8px 20px -4px rgba(0, 0, 0, 0.24);
+  transform: translateY(-1px);
+}
+
+.cap-ocr-hit.is-translated::selection {
+  background: color-mix(in srgb, var(--cap-accent) 32%, transparent);
+  color: var(--cap-ocr-tr-ink);
 }
 
 /* 长截图进行中脉冲指示与预览卡片 */

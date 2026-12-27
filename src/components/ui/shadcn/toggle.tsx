@@ -7,7 +7,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const toggleVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 rounded-[8px] text-xs font-medium text-ink-muted transition-all duration-180 ease-[var(--spring)] hover:bg-wash hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt/30 active:scale-95 disabled:pointer-events-none disabled:opacity-45 data-[state=on]:bg-sheet data-[state=on]:text-cobalt data-[state=on]:font-semibold data-[state=on]:shadow-[0_2px_8px_-2px_rgba(23,31,53,0.16),0_1px_2px_rgba(17,21,28,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-1.5 rounded-[8px] text-xs font-medium text-ink-muted transition-all duration-180 ease-[var(--spring)] hover:bg-wash hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt/30 active:scale-95 disabled:pointer-events-none disabled:opacity-45 data-[state=on]:bg-sheet data-[state=on]:text-cobalt data-[state=on]:font-semibold data-[state=on]:shadow-[0_2px_8px_-2px_rgba(23,31,53,0.16),0_1px_2px_rgba(17,21,28,0.06)] [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0",
   {
     variants: {
       variant: {

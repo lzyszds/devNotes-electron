@@ -169,9 +169,9 @@ export default function WorkspaceOverview({ onOpenTool, isActive = true }: Works
 
   return (
     /* 整页是一块撑满画布的板：头部 + 状态卡固定在顶上，下面两块面板吃掉剩余高度。
-       不再是一条自上而下的窄流 —— 窗口一高，内容全堆在右上角，左边和底下都是空的 */
-    <div className="ws-home flex h-full w-full flex-col overflow-y-auto overscroll-contain">
-      <div className="ws-home-inner flex flex-1 flex-col">
+       概览页本身是密排卡片网格，不再背后叠加星环与祥云，避免从半透明卡片缝隙里叠穿显得凌乱 */
+    <div className="ws-home relative flex h-full w-full flex-col overflow-y-auto overscroll-contain">
+      <div className="ws-home-inner relative z-10 flex flex-1 flex-col">
         {/* ---------- 问候 ---------- */}
         <header className="ws-home-head">
           <div className="min-w-0">

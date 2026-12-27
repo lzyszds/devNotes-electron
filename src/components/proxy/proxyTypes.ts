@@ -161,6 +161,17 @@ export interface MitmConfig {
   maxBodyBytes: number
 }
 
+/** TUN 作用范围：all=接管全部应用；whitelist=仅白名单应用走代理规则，其余 TUN 流量直连放行 */
+export type TunAppMode = 'all' | 'whitelist'
+
+/** TUN 应用白名单条目：path 匹配应用目录/可执行路径前缀（推荐，自动覆盖子进程），process 匹配进程名 */
+export interface TunAppRule {
+  name: string
+  matchType: 'path' | 'process'
+  value: string
+  enabled?: boolean
+}
+
 export interface TunConfig {
   enabled: boolean
   /** 自动选择 route.auto_route 等 */
@@ -170,6 +181,10 @@ export interface TunConfig {
   stack: 'system' | 'gvisor' | 'mixed'
   /** 栈选择见 sing-box inbound；混合栈性能最好但兼容性因平台而异 */
   mtu?: number
+  /** 应用作用范围，缺省为 'all' 以兼容旧配置 */
+  appMode?: TunAppMode
+  /** 仅 appMode === 'whitelist' 时生效：允许通过 TUN 走代理规则的应用列表 */
+  appWhitelist?: TunAppRule[]
 }
 
 export interface SpeedTestConfig {

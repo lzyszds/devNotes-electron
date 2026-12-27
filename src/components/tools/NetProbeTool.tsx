@@ -145,7 +145,7 @@ function Stat({
     amber: "text-amber-600 ",
   }[tone];
   return (
-    <div className="rounded-xl border border-notion-300 bg-white px-3.5 py-2.5">
+    <div className="rounded-xl border border-notion-300 bg-sheet px-3.5 py-2.5">
       <p className="text-[11px] font-medium text-notion-muted">
         {label}
       </p>

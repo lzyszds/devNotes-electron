@@ -436,6 +436,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   proxyTestRule: (input: unknown) => ipcRenderer.invoke('proxy:test-rule', input),
   proxySetLocalPort: (port: number) => ipcRenderer.invoke('proxy:set-local-port', port),
   proxySetTunEnabled: (enabled: boolean) => ipcRenderer.invoke('proxy:set-tun-enabled', enabled),
+  proxyPickTunApp: () => ipcRenderer.invoke('proxy:pick-tun-app'),
   proxySetMitmEnabled: (enabled: boolean) => ipcRenderer.invoke('proxy:set-mitm-enabled', enabled),
   proxyGetMitmStatus: () => ipcRenderer.invoke('proxy:get-mitm-status'),
   proxyGenerateMitmCa: () => ipcRenderer.invoke('proxy:generate-mitm-ca'),
@@ -745,7 +746,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     imageHeight: number
     shotUrl: string
     windows?: Array<{ x: number; y: number; width: number; height: number; title: string }>
-    appTheme?: 'glass' | 'macaron'
+    appTheme?: 'glass' | 'macaron' | 'tiangong-night' | 'tiangong-jade'
+    hideMainWindow?: boolean
   } | null) => void) => {
     const listener = (_: unknown, payload: Parameters<typeof callback>[0]) => callback(payload)
     ipcRenderer.on('capture:session', listener)
@@ -754,6 +756,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   notifyCaptureReady: (sessionId: string): void => {
     ipcRenderer.send('capture:ready', sessionId)
   },
+  setCaptureHideMainWindow: (enabled: boolean): Promise<boolean> =>
+    ipcRenderer.invoke('capture:set-hide-main-window', enabled),
   commitCapture: (sessionId: string, png: ArrayBuffer, destination?: 'translate' | 'screenshot'): Promise<void> =>
     ipcRenderer.invoke('capture:commit', { sessionId, png, destination }),
   saveCapturePng: (png: ArrayBuffer): Promise<{ path: string; name: string } | null> =>
@@ -796,7 +800,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     sizeBytes: number
     pendingGifEncoding?: boolean
     frameCount?: number
-    appTheme?: 'glass' | 'macaron'
+    appTheme?: 'glass' | 'macaron' | 'tiangong-night' | 'tiangong-jade'
   }) => void) => {
     const listener = (_: unknown, payload: Parameters<typeof callback>[0]) => callback(payload)
     ipcRenderer.on('recording-preview:data', listener)
@@ -821,7 +825,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     sizeBytes: number
     pendingGifEncoding?: boolean
     frameCount?: number
-    appTheme?: 'glass' | 'macaron'
+    appTheme?: 'glass' | 'macaron' | 'tiangong-night' | 'tiangong-jade'
   } | null> => ipcRenderer.invoke('recording-preview:commit-media', payload),
   saveRecordingPreview: (): Promise<{ path: string; name: string } | null> =>
     ipcRenderer.invoke('recording-preview:save'),

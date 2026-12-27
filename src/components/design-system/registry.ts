@@ -14,6 +14,7 @@
  */
 import {
   Box,
+  Compass,
   Layers,
   MessageSquare,
   MousePointerClick,
@@ -24,8 +25,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
-/** 展示页的分组；与 sections/ 下七个分组文件一一对应 */
-export type DsGroupId = 'foundations' | 'form' | 'action' | 'overlay' | 'layout' | 'feedback' | 'data' | 'tactile'
+/** 展示页的分组；与 sections/ 下各分组文件一一对应 */
+export type DsGroupId = 'foundations' | 'tiangong' | 'form' | 'action' | 'overlay' | 'layout' | 'feedback' | 'data' | 'tactile'
 
 export interface DsComponent {
   /** 稳定 slug（kebab），供展示页查找与校验脚本引用，改了就等于换组件 */
@@ -52,6 +53,7 @@ export const DS_GROUPS: {
   icon: LucideIcon
 }[] = [
   { id: 'foundations', label: '基础令牌', hint: '色彩、同心圆角、表面层级与物理动效曲线', icon: Palette },
+  { id: 'tiangong', label: '云宫拓扑', hint: '九霄玄墨 / 玉宇云白双主题五大核心原子组件', icon: Compass },
   { id: 'tactile', label: '质感控件', hint: '弹簧开关、液态分段器、悬浮控制坞、行内确认、零跳动展开', icon: Sparkles },
   { id: 'action', label: '操作按钮', hint: '主/次/幽灵按钮、复制反馈、切换与标签', icon: MousePointerClick },
   { id: 'form', label: '表单输入', hint: '输入框、下拉选择、开关、滑杆、日期与标签页', icon: SlidersHorizontal },
@@ -548,6 +550,16 @@ export const DS_COMPONENTS: DsComponent[] = [
     source: 'src/components/ui/VirtualList.tsx',
     firstChoice: '默认',
   },
+  {
+    key: 'json-tree-view',
+    name: 'JsonTreeView',
+    group: 'data',
+    importPath: '@/components/ui  ·  JsonTreeView',
+    summary: '可折叠 JSON 树形视图：带层级引导线、语义类型配色、折叠计数胶囊、搜索高亮与节点悬停复制。',
+    variants: ['默认', '搜索高亮', '全局展开/折叠'],
+    source: 'src/components/ui/JsonTreeView.tsx',
+    firstChoice: '默认',
+  },
 
   /* ---------------- 质感控件：从代理页 / 工具页收编的公共件 ---------------- */
   {
@@ -919,6 +931,58 @@ export const DS_COMPONENTS: DsComponent[] = [
     variants: ['立体叠牌收起', '弹簧滚轮翻页', '行内清理槽位'],
     source: 'src/components/ui/StackedCardDeck.tsx',
     firstChoice: '立体叠牌',
+  },
+
+  /* ---------------- 云宫拓扑（Tiangong 五大原子组件） ---------------- */
+  {
+    key: 'tiangong-card',
+    name: 'TiangongCard',
+    group: 'tiangong',
+    importPath: '@/components/ui  ·  TiangongCard',
+    summary: '云宫玻璃卡片：严格引用 --tg-* 令牌，支持可选 10px L 形细金角饰、通灵翡翠发光描边与 shell/card/inner 三档同心圆角。',
+    variants: ['带细金角饰', '通灵态 linked', 'shell 24px', 'card 18px', 'inner 11px'],
+    source: 'src/components/ui/TiangongCard.tsx',
+    firstChoice: '带细金角饰',
+  },
+  {
+    key: 'jade-switch',
+    name: 'JadeSwitch',
+    group: 'tiangong',
+    importPath: '@/components/ui  ·  JadeSwitch',
+    summary: '云宫翡翠弹簧开关：激活态点亮翡翠灵光，滑块按 --tg-spring 弹簧曲线滑移，用于常驻服务条与云宫工作台开关。',
+    variants: ['sm 36x20', 'md 42x22', '禁用态'],
+    source: 'src/components/ui/JadeSwitch.tsx',
+    firstChoice: 'md 42x22',
+  },
+  {
+    key: 'celestial-pill',
+    name: 'CelestialPill',
+    group: 'tiangong',
+    importPath: '@/components/ui  ·  CelestialPill',
+    summary: '云宫双态胶囊标签：支持 jade / gold / neutral / danger 四档语义色、发光状态点与可交互双态切换。',
+    variants: ['jade 翡翠', 'gold 鎏金', 'neutral 幽墨', 'danger 珊瑚红', '双态切换'],
+    source: 'src/components/ui/CelestialPill.tsx',
+    firstChoice: 'jade 翡翠',
+  },
+  {
+    key: 'service-bar',
+    name: 'ServiceBar',
+    group: 'tiangong',
+    importPath: '@/components/ui  ·  ServiceBar',
+    summary: '底部薄荷翡翠常驻服务条：统一「薄荷翡翠半透明底 + 细翡翠描边 + CelestialPill + JadeSwitch」范式，支持右侧扩展操作。',
+    variants: ['托管运行中', '已暂停', '带操作按钮'],
+    source: 'src/components/ui/ServiceBar.tsx',
+    firstChoice: '托管运行中',
+  },
+  {
+    key: 'astrolabe-canvas',
+    name: 'AstrolabeCanvas',
+    group: 'tiangong',
+    importPath: '@/components/ui  ·  AstrolabeCanvas',
+    summary: 'L1 仪式页专用背景层：极淡径向灵光 + 双轨旋转浑天仪星环 + 慢漂祥云剪影；仅限概览、共享、代理状态与空状态页使用。',
+    variants: ['ceremonial 标准', 'subtle 收敛', '可开关星环/祥云'],
+    source: 'src/components/ui/AstrolabeCanvas.tsx',
+    firstChoice: 'ceremonial 标准',
   },
 ]
 

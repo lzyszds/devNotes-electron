@@ -150,7 +150,7 @@ export function DatePicker({ value, onChange, tone = "line", className, disabled
   const label = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
   const triggerCls =
     tone === "solid"
-      ? "rounded-full border border-line bg-white/70 hover:bg-white"
+      ? "rounded-full border border-line bg-sheet/80 hover:bg-sheet"
       : "rounded-[11px] border border-[rgba(17,21,28,0.1)] bg-white hover:border-[rgba(17,21,28,0.2)]";
 
   return (
@@ -186,7 +186,7 @@ export function TimePicker({ value, onChange, tone = "line", className, disabled
   const [open, setOpen] = useState(false);
   const triggerCls =
     tone === "solid"
-      ? "rounded-full border border-line bg-white/70 hover:bg-white"
+      ? "rounded-full border border-line bg-sheet/80 hover:bg-sheet"
       : "rounded-[11px] border border-[rgba(17,21,28,0.1)] bg-white hover:border-[rgba(17,21,28,0.2)]";
 
   return (

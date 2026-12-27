@@ -18,10 +18,11 @@ const TooltipContent = React.forwardRef<
   <TooltipPrimitive.Portal>
     <TooltipPrimitive.Content
       ref={ref}
+      data-slot="tooltip-content"
       sideOffset={sideOffset}
       className={cn(
-        /* 磨砂墨色胶囊气泡：高于吸顶栏与弹窗（z-[100]），入场带轻微缩放淡入 */
-        "z-[100] overflow-hidden rounded-[9px] border border-white/12 bg-ink/92 px-2.5 py-1.5 text-[11.5px] font-medium text-white shadow-lift backdrop-blur-md animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-1.5 data-[side=left]:slide-in-from-right-1.5 data-[side=right]:slide-in-from-left-1.5 data-[side=top]:slide-in-from-bottom-1.5 origin-[--radix-tooltip-content-transform-origin]",
+        /* 统一复用截图工具的极简胶囊提示样式：无边框纯深色圆胶囊 + 140ms 轻柔淡入位移 */
+        "z-[100] pointer-events-none overflow-hidden rounded-full bg-[rgba(20,21,24,0.9)] px-2 py-[3px] text-[11px] font-medium leading-normal text-white whitespace-nowrap animate-in fade-in-0 duration-150 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[side=bottom]:slide-in-from-top-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 data-[side=top]:slide-in-from-bottom-1",
         className
       )}
       {...props}

@@ -367,7 +367,7 @@ export default function MarketNewsPanel({ active }: { active: boolean }) {
 
   return (
     <div className="h-full min-h-0 flex flex-col gap-3">
-      <section className="shrink-0 rounded-2xl border border-line/80 bg-white p-4 shadow-xs space-y-3">
+      <section className="shrink-0 rounded-2xl border border-line/80 bg-sheet p-4 shadow-xs space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-ink flex items-center gap-1.5">
@@ -393,7 +393,7 @@ export default function MarketNewsPanel({ active }: { active: boolean }) {
                   onClick={() => setCategory(tab.key)}
                   className={`px-2.5 py-1 rounded-lg ${
                     category === tab.key
-                      ? "bg-white text-ink shadow-xs"
+                      ? "bg-sheet text-ink shadow-xs"
                       : "text-ink-muted hover:text-ink"
                   }`}
                 >
@@ -479,7 +479,7 @@ export default function MarketNewsPanel({ active }: { active: boolean }) {
 
       <div className="flex-1 min-h-0">
         {!filtered.length ? (
-          <div className="h-full min-h-[240px] rounded-2xl border border-dashed border-line bg-white flex flex-col items-center justify-center text-faint text-xs gap-2 px-4">
+          <div className="h-full min-h-[240px] rounded-2xl border border-dashed border-line bg-sheet flex flex-col items-center justify-center text-faint text-xs gap-2 px-4">
             {loading || loadingMore ? (
               <DevToolboxLoader
                 size={72}
@@ -494,7 +494,7 @@ export default function MarketNewsPanel({ active }: { active: boolean }) {
             )}
           </div>
         ) : (
-          <div className="h-full rounded-2xl border border-line/80 bg-white overflow-hidden shadow-xs flex flex-col">
+          <div className="h-full rounded-2xl border border-line/80 bg-sheet overflow-hidden shadow-xs flex flex-col">
             <VirtualList
               items={filtered}
               rowHeight={88}

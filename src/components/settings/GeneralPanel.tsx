@@ -52,8 +52,8 @@ const CODE_THEME_OPTIONS = (["light", "dark"] as const).flatMap((tone) =>
  */
 function themeChipClass(tone: "dark" | "light"): string {
   return tone === "dark"
-    ? "bg-ink text-white border-ink"
-    : "bg-white text-ink border-line";
+    ? "bg-[#161c2c] text-[#f1f5f9] border-line-strong"
+    : "bg-sheet text-ink border-line";
 }
 
 /*
@@ -65,7 +65,7 @@ const THEME_CARDS: Array<{
   name: string;
   desc: string;
   swatches: string[];
-  tactility: "glass" | "pocket";
+  tactility: "glass" | "pocket" | "tiangong-night" | "tiangong-jade";
 }> = [
   {
     id: "glass",
@@ -81,7 +81,28 @@ const THEME_CARDS: Array<{
     swatches: ["#F6F4EE", "#F3E5BC", "#D8E5F1", "#F2DCDF", "#1C1C1C"],
     tactility: "pocket",
   },
+  {
+    id: "tiangong-night",
+    name: "九霄玄墨",
+    desc: "玄墨星海、翡翠灵光与细金角饰",
+    swatches: ["#060913", "#162244", "#38F2B8", "#F3C969"],
+    tactility: "tiangong-night",
+  },
+  {
+    id: "tiangong-jade",
+    name: "玉宇云白",
+    desc: "薄荷玉白、翡翠灵光与暖金点缀",
+    swatches: ["#EEFAF5", "#E4ECFB", "#059669", "#C98A1C"],
+    tactility: "tiangong-jade",
+  },
 ];
+
+const THEME_LABELS: Record<AppThemeId, string> = {
+  glass: "毛玻璃",
+  macaron: "马卡龙",
+  "tiangong-night": "九霄玄墨",
+  "tiangong-jade": "玉宇云白",
+};
 
 function ThemeCard({
   card,
@@ -115,10 +136,20 @@ function ThemeCard({
                 background:
                   "radial-gradient(120px 80px at 10% 0%, rgba(243,229,188,.65), transparent 65%), radial-gradient(120px 80px at 95% 10%, rgba(216,229,241,.6), transparent 65%), #E9E5DB",
               }
-            : {
-                background:
-                  "radial-gradient(110px 80px at 12% 0%, rgba(99,132,255,.32), transparent 68%), radial-gradient(110px 80px at 90% 15%, rgba(120,224,205,.32), transparent 68%), linear-gradient(180deg, #F7F8FC 0%, #EFF2F9 100%)",
-              }
+            : card.tactility === "tiangong-night"
+              ? {
+                  background:
+                    "radial-gradient(120px 80px at 50% 15%, rgba(22,34,68,.95), rgba(6,9,19,1) 75%)",
+                }
+              : card.tactility === "tiangong-jade"
+                ? {
+                    background:
+                      "radial-gradient(120px 80px at 50% 10%, #ffffff 0%, #eefaf5 55%, #e4ecfb 100%)",
+                  }
+                : {
+                    background:
+                      "radial-gradient(110px 80px at 12% 0%, rgba(99,132,255,.32), transparent 68%), radial-gradient(110px 80px at 90% 15%, rgba(120,224,205,.32), transparent 68%), linear-gradient(180deg, #F7F8FC 0%, #EFF2F9 100%)",
+                  }
         }
       >
         {card.tactility === "pocket" ? (
@@ -134,6 +165,28 @@ function ThemeCard({
               }}
             />
           ))
+        ) : card.tactility === "tiangong-night" || card.tactility === "tiangong-jade" ? (
+          <span
+            className="absolute inset-x-2.5 bottom-2 top-2.5 rounded-lg flex items-center justify-center gap-1.5 px-2"
+            style={{
+              background:
+                card.tactility === "tiangong-night"
+                  ? "rgba(13,19,36,0.82)"
+                  : "rgba(255,255,255,0.86)",
+              border:
+                card.tactility === "tiangong-night"
+                  ? "1px solid rgba(243,201,105,0.34)"
+                  : "1px solid rgba(16,185,129,0.28)",
+            }}
+          >
+            {card.swatches.map((color, i) => (
+              <span
+                key={i}
+                className="w-3.5 h-3.5 rounded-full border border-black/[0.12] shrink-0"
+                style={{ background: color }}
+              />
+            ))}
+          </span>
         ) : (
           <span className="absolute inset-x-2.5 bottom-2 top-2.5 rounded-lg bg-[rgba(255,255,255,0.88)] border border-white/90 shadow-[0_6px_14px_-10px_rgba(23,31,53,.28)] flex items-center justify-center gap-1.5 px-2">
             {card.swatches.map((color, i) => (
@@ -154,7 +207,14 @@ function ThemeCard({
             active ? "opacity-100 border-ink" : "opacity-25 border-line-strong"
           }`}
           style={{
-            background: card.tactility === "pocket" ? "#FDE68A" : "#3B6CF5",
+            background:
+              card.tactility === "pocket"
+                ? "#FDE68A"
+                : card.tactility === "tiangong-night"
+                  ? "#38F2B8"
+                  : card.tactility === "tiangong-jade"
+                    ? "#059669"
+                    : "#3B6CF5",
           }}
         />
       </span>
@@ -396,10 +456,10 @@ export default function GeneralPanel({
   return (
     <>
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-      {/* ================= 1. 外观主题（5 列） ================= */}
+      {/* ================= 1. 外观主题（独占一整行，4 套主题横向排布） ================= */}
       <div
         data-setting-id="app-theme"
-        className="lg:col-span-5 p-4 rounded-2xl sb-well flex flex-col justify-between gap-3"
+        className="lg:col-span-12 p-4 rounded-2xl sb-well flex flex-col justify-between gap-3"
       >
         <div className="flex items-start justify-between gap-2">
           <div>
@@ -411,11 +471,11 @@ export default function GeneralPanel({
             </div>
           </div>
           <SettingPill tone="neutral">
-            {appTheme === "macaron" ? "马卡龙" : "毛玻璃"}
+            {THEME_LABELS[appTheme]}
           </SettingPill>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
           {THEME_CARDS.map((card) => (
             <ThemeCard
               key={card.id}
@@ -427,8 +487,8 @@ export default function GeneralPanel({
         </div>
       </div>
 
-      {/* ================= 2. 笔记保存 & 编辑器与排版（7 列） ================= */}
-      <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {/* ================= 2. 笔记保存 & 编辑器与排版（整行双列） ================= */}
+      <div className="lg:col-span-12 grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div
           data-setting-id="auto-save"
           className="p-4 rounded-2xl sb-well flex flex-col justify-between gap-3"

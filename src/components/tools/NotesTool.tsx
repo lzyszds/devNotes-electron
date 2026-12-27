@@ -541,7 +541,7 @@ export default function NotesTool() {
         style={{ "--editor-zoom": zoomValue } as CSSProperties}
       >
         {/* 内核 chunk 加载期间铺纯白，避免编辑器区域底色/边框闪一下 */}
-        <Suspense fallback={<div className="h-full w-full bg-white" />}>
+        <Suspense fallback={<div className="h-full w-full bg-sheet" />}>
         {mode === "cherry" ? (
           <CherryMarkdownEditor
             value={activeNote.content}
