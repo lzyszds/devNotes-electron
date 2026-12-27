@@ -43,6 +43,7 @@
   "dependencies": {
     "@arcships/light-ocr": "^0.5.9",
     "@xitanggg/node-insert-text": "^1.5.1",
+    "electron-capture-kit": "0.2.0",
     "ws": "8.22.0"
   },
   "devDependencies": {
@@ -156,6 +157,7 @@
       "node_modules/@xitanggg/node-insert-text/**/*",
       "node_modules/@xitanggg/node-insert-text-darwin-*/**/*",
       "node_modules/@xitanggg/node-insert-text-win32-*/**/*",
+      "node_modules/electron-capture-kit/**/*",
       "node_modules/@arcships/light-ocr/**/*",
       "node_modules/@arcships/light-ocr-runtime/**/*",
       "node_modules/@arcships/light-ocr-model-ppocrv6-small/**/*",
@@ -269,6 +271,7 @@
       }
     ],
     "asarUnpack": [
+      "node_modules/electron-capture-kit/**/*",
       "node_modules/@xitanggg/**/*.node",
       "node_modules/@arcships/light-ocr/**/*",
       "node_modules/@arcships/light-ocr-runtime/**/*",

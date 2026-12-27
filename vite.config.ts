@@ -13,7 +13,7 @@ const isCapacitorBuild = process.env.BUILD_TARGET === 'capacitor'
  * ws 也走 external：主进程的 Clash API 客户端要连 127.0.0.1 的 WebSocket，
  * 打包器把它内联会对 Node 的 net/tls 内建产生兼容噪音，交给 node_modules 直接 require 更稳。
  */
-const external = ['electron', 'ws', /^@xitanggg\//, /^@arcships\//]
+const external = ['electron', 'ws', 'electron-capture-kit', /^@xitanggg\//, /^@arcships\//]
 
 /*
  * 主进程 / preload 只在正式构建时压缩、关掉 sourcemap。

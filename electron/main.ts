@@ -144,23 +144,18 @@ import {
   type MarketQuote,
 } from './marketData'
 import { registerStockReportsIpc } from './stockReports'
-import { CaptureSessionController } from './capture/session'
-import { installCaptureProtocolHandler } from './capture/protocol'
-import { closeAllPinnedCaptureWindows, openPinnedCaptureWindow } from './capture/pin'
 import {
-  closeRecordingPreviewWindow,
-  commitRecordingPreviewMedia,
-  copyRecordingPreviewToClipboard,
-  isRecordingPreviewSender,
-  openRecordingPreviewGifJobWindow,
-  openRecordingPreviewWindow,
-  revealRecordingPreviewFile,
-  saveRecordingPreviewFile,
-  sendRecordingPreviewMeta,
-  takeRecordingPreviewGifJob,
-} from './capture/recordingPreview'
-import { getDesktopSourceIdForDisplay, grabScreenRect } from './capture/grab'
-import { markCaptureRendererLoading, markCaptureRendererReady } from './capture/destination'
+  createScreenCapture,
+  type CaptureThemeConfig,
+  type InlineTranslateTarget,
+  type ScreenCaptureKit,
+} from 'electron-capture-kit'
+import {
+  cancelCaptureDelivery,
+  deliverCapture,
+  markCaptureRendererLoading,
+  markCaptureRendererReady,
+} from './capture/destination'
 import { lightOcrRecognize, shutdownLightOcr } from './lightOcr'
 import { initDebugLog, mainLog, registerRendererLogIpc } from './debugLog'
 import {
@@ -229,31 +224,6 @@ function loadNativeMacWindowAddon(): NativeMacWindowAddon | null {
 
 function loadNonactivating(): ((handle: Buffer) => void) | null {
   const fn = loadNativeMacWindowAddon()?.makeNonActivating
-  return typeof fn === 'function' ? fn : null
-}
-
-function loadDisableWindowAnimation(): ((handle: Buffer) => void) | null {
-  const fn = loadNativeMacWindowAddon()?.disableWindowAnimation
-  return typeof fn === 'function' ? fn : null
-}
-
-function loadPrepareNonActivatingPanel(): ((handle: Buffer) => void) | null {
-  const fn = loadNativeMacWindowAddon()?.prepareNonActivatingPanel
-  return typeof fn === 'function' ? fn : null
-}
-
-function loadShowNonActivatingPanel(): ((handle: Buffer) => void) | null {
-  const fn = loadNativeMacWindowAddon()?.showNonActivatingPanel
-  return typeof fn === 'function' ? fn : null
-}
-
-function loadListVisibleWindows(): (() => Array<{ x: number; y: number; width: number; height: number; title: string }>) | null {
-  const fn = loadNativeMacWindowAddon()?.listVisibleWindows
-  return typeof fn === 'function' ? fn : null
-}
-
-function loadSendScrollWheel(): ((x: number, y: number, deltaY: number) => void) | null {
-  const fn = loadNativeMacWindowAddon()?.sendScrollWheel
   return typeof fn === 'function' ? fn : null
 }
 
@@ -372,30 +342,151 @@ initializeProxySystem()
 
 const store = new Store()
 
-const captureSession = new CaptureSessionController({
-  getMainWindow: () => mainWindow,
-  ensureMainWindow: () => {
-    if (!mainWindow || mainWindow.isDestroyed()) createMainWindow()
-    return mainWindow
-  },
-  applyNonActivating: (handle) => loadNonactivating()?.(handle),
-  disableWindowAnimation: (handle) => loadDisableWindowAnimation()?.(handle),
-  prepareNonActivatingPanel: (handle) => loadPrepareNonActivatingPanel()?.(handle),
-  showNonActivatingPanel: (handle) => loadShowNonActivatingPanel()?.(handle),
-  listVisibleWindows: () => loadListVisibleWindows()?.() ?? [],
-  getAppTheme: () => {
-    const prefs = store.get('ui-prefs-persist-v1') as { state?: { appTheme?: unknown } } | undefined
-    const raw = prefs?.state?.appTheme
-    if (raw === 'macaron' || raw === 'frosted-macaron') return 'macaron'
-    if (raw === 'tiangong-night' || raw === 'night') return 'tiangong-night'
-    if (raw === 'tiangong-jade' || raw === 'jade') return 'tiangong-jade'
-    return 'glass'
-  },
-  getHideMainWindow: () => Boolean(store.get('capture-hide-main-window', false)),
-  setHideMainWindow: (enabled: boolean) => {
-    store.set('capture-hide-main-window', Boolean(enabled))
-  },
-})
+let captureKit: ScreenCaptureKit | null = null
+
+function readCaptureAppTheme(): CaptureThemeConfig {
+  const prefs = store.get('ui-prefs-persist-v1') as { state?: { appTheme?: unknown } } | undefined
+  const raw = prefs?.state?.appTheme
+  if (raw === 'macaron' || raw === 'frosted-macaron') {
+    return {
+      mode: 'light',
+      accentColor: '#141518',
+      cssVars: {
+        '--cap-shell-bg': '#ffffff',
+        '--cap-sub-bg': '#f6f4ee',
+        '--cap-tag-bg': '#fde68a',
+        '--cap-tag-ink': '#141518',
+      },
+    }
+  }
+  if (raw === 'tiangong-night' || raw === 'night') {
+    return {
+      mode: 'dark',
+      accentColor: '#38f2b8',
+      cssVars: {
+        '--cap-shell-bg': 'rgba(12, 17, 32, 0.88)',
+        '--cap-cta-ink': '#04140e',
+      },
+    }
+  }
+  if (raw === 'tiangong-jade' || raw === 'jade') {
+    return {
+      mode: 'light',
+      accentColor: '#059669',
+      cssVars: {
+        '--cap-sub-bg': 'linear-gradient(90deg, rgba(242, 253, 248, 0.9) 0%, rgba(231, 250, 241, 0.88) 100%)',
+      },
+    }
+  }
+  return 'light'
+}
+
+/** 供截图原位翻译使用的免 Key 批量行翻译（走 Google Translate GTX 公开接口） */
+async function translateCaptureOcrLines(
+  lines: string[],
+  targetLang: InlineTranslateTarget,
+): Promise<{ ok: boolean; results: string[]; error?: string }> {
+  if (lines.length === 0) return { ok: true, results: [] }
+  const tl = targetLang === 'zh' ? 'zh-CN' : targetLang
+  const translateOne = async (text: string): Promise<string> => {
+    const trimmed = text.trim()
+    if (!trimmed) return text
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(trimmed)}`
+    const res = await fetch(url)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = (await res.json()) as unknown[]
+    const segments = Array.isArray(data[0]) ? data[0] : []
+    return segments
+      .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
+      .join('')
+      .trim() || text
+  }
+  try {
+    const results = await Promise.all(lines.map((line) => translateOne(line)))
+    return { ok: true, results }
+  } catch (error) {
+    return {
+      ok: false,
+      results: lines.slice(),
+      error: error instanceof Error ? error.message : '翻译请求失败',
+    }
+  }
+}
+
+function initCaptureKit(): ScreenCaptureKit {
+  if (captureKit) return captureKit
+  const destDeps = {
+    getMainWindow: () => mainWindow,
+    ensureMainWindow: () => {
+      if (!mainWindow || mainWindow.isDestroyed()) createMainWindow()
+      return mainWindow
+    },
+  }
+  captureKit = createScreenCapture({
+    protocolScheme: 'devnotes-capture',
+    appName: 'devNotes',
+    getMainWindow: () => mainWindow,
+    getTheme: readCaptureAppTheme,
+    getHideMainWindow: () => Boolean(store.get('capture-hide-main-window', false)),
+    setHideMainWindow: (enabled) => {
+      store.set('capture-hide-main-window', Boolean(enabled))
+    },
+    settingsStore: {
+      get: () => {
+        const cornerRadius = Number(store.get('screenshot-corner-radius', 0))
+        const shadow = Boolean(store.get('screenshot-shadow', false))
+        const shadowSize = Number(store.get('screenshot-shadow-size', shadow ? 28 : 0))
+        return {
+          cornerRadius: Number.isFinite(cornerRadius) ? Math.max(0, Math.min(32, Math.round(cornerRadius))) : 0,
+          shadow,
+          shadowSize: Number.isFinite(shadowSize) ? Math.max(0, Math.min(64, Math.round(shadowSize))) : 0,
+        }
+      },
+      set: (patch) => {
+        const currentRadius = Number(store.get('screenshot-corner-radius', 0)) || 0
+        const currentShadow = Boolean(store.get('screenshot-shadow', false))
+        const currentShadowSize = Number(store.get('screenshot-shadow-size', currentShadow ? 28 : 0)) || 0
+        const cornerRadius = typeof patch.cornerRadius === 'number'
+          ? Math.max(0, Math.min(32, Math.round(patch.cornerRadius)))
+          : currentRadius
+        const shadowSize = typeof patch.shadowSize === 'number'
+          ? Math.max(0, Math.min(64, Math.round(patch.shadowSize)))
+          : typeof patch.shadow === 'boolean'
+            ? (patch.shadow ? Math.max(16, currentShadowSize || 28) : 0)
+            : currentShadowSize
+        const shadow = shadowSize > 0
+        store.set('screenshot-corner-radius', cornerRadius)
+        store.set('screenshot-shadow', shadow)
+        store.set('screenshot-shadow-size', shadowSize)
+        return { cornerRadius, shadow, shadowSize }
+      },
+    },
+    onCapture: async ({ png, destination }) => {
+      const dest = destination === 'translate' ? 'translate' : 'screenshot'
+      await deliverCapture(png, dest, destDeps)
+      return true
+    },
+    onCancel: () => {
+      cancelCaptureDelivery(destDeps)
+    },
+    ocrProvider: async (dataUrl, { emitChunk }) => {
+      return lightOcrRecognize(dataUrl, {
+        provider: 'cpu',
+        stream: true,
+        onChunk: (chunk) => {
+          emitChunk({
+            imageWidth: chunk.imageWidth,
+            imageHeight: chunk.imageHeight,
+            lines: chunk.lines,
+          })
+        },
+      })
+    },
+    translateProvider: translateCaptureOcrLines,
+    logger: (...args) => mainLog(...args),
+  })
+  return captureKit
+}
 
 /*
  * 异常退出时把系统 DNS 还原回去。
@@ -590,7 +681,7 @@ function applyGlobalShortcuts(): { failed: string[] } {
 
 /** 快捷键与按钮共用入口；截图会话自身负责单例、权限、窗口和清理。 */
 function openCapture(destination: 'translate' | 'screenshot' = 'translate'): Promise<void> {
-  return captureSession.open(destination)
+  return initCaptureKit().open(destination)
 }
 
 /* ==================== 草稿纸：置顶小窗 ==================== */
@@ -2925,242 +3016,6 @@ function setupIpc() {
     markCaptureRendererReady(mainWindow)
   })
 
-  ipcMain.on('capture:session-request', (event) => {
-    captureSession.sendSession(event.sender)
-  })
-
-  ipcMain.on('capture:ready', (event, sessionId: string) => {
-    captureSession.markReady(event.sender, sessionId)
-  })
-
-  ipcMain.handle('capture:set-hide-main-window', (event, enabled: boolean) =>
-    captureSession.setHideMainWindow(event.sender, enabled),
-  )
-
-  ipcMain.handle('capture:commit', (event, payload: { sessionId: string; png: ArrayBuffer; destination?: 'translate' | 'screenshot' }) =>
-    captureSession.commit(event.sender, payload.sessionId, payload.png, payload.destination)
-  )
-
-  ipcMain.handle('capture:save-png', async (event, png: ArrayBuffer) => {
-    if (event.sender !== captureSession.getWindow()?.webContents) return null
-    const result = await dialog.showSaveDialog({
-      title: '保存截图',
-      defaultPath: '截图.png',
-      filters: [{ name: 'PNG 图片', extensions: ['png'] }],
-    })
-    if (result.canceled || !result.filePath) return null
-    await fs.promises.writeFile(result.filePath, Buffer.from(png))
-    return { path: result.filePath, name: path.basename(result.filePath) }
-  })
-
-  ipcMain.handle('capture:get-desktop-source', async (event, displayId: string) => {
-    const win = captureSession.getWindow()
-    if (!win || event.sender !== win.webContents) return null
-    return getDesktopSourceIdForDisplay(displayId)
-  })
-
-  ipcMain.handle(
-    'capture:save-recording',
-    async (
-      event,
-      payload: { data: ArrayBuffer; format: 'mp4' | 'webm' | 'gif'; defaultName?: string },
-    ) => {
-      const win = captureSession.getWindow()
-      if (!win || event.sender !== win.webContents) return null
-      const ext = payload.format
-      const filterMap: Record<'mp4' | 'webm' | 'gif', { name: string; extensions: string[] }> = {
-        mp4: { name: 'MP4 视频', extensions: ['mp4'] },
-        webm: { name: 'WebM 视频', extensions: ['webm'] },
-        gif: { name: 'GIF 动图', extensions: ['gif'] },
-      }
-      const now = new Date()
-      const pad = (n: number) => String(n).padStart(2, '0')
-      const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
-      const defaultPath = payload.defaultName || `录屏-${stamp}.${ext}`
-      const result = await dialog.showSaveDialog({
-        title: ext === 'gif' ? '保存 GIF 动图' : '保存录屏视频',
-        defaultPath,
-        filters: [filterMap[ext]],
-      })
-      if (result.canceled || !result.filePath) return null
-      await fs.promises.writeFile(result.filePath, Buffer.from(payload.data))
-      return { path: result.filePath, name: path.basename(result.filePath) }
-    },
-  )
-
-  ipcMain.handle('capture:reveal-file', async (event, filePath: string) => {
-    const win = captureSession.getWindow()
-    if (!win || event.sender !== win.webContents || !filePath) return
-    shell.showItemInFolder(filePath)
-  })
-
-  /*
-   * 录屏完成后立即关闭全屏高优先级录制遮罩窗，打开普通层级的独立预览与保存窗口，
-   * 避免系统保存文件夹对话框被 screen-saver 层级遮罩挡住。
-   */
-  ipcMain.handle(
-    'capture:open-recording-preview',
-    (
-      event,
-      payload: {
-        sessionId: string
-        data: ArrayBuffer
-        format: 'mp4' | 'webm' | 'gif'
-        width: number
-        height: number
-        durationMs: number
-        displayBounds?: { x: number; y: number; width: number; height: number }
-      },
-    ) => {
-      const win = captureSession.getWindow()
-      if (!win || event.sender !== win.webContents) return
-      captureSession.cancel('录制完成，打开预览保存窗口', payload.sessionId)
-      openRecordingPreviewWindow(payload, {
-        getAppTheme: () => {
-          const prefs = store.get('ui-prefs-persist-v1') as { state?: { appTheme?: string } } | undefined
-          const raw = prefs?.state?.appTheme
-          if (raw === 'macaron' || raw === 'frosted-macaron') return 'macaron'
-          if (raw === 'tiangong-night' || raw === 'night') return 'tiangong-night'
-          if (raw === 'tiangong-jade' || raw === 'jade') return 'tiangong-jade'
-          return 'glass'
-        },
-        onRequestRerecord: () => {
-          void captureSession.open('screenshot')
-        },
-      })
-    },
-  )
-
-  ipcMain.handle(
-    'capture:open-recording-preview-gif-job',
-    (
-      event,
-      payload: {
-        sessionId: string
-        width: number
-        height: number
-        durationMs: number
-        frames: Array<{ rgba: ArrayBuffer; delayMs: number }>
-        displayBounds?: { x: number; y: number; width: number; height: number }
-      },
-    ) => {
-      const win = captureSession.getWindow()
-      if (!win || event.sender !== win.webContents) return
-      // 立即释放全屏录制遮罩，把 GIF 编码放到独立预览小窗口里执行
-      captureSession.cancel('GIF 录制完成，打开预览窗口编码', payload.sessionId)
-      openRecordingPreviewGifJobWindow(payload, {
-        getAppTheme: () => {
-          const prefs = store.get('ui-prefs-persist-v1') as { state?: { appTheme?: string } } | undefined
-          const raw = prefs?.state?.appTheme
-          if (raw === 'macaron' || raw === 'frosted-macaron') return 'macaron'
-          if (raw === 'tiangong-night' || raw === 'night') return 'tiangong-night'
-          if (raw === 'tiangong-jade' || raw === 'jade') return 'tiangong-jade'
-          return 'glass'
-        },
-        onRequestRerecord: () => {
-          void captureSession.open('screenshot')
-        },
-      })
-    },
-  )
-
-  ipcMain.on('recording-preview:request', (event) => {
-    sendRecordingPreviewMeta(event.sender)
-  })
-
-  ipcMain.handle('recording-preview:take-gif-job', (event, id: string) =>
-    takeRecordingPreviewGifJob(event.sender, id),
-  )
-
-  ipcMain.handle(
-    'recording-preview:commit-media',
-    (event, payload: { id: string; data: ArrayBuffer; format: 'mp4' | 'webm' | 'gif' }) =>
-      commitRecordingPreviewMedia(event.sender, payload),
-  )
-
-  ipcMain.handle('recording-preview:save', (event) => saveRecordingPreviewFile(event.sender))
-
-  ipcMain.handle('recording-preview:copy', (event) => copyRecordingPreviewToClipboard(event.sender))
-
-  ipcMain.handle('recording-preview:reveal', (event, filePath: string) => {
-    revealRecordingPreviewFile(event.sender, filePath)
-  })
-
-  ipcMain.on('recording-preview:rerecord', (event) => {
-    if (!isRecordingPreviewSender(event.sender)) return
-    closeRecordingPreviewWindow()
-    void captureSession.open('screenshot')
-  })
-
-  ipcMain.on('recording-preview:close', (event) => {
-    if (!isRecordingPreviewSender(event.sender)) return
-    closeRecordingPreviewWindow()
-  })
-
-  ipcMain.handle('capture:pin', (event, payload: { sessionId: string; png: ArrayBuffer; x: number; y: number; width: number; height: number }) => {
-    if (event.sender !== captureSession.getWindow()?.webContents) return
-    captureSession.cancel('贴图置顶', payload.sessionId)
-    openPinnedCaptureWindow(payload)
-  })
-
-  ipcMain.on('capture:mouse-through', (event, enabled: boolean) => {
-    const win = captureSession.getWindow()
-    if (!win || event.sender !== win.webContents || win.isDestroyed()) return
-    win.setIgnoreMouseEvents(Boolean(enabled), { forward: true })
-  })
-
-  /*
-   * 长截图期间开启内容保护（macOS NSWindowSharingNone / Windows WDA_EXCLUDEFROMCAPTURE）：
-   * 覆盖层上的控制胶囊、选区边框和迷你预览对人眼完全可见，但对系统抓帧完全隐身，
-   * 即使全屏长截图把工具栏放在选区上方，也绝不会被录进长图。
-   */
-  ipcMain.on('capture:exclude-from-shot', (event, enabled: boolean) => {
-    const win = captureSession.getWindow()
-    if (!win || event.sender !== win.webContents || win.isDestroyed()) return
-    win.setContentProtection(Boolean(enabled))
-  })
-
-  ipcMain.handle('capture:grab-rect', async (event, rect: { x: number; y: number; width: number; height: number }) => {
-    const win = captureSession.getWindow()
-    if (!win || event.sender !== win.webContents) return null
-    const frame = await grabScreenRect(rect)
-    return {
-      width: frame.width,
-      height: frame.height,
-      dataUrl: `data:image/png;base64,${frame.png.toString('base64')}`,
-    }
-  })
-
-  ipcMain.handle('capture:scroll-wheel', (event, payload: { x: number; y: number; deltaY: number }) => {
-    const win = captureSession.getWindow()
-    if (!win || event.sender !== win.webContents) return false
-    const sendScroll = loadSendScrollWheel()
-    if (!sendScroll) return false
-    try {
-      sendScroll(payload.x, payload.y, payload.deltaY)
-      return true
-    } catch {
-      return false
-    }
-  })
-
-  ipcMain.on('capture:cancel', (event, sessionId: string) => {
-    if (event.sender === captureSession.getWindow()?.webContents) captureSession.cancel('用户取消', sessionId)
-  })
-
-  // 旧 IPC 保留一版兼容，调用方统一走会话控制器。
-  ipcMain.handle('request-capture-shot', () => ({ error: '截图底图已改由 capture:session 协议提供' }))
-  ipcMain.handle('finish-capture', (event, dataUrl: string) => {
-    if (event.sender !== captureSession.getWindow()?.webContents) return
-    const png = Buffer.from(dataUrl.split(',')[1] ?? '', 'base64')
-    const sessionId = captureSession.getSessionId()
-    if (!sessionId) return
-    return captureSession.commit(event.sender, sessionId, png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength))
-  })
-  ipcMain.handle('cancel-capture', (event) => {
-    if (event.sender === captureSession.getWindow()?.webContents) captureSession.cancel('旧 IPC 取消')
-  })
-
   /**
    * light-ocr（PP-OCRv6 子进程）识别一张图。
    * unsupported = 依赖没装/包不完整；failed = 跑起来但出错。
@@ -4070,7 +3925,7 @@ app.whenReady().then(async () => {
 
   // dnclip:// 图片协议：面板缩略图 <img> 直接走它，不经过 IPC/JSON 搬运
   installClipProtocolHandler()
-  installCaptureProtocolHandler()
+  const kit = initCaptureKit()
 
   await applyProxyConfig(store)
   loadGateCredentials()
@@ -4085,7 +3940,7 @@ app.whenReady().then(async () => {
   }
   createMainWindow()
   // 主窗就绪后延迟预热截图常驻窗，不抢占冷启动资源，同时保证首次截图秒开
-  setTimeout(() => captureSession.warmUp(), 1200)
+  setTimeout(() => kit.warmUp(), 1200)
   // 登录时自动开启代理（有开关才拉起）：放在窗口/托盘建好之后，状态变化才能推到界面与托盘
   autoStartProxyIfEnabled(store)
   // 键鼠共享同样按持久化开关在登录后自动拉起，失败只记日志不阻塞启动
@@ -4179,9 +4034,7 @@ function armQuitWatchdog() {
 app.on('before-quit', (event) => {
   // 截图会话可能正开着全屏框选层：先统一 teardown，再处理窗口
   quitting = true
-  captureSession.setQuitting(true)
-  closeAllPinnedCaptureWindows()
-  closeRecordingPreviewWindow()
+  captureKit?.dispose()
   armQuitWatchdog()
   if (notesFlushPending && proxyShutdownPending) return
   if (!proxyShutdownPending) {

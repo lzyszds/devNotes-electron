@@ -48,11 +48,6 @@ if (document.documentElement.dataset.noSplash === '1') {
   document.getElementById('app-splash')?.remove()
 }
 const isClipboardMode = params.has('clipboard')
-const isCaptureMode = params.has('capture')
-const isRecordingPreviewMode = params.has('recordingPreview')
-if (isCaptureMode) {
-  document.documentElement.dataset.captureMode = '1'
-}
 
 /*
  * 主题必须在任何组件渲染前挂到 <html> 上：React 挂载那一帧就按 data-app-theme
@@ -62,7 +57,7 @@ if (isCaptureMode) {
 applyAppTheme(peekStoredAppTheme() ?? DEFAULT_APP_THEME)
 
 /*
- * 三种窗口各自按需加载自己的入口。
+ * 三种窗口各自按需加载自己的入口（截图与录屏预览窗已由 electron-capture-kit 独立承载）。
  *
  * 原先三个入口静态 import 在一起，于是剪贴板面板、草稿纸这两个
  * 只有几十行界面的小窗，每开一个都要把整个主界面（所有工具的共享依赖）
@@ -72,12 +67,10 @@ applyAppTheme(peekStoredAppTheme() ?? DEFAULT_APP_THEME)
 const App = lazy(() => import('./App'))
 const ScratchpadApp = lazy(() => import('./components/scratch/ScratchpadApp'))
 const ClipboardPanel = lazy(() => import('./components/clipboard/ClipboardPanel'))
-const CaptureOverlay = lazy(() => import('./components/capture/CaptureOverlay'))
-const RecordingPreviewWindow = lazy(() => import('./components/capture/RecordingPreviewWindow'))
 
 // AI 渠道与翻译配置启动时即预加载进内存，打开设置弹窗时可 0ms 秒开渲染。
 // 只有主界面用得到，小窗不必为它们各读一遍存储
-if (!isScratchMode && !isClipboardMode && !isCaptureMode && !isRecordingPreviewMode) {
+if (!isScratchMode && !isClipboardMode) {
   void loadAiChannel()
   void loadTranslateConfig()
 }
@@ -85,18 +78,14 @@ if (!isScratchMode && !isClipboardMode && !isCaptureMode && !isRecordingPreviewM
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <Suspense fallback={null}>
-    {isCaptureMode ? (
-      <CaptureOverlay />
-    ) : isRecordingPreviewMode ? (
-      <RecordingPreviewWindow />
-    ) : isScratchMode ? (
+    {isScratchMode ? (
       <ScratchpadApp />
     ) : isClipboardMode ? (
       <ClipboardPanel />
     ) : (
       <App />
     )}
-    {!isCaptureMode && !isRecordingPreviewMode && <ConfirmDialogHost />}
+    <ConfirmDialogHost />
     </Suspense>
   </React.StrictMode>,
 )
