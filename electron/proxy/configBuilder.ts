@@ -701,16 +701,39 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
 
   /* --- 路由 --- */
   /*
+   * 规则目标容错映射：历史配置或一键加规则可能写入去掉 emoji 前缀的组名（如「节点选择」），
+   * 而真实出站 tag 带前缀（如「🚀 节点选择」），或指向已被删除的策略组。
+   * 优先精确命中 → 其次按去掉前导符号/emoji 后的纯名称匹配 → 最后回退到主组/直连，
+   * 避免单个脏规则导致 sing-box 启动/重载整份配置 FATAL「outbound not found」。
+   */
+  const stripLeadingDecor = (text: string) =>
+    text.replace(/^[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D\s]+/u, '').trim()
+  const fallbackOutbound = seenTags.has(mainGroupTag) ? mainGroupTag : SB_DIRECT
+  const groupTagByPlain = new Map<string, string>()
+  for (const group of profile.policyGroups) {
+    if (!group.tag || !seenTags.has(group.tag)) continue
+    const plain = stripLeadingDecor(group.tag)
+    if (plain && !groupTagByPlain.has(plain)) groupTagByPlain.set(plain, group.tag)
+  }
+  const normalizeRuleTarget = (rawTarget: string): string => {
+    const resolved = resolveOutboundTag(rawTarget)
+    if (resolved === SB_DIRECT || resolved === SB_REJECT || seenTags.has(resolved)) return resolved
+    const matched = groupTagByPlain.get(stripLeadingDecor(resolved))
+    if (matched) return matched
+    return fallbackOutbound
+  }
+
+  /*
    * 分流模式不再参与编译：global / direct 由下面 route.rules 里的 clash_mode 规则表达，
    * 内核运行时的模式决定这两条规则命不命中。好处是切模式永远走 Clash API 热切，
    * 不用重载、不断流；也顺带修掉了「配置按 direct 编译之后热切回 rule 却没有规则」的坑。
    */
   const finalTarget = (() => {
     const finalRule = customFinal(profile.customRules)
-    if (finalRule) return resolveOutboundTag(finalRule.target)
+    if (finalRule) return normalizeRuleTarget(finalRule.target)
     // 默认兜底走「漏网之鱼」组，没有就主组
     if (seenTags.has(GROUP.final)) return GROUP.final
-    return seenTags.has(mainGroupTag) ? mainGroupTag : SB_DIRECT
+    return fallbackOutbound
   })()
 
   const proxyDetour = seenTags.has(GROUP.main) ? GROUP.main : SB_DIRECT
@@ -748,7 +771,8 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
 
   for (const rule of effectiveCustomRules(profile.customRules)) {
     if (rule.type === 'FINAL') continue
-    const compiled = compileRule(rule, ruleSetTags, rejectGroups)
+    const normalizedRule = rule.target ? { ...rule, target: normalizeRuleTarget(rule.target) } : rule
+    const compiled = compileRule(normalizedRule, ruleSetTags, rejectGroups)
     if (compiled && !('final' in compiled)) routeRules.push(compiled)
   }
   // 国内直连（对齐 Surge/Clash 的 no-resolve 最佳实践）：

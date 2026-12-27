@@ -27,13 +27,6 @@ import type { ProxyConnection, ProxyRule, RuleType } from '../proxyTypes'
 
 const ROW_HEIGHT = 40
 
-/** target 是要写进规则的出站 tag，必须与配置里的字符串一字不差；label 只是给人看的 */
-const QUICK_TARGETS: Array<{ label: string; target: string }> = [
-  { label: '直连', target: 'DIRECT' },
-  { label: '代理', target: '节点选择' },
-  { label: '拒绝', target: 'REJECT' },
-]
-
 const COLUMNS = 'grid-cols-[72px_60px_116px_minmax(0,1.2fr)_50px_minmax(0,1.15fr)_minmax(0,1.55fr)_76px_76px]'
 
 function newRuleId(): string {
@@ -50,14 +43,27 @@ export default function ActivityView() {
   const [pendingId, setPendingId] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
+  const activeProfile = activeProfileOf(config)
   /*
    * 链路里的每一跳可能是策略组、内置出站或具体节点。只有前两者才配图标 ——
    * 给节点名也套一个「节点选择」的图标会误导人以为那是个组。
    */
   const groupTags = useMemo(
-    () => new Set((activeProfileOf(config)?.policyGroups ?? []).map((group) => group.tag)),
-    [config],
+    () => new Set((activeProfile?.policyGroups ?? []).map((group) => group.tag)),
+    [activeProfile],
   )
+  /** target 必须取当前配置里真实的策略组 tag（带 emoji 前缀），否则内核会报 outbound not found */
+  const quickTargets = useMemo(() => {
+    const mainGroupTag =
+      activeProfile?.policyGroups.find((g) => g.id === 'grp-main' || stripEmoji(g.tag) === '节点选择')?.tag ??
+      activeProfile?.policyGroups[0]?.tag ??
+      '🚀 节点选择'
+    return [
+      { label: '直连', target: 'DIRECT' },
+      { label: '代理', target: mainGroupTag },
+      { label: '拒绝', target: 'REJECT' },
+    ]
+  }, [activeProfile])
 
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase()
@@ -209,7 +215,7 @@ export default function ActivityView() {
                   </PopoverTrigger>
                   <PopoverContent align="start" className="w-64 p-1.5">
                     <p className="px-2 py-1.5 text-[12px] font-medium text-ink-muted">一键加规则 · {item.host}</p>
-                    {QUICK_TARGETS.map((option) => (
+                    {quickTargets.map((option) => (
                       <button
                         key={option.target}
                         type="button"
