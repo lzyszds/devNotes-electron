@@ -7,6 +7,25 @@ import type { ComponentType, ReactNode, Ref } from "react";
  * 收进共用的 40px 顶栏，避免再单独占一行把全局布局顶松。
  */
 const ToolShellHeaderSlotContext = createContext<ReactNode>(null);
+const ToolShellTransparentContext = createContext<boolean>(false);
+
+/**
+ * 供外层套件容器（如 ShareSuite）声明自身已铺好 bg-sheet/85 底色，
+ * 内部 ToolShell 不再重复叠一层半透明底色，既消除顶栏色差也避免切页渐显时底色闪透。
+ */
+export function ToolShellSurfaceProvider({
+  transparent,
+  children,
+}: {
+  transparent: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <ToolShellTransparentContext.Provider value={transparent}>
+      {children}
+    </ToolShellTransparentContext.Provider>
+  );
+}
 
 export function ToolShellHeaderSlot({
   content,
@@ -179,6 +198,7 @@ export default function ToolShell({
   children,
 }: ToolShellProps) {
   const headerSlot = useContext(ToolShellHeaderSlotContext);
+  const transparentSurface = useContext(ToolShellTransparentContext);
 
   return (
     /*
@@ -186,7 +206,7 @@ export default function ToolShell({
      * 自己再铺一层白底会把背后的光斑整块盖掉。文字色统一取 --cf-ink。
      */
     <div className="relative flex h-full min-h-0 overflow-hidden text-ink">
-      <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-sheet/85">
+      <div className={`flex-1 flex flex-col min-w-0 min-h-0 ${transparentSurface ? "" : "bg-sheet/85"}`}>
         {/*
          * 顶部紧凑标题栏（h-11）：状态点 + 小图标块 + 标题 + 外层插槽 + 徽章，右侧是 actions。
          * 窄屏时标题截断、操作区横向滚动。

@@ -355,9 +355,9 @@ export const DS_COMPONENTS: DsComponent[] = [
   },
   {
     key: 'tool-shell',
-    name: 'ToolShell / ToolBadge / ToolShellHeaderSlot',
+    name: 'ToolShell / ToolBadge / ToolShellHeaderSlot / ToolShellSurfaceProvider',
     group: 'layout',
-    importPath: '@/components/ui  ·  ToolShell / ToolBadge / ToolShellHeaderSlot',
+    importPath: '@/components/ui  ·  ToolShell / ToolBadge / ToolShellHeaderSlot / ToolShellSurfaceProvider',
     summary: '工具页外壳：40px 紧凑顶栏（状态点 + 图标 + 标题 + 徽章 + actions）加内容区。',
     variants: ['iconTone: brand', 'iconTone: muted', 'ToolBadge brand', 'ToolBadge emerald', 'ToolBadge amber', 'ToolBadge rose'],
     source: 'src/components/ui/ToolShell.tsx',

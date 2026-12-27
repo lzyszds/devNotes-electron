@@ -275,30 +275,31 @@ interface Window {
     trafficStats?: {
       get: (range: import('./types').TrafficRange) => Promise<import('./types').TrafficStatsSnapshot>
     }
-    /** 局域网键鼠与剪贴板共享（Deskflow Core Sidecar） */
+    /** 局域网键鼠与剪贴板共享（对等模型 + Deskflow 传输层） */
     deskflow?: {
       getConfig: () => Promise<DeskflowConfig>
       saveConfig: (patch: Partial<DeskflowConfig>) => Promise<DeskflowConfig>
       getState: () => Promise<DeskflowRuntimeState>
       installCore: (force?: boolean) => Promise<{ ok: boolean; error?: string }>
       selectCoreBinary: () => Promise<{ canceled: true } | { canceled: false; path: string }>
-      start: () => Promise<{ ok: boolean; error?: string }>
-      stop: () => Promise<{ ok: boolean }>
-      restart: () => Promise<{ ok: boolean; error?: string }>
+      claimHost: () => Promise<{ ok: boolean; error?: string }>
+      releaseHost: () => Promise<{ ok: boolean }>
+      toggleHost: () => Promise<{ ok: boolean; mode: DeskflowSessionMode; error?: string }>
+      pairPeer: (peerId: string) => Promise<{ ok: boolean; error?: string }>
+      respondPair: (requestId: string, accept: boolean) => Promise<{ ok: boolean; error?: string }>
+      updatePairedDevice: (
+        deviceId: string,
+        patch: Partial<Pick<DeskflowPairedDevice, 'direction' | 'modifierPreset' | 'modifierMap'>>,
+      ) => Promise<DeskflowConfig>
+      unpairDevice: (deviceId: string) => Promise<DeskflowConfig>
+      dismissLegacyPending: (name: string) => Promise<DeskflowConfig>
+      scanPeers: () => Promise<DeskflowRuntimeState>
+      setupFirewall: () => Promise<{ ok: boolean; error?: string }>
+      uninstallLegacyService: () => Promise<{ ok: boolean; error?: string }>
       getLogs: () => Promise<DeskflowLogEntry[]>
       clearLogs: () => Promise<{ ok: boolean }>
       previewConf: () => Promise<string>
       openPermission: (kind: 'accessibility' | 'input-monitoring') => Promise<{ ok: boolean }>
-      scanPeers: () => Promise<DeskflowRuntimeState>
-      stopDiscovery: () => Promise<{ ok: boolean }>
-      dismissPendingClient: (name: string) => Promise<{ ok: boolean }>
-      deployGetState: () => Promise<DeskflowDeployState>
-      deployCachePackage: (target: DeskflowDeployTarget, force?: boolean) => Promise<{ ok: boolean; error?: string }>
-      deployStartServer: () => Promise<{ ok: boolean; port: number; error?: string }>
-      deployStopServer: () => Promise<{ ok: boolean }>
-      serviceInstall: () => Promise<{ ok: boolean; error?: string }>
-      serviceUninstall: () => Promise<{ ok: boolean; error?: string }>
-      serviceRefresh: () => Promise<DeskflowRuntimeState>
       onEvent: (callback: (event: DeskflowPushEvent) => void) => () => void
     }
     getSystemProxy?: () => Promise<{
@@ -1109,6 +1110,7 @@ interface ClipboardEntry {
 }
 
 type DeskflowRole = 'server' | 'client'
+type DeskflowSessionMode = 'idle' | 'hosting' | 'controlled'
 type DeskflowDirection = 'left' | 'right' | 'up' | 'down'
 type DeskflowModifierTarget = 'ctrl' | 'super' | 'alt' | 'meta' | 'shift' | 'none'
 interface DeskflowModifierMap {
@@ -1119,24 +1121,36 @@ interface DeskflowModifierMap {
 type DeskflowModifierPreset = 'default' | 'mac-to-win' | 'win-to-mac' | 'custom'
 type DeskflowCoreSource = 'custom' | 'cached' | 'system' | 'missing'
 
-interface DeskflowPeerSlot {
-  direction: DeskflowDirection
+interface DeskflowPairedDevice {
+  id: string
   name: string
-  aliases?: string[]
+  screenName: string
+  platform: string
+  direction: DeskflowDirection
+  modifierPreset: DeskflowModifierPreset
+  modifierMap?: DeskflowModifierMap
+  fingerprint: string
+  lastIp: string
+  ctrlPort: number
+  dataPort: number
+  pairedAt: number
+  lastSeen: number
+}
+
+interface DeskflowLegacyPendingDevice {
+  name: string
+  direction: DeskflowDirection
   modifierPreset: DeskflowModifierPreset
   modifierMap?: DeskflowModifierMap
 }
 
 interface DeskflowConfig {
-  role: DeskflowRole
+  deviceId: string
   computerName: string
-  port: number
-  bindInterface: string
-  remoteHost: string
-  peers: DeskflowPeerSlot[]
+  pairedDevices: DeskflowPairedDevice[]
+  legacyPendingDevices: DeskflowLegacyPendingDevice[]
   enableClipboard: boolean
   clipboardSizeKb: number
-  tlsEnabled: boolean
   preventSleep: boolean
   relativeMouseMoves: boolean
   enableSwitchDelay: boolean
@@ -1144,39 +1158,83 @@ interface DeskflowConfig {
   invertYScroll: boolean
   invertXScroll: boolean
   languageSync: boolean
-  customBinaryPath: string
   autoStartOnBoot: boolean
+  toggleHostShortcut: string
+  customBinaryPath: string
 }
 
 interface DeskflowDiscoveredPeer {
   id: string
   name: string
+  screenName: string
+  ips: string[]
   ip: string
-  port: number
-  role: DeskflowRole
+  ctrlPort: number
+  dataPort: number
   platform: string
+  source: 'udp' | 'mdns' | 'both'
   lastSeen: number
 }
 
-interface DeskflowPendingClient {
+interface DeskflowPeerLiveStatus {
+  id: string
+  online: boolean
+  ip: string
+  mode: DeskflowSessionMode
+  lastHeartbeatAt: number | null
+  dataConnected: boolean
+}
+
+interface DeskflowIncomingPairRequest {
+  requestId: string
+  fromId: string
+  fromName: string
+  fromScreenName: string
+  fromIp: string
+  platform: string
+  fingerprint: string
+  receivedAt: number
+}
+
+interface DeskflowOutgoingPairState {
+  targetId: string
+  targetName: string
+  fingerprint: string
+  startedAt: number
+}
+
+interface DeskflowNetInterfaceInfo {
   name: string
-  firstSeen: number
-  lastSeen: number
-  count: number
+  address: string
+  netmask: string
+  broadcast: string
+  isVirtual: boolean
 }
 
-interface DeskflowServiceState {
-  supported: boolean
+interface DeskflowDiagnostics {
+  localIps: string[]
+  interfaces: DeskflowNetInterfaceInfo[]
+  udpBound: boolean
+  mdnsBound: boolean
+  ctrlPortListening: boolean
+  ctrlPort: number
+  dataPort: number
+  firewallStatus: 'ok' | 'missing' | 'unknown' | 'not-applicable'
+  firewallMessage: string
+  lastPacketReceivedAt: number | null
+  lastPacketFrom: string
+}
+
+interface DeskflowLegacyServiceInfo {
   installed: boolean
   running: boolean
-  remoteHost: string
-  computerName: string
-  port: number
   busy: boolean
   error: string
 }
 
 interface DeskflowRuntimeState {
+  deviceId: string
+  screenName: string
   coreInstalled: boolean
   coreSource: DeskflowCoreSource
   coreVersion: string
@@ -1184,21 +1242,23 @@ interface DeskflowRuntimeState {
   downloading: boolean
   downloadPct: number
   downloadStage: string
-  running: boolean
-  managedByService: boolean
-  role: DeskflowRole | null
+  mode: DeskflowSessionMode
+  switching: boolean
+  activeHostId: string | null
+  activeHostName: string
+  coreRunning: boolean
   pid: number | null
   startedAt: number | null
-  connectedPeers: string[]
   activeScreen: string
   lastError: string
-  localIps: string[]
   platform: string
   accessibilityTrusted: boolean
-  tlsFingerprint: string
   discoveredPeers: DeskflowDiscoveredPeer[]
-  pendingClients: DeskflowPendingClient[]
-  service: DeskflowServiceState
+  peerStatuses: Record<string, DeskflowPeerLiveStatus>
+  incomingPairRequests: DeskflowIncomingPairRequest[]
+  outgoingPair: DeskflowOutgoingPairState | null
+  diagnostics: DeskflowDiagnostics
+  legacyService: DeskflowLegacyServiceInfo
 }
 
 interface DeskflowLogEntry {
@@ -1208,29 +1268,7 @@ interface DeskflowLogEntry {
   text: string
 }
 
-type DeskflowDeployTarget = 'win-x64' | 'win-arm64' | 'macos-arm64' | 'macos-x86_64'
-
-interface DeskflowDeployTargetInfo {
-  id: DeskflowDeployTarget
-  label: string
-  os: 'windows' | 'macos'
-  asset: string
-  cached: boolean
-  sizeBytes: number
-}
-
-interface DeskflowDeployState {
-  serverRunning: boolean
-  port: number
-  localIps: string[]
-  downloadingTarget: DeskflowDeployTarget | null
-  downloadPct: number
-  downloadStage: string
-  lastError: string
-  targets: DeskflowDeployTargetInfo[]
-}
-
 type DeskflowPushEvent =
   | { type: 'state'; state: DeskflowRuntimeState }
   | { type: 'log'; entry: DeskflowLogEntry }
-  | { type: 'deploy'; deploy: DeskflowDeployState }
+  | { type: 'notice'; level: 'info' | 'warn' | 'error'; message: string }

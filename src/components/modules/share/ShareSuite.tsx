@@ -3,6 +3,7 @@ import { shareApps, type ShareAppId } from '../../../types'
 import DevToolboxLoader from '../../ui/DevToolboxLoader'
 import ToolIcon from '../../ui/ToolIcon'
 import SpringSegmented from '../../ui/SpringSegmented'
+import { ToolShellSurfaceProvider } from '../../ui/ToolShell'
 import { createEagerLazy, type EagerLazyComponent } from '../../../utils/eagerLazy'
 import { playRouteReveal } from '../../../utils/focusPull'
 
@@ -108,10 +109,12 @@ export default function ShareSuite({ subApp, onSelect, isActive = true }: ShareS
     [onSelect],
   )
 
-  // 内容主画布同上（见 ToolPage）：去掉整屏毛玻璃，用实底暖白，省 GPU 离屏纹理
+  // 外层统一铺一层 bg-sheet/85，并通过 ToolShellSurfaceProvider 让内部子应用的 ToolShell
+  // 不再叠第二层底色：这样顶栏与内容区完全同色，且切换子应用做 opacity 渐显时底色不会闪透。
   return (
-    <div className="h-full w-full bg-sheet/85 flex flex-col overflow-hidden relative">
-      <div className="shrink-0 flex h-11.5 items-center justify-center px-3">
+    <ToolShellSurfaceProvider transparent>
+      <div className="h-full w-full bg-sheet/85 rounded-tl-[20px] flex flex-col overflow-hidden relative">
+        <div className="shrink-0 flex h-11.5 items-center justify-center px-3">
         <nav
           aria-label="共享子应用切换"
           className="rounded-full border border-glass-line bg-glass-strong/85 p-1 shadow-float backdrop-blur-xl backdrop-saturate-150"
@@ -145,7 +148,8 @@ export default function ShareSuite({ subApp, onSelect, isActive = true }: ShareS
             </div>
           )
         })}
+        </div>
       </div>
-    </div>
+    </ToolShellSurfaceProvider>
   )
 }

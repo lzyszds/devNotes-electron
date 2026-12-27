@@ -1,0 +1,278 @@
+/*
+ * 键鼠共享 · 云宫拓扑（Tiangong Celestial Topology）视觉层。
+ *
+ * 视觉语言源自 devnotes (7).html，全部色彩从 --cf-* 全局令牌派生，
+ * 浅色主题呈「玉宇云白」质感，深色主题自动呈「九霄玄墨」质感；
+ * 外层舞台带 border-top-left-radius: 20px 圆角，所有动画仅作用于 transform / opacity / stroke-dashoffset。
+ */
+
+.df-celestial-stage {
+  position: relative;
+  border-top-left-radius: 20px;
+  --df-gold: var(--cf-ochre);
+  --df-gold-soft: color-mix(in srgb, var(--cf-ochre) 14%, transparent);
+  --df-jade-soft: color-mix(in srgb, var(--cf-jade) 15%, transparent);
+  --df-astro-1: color-mix(in srgb, var(--cf-ochre) 22%, transparent);
+  --df-astro-2: color-mix(in srgb, var(--cf-jade) 20%, transparent);
+  --df-cloud-fill: color-mix(in srgb, var(--cf-sheet) 76%, transparent);
+  --df-cloud-stroke: color-mix(in srgb, var(--cf-jade) 22%, transparent);
+  background-image:
+    radial-gradient(ellipse at 50% 24%, color-mix(in srgb, var(--cf-jade) 10%, transparent) 0%, transparent 56%),
+    radial-gradient(ellipse at 50% 62%, color-mix(in srgb, var(--cf-ochre) 8%, transparent) 0%, transparent 62%),
+    linear-gradient(color-mix(in srgb, var(--cf-jade) 5.5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--cf-jade) 5.5%, transparent) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px;
+  background-position: center, center, center, center;
+}
+
+.df-celestial-stage[data-mode='hosting'] {
+  background-image:
+    radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--cf-jade) 15%, transparent) 0%, transparent 58%),
+    radial-gradient(ellipse at 50% 62%, color-mix(in srgb, var(--cf-ochre) 11%, transparent) 0%, transparent 64%),
+    linear-gradient(color-mix(in srgb, var(--cf-jade) 6%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--cf-jade) 6%, transparent) 1px, transparent 1px);
+}
+
+.df-celestial-serif {
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', Georgia, serif;
+}
+
+/* 浑天仪双星环旋转 */
+@keyframes df-orbit-cw {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes df-orbit-ccw {
+  from {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+}
+
+.df-ring-cw {
+  animation: df-orbit-cw 68s linear infinite;
+}
+
+.df-ring-ccw {
+  animation: df-orbit-ccw 46s linear infinite;
+}
+
+/* 祥云慢漂 */
+@keyframes df-drift-left {
+  0%,
+  100% {
+    transform: translateX(0px) translateY(0px);
+  }
+  50% {
+    transform: translateX(-24px) translateY(-5px);
+  }
+}
+
+@keyframes df-drift-right {
+  0%,
+  100% {
+    transform: translateX(0px) translateY(0px);
+  }
+  50% {
+    transform: translateX(24px) translateY(5px);
+  }
+}
+
+.df-cloud-a {
+  animation: df-drift-left 18s ease-in-out infinite;
+}
+
+.df-cloud-b {
+  animation: df-drift-right 22s ease-in-out infinite;
+}
+
+/* 金翠双轨灵脉光缆 */
+@keyframes df-spirit-flow {
+  to {
+    stroke-dashoffset: -48;
+  }
+}
+
+.df-cable-jade {
+  stroke-dasharray: 8 16;
+  animation: df-spirit-flow 0.9s linear infinite;
+}
+
+.df-cable-gold {
+  stroke-dasharray: 3 21;
+  animation: df-spirit-flow 1.35s linear infinite;
+}
+
+/* 云宫节点卡片与新中式四角金线角饰 */
+.df-tiangong-node {
+  position: relative;
+  background: color-mix(in srgb, var(--cf-sheet) 86%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cf-ochre) 26%, var(--cf-line));
+  box-shadow: var(--cf-shadow-float);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  transition:
+    transform 300ms var(--spring),
+    border-color 280ms var(--cf-ease),
+    box-shadow 280ms var(--cf-ease);
+}
+
+.df-tiangong-node:hover {
+  transform: translateY(-2px);
+}
+
+.df-tiangong-node[data-linked='true'] {
+  border-color: color-mix(in srgb, var(--cf-jade) 66%, transparent);
+  box-shadow:
+    0 0 34px -10px color-mix(in srgb, var(--cf-jade) 34%, transparent),
+    var(--cf-shadow-float);
+}
+
+.df-tiangong-node[data-role='controlled'] {
+  border-color: color-mix(in srgb, var(--cf-accent) 62%, transparent);
+  box-shadow:
+    0 0 32px -10px color-mix(in srgb, var(--cf-accent) 32%, transparent),
+    var(--cf-shadow-float);
+}
+
+.df-tiangong-node[data-nearby='true'] {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--cf-ochre) 52%, transparent);
+}
+
+/* 内嵌同心细金框：与卡片外边留 6px 呼吸间距，替代贴边粗角饰 */
+.df-inner-frame {
+  position: absolute;
+  inset: 6px;
+  border-radius: inherit;
+  border: 1px solid color-mix(in srgb, var(--cf-ochre) 18%, transparent);
+  pointer-events: none;
+}
+
+.df-tiangong-node[data-linked='true'] .df-inner-frame {
+  border-color: color-mix(in srgb, var(--cf-jade) 24%, transparent);
+}
+
+/* 接管 / 扫描时的金环冲击波 */
+@keyframes df-celestial-pulse {
+  0% {
+    transform: translate(-50%, -50%) scale(0.35);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.65);
+    opacity: 0;
+  }
+}
+
+.df-pulse-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 340px;
+  height: 340px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--cf-ochre);
+  pointer-events: none;
+  animation: df-celestial-pulse 1.1s var(--cf-ease) forwards;
+}
+
+/* 主控接管三态按钮（只用 background-color 过渡，避免 gradient 瞬断造成白底白字） */
+.df-engage-btn {
+  position: relative;
+  overflow: hidden;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--cf-ochre) 38%, transparent);
+  background-color: var(--cf-ochre-wash);
+  background-image: none;
+  color: var(--cf-ochre);
+  box-shadow: 0 2px 10px -4px color-mix(in srgb, var(--cf-ochre) 28%, transparent);
+  transition:
+    background-color 220ms var(--cf-ease),
+    border-color 220ms var(--cf-ease),
+    box-shadow 220ms var(--cf-ease),
+    transform 160ms var(--spring);
+}
+
+.df-engage-btn:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--cf-ochre-wash) 84%, var(--cf-ochre) 16%);
+  border-color: color-mix(in srgb, var(--cf-ochre) 52%, transparent);
+  color: var(--cf-ochre);
+}
+
+.df-engage-btn:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+.df-engage-btn[data-state='hosting'] {
+  border-color: var(--cf-jade);
+  background-color: var(--cf-jade);
+  color: #ffffff;
+  box-shadow: 0 10px 24px -8px color-mix(in srgb, var(--cf-jade) 55%, transparent);
+}
+
+.df-engage-btn[data-state='hosting']:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--cf-jade) 88%, #000000);
+  color: #ffffff;
+}
+
+.df-engage-btn[data-state='switching'] {
+  opacity: 1 !important;
+  cursor: wait;
+  border-color: var(--cf-jade);
+  background-color: var(--cf-jade);
+  color: #ffffff;
+  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--cf-jade) 48%, transparent);
+}
+
+.df-engage-btn[data-state='switching']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.24) 50%,
+    transparent 80%
+  );
+  transform: translateX(-100%);
+  animation: df-btn-shimmer 1s linear infinite;
+}
+
+@keyframes df-btn-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* 底部双轨灵波示波器条 */
+.df-osc-bar {
+  background: color-mix(in srgb, var(--cf-sheet) 84%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cf-jade) 20%, var(--cf-line));
+  box-shadow: var(--cf-shadow-tile);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .df-ring-cw,
+  .df-ring-ccw,
+  .df-cloud-a,
+  .df-cloud-b,
+  .df-cable-jade,
+  .df-cable-gold,
+  .df-pulse-ring {
+    animation: none;
+  }
+  .df-tiangong-node {
+    transition: none;
+  }
+}

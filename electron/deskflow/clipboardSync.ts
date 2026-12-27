@@ -12,7 +12,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import { app, ClipboardItem, clipboard, nativeImage } from 'electron'
 import { writeFileToClipboard } from '../pasteToApp'
-import type { DeskflowConfig, DeskflowLogEntry, DeskflowPeerSlot } from './types'
+import type { DeskflowCoreConfig, DeskflowLogEntry, DeskflowPeerSlot } from './types'
 
 const DEFAULT_SYNC_PORT = 24803
 const SYNC_PORT_SCAN_LIMIT = 12
@@ -50,7 +50,7 @@ let server: HttpServer | null = null
 let actualPort = DEFAULT_SYNC_PORT
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null
-let currentConfig: DeskflowConfig | null = null
+let currentConfig: DeskflowCoreConfig | null = null
 let remoteSyncPort: number | null = null
 let logFn: LogFn = () => undefined
 let active = false
@@ -80,7 +80,7 @@ function isLocalLoopback(ip: string): boolean {
   return !ip || ip === '127.0.0.1' || ip === '::1' || ip === 'localhost'
 }
 
-function maxBytesOf(config: DeskflowConfig | null): number {
+function maxBytesOf(config: DeskflowCoreConfig | null): number {
   const configured = Math.max(0, Math.round(config?.clipboardSizeKb || 0)) * 1024
   return Math.max(MIN_MAX_BYTES, configured)
 }
@@ -600,7 +600,7 @@ function startServer(): Promise<number> {
   })
 }
 
-export async function startClipboardSync(config: DeskflowConfig, onLog?: LogFn): Promise<void> {
+export async function startClipboardSync(config: DeskflowCoreConfig, onLog?: LogFn): Promise<void> {
   currentConfig = config
   if (onLog) logFn = onLog
   if (!config.enableClipboard) {
@@ -634,7 +634,7 @@ export async function startClipboardSync(config: DeskflowConfig, onLog?: LogFn):
   logFn('info', `已启用 devNotes 局域网剪贴板同步（端口 ${port}，支持文本 / 图片 / 文件）`)
 }
 
-export function updateClipboardSyncConfig(config: DeskflowConfig): void {
+export function updateClipboardSyncConfig(config: DeskflowCoreConfig): void {
   const wasEnabled = Boolean(currentConfig?.enableClipboard)
   currentConfig = config
   if (!config.enableClipboard && active) {

@@ -84,6 +84,13 @@ export const SHORTCUT_BINDINGS: ShortcutBinding[] = [
     scope: 'global',
   },
   {
+    id: 'deskflow-toggle-host',
+    label: '键鼠共享：切换使用端',
+    description: '一键把物理键鼠控制权切到本机，或停止当前共享',
+    defaultAccelerator: 'Ctrl+Alt+Shift+K',
+    scope: 'global',
+  },
+  {
     id: 'command-palette',
     label: '全局指令面板',
     description: '呼出搜索与功能指令，输入关键字直接跳转',

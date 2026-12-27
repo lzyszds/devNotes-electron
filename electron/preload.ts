@@ -2,11 +2,11 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { InboxEntry, LanImagePayload, LanPeer, LanStatus, OutboxEntry } from './lanTransfer'
 import type {
   DeskflowConfig,
-  DeskflowDeployState,
-  DeskflowDeployTarget,
   DeskflowLogEntry,
+  DeskflowPairedDevice,
   DeskflowPushEvent,
   DeskflowRuntimeState,
+  DeskflowSessionMode,
 } from './deskflow/types'
 import type { HttpResult, PingEvent, TcpResult } from './netProbe'
 import type { LocalInterface, PublicIpResult } from './netInfo'
@@ -450,7 +450,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   trafficStats: {
     get: (range: TrafficRange) => ipcRenderer.invoke('traffic-stats:get', range),
   },
-  /* 局域网键鼠与剪贴板共享（Deskflow Core Sidecar） */
+  /* 局域网键鼠与剪贴板共享（对等模型 + Deskflow 传输层） */
   deskflow: {
     getConfig: (): Promise<DeskflowConfig> => ipcRenderer.invoke('deskflow:get-config'),
     saveConfig: (patch: Partial<DeskflowConfig>): Promise<DeskflowConfig> =>
@@ -460,30 +460,32 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('deskflow:install-core', force),
     selectCoreBinary: (): Promise<{ canceled: true } | { canceled: false; path: string }> =>
       ipcRenderer.invoke('deskflow:select-core-binary'),
-    start: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('deskflow:start'),
-    stop: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('deskflow:stop'),
-    restart: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('deskflow:restart'),
+    claimHost: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('deskflow:claim-host'),
+    releaseHost: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('deskflow:release-host'),
+    toggleHost: (): Promise<{ ok: boolean; mode: DeskflowSessionMode; error?: string }> =>
+      ipcRenderer.invoke('deskflow:toggle-host'),
+    pairPeer: (peerId: string): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('deskflow:pair-peer', peerId),
+    respondPair: (requestId: string, accept: boolean): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('deskflow:respond-pair', requestId, accept),
+    updatePairedDevice: (
+      deviceId: string,
+      patch: Partial<Pick<DeskflowPairedDevice, 'direction' | 'modifierPreset' | 'modifierMap'>>,
+    ): Promise<DeskflowConfig> => ipcRenderer.invoke('deskflow:update-paired-device', deviceId, patch),
+    unpairDevice: (deviceId: string): Promise<DeskflowConfig> =>
+      ipcRenderer.invoke('deskflow:unpair-device', deviceId),
+    dismissLegacyPending: (name: string): Promise<DeskflowConfig> =>
+      ipcRenderer.invoke('deskflow:dismiss-legacy-pending', name),
+    scanPeers: (): Promise<DeskflowRuntimeState> => ipcRenderer.invoke('deskflow:scan-peers'),
+    setupFirewall: (): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('deskflow:setup-firewall'),
+    uninstallLegacyService: (): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('deskflow:uninstall-legacy-service'),
     getLogs: (): Promise<DeskflowLogEntry[]> => ipcRenderer.invoke('deskflow:get-logs'),
     clearLogs: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('deskflow:clear-logs'),
     previewConf: (): Promise<string> => ipcRenderer.invoke('deskflow:preview-conf'),
     openPermission: (kind: 'accessibility' | 'input-monitoring'): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke('deskflow:open-permission', kind),
-    scanPeers: (): Promise<DeskflowRuntimeState> => ipcRenderer.invoke('deskflow:scan-peers'),
-    stopDiscovery: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('deskflow:stop-discovery'),
-    dismissPendingClient: (name: string): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke('deskflow:dismiss-pending-client', name),
-    deployGetState: (): Promise<DeskflowDeployState> => ipcRenderer.invoke('deskflow:deploy-state'),
-    deployCachePackage: (target: DeskflowDeployTarget, force = false): Promise<{ ok: boolean; error?: string }> =>
-      ipcRenderer.invoke('deskflow:deploy-cache-pkg', target, force),
-    deployStartServer: (): Promise<{ ok: boolean; port: number; error?: string }> =>
-      ipcRenderer.invoke('deskflow:deploy-start-server'),
-    deployStopServer: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('deskflow:deploy-stop-server'),
-    serviceInstall: (): Promise<{ ok: boolean; error?: string }> =>
-      ipcRenderer.invoke('deskflow:service-install'),
-    serviceUninstall: (): Promise<{ ok: boolean; error?: string }> =>
-      ipcRenderer.invoke('deskflow:service-uninstall'),
-    serviceRefresh: (): Promise<DeskflowRuntimeState> =>
-      ipcRenderer.invoke('deskflow:service-refresh'),
     onEvent: (callback: (event: DeskflowPushEvent) => void) => {
       const listener = (_e: Electron.IpcRendererEvent, payload: DeskflowPushEvent) => callback(payload)
       ipcRenderer.on('deskflow:push', listener)

@@ -31,7 +31,13 @@ import {
   proxyActions,
   copyTerminalCommand,
 } from './proxy'
-import { autoStartDeskflowIfEnabled, installDeskflowIpc, shutdownDeskflow } from './deskflow'
+import {
+  autoStartDeskflowIfEnabled,
+  DEFAULT_TOGGLE_SHORTCUT,
+  installDeskflowIpc,
+  shutdownDeskflow,
+  toggleDeskflowHost,
+} from './deskflow'
 import { buildProxyTrayItems } from './proxy/tray'
 import { registerTrafficStatsIpc } from './proxy/trafficStats'
 import { migrateUserDataIfNeeded } from './migrateUserData'
@@ -494,6 +500,9 @@ const GLOBAL_SHORTCUT_ACTIONS: Record<string, () => void> = {
   'open-clipboard': () => {
     openClipboardWindow()
   },
+  'deskflow-toggle-host': () => {
+    void toggleDeskflowHost()
+  },
 }
 
 /** 主进程侧的默认键位。渲染端的默认值在 shortcutSettings.ts，两边要保持一致 */
@@ -504,6 +513,7 @@ const GLOBAL_SHORTCUT_DEFAULTS: Record<string, string> = {
   'open-screenshot': 'Alt+Shift+X',
   'open-scratchpad': 'Alt+Shift+N',
   'open-clipboard': 'Alt+Shift+V',
+  'deskflow-toggle-host': DEFAULT_TOGGLE_SHORTCUT,
 }
 
 /** 读用户配置的快捷键表；读不到就用默认值 */

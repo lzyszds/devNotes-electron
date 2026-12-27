@@ -1,76 +1,39 @@
 /*
- * Deskflow 子系统统一入口：IPC 注册 + 状态/日志推送桥。
+ * 键鼠共享子系统统一入口：IPC 注册 + 状态/日志/通知推送桥。
  *
- * 与 electron/proxy/index.ts 保持一致：main.ts 只引入 installDeskflowIpc 与 shutdownDeskflow，
- * 不把十几条 handler 直接堆进 main.ts。
+ * 兼容策略（按重构方案第 5 节）：
+ * - 新版对等协议全部走 coordinator / discovery / peerLink；
+ * - 旧版 IPC 通道（service-install / service-refresh / deploy-* / dismiss-pending-client）保留一个版本，
+ *   返回「已弃用」提示避免旧渲染代码报错，下个版本删除；service-uninstall 保留用于一键卸载旧服务。
  */
-import { dialog, ipcMain, type BrowserWindow } from 'electron'
+import { dialog, ipcMain, Notification, type BrowserWindow } from 'electron'
 import type Store from 'electron-store'
-import { buildDeskflowSettingsIni, buildServerTopologyConf, sanitizeScreenName } from './configBuilder'
+import * as coordinator from './coordinator'
 import * as core from './core'
-import * as clipboardSync from './clipboardSync'
-import * as lanDeploy from './lanDeploy'
-import type { DeskflowConfig, DeskflowDeployTarget, DeskflowPushEvent } from './types'
+import * as discovery from './discovery'
+import type {
+  DeskflowConfig,
+  DeskflowPairedDevice,
+  DeskflowPushEvent,
+} from './types'
 
 export * from './types'
+export { DEFAULT_TOGGLE_SHORTCUT } from './coordinator'
 
 export async function shutdownDeskflow(): Promise<void> {
-  await lanDeploy.stopDeployServer()
-  await core.shutdownDeskflow()
+  await coordinator.shutdownCoordinator()
 }
 
-const STORE_KEY = 'deskflow:config'
+export async function toggleDeskflowHost(): Promise<{ ok: boolean; error?: string }> {
+  const res = await coordinator.toggleHost()
+  return { ok: res.ok, error: res.error }
+}
+
 const PUSH_CHANNEL = 'deskflow:push'
 
-function loadConfig(store: Store): DeskflowConfig {
-  const saved = store.get(STORE_KEY) as Partial<DeskflowConfig> | undefined
-  const base = core.defaultDeskflowConfig()
-  if (!saved || typeof saved !== 'object') return base
-  return {
-    ...base,
-    ...saved,
-    computerName: sanitizeScreenName(saved.computerName || base.computerName),
-    port: Number(saved.port) || base.port,
-    peers: Array.isArray(saved.peers) ? saved.peers : [],
-    autoStartOnBoot: Boolean(saved.autoStartOnBoot),
-  }
-}
-
-function saveConfig(store: Store, patch: Partial<DeskflowConfig>): DeskflowConfig {
-  const prev = loadConfig(store)
-  const next: DeskflowConfig = {
-    ...prev,
-    ...patch,
-    computerName: sanitizeScreenName(patch.computerName ?? prev.computerName),
-    port: Math.min(65535, Math.max(1024, Math.round(Number(patch.port ?? prev.port) || 24800))),
-    peers: Array.isArray(patch.peers) ? patch.peers : prev.peers,
-    autoStartOnBoot: patch.autoStartOnBoot ?? prev.autoStartOnBoot,
-  }
-  store.set(STORE_KEY, next)
-  core.setCurrentConfig(next)
-  clipboardSync.updateClipboardSyncConfig(next)
-  return next
-}
-
-/**
- * 应用启动后按持久化开关自动拉起共享核心。
- *
- * 只认开关，不看上次退出时是否正在共享 —— 关机前手动停掉再开机自动恢复是常见预期。
- * 启动失败只落 lastError / 日志，不抛异常，避免拖垮主进程初始化。
- */
-export function autoStartDeskflowIfEnabled(store: Store): void {
-  const cfg = loadConfig(store)
-  core.setCurrentConfig(cfg)
-  // 若本机已安装系统常驻服务，应用启动后直接接管其状态与剪贴板补充通道，不重复拉起子进程
-  core.ensureSystemServiceMonitor()
-  const st = core.getRuntimeState(cfg)
-  if (cfg.role === 'client' && st.service.installed) {
-    return
-  }
-  if (!cfg.autoStartOnBoot) return
-  void core.startCore(cfg).catch((err) => {
-    console.error(`[deskflow] 开机自动启动共享失败：${err instanceof Error ? err.message : String(err)}`)
-  })
+/** 应用启动后初始化发现与控制通道（不再等用户打开键鼠共享页面） */
+export function autoStartDeskflowIfEnabled(_store: Store): void {
+  // initCoordinator 已在 installDeskflowIpc 中随主进程启动，这里保留空实现以兼容 main.ts 调用点
 }
 
 export function installDeskflowIpc(
@@ -81,38 +44,40 @@ export function installDeskflowIpc(
     onAutoStartRequested?: () => void
   },
 ): void {
-  const initialConfig = loadConfig(store)
-  core.setCurrentConfig(initialConfig)
-
   const broadcast = (event: DeskflowPushEvent) => {
     const win = options.getMainWindow()
-    if (!win || win.isDestroyed()) return
-    win.webContents.send(PUSH_CHANNEL, event)
+    if (win && !win.isDestroyed()) {
+      win.webContents.send(PUSH_CHANNEL, event)
+    }
+    // 窗口未聚焦或收进托盘时，配对请求与抢占通知也通过系统通知提醒用户
+    if (event.type === 'notice' && (!win || win.isDestroyed() || !win.isFocused())) {
+      try {
+        if (Notification.isSupported()) {
+          new Notification({ title: 'devNotes 键鼠共享', body: event.message }).show()
+        }
+      } catch {
+        /* ignore */
+      }
+    }
   }
 
-  core.subscribeState((state) => broadcast({ type: 'state', state }))
-  core.subscribeLog((entry) => broadcast({ type: 'log', entry }))
-  lanDeploy.setDeployConfigGetter(() => loadConfig(store))
-  lanDeploy.subscribeDeployState((deploy) => broadcast({ type: 'deploy', deploy }))
+  coordinator.subscribeEvents(broadcast)
+  coordinator.initCoordinator(store)
 
-  ipcMain.handle('deskflow:get-config', () => loadConfig(store))
+  /* ---------------- 新版对等模型 IPC ---------------- */
+
+  ipcMain.handle('deskflow:get-config', () => coordinator.loadConfig())
 
   ipcMain.handle('deskflow:save-config', (_e, patch: Partial<DeskflowConfig>) => {
-    const prev = loadConfig(store)
-    const next = saveConfig(store, patch || {})
+    const prev = coordinator.loadConfig()
+    const next = coordinator.saveConfig(patch || {})
     if (next.autoStartOnBoot && !prev.autoStartOnBoot) {
       options.onAutoStartRequested?.()
     }
-    broadcast({ type: 'state', state: core.getRuntimeState(next) })
     return next
   })
 
-  ipcMain.handle('deskflow:get-state', () => {
-    const cfg = loadConfig(store)
-    core.setCurrentConfig(cfg)
-    core.ensureSystemServiceMonitor()
-    return core.getRuntimeState(cfg)
-  })
+  ipcMain.handle('deskflow:get-state', () => coordinator.getRuntimeState())
 
   ipcMain.handle('deskflow:install-core', async (_e, force = false) => {
     return core.installCore(Boolean(force))
@@ -120,7 +85,7 @@ export function installDeskflowIpc(
 
   ipcMain.handle('deskflow:select-core-binary', async () => {
     const win = options.getMainWindow()
-    const result = await dialog.showOpenDialog(win ?? undefined as any, {
+    const result = await dialog.showOpenDialog(win ?? (undefined as any), {
       title: '选择 deskflow-core 可执行文件',
       properties: ['openFile'],
       filters: process.platform === 'win32'
@@ -128,46 +93,47 @@ export function installDeskflowIpc(
         : undefined,
     })
     if (result.canceled || !result.filePaths[0]) return { canceled: true as const }
-    const next = saveConfig(store, { customBinaryPath: result.filePaths[0] })
-    broadcast({ type: 'state', state: core.getRuntimeState(next) })
+    coordinator.saveConfig({ customBinaryPath: result.filePaths[0] })
     return { canceled: false as const, path: result.filePaths[0] }
   })
 
-  ipcMain.handle('deskflow:start', async () => {
-    const cfg = loadConfig(store)
-    return core.startCore(cfg)
+  ipcMain.handle('deskflow:claim-host', () => coordinator.claimHost())
+  ipcMain.handle('deskflow:release-host', () => coordinator.releaseHost())
+  ipcMain.handle('deskflow:toggle-host', () => coordinator.toggleHost())
+
+  ipcMain.handle('deskflow:pair-peer', (_e, peerId: string) =>
+    coordinator.pairDiscoveredPeer(String(peerId || '')),
+  )
+
+  ipcMain.handle('deskflow:respond-pair', (_e, requestId: string, accept: boolean) =>
+    coordinator.respondPairRequest(String(requestId || ''), Boolean(accept)),
+  )
+
+  ipcMain.handle(
+    'deskflow:update-paired-device',
+    (
+      _e,
+      deviceId: string,
+      patch: Partial<Pick<DeskflowPairedDevice, 'direction' | 'modifierPreset' | 'modifierMap'>>,
+    ) => coordinator.updatePairedDevice(String(deviceId || ''), patch || {}),
+  )
+
+  ipcMain.handle('deskflow:unpair-device', (_e, deviceId: string) =>
+    coordinator.unpairDevice(String(deviceId || '')),
+  )
+
+  ipcMain.handle('deskflow:dismiss-legacy-pending', (_e, name: string) =>
+    coordinator.dismissLegacyPending(String(name || '')),
+  )
+
+  ipcMain.handle('deskflow:scan-peers', () => {
+    discovery.triggerDiscoveryScan()
+    return coordinator.getRuntimeState()
   })
 
-  ipcMain.handle('deskflow:stop', async () => {
-    await core.stopCore({ includeSystemService: true })
-    return { ok: true }
-  })
+  ipcMain.handle('deskflow:setup-firewall', () => coordinator.setupWindowsFirewall())
 
-  ipcMain.handle('deskflow:restart', async () => {
-    const cfg = loadConfig(store)
-    const st = core.getRuntimeState(cfg)
-    if (cfg.role === 'client' && st.service.installed) {
-      return core.installOrSyncSystemService(cfg)
-    }
-    await core.stopCore()
-    return core.startCore(cfg)
-  })
-
-  /* 本机子机系统常驻服务（支持锁屏/登录界面与更新不断联） */
-  ipcMain.handle('deskflow:service-install', async () => {
-    const cfg = loadConfig(store)
-    return core.installOrSyncSystemService(cfg)
-  })
-
-  ipcMain.handle('deskflow:service-uninstall', async () => {
-    return core.uninstallLocalSystemService()
-  })
-
-  ipcMain.handle('deskflow:service-refresh', () => {
-    const cfg = loadConfig(store)
-    core.setCurrentConfig(cfg)
-    return core.refreshSystemServiceState()
-  })
+  ipcMain.handle('deskflow:uninstall-legacy-service', () => coordinator.uninstallLegacyService())
 
   ipcMain.handle('deskflow:get-logs', () => core.getLogs())
 
@@ -176,47 +142,30 @@ export function installDeskflowIpc(
     return { ok: true }
   })
 
-  ipcMain.handle('deskflow:preview-conf', () => {
-    const cfg = loadConfig(store)
-    const ini = buildDeskflowSettingsIni(cfg, {
-      serverTopologyConfPath: core.serverTopologyConfPath(),
-      tlsCertPath: core.tlsCertPath(),
-    })
-    const topo = buildServerTopologyConf(cfg)
-    return `# === Deskflow.conf ===\n${ini.trimEnd()}\n\n# === deskflow-server.conf ===\n${topo.trimEnd()}\n`
-  })
+  ipcMain.handle('deskflow:preview-conf', () => coordinator.previewConf())
 
   ipcMain.handle('deskflow:open-permission', async (_e, kind: 'accessibility' | 'input-monitoring') => {
     await core.openPermissionSettings(kind)
     return { ok: true }
   })
 
-  ipcMain.handle('deskflow:scan-peers', () => {
-    core.triggerDiscoveryScan()
-    return core.getRuntimeState(loadConfig(store))
+  /* ---------------- 兼容期保留的旧版 IPC（下个版本移除） ---------------- */
+
+  const deprecatedResp = () => ({ ok: false, deprecated: true, error: '该接口已弃用，请使用新版对等键鼠共享' })
+
+  ipcMain.handle('deskflow:start', () => coordinator.claimHost())
+  ipcMain.handle('deskflow:stop', () => coordinator.releaseHost())
+  ipcMain.handle('deskflow:restart', async () => {
+    await coordinator.releaseHost()
+    return coordinator.claimHost()
   })
-
-  ipcMain.handle('deskflow:stop-discovery', () => {
-    core.stopDiscovery()
-    return { ok: true }
-  })
-
-  ipcMain.handle('deskflow:dismiss-pending-client', (_e, name: string) => {
-    core.dismissPendingClient(String(name || ''))
-    return { ok: true }
-  })
-
-  /* 子机局域网一键部署（主机缓存安装包 + 本地 HTTP 分发） */
-  ipcMain.handle('deskflow:deploy-state', () => lanDeploy.getDeployState())
-
-  ipcMain.handle('deskflow:deploy-cache-pkg', (_e, target: DeskflowDeployTarget, force = false) => {
-    return lanDeploy.cacheDeployPackage(target, Boolean(force))
-  })
-
-  ipcMain.handle('deskflow:deploy-start-server', () => lanDeploy.startDeployServer())
-
-  ipcMain.handle('deskflow:deploy-stop-server', async () => {
-    await lanDeploy.stopDeployServer()
-    return { ok: true }
-  })
+  ipcMain.handle('deskflow:stop-discovery', () => ({ ok: true, deprecated: true }))
+  ipcMain.handle('deskflow:dismiss-pending-client', deprecatedResp)
+  ipcMain.handle('deskflow:service-install', deprecatedResp)
+  ipcMain.handle('deskflow:service-uninstall', () => coordinator.uninstallLegacyService())
+  ipcMain.handle('deskflow:service-refresh', () => coordinator.getRuntimeState())
+  ipcMain.handle('deskflow:deploy-state', deprecatedResp)
+  ipcMain.handle('deskflow:deploy-cache-pkg', deprecatedResp)
+  ipcMain.handle('deskflow:deploy-start-server', deprecatedResp)
+  ipcMain.handle('deskflow:deploy-stop-server', deprecatedResp)
 }

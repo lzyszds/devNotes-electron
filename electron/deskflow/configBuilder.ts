@@ -9,7 +9,7 @@
  * 键名严格对照 Deskflow v1.27.0 源码 `src/lib/common/Settings.h` 与 `src/lib/server/Config.cpp`。
  */
 import type {
-  DeskflowConfig,
+  DeskflowCoreConfig,
   DeskflowDirection,
   DeskflowModifierTarget,
   DeskflowPeerSlot,
@@ -75,7 +75,7 @@ interface ValidTopology {
  * 归一化主机名与对端列表：按大小写去重屏幕名，并过滤掉与主机/其它屏幕/已用别名冲突的别名，
  * 避免 Deskflow v1.27+ `Config::read` 因重复名称抛 `duplicate computer name`。
  */
-function collectValidTopology(config: DeskflowConfig): ValidTopology {
+function collectValidTopology(config: DeskflowCoreConfig): ValidTopology {
   const hostName = sanitizeScreenName(config.computerName)
   const rawPeers: DeskflowPeerSlot[] = []
   const seenNames = new Set<string>([hostName.toLowerCase()])
@@ -113,7 +113,7 @@ function collectValidTopology(config: DeskflowConfig): ValidTopology {
  * 注意：Deskflow v1.27+ 已弃用 `section: screens` 与 `section: aliases`（改读 Deskflow.conf 的 `[computer_*]`），
  * 但仍必须在外部配置中保留 `section: options ... end`，因为 `Config::readSectionOptions()` 才会应用 `[server]` 监听端口等参数。
  */
-export function buildServerTopologyConf(config: DeskflowConfig): string {
+export function buildServerTopologyConf(config: DeskflowCoreConfig): string {
   const { hostName, validPeers } = collectValidTopology(config)
 
   const lines: string[] = []
@@ -163,7 +163,7 @@ function normalizeIniPath(filePath: string): string {
  * 生成 Deskflow.conf（Qt INI 格式），供 `deskflow-core <mode> --settings <file>` 直接加载。
  * 服务端模式下同时写入 `[computer_<name>]` 屏幕与别名定义，供 Deskflow v1.27+ `Settings::knownComputers()` 读取。
  */
-export function buildDeskflowSettingsIni(config: DeskflowConfig, paths: DeskflowIniPaths): string {
+export function buildDeskflowSettingsIni(config: DeskflowCoreConfig, paths: DeskflowIniPaths): string {
   const { hostName, validPeers } = collectValidTopology(config)
   const port = Math.min(65535, Math.max(1024, Math.round(config.port || 24800)))
   const remoteHost = config.remoteHost.trim()
