@@ -244,7 +244,13 @@ jobs:
 
   publish:
     needs: [prepare, build-macos, build-windows]
-    if: always() && !cancelled() && inputs.publish && needs.prepare.result == 'success' && needs.build-macos.result != 'failure' && needs.build-windows.result != 'failure'
+    # 必须明确要求两个构建 job 均为 success 或 skipped：不能只排除 failure，
+    # 否则某平台因 runner 排队超时被 GitHub 自动置为 cancelled 时仍会误发布缺包版本。
+    if: >-
+      always() && !cancelled() && inputs.publish &&
+      needs.prepare.result == 'success' &&
+      (needs.build-macos.result == 'success' || needs.build-macos.result == 'skipped') &&
+      (needs.build-windows.result == 'success' || needs.build-windows.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: 正式发布 Draft Release
