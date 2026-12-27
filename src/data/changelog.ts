@@ -29,6 +29,15 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.5.1',
+    date: '2026-12-27',
+    summary: '自 v3.5.0 以来的更新',
+    entries: [
+      { tag: 'new', text: '支持截图原位翻译并修复生产环境 OCR 引擎打包启动' },
+      { tag: 'new', text: 'refactor to peer-to-peer model with multi-interface discovery and celestial topology UI' },
+    ],
+  },
+  {
     version: '3.5.0',
     date: '2026-12-25',
     summary: '截图与录屏能力全面升级，新增滚动长截图、屏幕录制与 GIF 导出，并优化键鼠共享与代理配置',
