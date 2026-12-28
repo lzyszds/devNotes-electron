@@ -39,6 +39,12 @@ const RELEASE_HOST = `https://github.com/deskflow/deskflow/releases/download/v${
 const RELEASE_MIRRORS = ['', 'https://ghfast.top/', 'https://gh-proxy.com/', 'https://ghproxy.net/']
 const CORE_STAMP = '.core-version'
 const LOG_RING_LIMIT = 400
+const DUPLICATE_LOG_SUPPRESS_MS = 5000
+/** macOS 上 Deskflow v1.27 每次键鼠事件都会刷屏的无害告警，直接过滤避免 IPC 洪峰拖卡渲染层 */
+const NOISY_CORE_LOG_PATTERNS = [
+  /can't get the active group, use the first group instead/i,
+]
+const recentLogAt = new Map<string, number>()
 
 let coreProcess: ChildProcess | null = null
 let activeRole: DeskflowRole | null = null
@@ -112,7 +118,19 @@ export function subscribeUnexpectedExit(
 export function pushLog(level: DeskflowLogEntry['level'], text: string): void {
   const cleaned = text.trim()
   if (!cleaned) return
-  const entry: DeskflowLogEntry = { id: logSeq++, ts: Date.now(), level, text: cleaned }
+  if (NOISY_CORE_LOG_PATTERNS.some((re) => re.test(cleaned))) return
+  const now = Date.now()
+  // 去掉开头的 ISO 时间戳做去重键，避免同类高频告警每秒几十次灌满 IPC
+  const dedupKey = `${level}:${cleaned.replace(/^\[[^\]]+\]\s*/, '')}`
+  const lastTs = recentLogAt.get(dedupKey)
+  if (lastTs && now - lastTs < DUPLICATE_LOG_SUPPRESS_MS) return
+  recentLogAt.set(dedupKey, now)
+  if (recentLogAt.size > 120) {
+    for (const [k, ts] of recentLogAt.entries()) {
+      if (now - ts > DUPLICATE_LOG_SUPPRESS_MS) recentLogAt.delete(k)
+    }
+  }
+  const entry: DeskflowLogEntry = { id: logSeq++, ts: now, level, text: cleaned }
   logRing.push(entry)
   if (logRing.length > LOG_RING_LIMIT) {
     logRing.splice(0, logRing.length - LOG_RING_LIMIT)

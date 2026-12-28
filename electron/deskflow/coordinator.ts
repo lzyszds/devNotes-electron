@@ -263,8 +263,19 @@ function buildCoreConfigForClient(cfg: DeskflowConfig, hostIp: string, dataPort:
 
 /* ---------------- 核心操作：切换操作端 / 释放 ---------------- */
 
+/** 等待本机 deskflow-core 真正开始监听数据端口，避免对端过早 TCP 探测吃到 ECONNREFUSED */
+async function waitForLocalPortListening(port: number, timeoutMs = 2000): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const ok = await discovery.testTcpConnect('127.0.0.1', port, 250)
+    if (ok) return
+    await new Promise((r) => setTimeout(r, 100))
+  }
+}
+
 async function notifyPeerClaimHost(cfg: DeskflowConfig, peer: DeskflowPairedDevice) {
-  const localIps = discovery.getLocalIpv4List()
+  // 优先只携带与对端同子网的本机 IP，防止旧版或带代理的对端并发探测误选不可达网段 IP
+  const localIps = discovery.getLocalIpsForPeer(peer.lastIp)
   const localScreen = makeScreenName(cfg.deviceId, cfg.computerName)
   return peerLink.sendSignedMessage(
     peer,
@@ -310,31 +321,18 @@ export async function claimHost(): Promise<{ ok: boolean; error?: string }> {
     activeHostName = cfg.computerName
     emitState()
 
-    const localIps = discovery.getLocalIpv4List()
-    const localScreen = makeScreenName(cfg.deviceId, cfg.computerName)
-
     if (cfg.pairedDevices.length === 0) {
       core.pushLog('info', '已开启本机键鼠控制，配对其他设备后即可直接跨屏')
       return { ok: true }
     }
 
+    // 等本机 deskflow-core 真正开始监听 24800 后再发 claim-host，避免对端探测过早失败
+    await waitForLocalPortListening(DATA_PORT, 2000)
+
     // 并发通知所有已配对设备切为被控端并指向本机
     const results = await Promise.all(
       cfg.pairedDevices.map(async (peer) => {
-        const res = await peerLink.sendSignedMessage(
-          peer,
-          'claim-host',
-          {
-            hostId: cfg.deviceId,
-            hostName: cfg.computerName,
-            hostScreenName: localScreen,
-            hostIps: localIps,
-            dataPort: DATA_PORT,
-            directionFromHost: peer.direction,
-            enableClipboard: cfg.enableClipboard,
-          },
-          { waitAck: true, timeoutMs: 4500 },
-        )
+        const res = await notifyPeerClaimHost(cfg, peer)
         return { peer, res }
       }),
     )
@@ -423,8 +421,15 @@ async function handleRemoteClaimHost(
   emitState()
 
   try {
-    const candidateIps = Array.from(new Set([remoteIp, ...hostIps, paired?.lastIp || ''].filter(Boolean)))
-    const hostIp = await discovery.probeReachableIp(candidateIps, dataPort, 2000)
+    // 优先验证控制通道来路 IP（remoteIp）的数据端口：既然控制通道能从该 IP 连过来，
+    // 它就是当前最可靠的网络路径，避免并发探测误选中不可达的旧网卡 IP（如公司隔离网段 IP）。
+    let hostIp = ''
+    if (remoteIp && (await discovery.testTcpConnect(remoteIp, dataPort, 1200))) {
+      hostIp = remoteIp
+    } else {
+      const candidateIps = Array.from(new Set([remoteIp, ...hostIps, paired?.lastIp || ''].filter(Boolean)))
+      hostIp = await discovery.probeReachableIp(candidateIps, dataPort, 2000)
+    }
     if (!hostIp) {
       reply({ ok: false, error: '无法访问操作端 IP 地址' })
       return
@@ -451,11 +456,11 @@ async function handleRemoteClaimHost(
     }
 
     if (wasHosting) {
-      const notice = `已切换由 ${hostName} 使用键鼠，本机已自动退为被控端`
+      const notice = `已切换由 ${hostName}（${hostIp}:${dataPort}）使用键鼠，本机已自动退为被控端`
       core.pushLog('info', notice)
       emitNotice('info', notice)
     } else {
-      core.pushLog('info', `已切为被控端，当前由 ${hostName}（${hostIp}）控制键鼠`)
+      core.pushLog('info', `已切为被控端，当前由 ${hostName}（${hostIp}:${dataPort}）控制键鼠`)
     }
     reply({ ok: true, mode: 'controlled' })
   } finally {

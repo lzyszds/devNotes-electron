@@ -47,6 +47,10 @@ const VIRTUAL_WIN_PATTERN =
   /(vEthernet|Hyper-V|VMware|VirtualBox|WSL|Tailscale|ZeroTier|Clash|Mihomo|Wintun|TAP-Windows|OpenVPN|Radmin|Hamachi|Npcap|Loopback|Meta)/i
 
 function isVirtualInterface(name: string, address: string): boolean {
+  // macOS「互联网共享」Wi-Fi 热点落在 bridge100/bridge101 的 192.168.2.x 网段，放行以支持热点直连发现
+  if (process.platform === 'darwin' && /^bridge\d+$/i.test(name) && address.startsWith('192.168.2.')) {
+    return false
+  }
   if (address.startsWith('169.254.') || address.startsWith('198.18.') || address.startsWith('198.19.')) {
     return true
   }
@@ -105,9 +109,32 @@ export function getLocalIpv4List(): string[] {
   return Array.from(new Set(getEligibleInterfaces().map((i) => i.address)))
 }
 
+/**
+ * 针对指定对端 IP 筛选最匹配的本机 IP 列表：
+ * 若本机存在与 peerIp 同子网的网卡（例如 Mac 热点 192.168.2.1 对应 192.168.2.10），
+ * 仅返回该同子网本机 IP，避免把不可达的隔离网段 IP（如公司有线网段）发给对端导致误选。
+ */
+export function getLocalIpsForPeer(peerIp: string): string[] {
+  const cleaned = peerIp.trim()
+  const eligible = getEligibleInterfaces()
+  if (cleaned) {
+    const peerInt = ipv4ToInt(cleaned)
+    const sameSubnet = eligible
+      .filter((iface) => {
+        const mask = ipv4ToInt(iface.netmask || '255.255.255.0')
+        return mask !== 0 && (ipv4ToInt(iface.address) & mask) === (peerInt & mask)
+      })
+      .map((iface) => iface.address)
+    if (sameSubnet.length > 0) {
+      return Array.from(new Set(sameSubnet))
+    }
+  }
+  return Array.from(new Set(eligible.map((i) => i.address)))
+}
+
 /* ---------------- TCP 可达性探测 ---------------- */
 
-function testTcpConnect(ip: string, port: number, timeoutMs: number): Promise<boolean> {
+export function testTcpConnect(ip: string, port: number, timeoutMs: number): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = net.createConnection({ host: ip, port })
     let settled = false

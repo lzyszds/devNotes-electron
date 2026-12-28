@@ -200,6 +200,9 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
   const audioCtxRef = useRef<AudioContext | null>(null)
   const riffTimerRef = useRef<number | null>(null)
   const pulseSeqRef = useRef(1)
+  const logsBufferRef = useRef<DeskflowLogEntry[]>([])
+  const logsOpenRef = useRef(false)
+  logsOpenRef.current = logsOpen
 
   const getAudioCtx = useCallback(() => {
     try {
@@ -295,6 +298,7 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
     const [cfg, st, lg] = await Promise.all([api.getConfig(), api.getState(), api.getLogs()])
     setConfig(cfg)
     setState(st)
+    logsBufferRef.current = lg
     setLogs(lg)
     setNameDraft(cfg.computerName)
     setDelayDraft(String(cfg.switchDelayMs || 250))
@@ -305,24 +309,34 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
   useEffect(() => {
     if (!api) return
     void refreshAll()
+    let logFlushTimer: number | null = null
     const off = api.onEvent((event) => {
       if (event.type === 'state') {
         setState(event.state)
         if (!event.state.lastError) setDismissedError('')
-        void api.getConfig().then((cfg) => setConfig(cfg))
       } else if (event.type === 'log') {
-        setLogs((prev) => {
-          const next = [...prev, event.entry]
-          return next.length > 400 ? next.slice(next.length - 400) : next
-        })
+        const buf = logsBufferRef.current
+        buf.push(event.entry)
+        if (buf.length > 400) buf.splice(0, buf.length - 400)
+        // 日志弹窗没打开时不触发整页 React 重渲染，避免底层高频日志把界面拖卡
+        if (logsOpenRef.current && logFlushTimer === null) {
+          logFlushTimer = window.setTimeout(() => {
+            logFlushTimer = null
+            setLogs([...logsBufferRef.current])
+          }, 250)
+        }
       } else if (event.type === 'notice') {
+        void api.getConfig().then((cfg) => setConfig(cfg))
         showToast(
           event.message,
           event.level === 'error' ? 'error' : event.level === 'warn' ? 'warning' : 'info',
         )
       }
     })
-    return off
+    return () => {
+      if (logFlushTimer !== null) window.clearTimeout(logFlushTimer)
+      off()
+    }
   }, [api, refreshAll, showToast])
 
   useEffect(() => {
@@ -921,7 +935,14 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
                 <Settings2 className="h-3.5 w-3.5" />
                 偏好
               </Button>
-              <Button size="xs" variant="ghost" onClick={() => setLogsOpen(true)}>
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => {
+                  setLogs([...logsBufferRef.current])
+                  setLogsOpen(true)
+                }}
+              >
                 <Terminal className="h-3.5 w-3.5" />
                 日志
               </Button>
@@ -1436,7 +1457,12 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => void api.clearLogs().then(() => setLogs([]))}
+              onClick={() =>
+                void api.clearLogs().then(() => {
+                  logsBufferRef.current = []
+                  setLogs([])
+                })
+              }
             >
               <Trash2 className="h-3.5 w-3.5" />
               清空
