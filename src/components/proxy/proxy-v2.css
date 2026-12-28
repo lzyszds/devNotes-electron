@@ -255,3 +255,47 @@ html[data-app-theme='tiangong-jade'] .proxy-v2 {
 .proxy-v2 .px-node-row.is-sel::after {
   opacity: 0;
 }
+
+/* 零抖动网格折叠展开（用于订阅域名重写等渐进披露区块） */
+.proxy-v2 .px-collapse-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.26s var(--px-ease),
+    opacity 0.22s var(--px-ease);
+}
+.proxy-v2 .px-collapse-grid[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.proxy-v2 .px-collapse-inner {
+  overflow: hidden;
+}
+
+/* 质感无边框列表行（规则 / 改写 / 白名单通用，与极简节点行同源） */
+.proxy-v2 .px-list-row {
+  position: relative;
+  border-radius: 12px;
+  transition:
+    background-color 0.16s var(--px-ease),
+    border-color 0.16s var(--px-ease);
+}
+.proxy-v2 .px-list-row:hover {
+  background: color-mix(in srgb, var(--cf-wash) 72%, transparent);
+}
+
+/* 代理页内胶囊滑块：通透玻璃轨道替代发灰的 --cf-wash 底色，保留弹簧滑动手感 */
+.proxy-v2 .px-seg.px-well {
+  background: color-mix(in srgb, var(--px-card-bg) 56%, transparent);
+  border: 1px solid var(--px-border);
+  box-shadow: var(--px-specular);
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+}
+.proxy-v2 .px-seg.px-well .px-seg-pill {
+  background: var(--px-card-bg);
+  box-shadow:
+    0 2px 8px -2px color-mix(in srgb, var(--cf-ink) 14%, transparent),
+    0 1px 2px color-mix(in srgb, var(--cf-ink) 5%, transparent);
+}

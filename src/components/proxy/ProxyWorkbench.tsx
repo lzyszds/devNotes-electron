@@ -31,6 +31,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  SpringSegmented,
   StatusShimmerPill,
 } from '@/components/ui'
 import { useToast } from '@/components/ui/Toast'
@@ -295,12 +296,9 @@ export default function ProxyWorkbench() {
         />
       )}
 
-      {/* 顶部精简控制条：内核信息 + 启停胶囊 + 配置档/导入 + 分流模式 + 全部测速 */}
-      <div
-        className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2 md:px-5"
-        style={{ borderBottom: '1px solid var(--px-border)' }}
-      >
-        <div className="flex min-w-0 items-center gap-2.5">
+      {/* 顶部精简控制条：状态胶囊 + 纯净内核信息 | 轻量配置档 + 无边框模式分段 + 测速 */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line-soft px-4 py-2 md:px-5">
+        <div className="flex min-w-0 items-center gap-3">
           <StatusShimmerPill
             text={statusLabel}
             color={
@@ -324,7 +322,7 @@ export default function ProxyWorkbench() {
             onClick={() => void togglePower()}
           />
 
-          <span className="px-deck-well hidden items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[10.5px] text-ink-muted md:inline-flex">
+          <span className="hidden items-center font-mono text-[11px] text-faint tabular-nums md:inline-flex">
             sing-box {runtime.coreVersion || 'core'} · :{runtime.localPort}
           </span>
 
@@ -332,7 +330,7 @@ export default function ProxyWorkbench() {
             <button
               type="button"
               onClick={() => handleJump('matrix', 'nodes')}
-              className="px-tactile hidden min-w-0 cursor-pointer items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] text-ink-muted hover:text-ink xl:inline-flex"
+              className="px-tactile hidden min-w-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-[11.5px] text-ink-muted transition-colors hover:bg-wash/70 hover:text-ink xl:inline-flex"
               title="当前主力节点"
             >
               {selectedRegion && <RegionBadge code={selectedRegion} />}
@@ -352,8 +350,8 @@ export default function ProxyWorkbench() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* 配置档 + 导入合并胶囊 */}
-          <div className="px-deck-well flex items-center rounded-full p-0.5">
+          {/* 轻量配置档切换 + 导入 */}
+          <div className="flex items-center gap-0.5">
             <Popover
               open={profileMenuOpen}
               onOpenChange={(open) => {
@@ -364,14 +362,14 @@ export default function ProxyWorkbench() {
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  className="px-tactile flex h-6 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium text-ink"
+                  className="px-tactile flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-ink transition-colors hover:bg-wash/80"
                 >
                   <span
                     className="h-1.5 w-1.5 rounded-full"
                     style={{ background: proxyOn ? 'var(--px-jade)' : 'var(--cf-accent)' }}
                   />
                   <span className="max-w-[120px] truncate">{profile?.name ?? '未配置'}</span>
-                  <span className="font-mono text-[10px] text-faint tabular-nums">
+                  <span className="font-mono text-[10.5px] text-faint tabular-nums">
                     {profileNodeCount}
                   </span>
                   <ChevronDown
@@ -542,45 +540,25 @@ export default function ProxyWorkbench() {
               </PopoverContent>
             </Popover>
 
-            <span className="mx-0.5 h-3 w-px" style={{ background: 'var(--px-border)' }} />
-
             <button
               type="button"
               onClick={() => setImportOpen(true)}
-              className="px-tactile hidden h-6 cursor-pointer items-center rounded-full px-2 text-[11px] text-ink-muted hover:text-ink sm:inline-flex"
+              className="px-tactile hidden h-7 cursor-pointer items-center rounded-lg px-2 text-[11.5px] text-ink-muted transition-colors hover:bg-wash/80 hover:text-ink sm:inline-flex"
             >
               导入
             </button>
           </div>
 
-          {/* 分流模式三态分段胶囊 */}
-          <div
-            role="radiogroup"
-            aria-label="分流模式"
-            className="px-deck-well flex items-center rounded-full p-0.5 text-[11px]"
-          >
-            {ROUTE_OPTIONS.map((opt) => {
-              const on = opt.value === routeMode
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => void changeMode(opt.value)}
-                  className="px-tactile h-6 cursor-pointer rounded-full px-2.5"
-                  style={{
-                    background: on ? 'var(--px-card-bg)' : 'transparent',
-                    color: on ? 'var(--cf-ink)' : 'var(--cf-muted)',
-                    fontWeight: on ? 600 : 400,
-                    boxShadow: on ? '0 1px 4px rgba(0,0,0,0.16)' : 'none',
-                  }}
-                >
-                  {opt.label}
-                </button>
-              )
-            })}
-          </div>
+          <span className="h-3.5 w-px bg-line-soft" />
+
+          {/* 分流模式胶囊滑块组件 */}
+          <SpringSegmented
+            size="sm"
+            value={routeMode}
+            options={ROUTE_OPTIONS}
+            onChange={(mode) => void changeMode(mode)}
+            ariaLabel="分流模式"
+          />
 
           {/* 单一主操作：全部测速 / 停止测速 */}
           {testingAll ? (
@@ -588,11 +566,10 @@ export default function ProxyWorkbench() {
               type="button"
               onClick={() => void cancelLatencyTest()}
               aria-label="停止测速"
-              className="px-tactile inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-semibold"
+              className="px-tactile inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-[11.5px] font-medium"
               style={{
                 background: 'var(--px-gold-soft)',
                 color: 'var(--px-gold)',
-                border: '1px solid var(--px-border-gold)',
               }}
             >
               <Zap size={12} />
@@ -609,11 +586,10 @@ export default function ProxyWorkbench() {
               type="button"
               disabled={config.nodes.length === 0}
               onClick={() => void testAllLatency().catch((error) => showErrorToast(error))}
-              className="px-tactile inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+              className="px-tactile inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-[11.5px] font-medium transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
               style={{
                 background: 'var(--px-jade-soft)',
                 color: 'var(--px-jade-ink)',
-                border: '1px solid var(--px-border-jade)',
               }}
             >
               <Zap size={12} />
@@ -624,45 +600,31 @@ export default function ProxyWorkbench() {
       </div>
 
       {/* 主视图工作区 */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden pt-2.5" data-proxy-search>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-proxy-search>
         {view === 'cockpit' && (
-          <OverviewView
-            onTogglePower={() => void togglePower()}
-            switching={switching}
-            onJump={handleJump}
-          />
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden pt-2.5">
+            <OverviewView
+              onTogglePower={() => void togglePower()}
+              switching={switching}
+              onJump={handleJump}
+            />
+          </div>
         )}
 
         {view === 'matrix' && (
           <div className="px-view-in flex min-h-0 flex-1 flex-col overflow-hidden">
-            <div className="flex shrink-0 items-center px-4 pb-2.5 md:px-5">
-              <div className="px-deck-well inline-flex items-center rounded-full p-0.5">
-                {(
-                  [
-                    { k: 'nodes', l: `策略组与节点 · ${profileNodeCount}` },
-                    { k: 'rules', l: `分流规则 · ${ruleCount}` },
-                    { k: 'subs', l: `订阅与配置档 · ${config.subscriptions.length}` },
-                  ] as const
-                ).map((t) => {
-                  const on = t.k === matrixSub
-                  return (
-                    <button
-                      key={t.k}
-                      type="button"
-                      onClick={() => setMatrixSub(t.k)}
-                      className="px-tactile cursor-pointer rounded-full px-3.5 py-1 text-[11.5px] tabular-nums"
-                      style={{
-                        background: on ? 'var(--px-card-bg)' : 'transparent',
-                        color: on ? 'var(--cf-ink)' : 'var(--cf-muted)',
-                        fontWeight: on ? 600 : 400,
-                        boxShadow: on ? '0 1px 4px rgba(0,0,0,0.16)' : 'none',
-                      }}
-                    >
-                      {t.l}
-                    </button>
-                  )
-                })}
-              </div>
+            <div className="flex shrink-0 items-center px-4 pt-2.5 pb-2 md:px-5">
+              <SpringSegmented
+                size="sm"
+                value={matrixSub}
+                onChange={setMatrixSub}
+                ariaLabel="策略与规则视图切换"
+                options={[
+                  { value: 'nodes', label: `策略组与节点 · ${profileNodeCount}` },
+                  { value: 'rules', label: `分流规则 · ${ruleCount}` },
+                  { value: 'subs', label: `订阅与配置档 · ${config.subscriptions.length}` },
+                ]}
+              />
             </div>
             <div className="min-h-0 flex-1 overflow-hidden">
               {matrixSub === 'nodes' && <PoliciesView latency={latency} />}
@@ -674,34 +636,18 @@ export default function ProxyWorkbench() {
 
         {view === 'insights' && (
           <div className="px-view-in flex min-h-0 flex-1 flex-col overflow-hidden">
-            <div className="flex shrink-0 items-center px-4 pb-2.5 md:px-5">
-              <div className="px-deck-well inline-flex items-center rounded-full p-0.5">
-                {(
-                  [
-                    { k: 'live', l: `活动连接 · ${activeConnCount}` },
-                    { k: 'mitm', l: '抓包改写 (MITM)' },
-                    { k: 'stats', l: '流量统计' },
-                  ] as const
-                ).map((t) => {
-                  const on = t.k === insightSub
-                  return (
-                    <button
-                      key={t.k}
-                      type="button"
-                      onClick={() => setInsightSub(t.k)}
-                      className="px-tactile cursor-pointer rounded-full px-3.5 py-1 text-[11.5px] tabular-nums"
-                      style={{
-                        background: on ? 'var(--px-card-bg)' : 'transparent',
-                        color: on ? 'var(--cf-ink)' : 'var(--cf-muted)',
-                        fontWeight: on ? 600 : 400,
-                        boxShadow: on ? '0 1px 4px rgba(0,0,0,0.16)' : 'none',
-                      }}
-                    >
-                      {t.l}
-                    </button>
-                  )
-                })}
-              </div>
+            <div className="flex shrink-0 items-center px-4 pt-2.5 pb-2 md:px-5">
+              <SpringSegmented
+                size="sm"
+                value={insightSub}
+                onChange={setInsightSub}
+                ariaLabel="连接与统计视图切换"
+                options={[
+                  { value: 'live', label: `活动连接 · ${activeConnCount}` },
+                  { value: 'mitm', label: '抓包改写 (MITM)' },
+                  { value: 'stats', label: '流量统计' },
+                ]}
+              />
             </div>
             <div className="min-h-0 flex-1 overflow-hidden">
               {insightSub === 'live' && <ActivityView />}
@@ -712,17 +658,17 @@ export default function ProxyWorkbench() {
         )}
 
         {view === 'kernel' && (
-          <div className="px-view-in min-h-0 flex-1 overflow-hidden">
+          <div className="px-view-in min-h-0 flex-1 overflow-hidden pt-2.5">
             <SettingsView />
           </div>
         )}
       </div>
 
-      {/* 底部独立悬浮星轨控制坞（零遮挡专用栏） */}
-      <div className="z-30 flex shrink-0 justify-center px-3 py-2.5">
+      {/* 底部真正悬浮的星轨控制坞（不独占底部布局高度） */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-3">
         <nav
           aria-label="代理中心主导航"
-          className="px-dock flex max-w-full items-center gap-1 overflow-x-auto rounded-full p-1 scrollbar-hide"
+          className="px-dock pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full p-1 scrollbar-hide"
         >
           {DOCK_TABS.map((tab) => {
             const on = tab.id === view

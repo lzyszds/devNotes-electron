@@ -1,7 +1,7 @@
 {
   "name": "devnotes",
   "productName": "devNotes",
-  "version": "3.5.0",
+  "version": "3.5.2",
   "description": "devNotes (React + TypeScript + Tailwind)",
   "main": "dist-electron/main.js",
   "_scriptNotes": {
@@ -43,7 +43,7 @@
   "dependencies": {
     "@arcships/light-ocr": "^0.5.9",
     "@xitanggg/node-insert-text": "^1.5.1",
-    "electron-capture-kit": "0.2.0",
+    "electron-capture-kit": "0.3.1",
     "ws": "8.22.0"
   },
   "devDependencies": {
@@ -214,6 +214,10 @@
         {
           "from": "native/build/Release/nonactivating.node",
           "to": "native/nonactivating.node"
+        },
+        {
+          "from": "native/build/Release/nonactivating.node",
+          "to": "native/darwin-arm64/nonactivating.node"
         },
         {
           "from": "native/mac-capture/build/devnotes-capture",

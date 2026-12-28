@@ -413,6 +413,14 @@ async function translateCaptureOcrLines(
   }
 }
 
+function captureKitNativeAddonPath(): string | undefined {
+  if (process.platform !== 'darwin') return undefined
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, 'native', `darwin-${process.arch}`, 'nonactivating.node')
+  }
+  return path.join(__dirname, '..', 'native', 'build', 'Release', 'nonactivating.node')
+}
+
 function initCaptureKit(): ScreenCaptureKit {
   if (captureKit) return captureKit
   const destDeps = {
@@ -425,6 +433,7 @@ function initCaptureKit(): ScreenCaptureKit {
   captureKit = createScreenCapture({
     protocolScheme: 'devnotes-capture',
     appName: 'devNotes',
+    nativeAddonPath: captureKitNativeAddonPath(),
     getMainWindow: () => mainWindow,
     getTheme: readCaptureAppTheme,
     getHideMainWindow: () => Boolean(store.get('capture-hide-main-window', false)),

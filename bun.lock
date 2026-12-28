@@ -7,7 +7,7 @@
       "dependencies": {
         "@arcships/light-ocr": "^0.5.9",
         "@xitanggg/node-insert-text": "^1.5.1",
-        "electron-capture-kit": "0.2.0",
+        "electron-capture-kit": "0.3.1",
         "ws": "8.22.0",
       },
       "devDependencies": {
@@ -1212,7 +1212,7 @@
 
     "electron-builder-squirrel-windows": ["electron-builder-squirrel-windows@25.1.8", "https://registry.npmmirror.com/electron-builder-squirrel-windows/-/electron-builder-squirrel-windows-25.1.8.tgz", { "dependencies": { "app-builder-lib": "25.1.8", "archiver": "^5.3.1", "builder-util": "25.1.7", "fs-extra": "^10.1.0" } }, "sha512-2ntkJ+9+0GFP6nAISiMabKt6eqBB0kX1QqHNWFWAXgi0VULKGisM46luRFpIBiU3u/TDmhZMM8tzvo2Abn3ayg=="],
 
-    "electron-capture-kit": ["electron-capture-kit@0.2.0", "", { "peerDependencies": { "electron": ">=28.0.0" } }, "sha512-ZQAGqeZ0ZbBQgI0ObPawZ/lddn/oA8ybj7s3X+YeUaUl0lKR8hq9IySVD09Z20v5cXpO9oPBfIyWmEt0k5DlJA=="],
+    "electron-capture-kit": ["electron-capture-kit@0.3.1", "https://registry.npmjs.org/electron-capture-kit/-/electron-capture-kit-0.3.1.tgz", { "peerDependencies": { "electron": ">=28.0.0" } }, "sha512-GyCxWQ/cnxXRHMADZZNWpRDU9sjKOMwDtwP/DfBkbF/FS7C//KSxHzHafDKMYQs9d0nr5JJbw29bOmmV+AE50A=="],
 
     "electron-log": ["electron-log@5.4.4", "https://registry.npmmirror.com/electron-log/-/electron-log-5.4.4.tgz", {}, "sha512-istWgaXjBfURBSS8LWVW9C3jsc6+ac+tY1lXrQEOTp0lVj+a4OlO1Tmqb36GgnEUDv92DGC9VI1HNXwJinWpgA=="],
 

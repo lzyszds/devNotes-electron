@@ -1,18 +1,29 @@
 /*
- * 设置与日志：端口、DNS、TUN、内核日志流。
- *
- * Bypass 绕过列表由主进程按系统代理默认值管理，这里只说明、不开放编辑 ——
- * 没有对应的写入接口，做一个改了不生效的输入框会让人以为保存成功了。
+ * 设置与内核日志（极简清透双页签）：
+ * - 顶部干净的下划线标签切换「参数配置」与「内核日志」；
+ * - 参数配置采用 2 列清透设置卡（类似 macOS 系统设置，卡内用发丝线分隔条目，零套娃内框与英文装饰）；
+ * - 内核日志占满剩余高度，提供级别筛选、关键字搜索、自动滚动、一键复制与 InlineConfirm 清空。
  */
-import { useEffect, useRef, useState } from 'react'
-import { Copy, FolderPlus, Plus, Trash2, X } from 'lucide-react'
-import { Button, Input, Select, SpringSegmented, Switch, ToolCard, ToolCardHeader, ToolTag, iconButtonClass } from '@/components/ui'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Copy, FolderPlus, Plus, Search, X } from 'lucide-react'
+import {
+  Button,
+  InlineConfirm,
+  Input,
+  JadeSwitch,
+  Select,
+  SpringSegmented,
+  ToolTag,
+  iconButtonClass,
+} from '@/components/ui'
 import { useToast } from '@/components/ui/Toast'
 import { copyText } from '@/utils/clipboard'
 import { cn } from '@/lib/utils'
 import { getProxyWorkbench } from '@/platform/proxyWorkbench'
 import { activeProfileOf, useProxyStore } from '../useProxyStore'
 import type { CoreLogEntry, DnsConfig, SpeedTestConfig, TunAppMode, TunAppRule } from '../proxyTypes'
+
+type SettingsTab = 'config' | 'logs'
 
 const TEST_URL_PRESETS = [
   'http://cp.cloudflare.com/generate_204',
@@ -28,7 +39,7 @@ const DEFAULT_SPEED_TEST: SpeedTestConfig = {
 }
 
 const LEVELS: Array<{ value: CoreLogEntry['level'] | 'all'; label: string }> = [
-  { value: 'all', label: '全部级别' },
+  { value: 'all', label: '全部' },
   { value: 'debug', label: 'debug' },
   { value: 'info', label: 'info' },
   { value: 'warn', label: 'warn' },
@@ -53,7 +64,6 @@ const TUN_APP_MODES: ReadonlyArray<{ value: TunAppMode; label: string }> = [
   { value: 'whitelist', label: '仅指定应用' },
 ]
 
-/** 根据手动输入内容自动判断是应用路径还是进程名，减少用户切换类型的心智负担 */
 function parseManualTunApp(raw: string): TunAppRule | null {
   const value = raw.trim()
   if (!value) return null
@@ -80,19 +90,30 @@ export default function SettingsView() {
   const { showToast, showErrorToast } = useToast()
 
   const profile = activeProfileOf(config)
+  const [tab, setTab] = useState<SettingsTab>('config')
   const [port, setPort] = useState(String(runtime.localPort))
   const [level, setLevel] = useState<CoreLogEntry['level'] | 'all'>('all')
+  const [logQuery, setLogQuery] = useState('')
   const [autoScroll, setAutoScroll] = useState(true)
   const [tunAppDraft, setTunAppDraft] = useState('')
   const logRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => setPort(String(runtime.localPort)), [runtime.localPort])
 
+  const visibleLogs = useMemo(() => {
+    const q = logQuery.trim().toLowerCase()
+    return logs.filter((entry) => {
+      if (level !== 'all' && entry.level !== level) return false
+      if (q && !entry.message.toLowerCase().includes(q)) return false
+      return true
+    })
+  }, [logs, level, logQuery])
+
   useEffect(() => {
-    if (!autoScroll) return
+    if (tab !== 'logs' || !autoScroll) return
     const el = logRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [logs, autoScroll])
+  }, [visibleLogs, autoScroll, tab])
 
   const run = async (action: () => Promise<unknown>, success: string) => {
     try {
@@ -115,7 +136,6 @@ export default function SettingsView() {
   const toggleAutoStart = async (enabled: boolean) => {
     try {
       await getProxyWorkbench().setAutoStart(enabled)
-      // 状态由主进程推回来，这里只负责提示；是否在下次启动生效说清楚，避免用户以为立刻切换
       showToast(enabled ? '下次登录时将自动开启代理' : '已关闭登录时自动开启代理')
     } catch (error) {
       showErrorToast(error)
@@ -205,8 +225,6 @@ export default function SettingsView() {
     void saveTun({ appWhitelist: next }, '已从 TUN 白名单移除')
   }
 
-  const visibleLogs = logs.filter((entry) => level === 'all' || entry.level === level)
-
   const copyLogs = async () => {
     const text = visibleLogs
       .map((entry) => `${new Date(entry.t).toISOString()} [${entry.level}] ${entry.message}`)
@@ -216,315 +234,456 @@ export default function SettingsView() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3.5 overflow-y-auto px-5 pt-0.5 pb-6 [scrollbar-gutter:stable]">
-      <ToolCard fill={false}>
-        <ToolCardHeader title="本地端口" meta="SOCKS5 与 HTTP 共用，运行中修改会重启核心" />
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            savePort()
-          }}
-          className="flex flex-wrap items-center gap-2.5 p-4"
-        >
-          <Input
-            inputMode="numeric"
-            value={port}
-            onChange={(event) => setPort(event.target.value.replace(/[^0-9]/g, '').slice(0, 5))}
-            aria-label="本地代理端口"
-            className="h-9 w-28 font-mono text-[13.5px]"
-          />
-          {[7891, 7890, 1080, 20171].map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              onClick={() => setPort(String(preset))}
-              className={cn(
-                'h-9 cursor-pointer rounded-lg border px-3 font-mono text-[13px] transition-colors',
-                port === String(preset)
-                  ? 'border-cobalt/30 bg-cobalt-wash text-cobalt'
-                  : 'border-line bg-glass text-ink-muted hover:bg-wash hover:text-ink',
-              )}
-            >
-              {preset}
-            </button>
-          ))}
-          <Button
-            type="submit"
-            variant="outline"
-            size="sm"
-            className="ml-auto h-9 border-cobalt/30 bg-cobalt text-white px-4 text-[13px] hover:brightness-[0.97]"
-            disabled={Number(port) === runtime.localPort}
-          >
-            保存
-          </Button>
-        </form>
-      </ToolCard>
+    <div className="px-view-in flex h-full min-h-0 flex-col gap-3.5 px-5 pt-0.5 pb-0">
+      {/* 顶部胶囊滑块切换 */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+        <SpringSegmented
+          size="sm"
+          value={tab}
+          onChange={setTab}
+          ariaLabel="设置与日志切换"
+          options={[
+            { value: 'config', label: '参数配置' },
+            { value: 'logs', label: `内核日志 · ${logs.length}` },
+          ]}
+        />
+        <span className="font-mono text-[11px] text-faint tabular-nums">
+          sing-box {runtime.coreVersion || 'core'} · :{runtime.localPort}
+        </span>
+      </div>
 
-      <ToolCard fill={false}>
-        <ToolCardHeader title="启动行为" meta="登录或启动 devNotes 时自动拉起代理" />
-        <div className="p-4">
-          <Switch
-            checked={runtime.autoStart}
-            disabled={Boolean(runtime.devDisabled)}
-            onChange={(enabled) => void toggleAutoStart(enabled)}
-            label="登录时自动开启代理"
-            description="开启后，devNotes 随系统启动时会自动拉起内核并接管系统代理；不依赖于上次退出时代理是否开着"
-          />
-        </div>
-      </ToolCard>
-
-      {profile && (
-        <ToolCard fill={false}>
-          <ToolCardHeader title="节点测速" meta="默认 HTTP 204 去 TLS 冷握手，贴近 Surge 真实 RTT" />
-          <div className="space-y-4 p-4">
-            <div className="space-y-2">
-              <DnsField
-                label="测速 URL"
-                value={speedTest.url}
-                onCommit={(url) => void saveSpeedTest({ url: url.trim() || DEFAULT_SPEED_TEST.url })}
-              />
-              <div className="flex flex-wrap items-center gap-1.5">
-                {TEST_URL_PRESETS.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => void saveSpeedTest({ url: preset })}
-                    className={cn(
-                      'h-7 cursor-pointer rounded-md border px-2 font-mono text-[11px] transition-colors',
-                      speedTest.url === preset
-                        ? 'border-cobalt/30 bg-cobalt-wash text-cobalt'
-                        : 'border-line bg-glass text-ink-muted hover:bg-wash hover:text-ink',
-                    )}
-                  >
-                    {preset.replace(/^https?:\/\//, '')}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-2">
-              <DnsField
-                label="单次超时（ms）"
-                value={String(speedTest.timeoutMs)}
-                onCommit={(raw) => {
-                  const n = Math.min(10000, Math.max(1000, Math.round(Number(raw) || 2500)))
-                  void saveSpeedTest({ timeoutMs: n })
-                }}
-              />
-              <div className="flex items-center">
-                <Switch
-                  checked={speedTest.warmRtt}
-                  onChange={(warmRtt) => void saveSpeedTest({ warmRtt })}
-                  label="双次热测（去冷启动）"
-                  description="开启后每个节点连测两次取小值，耗时约翻倍；默认关闭以快速出结果"
-                />
-              </div>
-            </div>
-          </div>
-        </ToolCard>
-      )}
-
-      {profile && (
-        <ToolCard fill={false}>
-          <ToolCardHeader title="DNS 分流" meta="国内直连解析，境外走代理出口" />
-          <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2">
-            <DnsField label="国内 DNS" value={profile.dns.domestic} onCommit={(domestic) => void saveDns({ domestic })} />
-            <DnsField label="境外 DNS" value={profile.dns.foreign} onCommit={(foreign) => void saveDns({ foreign })} />
-            <DnsField label="FakeIP 网段" value={profile.dns.fakeIpRange} onCommit={(fakeIpRange) => void saveDns({ fakeIpRange })} />
-            <div className="flex items-center">
-              <Switch
-                checked={profile.dns.useRuleSet}
-                onChange={(useRuleSet) => void saveDns({ useRuleSet })}
-                label="按 geosite-cn 分流"
-                description="关闭后全部走国内 DNS"
-              />
-            </div>
-          </div>
-        </ToolCard>
-      )}
-
-      {profile && (
-        <ToolCard fill={false}>
-          <ToolCardHeader
-            title="TUN 增强模式"
-            meta={
-              runtime.tunActive
-                ? tunAppMode === 'whitelist'
-                  ? `虚拟网卡已接管（仅 ${enabledWhitelistCount} 个白名单应用）`
-                  : '虚拟网卡已接管'
-                : '未启用'
-            }
-          />
-          <div className="space-y-4 p-4">
-            <Switch
-              checked={runtime.tunActive}
-              onChange={(on) => void run(() => getProxyWorkbench().setTunEnabled(on), on ? 'TUN 已开启' : 'TUN 已关闭')}
-              disabled={Boolean(runtime.devDisabled) || runtime.busy}
-              label="启用 TUN"
-              description="首次开启需要系统授权；接管终端、UDP 与不支持系统代理的应用"
-            />
-            <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <span className="block text-[13px] font-medium text-ink">网络栈</span>
-                <Select value={profile.tun.stack} options={TUN_STACKS} onChange={(stack) => void saveTun({ stack })} size="sm" />
-              </div>
-              <Switch
-                checked={profile.tun.strictRoute}
-                onChange={(strictRoute) => void saveTun({ strictRoute })}
-                label="严格路由（strict route）"
-                description="拦截不符合规则的流量，Windows 上需要管理员权限"
-              />
-            </div>
-
-            <div className="space-y-3 border-t border-line-soft pt-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="block text-[13px] font-medium text-ink">TUN 作用范围</span>
-                  <span className="block text-[12px] text-ink-muted">
-                    {tunAppMode === 'whitelist'
-                      ? '仅下方启用的应用通过 TUN 走代理规则，其余应用的 TUN 流量直连放行（同时自动关闭 FakeIP）；浏览器走系统代理不受影响'
-                      : '全部不走系统代理的流量均通过 TUN 按分流规则处理'}
-                  </span>
-                </div>
-                <SpringSegmented
-                  value={tunAppMode}
-                  options={TUN_APP_MODES}
-                  onChange={(appMode) =>
-                    void saveTun(
-                      { appMode },
-                      appMode === 'whitelist' ? '已切换为仅指定应用模式' : '已切换为全部应用模式',
-                    )
-                  }
-                  size="sm"
-                  ariaLabel="TUN 作用范围"
-                />
-              </div>
-
-              {tunAppMode === 'whitelist' && (
-                <div className="space-y-2.5">
+      {/* 工位 1：双列清透设置卡（内容直抵底边，底部留白给悬浮导航坞） */}
+      {tab === 'config' && (
+        <div className="min-h-0 flex-1 overflow-y-auto pb-20 [scrollbar-gutter:stable]">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+            {/* 左列：基础端口/启动 + DNS 分流 */}
+            <div className="space-y-4">
+              <section className="rounded-2xl border border-line bg-sheet/88 p-4 shadow-tile">
+                <h3 className="text-[13px] font-semibold text-ink">端口与启动</h3>
+                <div className="mt-3 divide-y divide-line-soft">
                   <form
                     onSubmit={(event) => {
                       event.preventDefault()
-                      void addManualTunApp()
+                      savePort()
                     }}
-                    className="flex flex-wrap items-center gap-2"
+                    className="space-y-2.5 pb-3.5"
                   >
-                    <Button type="button" variant="outline" size="sm" onClick={() => void pickTunApp()}>
-                      <FolderPlus size={14} />
-                      选择应用
-                    </Button>
-                    <Input
-                      inputSize="sm"
-                      value={tunAppDraft}
-                      onChange={(event) => setTunAppDraft(event.target.value)}
-                      placeholder="或输入进程名 / 路径（如 Gemini、curl）"
-                      aria-label="添加 TUN 白名单应用"
-                      className="min-w-[200px] flex-1 font-mono"
-                    />
-                    <Button type="submit" variant="outline" size="sm" disabled={!tunAppDraft.trim()}>
-                      <Plus size={14} />
-                      添加
-                    </Button>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[12.5px] font-medium text-ink">本地混合端口</p>
+                        <p className="text-[11.5px] text-faint">HTTP 与 SOCKS5 共用，运行中修改会重启核心</p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Input
+                          inputSize="sm"
+                          inputMode="numeric"
+                          value={port}
+                          onChange={(event) => setPort(event.target.value.replace(/[^0-9]/g, '').slice(0, 5))}
+                          aria-label="本地代理端口"
+                          className="w-24 font-mono"
+                        />
+                        <Button type="submit" variant="outline" size="sm" disabled={Number(port) === runtime.localPort}>
+                          保存
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[7891, 7890, 1080, 20171].map((preset) => {
+                        const on = port === String(preset)
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setPort(String(preset))}
+                            className={cn(
+                              'cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[11px] transition-colors',
+                              on
+                                ? 'border-cobalt/30 bg-cobalt-wash text-cobalt'
+                                : 'border-line-soft bg-sheet/80 text-ink-muted hover:border-line-strong hover:text-ink',
+                            )}
+                          >
+                            {preset}
+                          </button>
+                        )
+                      })}
+                    </div>
                   </form>
 
-                  <div className="divide-y divide-line-soft rounded-[11px] border border-line-soft bg-wash/50">
-                    {tunWhitelist.length === 0 ? (
-                      <p className="px-3.5 py-3 text-[12.5px] text-ink-muted">
-                        尚未添加应用：当前 TUN 通道不会代理任何应用，点击「选择应用」挑选 Gemini 等程序即可。
-                      </p>
-                    ) : (
-                      tunWhitelist.map((item, index) => (
-                        <div key={`${item.matchType}:${item.value}`} className="flex items-center gap-3 px-3.5 py-2">
-                          <Switch
-                            size="xs"
-                            checked={item.enabled !== false}
-                            onChange={(enabled) => toggleTunApp(index, enabled)}
-                            aria-label={`启用 ${item.name}`}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <span className="truncate text-[13px] font-medium text-ink">{item.name}</span>
-                              <ToolTag tone={item.matchType === 'path' ? 'brand' : 'slate'}>
-                                {item.matchType === 'path' ? '应用路径' : '进程名'}
-                              </ToolTag>
-                            </div>
-                            <p className="truncate font-mono text-[11.5px] text-ink-muted" title={item.value}>
-                              {item.value}
-                            </p>
-                          </div>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label={`移除 ${item.name}`}
-                            onClick={() => removeTunApp(index)}
-                          >
-                            <X size={13} />
-                          </Button>
-                        </div>
-                      ))
-                    )}
+                  <div className="flex items-center justify-between gap-3 py-3.5">
+                    <div>
+                      <p className="text-[12.5px] font-medium text-ink">登录时自动开启代理</p>
+                      <p className="text-[11.5px] text-faint">随系统启动时自动拉起内核并接管系统代理</p>
+                    </div>
+                    <JadeSwitch
+                      size="sm"
+                      checked={runtime.autoStart}
+                      disabled={Boolean(runtime.devDisabled)}
+                      ariaLabel="登录时自动开启代理"
+                      onChange={(enabled) => void toggleAutoStart(enabled)}
+                    />
+                  </div>
+
+                  <div className="pt-3 text-[11.5px] text-faint">
+                    系统代理默认自动绕过局域网、.local 与本机回环地址，由主进程维护。
                   </div>
                 </div>
+              </section>
+
+              {profile && (
+                <section className="rounded-2xl border border-line bg-sheet/88 p-4 shadow-tile">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="text-[13px] font-semibold text-ink">DNS 分流</h3>
+                    <span className="text-[11.5px] text-faint">国内直连解析，境外走代理出口</span>
+                  </div>
+                  <div className="mt-3 space-y-3">
+                    <SettingField
+                      label="国内 DNS"
+                      value={profile.dns.domestic}
+                      onCommit={(domestic) => void saveDns({ domestic })}
+                    />
+                    <SettingField
+                      label="境外 DNS"
+                      value={profile.dns.foreign}
+                      onCommit={(foreign) => void saveDns({ foreign })}
+                    />
+                    <SettingField
+                      label="FakeIP 网段"
+                      value={profile.dns.fakeIpRange}
+                      onCommit={(fakeIpRange) => void saveDns({ fakeIpRange })}
+                    />
+                    <div className="flex items-center justify-between gap-3 border-t border-line-soft pt-3">
+                      <div>
+                        <p className="text-[12.5px] font-medium text-ink">按 geosite-cn 分流</p>
+                        <p className="text-[11.5px] text-faint">关闭后全部域名走国内 DNS</p>
+                      </div>
+                      <JadeSwitch
+                        size="sm"
+                        checked={profile.dns.useRuleSet}
+                        ariaLabel="按 geosite-cn 分流"
+                        onChange={(useRuleSet) => void saveDns({ useRuleSet })}
+                      />
+                    </div>
+                  </div>
+                </section>
               )}
             </div>
+
+            {/* 右列：节点测速 + TUN 增强模式 */}
+            {profile && (
+              <div className="space-y-4">
+                <section className="rounded-2xl border border-line bg-sheet/88 p-4 shadow-tile">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="text-[13px] font-semibold text-ink">节点测速</h3>
+                    <span className="text-[11.5px] text-faint">默认 HTTP 204 去 TLS 冷握手</span>
+                  </div>
+                  <div className="mt-3 space-y-3">
+                    <div className="space-y-2">
+                      <SettingField
+                        label="测速端点 URL"
+                        value={speedTest.url}
+                        onCommit={(url) => void saveSpeedTest({ url: url.trim() || DEFAULT_SPEED_TEST.url })}
+                      />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {TEST_URL_PRESETS.map((preset) => {
+                          const on = speedTest.url === preset
+                          return (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => void saveSpeedTest({ url: preset })}
+                              className={cn(
+                                'cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[10.5px] transition-colors',
+                                on
+                                  ? 'border-cobalt/30 bg-cobalt-wash text-cobalt'
+                                  : 'border-line-soft bg-sheet/80 text-ink-muted hover:border-line-strong hover:text-ink',
+                              )}
+                            >
+                              {preset.replace(/^https?:\/\//, '')}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 items-center gap-3 border-t border-line-soft pt-3 sm:grid-cols-2">
+                      <SettingField
+                        label="单次超时（ms）"
+                        value={String(speedTest.timeoutMs)}
+                        onCommit={(raw) => {
+                          const n = Math.min(10000, Math.max(1000, Math.round(Number(raw) || 2500)))
+                          void saveSpeedTest({ timeoutMs: n })
+                        }}
+                      />
+                      <div className="flex items-center justify-between gap-2 pt-3 sm:pt-4">
+                        <div>
+                          <p className="text-[12.5px] font-medium text-ink">双次热测</p>
+                          <p className="text-[11px] text-faint">连测两次取小值</p>
+                        </div>
+                        <JadeSwitch
+                          size="sm"
+                          checked={speedTest.warmRtt}
+                          ariaLabel="双次热测"
+                          onChange={(warmRtt) => void saveSpeedTest({ warmRtt })}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="rounded-2xl border border-line bg-sheet/88 p-4 shadow-tile">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="text-[13px] font-semibold text-ink">TUN 增强模式</h3>
+                    <span className={cn('font-mono text-[11px]', runtime.tunActive ? 'text-jade' : 'text-faint')}>
+                      {runtime.tunActive
+                        ? tunAppMode === 'whitelist'
+                          ? `白名单接管 (${enabledWhitelistCount})`
+                          : '全流量已接管'
+                        : '未启用'}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 divide-y divide-line-soft">
+                    <div className="flex items-center justify-between gap-3 pb-3">
+                      <div>
+                        <p className="text-[12.5px] font-medium text-ink">启用 TUN</p>
+                        <p className="text-[11.5px] text-faint">首次开启需系统授权；接管终端与 UDP 流量</p>
+                      </div>
+                      <JadeSwitch
+                        size="sm"
+                        checked={runtime.tunActive}
+                        disabled={Boolean(runtime.devDisabled) || runtime.busy}
+                        ariaLabel="启用 TUN 模式"
+                        onChange={(on) =>
+                          void run(() => getProxyWorkbench().setTunEnabled(on), on ? 'TUN 已开启' : 'TUN 已关闭')
+                        }
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 py-3">
+                      <div>
+                        <p className="text-[12.5px] font-medium text-ink">网络栈</p>
+                        <p className="text-[11.5px] text-faint">建议使用 mixed 兼顾性能与兼容性</p>
+                      </div>
+                      <div className="w-36 shrink-0">
+                        <Select
+                          value={profile.tun.stack}
+                          options={TUN_STACKS}
+                          onChange={(stack) => void saveTun({ stack })}
+                          size="xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 py-3">
+                      <div>
+                        <p className="text-[12.5px] font-medium text-ink">严格路由（strict route）</p>
+                        <p className="text-[11.5px] text-faint">拦截未匹配规则的流量，Windows 需管理员权限</p>
+                      </div>
+                      <JadeSwitch
+                        size="sm"
+                        checked={profile.tun.strictRoute}
+                        ariaLabel="严格路由"
+                        onChange={(strictRoute) => void saveTun({ strictRoute })}
+                      />
+                    </div>
+
+                    <div className="space-y-3 pt-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-[12.5px] font-medium text-ink">TUN 作用范围</p>
+                          <p className="text-[11.5px] text-faint">
+                            {tunAppMode === 'whitelist'
+                              ? '仅下方启用的应用经 TUN 走规则，其余直连放行'
+                              : '全部不走系统代理的流量均经 TUN 分流'}
+                          </p>
+                        </div>
+                        <SpringSegmented
+                          value={tunAppMode}
+                          options={TUN_APP_MODES}
+                          onChange={(appMode) =>
+                            void saveTun(
+                              { appMode },
+                              appMode === 'whitelist' ? '已切换为仅指定应用模式' : '已切换为全部应用模式',
+                            )
+                          }
+                          size="sm"
+                          ariaLabel="TUN 作用范围"
+                        />
+                      </div>
+
+                      {tunAppMode === 'whitelist' && (
+                        <div className="space-y-2">
+                          <form
+                            onSubmit={(event) => {
+                              event.preventDefault()
+                              void addManualTunApp()
+                            }}
+                            className="flex flex-wrap items-center gap-2"
+                          >
+                            <Button type="button" variant="outline" size="sm" onClick={() => void pickTunApp()}>
+                              <FolderPlus size={13} />
+                              选择应用
+                            </Button>
+                            <Input
+                              inputSize="sm"
+                              value={tunAppDraft}
+                              onChange={(event) => setTunAppDraft(event.target.value)}
+                              placeholder="或输入进程名 / 路径（如 curl）"
+                              aria-label="添加 TUN 白名单应用"
+                              className="min-w-[160px] flex-1 font-mono"
+                            />
+                            <Button type="submit" variant="outline" size="sm" disabled={!tunAppDraft.trim()}>
+                              <Plus size={13} />
+                              添加
+                            </Button>
+                          </form>
+
+                          <div className="divide-y divide-line-soft rounded-xl border border-line-soft bg-sheet/75">
+                            {tunWhitelist.length === 0 ? (
+                              <p className="px-3 py-2.5 text-[12px] text-faint">
+                                尚未添加应用：点击「选择应用」添加需要经 TUN 代理的程序。
+                              </p>
+                            ) : (
+                              tunWhitelist.map((item, index) => (
+                                <div key={`${item.matchType}:${item.value}`} className="flex items-center gap-2.5 px-3 py-2">
+                                  <JadeSwitch
+                                    size="sm"
+                                    checked={item.enabled !== false}
+                                    onChange={(enabled) => toggleTunApp(index, enabled)}
+                                    ariaLabel={`启用 ${item.name}`}
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-2">
+                                      <span className="truncate text-[12.5px] font-medium text-ink">{item.name}</span>
+                                      <ToolTag tone={item.matchType === 'path' ? 'brand' : 'slate'}>
+                                        {item.matchType === 'path' ? '路径' : '进程'}
+                                      </ToolTag>
+                                    </div>
+                                    <p className="truncate font-mono text-[11px] text-faint" title={item.value}>
+                                      {item.value}
+                                    </p>
+                                  </div>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    aria-label={`移除 ${item.name}`}
+                                    onClick={() => removeTunApp(index)}
+                                  >
+                                    <X size={13} />
+                                  </Button>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </section>
+              </div>
+            )}
           </div>
-        </ToolCard>
+        </div>
       )}
 
-      <ToolCard fill={false}>
-        <ToolCardHeader title="绕过列表" meta="系统代理默认绕过局域网、.local 与本机回环，由主进程维护" />
-      </ToolCard>
-
-      <ToolCard fill={false}>
-        <ToolCardHeader
-          title="内核日志"
-          meta={`${visibleLogs.length} 条`}
-          actions={
-            <>
+      {/* 工位 2：满屏内核日志 */}
+      {tab === 'logs' && (
+        <section className="mb-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-sheet/88 shadow-tile">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line-soft px-3.5 py-2">
+            <div className="flex flex-wrap items-center gap-2">
               <div className="w-28">
-                <Select value={level} options={LEVELS} onChange={setLevel} size="sm" />
+                <Select value={level} options={LEVELS} onChange={setLevel} size="xs" />
               </div>
-              <button type="button" aria-label="复制日志" onClick={() => void copyLogs()} className={iconButtonClass('neutral')}>
-                <Copy size={14} />
+
+              <div className="flex h-6 w-48 items-center gap-1.5 rounded-md border border-line bg-sheet px-2">
+                <Search size={12} className="shrink-0 text-faint" />
+                <input
+                  value={logQuery}
+                  onChange={(event) => setLogQuery(event.target.value)}
+                  placeholder="搜索日志关键字…"
+                  aria-label="搜索内核日志"
+                  className="w-full min-w-0 bg-transparent font-mono text-[11.5px] text-ink placeholder:font-sans placeholder:text-faint focus:outline-none"
+                />
+                {logQuery && (
+                  <button
+                    type="button"
+                    aria-label="清空搜索"
+                    onClick={() => setLogQuery('')}
+                    className="cursor-pointer text-faint hover:text-ink"
+                  >
+                    <X size={11} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11.5px] text-ink-muted select-none">
+                <JadeSwitch size="sm" checked={autoScroll} onChange={setAutoScroll} ariaLabel="自动滚动日志" />
+                <span>自动滚动</span>
+              </label>
+              <button
+                type="button"
+                aria-label="复制日志"
+                title="复制当前日志"
+                onClick={() => void copyLogs()}
+                className={iconButtonClass('neutral')}
+              >
+                <Copy size={13} />
               </button>
-              <button type="button" aria-label="清空日志" onClick={clearLogs} className={iconButtonClass('neutral')}>
-                <Trash2 size={14} />
-              </button>
-            </>
-          }
-        />
-        <div ref={logRef} className="max-h-[360px] min-h-[180px] overflow-y-auto bg-wash/60 px-4 py-3 font-mono text-[12.5px] leading-relaxed">
-          {visibleLogs.length === 0 && <p className="text-ink-muted">暂无日志</p>}
-          {visibleLogs.map((entry, index) => (
-            <p key={`${entry.t}-${index}`} className="break-all whitespace-pre-wrap">
-              <span className="text-faint">{new Date(entry.t).toLocaleTimeString()}</span>{' '}
-              <span className={cn('font-semibold', LEVEL_TONE[entry.level])}>{entry.level}</span>{' '}
-              <span className="text-ink">{entry.message}</span>
-            </p>
-          ))}
-        </div>
-        <div className="flex items-center justify-end border-t border-line-soft px-4 py-2">
-          <Switch checked={autoScroll} onChange={setAutoScroll} label="自动滚动" />
-        </div>
-      </ToolCard>
+              <InlineConfirm size="xs" label="清空" confirmLabel="确认清空" onConfirm={clearLogs} />
+            </div>
+          </div>
+
+          <div
+            ref={logRef}
+            className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-16 font-mono text-[12px] leading-relaxed [scrollbar-gutter:stable]"
+          >
+            {visibleLogs.length === 0 ? (
+              <div className="flex h-full items-center justify-center text-[12.5px] text-faint">
+                {logs.length === 0 ? '暂无内核日志输出' : '没有符合条件的日志条目'}
+              </div>
+            ) : (
+              visibleLogs.map((entry, index) => (
+                <p
+                  key={`${entry.t}-${index}`}
+                  className="rounded px-1.5 py-0.5 break-all whitespace-pre-wrap hover:bg-wash/50"
+                >
+                  <span className="text-faint tabular-nums">{new Date(entry.t).toLocaleTimeString()}</span>{' '}
+                  <span className={cn('inline-block w-12 font-semibold uppercase', LEVEL_TONE[entry.level])}>
+                    [{entry.level}]
+                  </span>{' '}
+                  <span className="text-ink">{entry.message}</span>
+                </p>
+              ))
+            )}
+          </div>
+
+          <div className="flex shrink-0 items-center justify-between border-t border-line-soft px-4 py-1.5 font-mono text-[10.5px] text-faint tabular-nums">
+            <span>显示 {visibleLogs.length} / {logs.length} 条日志</span>
+            <span>实时内核输出流</span>
+          </div>
+        </section>
+      )}
     </div>
   )
 }
 
-/** 失焦时才提交：DNS 地址每敲一个字符都重载内核没有意义 */
-function DnsField({ label, value, onCommit }: { label: string; value: string; onCommit: (value: string) => void }) {
+function SettingField({ label, value, onCommit }: { label: string; value: string; onCommit: (value: string) => void }) {
   const [draft, setDraft] = useState(value)
   useEffect(() => setDraft(value), [value])
   return (
-    <div className="space-y-1.5">
-      <label className="block text-[13px] font-medium text-ink">{label}</label>
+    <div className="space-y-1">
+      <label className="block text-[11.5px] font-medium text-ink-muted">{label}</label>
       <Input
+        inputSize="sm"
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={() => {
           if (draft.trim() !== value) onCommit(draft.trim())
         }}
-        className="h-9 font-mono text-[13px]"
+        className="font-mono text-[12.5px]"
       />
     </div>
   )
