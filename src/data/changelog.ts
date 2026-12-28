@@ -29,6 +29,14 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.5.3',
+    date: '2026-12-28',
+    summary: '自 v3.5.2 以来的更新',
+    entries: [
+      { tag: 'fix', text: '支持热点直连、同子网 IP 优先与日志防卡顿' },
+    ],
+  },
+  {
     version: '3.5.2',
     date: '2026-12-27',
     summary: '自 v3.5.1 以来的更新',
