@@ -29,6 +29,17 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.5.4',
+    date: '2026-12-29',
+    summary: '内核直连下载、局域网短地址互传与四主题界面更新',
+    entries: [
+      { tag: 'fix', text: 'Deskflow 和 sing-box 改从更新域名直连下载，无需先开启代理；修复下载进度停在 5% 的问题。' },
+      { tag: 'improve', text: '局域网互传只需输入 IP 和端口。同网设备可直接收发，请仅在可信网络使用。收到内容后默认不再自动复制。' },
+      { tag: 'improve', text: '升级截图与录屏组件，接入 macOS 原生面板增强。' },
+      { tag: 'improve', text: '统一工作台在四种主题下的外观，优化代理、智聊、笔记等页面的布局。' },
+    ],
+  },
+  {
     version: '3.5.3',
     date: '2026-12-28',
     summary: '自 v3.5.2 以来的更新',
