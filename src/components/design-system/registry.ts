@@ -984,6 +984,58 @@ export const DS_COMPONENTS: DsComponent[] = [
     source: 'src/components/ui/AstrolabeCanvas.tsx',
     firstChoice: 'ceremonial 标准',
   },
+
+  /* ---------------- 四主题统一舞台与装饰体系（unified） ---------------- */
+  {
+    key: 'unified-stage-shell',
+    name: 'UnifiedStageShell',
+    group: 'tiangong',
+    importPath: '@/components/ui/unified  ·  UnifiedStageShell',
+    summary: '四主题统一舞台外壳：按当前主题切换底纹与背景艺术层，支持 showGrid 与 L1/L2/L3 氛围强度分级（full / subtle / whisper / none）。',
+    variants: ['showGrid', 'intensity="subtle"', 'intensity="none" (L3 纯静纸面)'],
+    source: 'src/components/ui/unified/UnifiedStageShell.tsx',
+    firstChoice: 'intensity="none"',
+  },
+  {
+    key: 'ornament-card',
+    name: 'OrnamentCard',
+    group: 'tiangong',
+    importPath: '@/components/ui/unified  ·  OrnamentCard',
+    summary: '四主题自适应装饰浮卡：毛玻璃虹彩顶边与直角取景角标、马卡龙瓷白双层边与粉彩糖霜顶胶囊、云宫细金/翡翠圆弧 L 角饰与通灵菱印。',
+    variants: ['默认卡片', 'linked 激活态', 'compact 紧凑角饰', 'cap 糖霜色卡'],
+    source: 'src/components/ui/unified/OrnamentCard.tsx',
+    firstChoice: '默认卡片',
+  },
+  {
+    key: 'floating-island-bar',
+    name: 'FloatingIslandBar',
+    group: 'tiangong',
+    importPath: '@/components/ui/unified  ·  FloatingIslandBar',
+    summary: '去通栏悬浮药丸顶栏：提供左/中/右悬浮插槽，消除传统整行顶栏断层，让舞台底纹与内容自然贯通。',
+    variants: ['居中胶囊', '左右双岛'],
+    source: 'src/components/ui/unified/FloatingIslandBar.tsx',
+    firstChoice: '居中胶囊',
+  },
+  {
+    key: 'glass-island',
+    name: 'GlassIsland',
+    group: 'tiangong',
+    importPath: '@/components/ui/unified  ·  GlassIsland',
+    summary: '悬浮玻璃药丸容器：复用 --us-island-* 令牌，用于承托分段器、快捷状态点与轻交互按钮。',
+    variants: ['默认药丸'],
+    source: 'src/components/ui/unified/FloatingIslandBar.tsx',
+    firstChoice: '默认药丸',
+  },
+  {
+    key: 'floating-wave-bar',
+    name: 'FloatingWaveBar',
+    group: 'tiangong',
+    importPath: '@/components/ui/unified  ·  FloatingWaveBar',
+    summary: '底部悬浮双色波形服务条：用于承载常驻后台服务状态与主题联动双色速率波形。',
+    variants: ['运行中波形', '静默待机'],
+    source: 'src/components/ui/unified/FloatingWaveBar.tsx',
+    firstChoice: '运行中波形',
+  },
 ]
 
 

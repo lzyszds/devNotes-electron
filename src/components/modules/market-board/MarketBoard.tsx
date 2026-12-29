@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { Button, Input } from "../../ui";
 import ToolShell from "../../ui/ToolShell";
+import { UnifiedStageShell } from "../../ui/unified";
 import { useToast } from "../../ui/Toast";
 import Select from "../../ui/Select";
 import {
@@ -1375,12 +1376,12 @@ export default function MarketBoard({
       scroll={false}
       showHeader={false}
     >
-      <div className="absolute inset-0 flex flex-col bg-transparent text-ink select-none">
-        {/* 顶栏控制条：与笔记/智聊同一套 h-11 玻璃细条，不再是独立的实心白条 */}
-        <div className="h-11 px-3 md:px-4 border-b border-line-soft flex items-center justify-between gap-3 shrink-0 bg-sheet/45 backdrop-blur-md">
-          {/* 左侧：标签组与源状态 */}
+      <UnifiedStageShell showGrid intensity="none" className="absolute inset-0 text-ink select-none">
+        {/* 顶栏悬浮玻璃药丸条：对齐全站统一舞台语言 */}
+        <div className="relative z-10 px-3 pt-2.5 pb-1.5 md:px-4 flex items-center justify-between gap-3 shrink-0">
+          {/* 左侧：悬浮玻璃标签胶囊 */}
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="bg-[rgba(17,21,28,0.045)] p-0.5 rounded-full flex items-center text-xs font-medium shrink-0">
+            <div className="us-island !min-h-0 !p-0.5 flex items-center text-xs font-medium shrink-0">
               {(
                 [
                   ["explore", "行情发现"],
@@ -1640,7 +1641,7 @@ export default function MarketBoard({
         </div>
 
         {/* 主体布局：左侧滚动主内容 + 右侧折叠/独立盯盘侧栏 */}
-        <div className="flex-1 min-h-0 flex overflow-hidden p-4 py-2 bg-sheet/45">
+        <div className="flex-1 min-h-0 flex overflow-hidden p-4 py-2 bg-transparent">
           <div
             className={`flex-1 min-w-0 min-h-0 flex flex-col gap-4 ${market === "news" ||
               market === "research" ||
@@ -1693,7 +1694,7 @@ export default function MarketBoard({
               !(detailOpen && active) &&
               (market === "position" &&
                 (credentialStatus?.configured !== true || showCredentialForm) ? (
-                <section className="max-w-xl mx-auto w-full mt-8 rounded-2xl border border-line bg-sheet p-6 shadow-xs">
+                <section className="us-card max-w-xl mx-auto w-full mt-8 rounded-2xl border border-line bg-sheet p-6 shadow-xs">
                   <div className="flex items-start gap-3">
                     <div className="p-2 rounded-xl bg-wash">
                       <KeyRound className="w-5 h-5 text-ink-muted" />
@@ -1896,7 +1897,7 @@ export default function MarketBoard({
                   )}
                   {/* 资产权益与盈亏 4 栏精简概览卡片 */}
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                    <div className="p-3.5 rounded-2xl border border-line/80 bg-gradient-to-b from-glass-fill/70 to-sheet shadow-xs">
+                    <div className="us-card us-card-compact p-3.5 rounded-2xl border border-line/80 bg-gradient-to-b from-glass-fill/70 to-sheet shadow-xs">
                       <div className="flex items-center justify-between text-faint mb-1.5">
                         <span className="text-[11px] font-medium text-ink-muted">
                           合约总资产权益
@@ -1969,7 +1970,7 @@ export default function MarketBoard({
                       </div>
                     </div>
 
-                    <div className="p-3.5 rounded-2xl border border-line/80 bg-gradient-to-b from-glass-fill/70 to-sheet shadow-xs">
+                    <div className="us-card us-card-compact p-3.5 rounded-2xl border border-line/80 bg-gradient-to-b from-glass-fill/70 to-sheet shadow-xs">
                       <div className="flex items-center justify-between text-faint mb-1.5">
                         <span className="text-[11px] font-medium text-ink-muted">
                           可用保证金余额
@@ -2000,7 +2001,7 @@ export default function MarketBoard({
                     </div>
 
                     {/* 第 4 张：totalAsset + unrealisedPnl */}
-                    <div className="p-3.5 rounded-2xl border border-line/80 bg-gradient-to-b from-glass-fill/70 to-sheet shadow-xs">
+                    <div className="us-card us-card-compact p-3.5 rounded-2xl border border-line/80 bg-gradient-to-b from-glass-fill/70 to-sheet shadow-xs">
                       <div className="flex items-center justify-between text-faint mb-1.5">
                         <span className="text-[11px] font-medium text-ink-muted">
                           总资产估值
@@ -2259,7 +2260,7 @@ export default function MarketBoard({
             <aside className="hidden xl:flex w-68 pl-3 flex-col justify-between shrink-0 overflow-y-auto">
               <div className="space-y-3.5">
                 {/* 标的概览与 24h K 线微图 */}
-                <section className="p-3.5 rounded-2xl bg-sheet border border-line/80 shadow-xs">
+                <section className="us-card p-3.5 rounded-2xl bg-sheet border border-line/80 shadow-xs">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 min-w-0">
                       {active && <SymbolIcon item={active} size={26} />}
@@ -2574,7 +2575,7 @@ export default function MarketBoard({
             </aside>
           )}
         </div>
-      </div>
+      </UnifiedStageShell>
     </ToolShell>
   );
 }

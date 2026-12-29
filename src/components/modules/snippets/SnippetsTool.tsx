@@ -1,4 +1,5 @@
 import { platform } from '../../../platform'
+import { UnifiedStageShell } from '@/components/ui/unified';
 import { useEffect, useMemo, useState } from "react";
 import { handleTextareaKeyDown } from "../../../utils/textareaIndent";
 import { useToolDirty } from "../../../utils/toolDirtyBus";
@@ -217,7 +218,7 @@ export default function SnippetsTool() {
       }
       scroll={false}
     >
-      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+      <UnifiedStageShell showGrid intensity="none" className="flex-1 min-w-0 min-h-0">
         {draft ? (
           <SnippetEditor
             draft={draft}
@@ -323,7 +324,7 @@ export default function SnippetsTool() {
             </div>
           </>
         )}
-      </div>
+      </UnifiedStageShell>
     </ToolShell>
   );
 }

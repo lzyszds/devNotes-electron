@@ -14,9 +14,9 @@ type IconComponent = ComponentType<{ size?: number | string; className?: string 
 
 /* ---------------- 表面与文本 ---------------- */
 
-/** 卡片容器：高通透冷白玻璃 + 发丝线 + 顶部内高光浮起阴影（同心圆角 18px） */
+/** 卡片容器：接入四主题统一装饰底座（毛玻璃虹彩顶边/马卡龙瓷白双层边/云宫玉金描边） */
 export const CARD =
-  'bg-sheet/92 rounded-[18px] border border-line shadow-tile flex flex-col'
+  'us-card us-card-compact bg-sheet/92 rounded-[18px] border border-line shadow-tile flex flex-col'
 
 /** 卡片标题条：冰雾浅白玻璃工作条，左侧粗体标题 + 标签，右侧操作 */
 const CARD_HEAD =
@@ -224,10 +224,24 @@ interface ToolCardProps {
   children: ReactNode
   className?: string
   fill?: boolean
+  /** 是否渲染四主题专属四角装饰（默认开启） */
+  corners?: boolean
 }
 
-export function ToolCard({ children, className = '', fill = true }: ToolCardProps) {
-  return <div className={`${CARD} ${fill ? 'flex-1' : ''} ${className}`}>{children}</div>
+export function ToolCard({ children, className = '', fill = true, corners = true }: ToolCardProps) {
+  return (
+    <div className={`${CARD} ${fill ? 'flex-1' : ''} ${className}`}>
+      {corners && (
+        <>
+          <span className="us-corner us-c-tl" aria-hidden="true" />
+          <span className="us-corner us-c-tr" aria-hidden="true" />
+          <span className="us-corner us-c-bl" aria-hidden="true" />
+          <span className="us-corner us-c-br" aria-hidden="true" />
+        </>
+      )}
+      {children}
+    </div>
+  )
 }
 
 interface ToolCardHeaderProps {

@@ -26,7 +26,6 @@ import {
   Minimize2,
   Monitor,
   Paperclip,
-  RefreshCw,
   Send,
   Smartphone,
   Tablet,
@@ -143,13 +142,6 @@ function getShortExt(name: string) {
   if (dot <= 0 || dot === name.length - 1) return ''
   const ext = name.slice(dot + 1).toUpperCase()
   return ext.length <= 4 ? ext : ''
-}
-
-/** 拆分局域网地址，便于单行高亮协议、主机与口令段 */
-function splitLanUrl(url: string) {
-  const match = /^(https?:\/\/)([^/]+\/u\/)([^/?#]+)(.*)$/.exec(url)
-  if (!match) return { scheme: '', middle: url, token: '', tail: '' }
-  return { scheme: match[1], middle: match[2], token: match[3], tail: match[4] }
 }
 
 /** 文字条目迷你便签插画（统一采用全站靛蓝系色值） */
@@ -906,7 +898,7 @@ function DesktopLanTransferTool({ isActive = true }: { isActive?: boolean }) {
   const [status, setStatus] = useState<LanStatus>({ running: false, url: null })
   const [qr, setQr] = useState('')
   const [starting, setStarting] = useState(false)
-  const [autoCopy, setAutoCopy] = useState(true)
+  const [autoCopy, setAutoCopy] = useState(false)
   const [inbox, setInbox] = useState<LanInboxEntry[]>([])
   const [thumbs, setThumbs] = useState<Record<string, string | null | undefined>>({})
   const [freshId, setFreshId] = useState<string | null>(null)
@@ -1116,25 +1108,6 @@ function DesktopLanTransferTool({ isActive = true }: { isActive?: boolean }) {
     if (urlCopyTimer.current !== null) window.clearTimeout(urlCopyTimer.current)
     urlCopyTimer.current = window.setTimeout(() => setUrlCopied(false), 1500)
     showToast('已复制完整局域网地址')
-  }
-
-  const regenerate = async () => {
-    setStarting(true)
-    try {
-      if (api?.lanRotateToken) {
-        setStatus(await api.lanRotateToken())
-      } else if (api?.lanStop && api.lanStart) {
-        await api.lanStop()
-        setStatus(await api.lanStart())
-      } else {
-        return
-      }
-      showToast('已刷新访问口令，旧地址立即失效')
-    } catch {
-      showToast('刷新失败', 'error')
-    } finally {
-      setStarting(false)
-    }
   }
 
   const copyInbox = async (entry: LanInboxEntry) => {
@@ -1451,8 +1424,6 @@ function DesktopLanTransferTool({ isActive = true }: { isActive?: boolean }) {
     prevRectsRef.current = new Map()
   }, [entries])
 
-  const parsedUrl = useMemo(() => (status.url ? splitLanUrl(status.url) : null), [status.url])
-
   const filterOptions = useMemo(
     () => [
       { value: 'all' as const, label: `全部 ${inbox.length + outbox.length}` },
@@ -1578,9 +1549,9 @@ function DesktopLanTransferTool({ isActive = true }: { isActive?: boolean }) {
                       className="shrink-0 text-[11px] font-semibold"
                       style={{ color: 'var(--tg-jade-ink)' }}
                     >
-                      局域网地址
+                      局域网直连
                     </span>
-                    {status.url && parsedUrl ? (
+                    {status.url ? (
                       <button
                         type="button"
                         onClick={() => void copyLanUrl()}
@@ -1606,22 +1577,11 @@ function DesktopLanTransferTool({ isActive = true }: { isActive?: boolean }) {
                     >
                       {urlCopied ? '已复制' : '复制'}
                     </button>
-                    <Tooltip content="刷新随机口令（旧地址立即失效）">
-                      <button
-                        type="button"
-                        disabled={starting}
-                        onClick={() => void regenerate()}
-                        aria-label="刷新访问口令"
-                        className="shrink-0 rounded-full p-1 text-ink-muted transition-colors hover:text-ink disabled:opacity-40 cursor-pointer"
-                      >
-                        <RefreshCw size={11.5} className={starting ? 'animate-spin' : ''} />
-                      </button>
-                    </Tooltip>
                   </div>
 
                   <div className="flex items-center gap-2.5">
-                    <span className="hidden xl:inline text-[11px] text-faint">
-                      悬停左侧二维码可放大
+                    <span className="text-[11px] text-ink-muted">
+                      同网设备均可收发，仅限可信网络
                     </span>
                     <div
                       className="flex items-center gap-2 rounded-full px-2.5 py-1"
@@ -1977,7 +1937,7 @@ function DesktopLanTransferTool({ isActive = true }: { isActive?: boolean }) {
                   hint={
                     query.trim() || selectedPeerId !== 'all'
                       ? '试试清空搜索词或切换回「全部设备」'
-                      : '对方扫码即可上传图片、文件或文字；也可以在下方直接发送'
+                      : '对方用浏览器输入上方地址或扫码，即可收发图片、文件和文字'
                   }
                   className="border-0 bg-transparent shadow-none"
                 />

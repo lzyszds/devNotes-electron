@@ -17,6 +17,8 @@ import './glass.css'
 import './macaron.css'
 // 云宫拓扑双主题令牌（Theme 3/4：九霄玄墨 tiangong-night / 玉宇云白 tiangong-jade）
 import './tiangong-tokens.css'
+// 四主题统一舞台与装饰体系（玉宇云白 / 九霄玄墨 / 毛玻璃光学棱镜 / 马卡龙瓷白糖霜）
+import './styles/unified-stage.css'
 
 /* 把 renderer 的未捕获错误和 unhandled rejection 转发到主进程日志，
  * 这样 WebView 白屏/卡死时，根原因能在主进程控制台里看到。 */

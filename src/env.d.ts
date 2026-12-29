@@ -851,7 +851,6 @@ interface Window {
     lanInboxList?: () => Promise<LanInboxEntry[]>
     lanInboxThumb?: (id: string) => Promise<string | null>
     lanInboxImage?: (id: string) => Promise<LanImagePayload | null>
-    lanRotateToken?: () => Promise<LanStatus>
     lanPeers?: () => Promise<LanPeer[]>
     lanPeerRename?: (id: string, alias: string) => Promise<LanPeer[]>
     lanPeerRemove?: (id: string) => Promise<LanPeer[]>

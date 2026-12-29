@@ -9,6 +9,9 @@
 import { lazy, Suspense, useMemo, useState, type ComponentType } from 'react'
 import { LayoutGrid } from 'lucide-react'
 import { SpringSegmented, ToolbarSearch } from '@/components/ui'
+import { UnifiedStageShell } from '@/components/ui/unified'
+import { useUiPrefsStore } from '@/store/uiPrefsStore'
+import type { AppThemeId } from '@/utils/appTheme'
 import { cn } from '@/lib/utils'
 import { DS_COMPONENTS, DS_GROUPS, type DsGroupId } from './registry'
 import { DsStudioContext } from './ShowcaseItem'
@@ -41,6 +44,8 @@ export default function DesignSystemLab() {
   const [activeTab, setActiveTab] = useState<FilterTab>('tactile')
   const [query, setQuery] = useState('')
   const [density, setDensity] = useState<'comfortable' | 'compact'>('comfortable')
+  const appTheme = useUiPrefsStore((st) => st.appTheme)
+  const setAppTheme = useUiPrefsStore((st) => st.setAppTheme)
 
   const trimmedQuery = query.trim()
 
@@ -57,7 +62,7 @@ export default function DesignSystemLab() {
 
   return (
     <DsStudioContext.Provider value={studioState}>
-      <div className="flex h-full min-h-0 w-full flex-col bg-desk/55">
+      <UnifiedStageShell showGrid intensity="subtle" className="h-full min-h-0 w-full">
         {/* 顶部悬浮毛玻璃工作栏：标题 + 搜索 + 密度切换 + 分类胶囊 */}
         <header className="sticky top-0 z-20 flex flex-col gap-3 border-b border-glass-line bg-glass-strong px-5 py-3.5 backdrop-blur-[22px] backdrop-saturate-[1.4]">
           <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-3">
@@ -76,8 +81,21 @@ export default function DesignSystemLab() {
                 ariaLabel="搜索标准组件"
                 className="w-56 sm:w-64"
               />
+              <SpringSegmented<AppThemeId>
+                ariaLabel="四主题实时预览"
+                size="sm"
+                value={appTheme}
+                onChange={setAppTheme}
+                options={[
+                  { value: 'tiangong-jade', label: '玉宇云白' },
+                  { value: 'tiangong-night', label: '九霄玄墨' },
+                  { value: 'glass', label: '毛玻璃' },
+                  { value: 'macaron', label: '马卡龙' },
+                ]}
+              />
               <SpringSegmented
                 ariaLabel="展示密度"
+                size="sm"
                 value={density}
                 onChange={setDensity}
                 options={[
@@ -161,7 +179,7 @@ export default function DesignSystemLab() {
             <FooterNote />
           </div>
         </div>
-      </div>
+      </UnifiedStageShell>
     </DsStudioContext.Provider>
   )
 }

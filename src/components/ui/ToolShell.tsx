@@ -206,12 +206,12 @@ export default function ToolShell({
      * 自己再铺一层白底会把背后的光斑整块盖掉。文字色统一取 --cf-ink。
      */
     <div className="relative flex h-full min-h-0 overflow-hidden text-ink">
-      <div className={`flex-1 flex flex-col min-w-0 min-h-0 ${transparentSurface ? "" : "bg-sheet/85"}`}>
+      <div className={`flex-1 flex flex-col min-w-0 min-h-0 ${transparentSurface ? "" : "us-stage us-stage-grid"}`}>
         {/*
          * 顶部紧凑标题栏（h-11）：状态点 + 小图标块 + 标题 + 外层插槽 + 徽章，右侧是 actions。
          * 窄屏时标题截断、操作区横向滚动。
          */}
-        {showHeader && <header data-tool-shell-header className={`h-11 px-3 md:px-4 flex items-center justify-between gap-3 flex-shrink-0 min-w-0 border-b border-transparent ${headerClassName}`}>
+        {showHeader && <header data-tool-shell-header className={`relative z-10 h-11 px-3 md:px-4 flex items-center justify-between gap-3 flex-shrink-0 min-w-0 border-b border-transparent ${headerClassName}`}>
           {headerSlot}
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <span

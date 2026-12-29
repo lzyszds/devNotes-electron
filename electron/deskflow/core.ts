@@ -7,12 +7,11 @@
  * 3. 日志仍会实时收集供排查，同时解析焦点屏幕与数据通道连通状态（设备在线状态由 peerLink 心跳主控）。
  */
 import { app, shell, systemPreferences } from 'electron'
+import { fetchCoreDirect } from '../netFetch'
 import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import {
   chmodSync,
   cpSync,
-  createWriteStream,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -20,10 +19,11 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import https from 'node:https'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import { coreAssets, DESKFLOW_VERSION } from '../coreAssets'
+import { downloadReleaseAsset } from '../coreDownload'
 import { buildDeskflowSettingsIni, buildServerTopologyConf, sanitizeScreenName } from './configBuilder'
 import * as clipboardSync from './clipboardSync'
 import { WIN_RUNTIME_DIR } from './systemService'
@@ -34,9 +34,6 @@ import type {
   DeskflowRole,
 } from './types'
 
-export const DESKFLOW_VERSION = '1.27.0'
-const RELEASE_HOST = `https://github.com/deskflow/deskflow/releases/download/v${DESKFLOW_VERSION}`
-const RELEASE_MIRRORS = ['', 'https://ghfast.top/', 'https://gh-proxy.com/', 'https://ghproxy.net/']
 const CORE_STAMP = '.core-version'
 const LOG_RING_LIMIT = 400
 const DUPLICATE_LOG_SUPPRESS_MS = 5000
@@ -255,106 +252,6 @@ export function resolveCoreBinary(customPath?: string): {
 
 /* ---------------- 在线下载与安装 deskflow-core ---------------- */
 
-function platformAssetName(): { asset: string; kind: 'dmg' | 'zip' } {
-  if (process.platform === 'darwin') {
-    const arch = process.arch === 'arm64' ? 'arm64' : 'x86_64'
-    return { asset: `deskflow-${DESKFLOW_VERSION}-macos-${arch}.dmg`, kind: 'dmg' }
-  }
-  if (process.platform === 'win32') {
-    const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
-    return { asset: `deskflow-${DESKFLOW_VERSION}-win-${arch}-portable.zip`, kind: 'zip' }
-  }
-  throw new Error(`当前平台（${process.platform}/${process.arch}）暂不支持自动下载，请安装系统包或手动指定 deskflow-core 路径`)
-}
-
-function downloadWithCurl(url: string, destination: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(
-      'curl',
-      ['-fL', '--retry', '2', '--connect-timeout', '20', '--silent', '--show-error', '-o', destination, url],
-      { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] },
-    )
-    let stderr = ''
-    child.stderr?.on('data', (chunk) => {
-      stderr += chunk.toString()
-    })
-    child.once('error', reject)
-    child.once('exit', (code) => {
-      if (code === 0) resolve()
-      else reject(new Error(stderr.trim() || `curl 退出码 ${code}`))
-    })
-  })
-}
-
-function downloadWithNode(url: string, destination: string, onProgress?: (pct: number) => void, redirects = 0): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (redirects > 5) {
-      reject(new Error('下载重定向过多'))
-      return
-    }
-    const req = https.get(url, { headers: { 'User-Agent': 'devnotes-deskflow-fetcher' } }, (res) => {
-      const status = res.statusCode ?? 0
-      if (status >= 300 && status < 400 && res.headers.location) {
-        res.resume()
-        const next = new URL(res.headers.location, url).toString()
-        downloadWithNode(next, destination, onProgress, redirects + 1).then(resolve, reject)
-        return
-      }
-      if (status !== 200) {
-        res.resume()
-        reject(new Error(`HTTP ${status}`))
-        return
-      }
-      const total = Number(res.headers['content-length'] || 0)
-      let received = 0
-      let lastPct = -1
-      const output = createWriteStream(destination)
-      res.on('data', (chunk: Buffer) => {
-        received += chunk.length
-        if (total > 0 && onProgress) {
-          const pct = Math.min(99, Math.floor((received / total) * 100))
-          if (pct !== lastPct) {
-            lastPct = pct
-            onProgress(pct)
-          }
-        }
-      })
-      res.pipe(output)
-      output.on('finish', () => output.close(() => resolve()))
-      output.on('error', reject)
-    })
-    req.on('error', reject)
-    req.setTimeout(180000, () => req.destroy(new Error('下载超时')))
-  })
-}
-
-async function downloadReleaseAsset(
-  asset: string,
-  destination: string,
-  optional = false,
-  onProgress?: (pct: number) => void,
-): Promise<boolean> {
-  const downloaders: Array<(url: string, dest: string) => Promise<void>> = [
-    (url, dest) => downloadWithCurl(url, dest),
-    (url, dest) => downloadWithNode(url, dest, onProgress),
-  ]
-  let lastErr: unknown
-  for (const fn of downloaders) {
-    for (const mirror of RELEASE_MIRRORS) {
-      const url = `${mirror}${RELEASE_HOST}/${asset}`
-      try {
-        await fn(url, destination)
-        return true
-      } catch (err) {
-        lastErr = err
-        rmSync(destination, { force: true })
-      }
-    }
-  }
-  if (optional) return false
-  throw lastErr instanceof Error ? lastErr : new Error('下载 Deskflow 核心失败')
-}
-
 function extractMacDmg(dmgPath: string, targetAppDir: string): void {
   const mountPoint = path.join(os.tmpdir(), `devnotes-deskflow-mnt-${process.pid}-${Date.now()}`)
   mkdirSync(mountPoint, { recursive: true })
@@ -442,51 +339,35 @@ export async function installCore(force = false): Promise<{ ok: boolean; error?:
   }
 
   downloading = true
-  downloadPct = 5
-  downloadStage = `正在下载 Deskflow v${DESKFLOW_VERSION}...`
   lastError = ''
-  notifyChanged()
-
   const tempDir = path.join(os.tmpdir(), `devnotes-deskflow-dl-${process.pid}-${Date.now()}`)
-  mkdirSync(tempDir, { recursive: true })
-
   try {
-    const { asset, kind } = platformAssetName()
-    const archivePath = path.join(tempDir, asset)
-    pushLog('info', `开始下载 ${asset}（支持多镜像自动回退）`)
-
-    await downloadReleaseAsset(asset, archivePath, false, (pct) => {
-      downloadPct = Math.max(5, Math.min(80, Math.round(pct * 0.8)))
-      notifyChanged()
-    })
-
-    downloadPct = 82
-    downloadStage = '正在校验安装包完整性...'
-    notifyChanged()
-
-    const sumsPath = path.join(tempDir, 'sums.txt')
-    const hasSums = await downloadReleaseAsset('sums.txt', sumsPath, true)
-    if (hasSums) {
-      const expected = readFileSync(sumsPath, 'utf8')
-        .split(/\r?\n/)
-        .find((line) => line.trim().endsWith(asset))
-        ?.trim()
-        .split(/\s+/)[0]
-      if (expected) {
-        const actual = createHash('sha256').update(readFileSync(archivePath)).digest('hex')
-        if (actual.toLowerCase() !== expected.toLowerCase()) {
-          throw new Error('SHA-256 校验未通过，已拒绝安装')
-        }
-        pushLog('info', 'SHA-256 校验通过')
-      }
-    }
-
+    mkdirSync(tempDir, { recursive: true })
+    const arm = process.arch === 'arm64'
+    const suffix = process.platform === 'darwin' ? (arm ? 'macos-arm64.dmg' : 'macos-x86_64.dmg')
+      : process.platform === 'win32' ? (arm ? 'win-arm64-portable.zip' : 'win-x64-portable.zip') : null
+    if (!suffix) throw new Error(`当前平台（${process.platform}/${process.arch}）暂不支持自动下载，请手动指定 deskflow-core 路径`)
+    const name = `deskflow-${DESKFLOW_VERSION}-${suffix}`
+    const archivePath = path.join(tempDir, name)
+    pushLog('info', `开始下载 ${name}`)
+    await downloadReleaseAsset(
+      { name, ...coreAssets[name] },
+      archivePath,
+      fetchCoreDirect,
+      (pct, stage) => {
+        downloadPct = pct
+        downloadStage = stage
+        notifyChanged()
+      },
+      (message) => pushLog('warn', `下载源失败：${message}`),
+    )
+    pushLog('info', 'SHA-256 校验通过')
     downloadPct = 88
-    downloadStage = kind === 'dmg' ? '正在解压 Deskflow.app...' : '正在解压便携包...'
+    downloadStage = process.platform === 'darwin' ? '正在解压 Deskflow.app...' : '正在解压便携包...'
     notifyChanged()
 
     mkdirSync(deskflowDir(), { recursive: true })
-    if (kind === 'dmg') {
+    if (process.platform === 'darwin') {
       extractMacDmg(archivePath, path.join(deskflowDir(), 'Deskflow.app'))
     } else {
       extractWinZip(archivePath, path.join(deskflowDir(), 'runtime'))

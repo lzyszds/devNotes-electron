@@ -135,7 +135,7 @@ export default function RulesView() {
               </button>
             )}
           </div>
-          <Button type="submit" variant="outline" size="md" disabled={probing || !probe.trim()}>
+          <Button type="submit" variant="outline" size="default" disabled={probing || !probe.trim()}>
             {probing ? '测试中…' : '测试命中'}
           </Button>
         </form>

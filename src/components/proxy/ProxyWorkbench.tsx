@@ -25,7 +25,6 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import {
-  AstrolabeCanvas,
   Button,
   Input,
   Popover,
@@ -34,10 +33,10 @@ import {
   SpringSegmented,
   StatusShimmerPill,
 } from '@/components/ui'
+import { UnifiedStageShell } from '@/components/ui/unified'
 import { useToast } from '@/components/ui/Toast'
 import { cn } from '@/lib/utils'
 import { getProxyWorkbench } from '@/platform/proxyWorkbench'
-import { useUiPrefsStore } from '../../store/uiPrefsStore'
 import { activeProfileOf, useProxyStore } from './useProxyStore'
 import { pushProxyToast, useToastBridge } from './motion/toastBridge'
 import { RegionBadge, regionFromFlag, stripEmoji } from './components/TagLabel'
@@ -279,23 +278,16 @@ export default function ProxyWorkbench() {
             ? '直连模式'
             : '已停止'
 
-  const appTheme = useUiPrefsStore((s) => s.appTheme)
-  const isTiangong = appTheme === 'tiangong-night' || appTheme === 'tiangong-jade'
-
   return (
     <div
       ref={rootRef}
       className="proxy-v2 relative isolate flex h-full min-h-0 flex-col overflow-hidden"
     >
-      {isTiangong && (
-        <AstrolabeCanvas
-          showGrid={false}
-          showClouds={false}
-          intensity="subtle"
-          className="-z-10"
-        />
-      )}
-
+      <UnifiedStageShell
+        showGrid
+        intensity="subtle"
+        className="h-full min-h-0 flex-1"
+      >
       {/* 顶部精简控制条：状态胶囊 + 纯净内核信息 | 轻量配置档 + 无边框模式分段 + 测速 */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line-soft px-4 py-2 md:px-5">
         <div className="flex min-w-0 items-center gap-3">
@@ -663,6 +655,8 @@ export default function ProxyWorkbench() {
           </div>
         )}
       </div>
+
+      </UnifiedStageShell>
 
       {/* 底部真正悬浮的星轨控制坞（不独占底部布局高度） */}
       <div className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-3">

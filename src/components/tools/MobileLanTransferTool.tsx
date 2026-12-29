@@ -2,7 +2,7 @@
  * 移动端局域网互传客户端（直连电脑端 devNotes 的局域网互传 HTTP 服务）。
  *
  * 工作方式：
- * 1. 电脑端打开「局域网互传」后会生成一个局域网地址（http://<电脑IP>:<端口>/u/<token>）和二维码；
+ * 1. 电脑端打开「局域网互传」后会显示局域网地址（http://<电脑IP>:<端口>）和二维码；
  * 2. 手机端输入该地址，或点「扫一扫连接」打开实时取景器扫描电脑屏幕二维码（优先使用系统原生 BarcodeDetector，
  *    自动回退 jsQR；也可从相册选二维码图片）；
  * 3. 在 Capacitor 移动端使用 CapacitorHttp 原生请求绕开 WebView 限制，结合 allowMixedContent + usesCleartextTraffic
@@ -98,10 +98,15 @@ function detectDeviceModel(): string {
 }
 
 function normalizeLanBaseUrl(raw: string): string {
-  const trimmed = raw.trim().replace(/\/+$/, '')
+  const trimmed = raw.trim()
   if (!trimmed) return ''
-  if (/^https?:\/\//i.test(trimmed)) return trimmed
-  return `http://${trimmed}`
+  try {
+    const url = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`)
+    if (url.username || url.password) return ''
+    return url.origin
+  } catch {
+    return ''
+  }
 }
 
 function formatSize(bytes = 0): string {
@@ -278,9 +283,12 @@ export default function MobileLanTransferTool() {
     let alive = true
     void platform.store.get<string>(STORAGE_URL_KEY).then((stored) => {
       if (!alive || !stored) return
-      setSavedUrl(stored)
-      setUrlDraft(stored)
-      void fetchRemoteState(stored, true)
+      const url = normalizeLanBaseUrl(stored)
+      if (!url) return
+      setSavedUrl(url)
+      setUrlDraft(url)
+      if (url !== stored) void platform.store.set(STORAGE_URL_KEY, url)
+      void fetchRemoteState(url, true)
     })
     void platform.store.get<string>(STORAGE_NAME_KEY).then((stored) => {
       if (!alive) return
@@ -309,7 +317,7 @@ export default function MobileLanTransferTool() {
       const target = rawUrl !== undefined ? rawUrl : urlDraft
       const normalized = normalizeLanBaseUrl(target)
       if (!normalized) {
-        showToast('请输入电脑端局域网互传链接', 'error')
+        showToast('请输入电脑端显示的 IP 和端口', 'error')
         return
       }
       setConnecting(true)
@@ -562,14 +570,14 @@ export default function MobileLanTransferTool() {
                   <span>连接电脑端局域网互传</span>
                 </div>
                 <p className="text-xs leading-relaxed text-ink-muted">
-                  在电脑版 devNotes 打开「局域网互传」，用下方「扫一扫」直接对准电脑二维码，或粘贴链接直连查看电脑发出的文字、图片与文件。
+                  在电脑端打开「局域网互传」，输入电脑的 IP 和端口，或扫描二维码连接。
                 </p>
               </div>
 
               <div className="flex flex-col gap-2">
                 <Input
                   value={urlDraft}
-                  placeholder="http://192.168.x.x:端口/u/令牌"
+                  placeholder="192.168.1.100:48620"
                   onChange={(e) => setUrlDraft(e.target.value)}
                 />
                 <div className="grid grid-cols-2 gap-2">

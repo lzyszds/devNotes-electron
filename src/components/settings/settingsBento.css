@@ -137,11 +137,12 @@ html[data-app-theme="tiangong-jade"] .settings-bento-stage {
   color: #ffffff;
 }
 
-/* Bento 卡片：去掉整卡 hover 变色（快速滚动时鼠标划过 1100px 大卡会反复触发整卡重绘） */
+/* Bento 卡片：去掉整卡 hover 变色（快速滚动时鼠标划过 1100px 大卡会反复触发整卡重绘），
+   同时按当前主题附加轻量顶边折射 / 瓷白糖霜 / 云宫细金描边装饰 */
 .settings-bento-stage .sb-tile {
   position: relative;
   background: var(--sb-card);
-  border: 1px solid var(--sb-line);
+  border: 1px solid var(--us-card-border, var(--sb-line));
   border-radius: var(--sb-card-radius);
   padding: 18px 20px;
   display: flex;
@@ -149,6 +150,63 @@ html[data-app-theme="tiangong-jade"] .settings-bento-stage {
   gap: 14px;
   contain: layout style paint;
   box-shadow: var(--sb-card-shadow);
+}
+
+html[data-app-theme="glass"] .settings-bento-stage .sb-tile::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 24px;
+  right: 24px;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, rgba(59, 91, 217, 0.36), rgba(91, 123, 240, 0.42), rgba(122, 85, 210, 0.32), transparent);
+  pointer-events: none;
+}
+
+html[data-app-theme="macaron"] .settings-bento-stage .sb-tile {
+  border: 1.5px solid rgba(255, 255, 255, 0.96);
+  box-shadow:
+    0 0 0 1px rgba(154, 126, 78, 0.13),
+    0 12px 26px -18px rgba(68, 56, 38, 0.20),
+    inset 0 1px 0 #ffffff;
+}
+
+html[data-app-theme="macaron"] .settings-bento-stage .sb-tile::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 44px;
+  height: 3.5px;
+  transform: translateX(-50%);
+  border-radius: 0 0 999px 999px;
+  background: #e6d198;
+  pointer-events: none;
+}
+
+html[data-app-theme="macaron"] .settings-bento-stage .sb-tile:nth-of-type(4n + 2)::before {
+  background: #a8cdb1;
+}
+
+html[data-app-theme="macaron"] .settings-bento-stage .sb-tile:nth-of-type(4n + 3)::before {
+  background: #a9c5df;
+}
+
+html[data-app-theme="macaron"] .settings-bento-stage .sb-tile:nth-of-type(4n + 4)::before {
+  background: #dfafb9;
+}
+
+html[data-app-theme="tiangong-night"] .settings-bento-stage .sb-tile::before,
+html[data-app-theme="tiangong-jade"] .settings-bento-stage .sb-tile::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 24px;
+  right: 24px;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, var(--us-orn), var(--us-accent), transparent);
+  opacity: 0.45;
+  pointer-events: none;
 }
 
 /* 滚动容器自身持有不透明底色 + local 点阵，点阵随 GPU 纹理一起平移，滚动期间零重绘合成 */

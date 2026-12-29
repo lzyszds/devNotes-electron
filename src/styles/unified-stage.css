@@ -1,0 +1,594 @@
+/*
+ * devNotes 四主题统一舞台与装饰体系（Unified Stage & Ornament System）
+ *
+ * 严格遵循 docs/ui-unified-preview.html 定稿视觉规范：
+ * 1. tiangong-jade  玉宇云白：经纬细网格 + 旋转星盘与祥云 + 鎏金/翡翠圆弧 L 角饰 + 顶置微光菱印
+ * 2. tiangong-night 九霄玄墨：深空星海网格 + 翡翠鎏金星环 + 荧光圆弧 L 角饰 + 顶置微光菱印
+ * 3. glass          毛玻璃  ：光学蓝图点阵 + 斜向棱镜光带与十字光圈 + 直角取景刻度 + 虹彩顶边
+ * 4. macaron        马卡龙  ：暖奶油微点阵 + 粉彩双环与哑光软云 + 法式瓷白双层边 + 顶置糖霜胶囊印 + 温润实线圆弧角饰
+ *
+ * 隔离约定：所有主题差异只通过 html[data-app-theme="..."] 驱动，
+ * 业务组件只需引用统一的 .us-* 类名与 --us-* 语义变量，不再各自维护私有装饰 CSS。
+ */
+
+:root {
+  --us-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --us-spring: cubic-bezier(0.34, 1.48, 0.64, 1);
+  --us-r-shell: 24px;
+  --us-r-card: 20px;
+  --us-r-pill: 999px;
+
+  /* 默认兜底（与 glass 冷白棱镜保持一致，避免重蓝青点阵与外层光斑打架） */
+  --us-grid: rgba(59, 91, 217, 0.065);
+  --us-ring-a: rgba(59, 91, 217, 0.11);
+  --us-ring-b: rgba(122, 85, 210, 0.11);
+  --us-cloud-fill: rgba(255, 255, 255, 0.56);
+  --us-cloud-stroke: rgba(59, 91, 217, 0.14);
+  --us-stage-bg:
+    radial-gradient(620px 420px at 8% -10%, rgba(99, 132, 255, 0.085), transparent 65%),
+    radial-gradient(540px 380px at 94% 4%, rgba(122, 162, 247, 0.075), transparent 64%),
+    radial-gradient(520px 360px at 54% 108%, rgba(167, 139, 250, 0.065), transparent 68%),
+    linear-gradient(180deg, rgba(252, 253, 255, 0.97) 0%, rgba(244, 247, 253, 0.97) 100%);
+  --us-card-bg: rgba(255, 255, 255, 0.88);
+  --us-card-solid: #ffffff;
+  --us-card-border: rgba(59, 91, 217, 0.15);
+  --us-card-linked: rgba(59, 91, 217, 0.42);
+  --us-island-bg: rgba(255, 255, 255, 0.86);
+  --us-island-border: rgba(59, 91, 217, 0.12);
+  --us-accent: #3b5bd9;
+  --us-accent-bright: #5b7bf0;
+  --us-accent-ink: #2a44b4;
+  --us-accent-soft: rgba(59, 91, 217, 0.10);
+  --us-accent-line: rgba(59, 91, 217, 0.26);
+  --us-orn: #7a55d2;
+  --us-orn-soft: rgba(122, 85, 210, 0.10);
+  --us-line-soft: rgba(17, 21, 28, 0.075);
+  --us-svc-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(238, 243, 255, 0.86) 100%);
+  --us-svc-border: rgba(59, 91, 217, 0.20);
+  --us-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.98) inset, 0 12px 30px -18px rgba(23, 31, 53, 0.18), 0 1px 3px rgba(17, 21, 28, 0.05);
+  --us-shadow-island: 0 1px 0 rgba(255, 255, 255, 0.96) inset, 0 10px 24px -14px rgba(23, 31, 53, 0.18);
+  --us-wave-a: #3b5bd9;
+  --us-wave-b: #7a55d2;
+}
+
+/* ==================== 主题 1：玉宇云白（日间云宫） ==================== */
+html[data-app-theme='tiangong-jade'] {
+  --us-grid: rgba(5, 150, 105, 0.055);
+  --us-ring-a: rgba(5, 150, 105, 0.17);
+  --us-ring-b: rgba(201, 138, 28, 0.24);
+  --us-cloud-fill: rgba(255, 255, 255, 0.72);
+  --us-cloud-stroke: rgba(16, 185, 129, 0.18);
+  --us-stage-bg: radial-gradient(ellipse at 50% 38%, rgba(255, 255, 255, 0.92) 0%, rgba(236, 249, 244, 0.88) 54%, rgba(230, 241, 252, 0.86) 100%);
+  --us-card-bg: rgba(255, 255, 255, 0.86);
+  --us-card-solid: #ffffff;
+  --us-card-border: rgba(201, 138, 28, 0.26);
+  --us-card-linked: rgba(5, 150, 105, 0.48);
+  --us-island-bg: rgba(255, 255, 255, 0.86);
+  --us-island-border: rgba(16, 185, 129, 0.16);
+  --us-accent: #059669;
+  --us-accent-bright: #10b981;
+  --us-accent-ink: #047857;
+  --us-accent-soft: rgba(16, 185, 129, 0.12);
+  --us-accent-line: rgba(5, 150, 105, 0.30);
+  --us-orn: #c98a1c;
+  --us-orn-soft: rgba(217, 155, 42, 0.13);
+  --us-line-soft: rgba(15, 118, 110, 0.10);
+  --us-svc-bg: linear-gradient(135deg, rgba(244, 253, 249, 0.90) 0%, rgba(235, 250, 243, 0.86) 100%);
+  --us-svc-border: rgba(16, 185, 129, 0.26);
+  --us-shadow-card: 0 18px 42px -22px rgba(15, 76, 58, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --us-shadow-island: 0 8px 24px -14px rgba(15, 76, 58, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --us-wave-a: #059669;
+  --us-wave-b: #c98a1c;
+}
+
+/* ==================== 主题 2：九霄玄墨（深空云宫） ==================== */
+html[data-app-theme='tiangong-night'] {
+  --us-grid: rgba(56, 242, 184, 0.048);
+  --us-ring-a: rgba(56, 242, 184, 0.15);
+  --us-ring-b: rgba(243, 201, 105, 0.20);
+  --us-cloud-fill: rgba(148, 185, 255, 0.065);
+  --us-cloud-stroke: rgba(243, 201, 105, 0.24);
+  --us-stage-bg: radial-gradient(ellipse at 50% 35%, rgba(22, 34, 68, 0.88) 0%, rgba(10, 16, 34, 0.94) 56%, rgba(5, 7, 15, 0.98) 100%);
+  --us-card-bg: rgba(14, 21, 40, 0.82);
+  --us-card-solid: #121b33;
+  --us-card-border: rgba(243, 201, 105, 0.26);
+  --us-card-linked: rgba(56, 242, 184, 0.56);
+  --us-island-bg: rgba(13, 19, 36, 0.84);
+  --us-island-border: rgba(255, 255, 255, 0.10);
+  --us-accent: #10b981;
+  --us-accent-bright: #38f2b8;
+  --us-accent-ink: #5eead4;
+  --us-accent-soft: rgba(56, 242, 184, 0.13);
+  --us-accent-line: rgba(56, 242, 184, 0.34);
+  --us-orn: #f3c969;
+  --us-orn-soft: rgba(243, 201, 105, 0.13);
+  --us-line-soft: rgba(255, 255, 255, 0.075);
+  --us-svc-bg: linear-gradient(135deg, rgba(14, 42, 38, 0.78) 0%, rgba(11, 28, 34, 0.78) 100%);
+  --us-svc-border: rgba(56, 242, 184, 0.28);
+  --us-shadow-card: 0 20px 48px -18px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --us-shadow-island: 0 12px 30px -14px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --us-wave-a: #38f2b8;
+  --us-wave-b: #f3c969;
+}
+
+/* ==================== 主题 4：马卡龙（法式瓷白糖霜） ==================== */
+html[data-app-theme='macaron'] {
+  --us-grid: rgba(140, 118, 86, 0.10);
+  --us-ring-a: rgba(116, 156, 128, 0.18);
+  --us-ring-b: rgba(186, 148, 86, 0.20);
+  --us-cloud-fill: rgba(255, 254, 250, 0.72);
+  --us-cloud-stroke: rgba(218, 196, 152, 0.34);
+  --us-stage-bg:
+    radial-gradient(540px 360px at 12% 10%, rgba(243, 229, 188, 0.32), transparent 66%),
+    radial-gradient(520px 360px at 90% 16%, rgba(216, 229, 241, 0.30), transparent 66%),
+    radial-gradient(480px 340px at 50% 96%, rgba(221, 232, 222, 0.32), transparent 66%),
+    #f6f4ee;
+  --us-card-bg: rgba(252, 251, 248, 0.94);
+  --us-card-solid: #ffffff;
+  --us-card-border: rgba(255, 255, 255, 0.96);
+  --us-card-linked: rgba(82, 133, 98, 0.28);
+  --us-island-bg: rgba(251, 251, 248, 0.90);
+  --us-island-border: rgba(255, 255, 255, 0.96);
+  --us-accent: #3f6b4c;
+  --us-accent-bright: #528562;
+  --us-accent-ink: #1a1916;
+  --us-accent-soft: #dde8de;
+  --us-accent-line: rgba(63, 107, 76, 0.30);
+  --us-orn: #8a6a22;
+  --us-orn-soft: #f3e5bc;
+  --us-line-soft: rgba(26, 25, 22, 0.08);
+  --us-svc-bg: rgba(251, 251, 248, 0.92);
+  --us-svc-border: rgba(255, 255, 255, 0.96);
+  --us-shadow-card: 0 0 0 1px rgba(154, 126, 78, 0.13), 0 14px 30px -18px rgba(68, 56, 38, 0.24), inset 0 1px 0 #ffffff;
+  --us-shadow-island: 0 0 0 1px rgba(154, 126, 78, 0.11), 0 8px 18px -12px rgba(48, 44, 36, 0.26), inset 0 1px 0 #ffffff;
+  --us-wave-a: #2c2a26;
+  --us-wave-b: #b78529;
+}
+
+/* ==================== 统一舞台底纹与动态背景层 ==================== */
+/*
+ * 重要：--us-stage-bg 可能包含多层径向/线性渐变与底色，绝不能直接与点阵/网格
+ * 混写在同一条 background-image 里，否则 background-size 循环匹配会把整页渐变
+ * 平铺成 28px 横向波纹条带。这里将舞台底色与底纹拆成宿主 + ::before 两层，彻底隔离。
+ */
+.us-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--us-stage-bg);
+}
+
+.us-stage.us-stage-grid::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* 毛玻璃默认主题：丝滑冷白光学玻璃质感 —— 极淡斜向棱镜光泽 + 48px 极细微晶格（边缘羽化消隐），无横向波纹与杂乱点阵 */
+html[data-app-theme='glass'] .us-stage.us-stage-grid::before,
+:root:not([data-app-theme]) .us-stage.us-stage-grid::before {
+  background-image:
+    linear-gradient(128deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0) 38%, rgba(99, 132, 255, 0.035) 68%, rgba(255, 255, 255, 0.34) 100%),
+    linear-gradient(rgba(59, 91, 217, 0.032) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(59, 91, 217, 0.032) 1px, transparent 1px);
+  background-size: 100% 100%, 48px 48px, 48px 48px;
+  -webkit-mask-image: radial-gradient(ellipse 92% 88% at 50% 42%, #000 58%, transparent 100%);
+  mask-image: radial-gradient(ellipse 92% 88% at 50% 42%, #000 58%, transparent 100%);
+}
+
+html[data-app-theme='tiangong-jade'] .us-stage.us-stage-grid::before,
+html[data-app-theme='tiangong-night'] .us-stage.us-stage-grid::before {
+  background-image:
+    linear-gradient(var(--us-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--us-grid) 1px, transparent 1px);
+  background-size: 36px 36px, 36px 36px;
+}
+
+html[data-app-theme='macaron'] .us-stage.us-stage-grid::before {
+  background-image: radial-gradient(circle, rgba(140, 118, 86, 0.075) 0.9px, transparent 0.9px);
+  background-size: 26px 26px;
+}
+
+.us-bg-art {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+  transition: opacity 0.35s var(--us-ease);
+}
+
+.us-bg-art[data-intensity='subtle'] {
+  opacity: 0.48;
+}
+
+.us-bg-art[data-intensity='whisper'] {
+  opacity: 0.24;
+}
+
+.us-art-layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.4s var(--us-ease);
+}
+
+html[data-app-theme='tiangong-jade'] .us-art-tiangong,
+html[data-app-theme='tiangong-night'] .us-art-tiangong,
+html[data-app-theme='glass'] .us-art-glass,
+html[data-app-theme='macaron'] .us-art-macaron {
+  opacity: 1;
+}
+
+.us-astrolabe {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  width: 680px;
+  height: 680px;
+  transform: translate(-50%, -50%);
+}
+
+.us-ring-cw {
+  transform-origin: 340px 340px;
+  animation: usSpinCw 72s linear infinite;
+}
+
+.us-ring-ccw {
+  transform-origin: 340px 340px;
+  animation: usSpinCcw 52s linear infinite;
+}
+
+@keyframes usSpinCw {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes usSpinCcw {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+.us-cloud {
+  position: absolute;
+  fill: var(--us-cloud-fill);
+  stroke: var(--us-cloud-stroke);
+  stroke-width: 1.2;
+}
+
+.us-cloud-a {
+  right: -30px;
+  top: 18%;
+  width: 340px;
+  animation: usDriftA 18s ease-in-out infinite;
+}
+
+.us-cloud-b {
+  left: -40px;
+  bottom: 14%;
+  width: 360px;
+  animation: usDriftB 22s ease-in-out infinite;
+}
+
+@keyframes usDriftA {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(-22px, -6px); }
+}
+
+@keyframes usDriftB {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(24px, 5px); }
+}
+
+.us-prism-beam {
+  position: absolute;
+  width: 560px;
+  height: 110px;
+  border-radius: 999px;
+  filter: blur(36px);
+  opacity: 0.40;
+  transform: rotate(-18deg);
+}
+
+.us-prism-beam-a {
+  right: -110px;
+  top: 12%;
+  background: linear-gradient(90deg, rgba(99, 132, 255, 0.36), rgba(120, 224, 205, 0.36), transparent);
+  animation: usDriftA 16s ease-in-out infinite;
+}
+
+.us-prism-beam-b {
+  left: -120px;
+  bottom: 18%;
+  background: linear-gradient(90deg, rgba(255, 178, 214, 0.32), rgba(147, 197, 253, 0.28), transparent);
+  animation: usDriftB 20s ease-in-out infinite;
+}
+
+/* ==================== 悬浮玻璃药丸岛 ==================== */
+.us-island {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: var(--us-r-pill);
+  background: var(--us-island-bg);
+  border: 1px solid var(--us-island-border);
+  box-shadow: var(--us-shadow-island);
+  backdrop-filter: blur(18px) saturate(1.35);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+}
+
+/* ==================== 统一装饰卡片（4 主题自动变形） ==================== */
+.us-card {
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--us-r-card);
+  background: var(--us-card-bg);
+  border: 1px solid var(--us-card-border);
+  box-shadow: var(--us-shadow-card);
+  backdrop-filter: blur(18px) saturate(1.32);
+  -webkit-backdrop-filter: blur(18px) saturate(1.32);
+  transition:
+    transform 0.26s var(--us-spring),
+    border-color 0.22s var(--us-ease),
+    box-shadow 0.22s var(--us-ease);
+}
+
+.us-card.is-linked {
+  border-color: var(--us-card-linked);
+}
+
+/* 云宫双主题：圆弧 L 角饰 + 顶置微光菱印 */
+.us-corner {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-color: var(--us-orn);
+  opacity: 0.68;
+  pointer-events: none;
+  z-index: 4;
+  transition: border-color 0.22s var(--us-ease), opacity 0.22s var(--us-ease);
+}
+
+.us-card.is-linked .us-corner {
+  border-color: var(--us-accent);
+  opacity: 0.90;
+}
+
+.us-c-tl { top: 8px; left: 8px; border-top: 1.8px solid; border-left: 1.8px solid; border-top-left-radius: 10px; }
+.us-c-tr { top: 8px; right: 8px; border-top: 1.8px solid; border-right: 1.8px solid; border-top-right-radius: 10px; }
+.us-c-bl { bottom: 8px; left: 8px; border-bottom: 1.8px solid; border-left: 1.8px solid; border-bottom-left-radius: 10px; }
+.us-c-br { bottom: 8px; right: 8px; border-bottom: 1.8px solid; border-right: 1.8px solid; border-bottom-right-radius: 10px; }
+
+html[data-app-theme='tiangong-jade'] .us-card.is-linked::before,
+html[data-app-theme='tiangong-night'] .us-card.is-linked::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translateX(-50%) rotate(45deg);
+  background: var(--us-card-solid);
+  border: 1.5px solid var(--us-accent);
+  box-shadow: 0 0 10px var(--us-accent-soft);
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* 毛玻璃主题：微虹彩顶边折射高光 + 同心圆弧角饰（18px 外圆角 - 8px 内缩 = 10px 精确同心圆弧） */
+html[data-app-theme='glass'] .us-card {
+  border-radius: 18px;
+}
+
+html[data-app-theme='glass'] .us-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 20px;
+  right: 20px;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, rgba(59, 91, 217, 0.42), rgba(91, 123, 240, 0.48), rgba(122, 85, 210, 0.38), transparent);
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0.78;
+}
+
+html[data-app-theme='glass'] .us-corner {
+  width: 11px;
+  height: 11px;
+  border-color: var(--us-accent);
+  opacity: 0.42;
+}
+
+html[data-app-theme='glass'] .us-card:hover .us-corner,
+html[data-app-theme='glass'] .us-card.is-linked .us-corner {
+  opacity: 0.72;
+}
+
+html[data-app-theme='glass'] .us-c-tl { top: 8px; left: 8px; border-top-width: 1.5px; border-left-width: 1.5px; border-top-left-radius: 10px; }
+html[data-app-theme='glass'] .us-c-tr { top: 8px; right: 8px; border-top-width: 1.5px; border-right-width: 1.5px; border-top-right-radius: 10px; }
+html[data-app-theme='glass'] .us-c-bl { bottom: 8px; left: 8px; border-bottom-width: 1.5px; border-left-width: 1.5px; border-bottom-left-radius: 10px; }
+html[data-app-theme='glass'] .us-c-br { bottom: 8px; right: 8px; border-bottom-width: 1.5px; border-right-width: 1.5px; border-bottom-right-radius: 10px; }
+
+html[data-app-theme='glass'] .us-c-tl::after,
+html[data-app-theme='glass'] .us-c-br::after {
+  content: '';
+  position: absolute;
+  width: 2.5px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--us-orn);
+  opacity: 0.78;
+}
+
+html[data-app-theme='glass'] .us-c-tl::after { top: 3.5px; left: 3.5px; }
+html[data-app-theme='glass'] .us-c-br::after { bottom: 3.5px; right: 3.5px; }
+
+/* 紧凑卡片变体（状态小卡/速览条等）：角饰更小且贴边，保持同心圆弧不干扰内部文字 */
+.us-card.us-card-compact {
+  border-radius: 16px;
+}
+
+.us-card.us-card-compact .us-corner {
+  width: 9px;
+  height: 9px;
+}
+
+.us-card.us-card-compact .us-c-tl { top: 6px; left: 6px; border-top-left-radius: 10px; }
+.us-card.us-card-compact .us-c-tr { top: 6px; right: 6px; border-top-right-radius: 10px; }
+.us-card.us-card-compact .us-c-bl { bottom: 6px; left: 6px; border-bottom-left-radius: 10px; }
+.us-card.us-card-compact .us-c-br { bottom: 6px; right: 6px; border-bottom-right-radius: 10px; }
+
+/* 马卡龙主题：法式瓷白双层边 + 柔和粉彩糖霜顶胶囊印 + 温润实线圆弧角饰 */
+html[data-app-theme='macaron'] .us-card {
+  border-radius: 22px;
+  border: 1.5px solid rgba(255, 255, 255, 0.96);
+}
+
+html[data-app-theme='macaron'] .us-card.is-linked {
+  box-shadow:
+    0 0 0 1px rgba(82, 133, 98, 0.26),
+    0 18px 36px -18px rgba(63, 107, 76, 0.20),
+    inset 0 1px 0 #ffffff;
+}
+
+html[data-app-theme='macaron'] .us-card[data-us-cap]::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 44px;
+  height: 5px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: #e6d198;
+  border: 1px solid #ffffff;
+  box-shadow: 0 2px 6px -2px rgba(68, 56, 38, 0.22);
+  z-index: 6;
+  pointer-events: none;
+}
+
+html[data-app-theme='macaron'] .us-card[data-us-cap='mint']::before { background: #a8cdb1; width: 54px; }
+html[data-app-theme='macaron'] .us-card[data-us-cap='blue']::before { background: #a9c5df; }
+html[data-app-theme='macaron'] .us-card[data-us-cap='blush']::before { background: #dfafb9; }
+
+html[data-app-theme='macaron'] .us-corner {
+  width: 12px;
+  height: 12px;
+  border-color: rgba(176, 134, 66, 0.44);
+  opacity: 0.90;
+}
+
+html[data-app-theme='macaron'] .us-card.is-linked .us-corner {
+  border-color: rgba(74, 128, 92, 0.58);
+  opacity: 0.96;
+}
+
+html[data-app-theme='macaron'] .us-c-tl { top: 9px; left: 9px; border-top-left-radius: 12px; }
+html[data-app-theme='macaron'] .us-c-tr { top: 9px; right: 9px; border-top-right-radius: 12px; }
+html[data-app-theme='macaron'] .us-c-bl { bottom: 9px; left: 9px; border-bottom-left-radius: 12px; }
+html[data-app-theme='macaron'] .us-c-br { bottom: 9px; right: 9px; border-bottom-right-radius: 12px; }
+
+/* ==================== 日程日历主瓷片与右栏卡片四主题装饰衔接 ==================== */
+.cal-sheet,
+.rail-hero,
+.rail-section {
+  position: relative;
+}
+
+html[data-app-theme='glass'] .cal-sheet::before,
+html[data-app-theme='glass'] .rail-hero::before,
+html[data-app-theme='glass'] .rail-section::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 22px;
+  right: 22px;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, rgba(59, 91, 217, 0.36), rgba(91, 123, 240, 0.42), rgba(122, 85, 210, 0.32), transparent);
+  pointer-events: none;
+  z-index: 4;
+}
+
+html[data-app-theme='macaron'] .rail-hero,
+html[data-app-theme='macaron'] .rail-section {
+  border: 1.5px solid rgba(255, 255, 255, 0.96);
+  box-shadow:
+    0 0 0 1px rgba(154, 126, 78, 0.13),
+    0 12px 26px -18px rgba(68, 56, 38, 0.20),
+    inset 0 1px 0 #ffffff;
+}
+
+html[data-app-theme='macaron'] .rail-hero::before,
+html[data-app-theme='macaron'] .rail-section::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  width: 42px;
+  height: 4px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: #e6d198;
+  border: 1px solid #ffffff;
+  pointer-events: none;
+  z-index: 5;
+}
+
+html[data-app-theme='macaron'] .rail-section:nth-of-type(3n + 1)::before { background: #a9c5df; }
+html[data-app-theme='macaron'] .rail-section:nth-of-type(3n + 2)::before { background: #a8cdb1; }
+html[data-app-theme='macaron'] .rail-section:nth-of-type(3n + 3)::before { background: #dfafb9; }
+
+html[data-app-theme='tiangong-night'] .cal-sheet::before,
+html[data-app-theme='tiangong-night'] .rail-hero::before,
+html[data-app-theme='tiangong-night'] .rail-section::before,
+html[data-app-theme='tiangong-jade'] .cal-sheet::before,
+html[data-app-theme='tiangong-jade'] .rail-hero::before,
+html[data-app-theme='tiangong-jade'] .rail-section::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 22px;
+  right: 22px;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, var(--us-orn), var(--us-accent), transparent);
+  opacity: 0.48;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* ==================== 底部悬浮双色波形服务条 ==================== */
+.us-wave-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 52px;
+  padding: 0 18px;
+  border-radius: 18px;
+  background: var(--us-svc-bg);
+  border: 1px solid var(--us-svc-border);
+  box-shadow: var(--us-shadow-island);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .us-ring-cw,
+  .us-ring-ccw,
+  .us-cloud-a,
+  .us-cloud-b,
+  .us-prism-beam-a,
+  .us-prism-beam-b {
+    animation: none;
+  }
+}

@@ -99,6 +99,13 @@ export async function applyProxyConfig(store: Store): Promise<ProxyConfig> {
   return { mode: 'direct' }
 }
 
+// 系统代理可能正指向尚未安装的 sing-box，内核下载不能依赖默认会话。
+export async function fetchCoreDirect(url: string, init: RequestInit): Promise<Response> {
+  const direct = session.fromPartition('core-download', { cache: false })
+  await direct.setProxy({ mode: 'direct' })
+  return direct.fetch(url, init)
+}
+
 export async function resolveProxyForUrl(url: string): Promise<string> {
   return session.defaultSession.resolveProxy(url)
 }

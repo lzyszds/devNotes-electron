@@ -4,6 +4,7 @@ import DevToolboxLoader from '../../ui/DevToolboxLoader'
 import ToolIcon from '../../ui/ToolIcon'
 import SpringSegmented from '../../ui/SpringSegmented'
 import { ToolShellSurfaceProvider } from '../../ui/ToolShell'
+import { UnifiedStageShell, FloatingIslandBar } from '../../ui/unified'
 import { createEagerLazy, type EagerLazyComponent } from '../../../utils/eagerLazy'
 import { playRouteReveal } from '../../../utils/focusPull'
 
@@ -112,20 +113,23 @@ export default function ShareSuite({ subApp, onSelect, isActive = true }: ShareS
   // 外层透出主画布背景，去掉顶部白条断层与双重胶囊嵌套，让「局域网互传 / 键鼠共享」与下方网格舞台浑然一体
   return (
     <ToolShellSurfaceProvider transparent>
-      <div className="tg-celestial-grid relative flex h-full w-full flex-col overflow-hidden">
-        <div className="relative z-20 flex h-12 shrink-0 items-center justify-center px-3 pt-1">
-          <nav aria-label="共享子应用切换" className="inline-flex">
-            <SpringSegmented
-              ariaLabel="共享子应用"
-              motion="spring"
-              size="sm"
-              value={subApp}
-              onChange={handleSelectSub}
-              options={SHARE_APP_OPTIONS}
-              className="tg-glass border border-line bg-glass-strong/85 shadow-tile"
-            />
-          </nav>
-        </div>
+      <UnifiedStageShell showGrid intensity="subtle" className="h-full w-full">
+        <FloatingIslandBar
+          className="pt-2.5 pb-1"
+          center={
+            <nav aria-label="共享子应用切换" className="inline-flex">
+              <SpringSegmented
+                ariaLabel="共享子应用"
+                motion="spring"
+                size="sm"
+                value={subApp}
+                onChange={handleSelectSub}
+                options={SHARE_APP_OPTIONS}
+                className="us-island !p-1"
+              />
+            </nav>
+          }
+        />
 
       <div ref={contentRef} className="relative min-h-0 flex-1">
         {shareApps.map((app) => {
@@ -146,7 +150,7 @@ export default function ShareSuite({ subApp, onSelect, isActive = true }: ShareS
           )
         })}
         </div>
-      </div>
+      </UnifiedStageShell>
     </ToolShellSurfaceProvider>
   )
 }

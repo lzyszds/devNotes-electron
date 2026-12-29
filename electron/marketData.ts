@@ -217,21 +217,6 @@ function getGateAuthHeaders(urlStr: string, method = 'GET', body = ''): Record<s
   }
 }
 
-/* 调试日志限频：轮询很密，一分钟打一次就够对照字段 */
-const GATE_LOG_INTERVAL_MS = 60_000
-const gateLogAt = new Map<string, number>()
-
-function logGateOnce(url: string, authenticated: boolean, data: unknown) {
-  if (!url.includes('api.gateio.ws')) return
-  const now = Date.now()
-  const last = gateLogAt.get(url) ?? 0
-  if (now - last < GATE_LOG_INTERVAL_MS) return
-  gateLogAt.set(url, now)
-  // 行情/账户接口的带参 URL 每轮都不同，不设上限这个 Map 只增不减
-  if (gateLogAt.size > 100) gateLogAt.delete(gateLogAt.keys().next().value as string)
-  console.log('[Gate]', authenticated ? 'AUTH' : 'PUB', url, data)
-}
-
 async function getJson<T>(url: string, authenticated = false): Promise<T> {
   const authHeaders = authenticated ? getGateAuthHeaders(url, 'GET') : {}
   const response = await fetchViaNet({
@@ -243,9 +228,7 @@ async function getJson<T>(url: string, authenticated = false): Promise<T> {
     },
   })
   if (!response.ok) throw new Error(response.error || `HTTP ${response.status}`)
-  const data = JSON.parse(response.text) as T
-  logGateOnce(url, authenticated, data)
-  return data
+  return JSON.parse(response.text) as T
 }
 
 export async function fetchMarketQuotes(payload: { spot: string[]; contracts: string[] }): Promise<MarketQuote[]> {

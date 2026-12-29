@@ -1,4 +1,5 @@
 import { platform } from '../../../platform'
+import { OrnamentCard, UnifiedStageShell } from '@/components/ui/unified'
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   ArrowRight,
@@ -1149,12 +1150,12 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
       scroll={false}
     >
       {/* 主画布：干净的纯白编辑面，彻底去掉多层嵌套边框 */}
-      <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-glass-strong/75">
+      <UnifiedStageShell showGrid intensity="none" className="flex-1 min-h-0">
         {/* ================= 1. 顶部区域：正中「灵动语言岛」 + 右上角极简辅助图标 ================= */}
         <div className="relative px-3 md:px-5 pt-2.5 md:pt-4 pb-2 flex items-center justify-between md:justify-center gap-1.5 shrink-0">
-          {/* 顶部灵动语言岛：与代理页同款液态药丸（LiquidTabPill 视觉）：圆角轨道 + 白色浮起药丸 */}
+          {/* 顶部灵动语言岛：接入四主题统一悬浮药丸（.us-island） */}
           <div className="min-w-0 max-w-full overflow-x-auto scrollbar-hide">
-            <div className="inline-flex items-center gap-0.5 p-1 rounded-full bg-wash shadow-[inset_0_1px_2px_rgba(25,25,24,0.04)]">
+            <div className="us-island !min-h-0 !gap-0.5 !p-1">
               {/* 源语言选择 Popover */}
               <Popover open={sourceMenuOpen} onOpenChange={setSourceMenuOpen}>
                 <PopoverTrigger asChild>
@@ -1473,19 +1474,20 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
           </div>
         )}
 
-        {/* ================= 2. 无边界双页摊开编辑台 ================= */}
+        {/* ================= 2. 双页四主题装饰编辑卡（支持拖拽分栏比例） ================= */}
         <div
           ref={splitContainerRef}
-          className={`flex-1 min-h-0 w-full max-w-[1280px] mx-auto px-4 md:px-6 pt-4 pb-20 flex flex-col md:flex-row gap-4 md:gap-0 overflow-hidden ${isDraggingSplit ? 'select-none cursor-col-resize' : ''
+          className={`flex-1 min-h-0 w-full max-w-[1280px] mx-auto px-4 md:px-6 pt-3 pb-22 flex flex-col md:flex-row gap-3 md:gap-0 overflow-hidden ${isDraggingSplit ? 'select-none cursor-col-resize' : ''
             }`}
         >
-          {/* 左页：原文输入 */}
-          <div
-            className="flex-1 md:flex-initial min-h-0 min-w-0 flex flex-col md:pr-3.5 group/source"
+          {/* 左页：原文输入装饰卡 */}
+          <OrnamentCard
+            cap="blue"
+            className="flex-1 md:flex-initial min-h-0 min-w-0 flex flex-col p-4 md:p-5 group/source"
             style={isDesktop ? { flex: `${splitRatio} 1 0px` } : undefined}
           >
-            <div className="flex items-center justify-between mb-3 shrink-0">
-              <span className="text-[11px] font-semibold tracking-[0.06em] uppercase text-notion-muted select-none">
+            <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-line-soft shrink-0">
+              <span className="text-[11px] font-semibold tracking-[0.06em] uppercase text-ink-muted select-none">
                 SOURCE · {sourceLabel}
               </span>
               <div className="flex items-center gap-0.5">
@@ -1494,7 +1496,7 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
                     type="button"
                     onClick={() => speakText(input, sourceSpeakLang)}
                     disabled={!input.trim()}
-                    className="h-6 w-6 rounded-md inline-flex items-center justify-center text-notion-muted hover:text-notion-ink hover:bg-notion-150 dark:hover:text-[#ECECEB] dark:hover:bg-[#262625] transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                    className="h-6 w-6 rounded-md inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-wash transition-colors disabled:opacity-30 disabled:pointer-events-none"
                   >
                     <Volume2 size={14} />
                   </button>
@@ -1504,7 +1506,7 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
                     <button
                       type="button"
                       onClick={clearAll}
-                      className="h-6 w-6 rounded-md inline-flex items-center justify-center text-notion-muted hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                      className="h-6 w-6 rounded-md inline-flex items-center justify-center text-ink-muted hover:text-danger hover:bg-danger-wash transition-colors"
                     >
                       <X size={14} />
                     </button>
@@ -1536,11 +1538,11 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
                 void handleTranslate()
               }}
               placeholder="输入或粘贴文本，回车立即翻译（Shift + Enter 换行）…"
-              className="w-full flex-1 bg-transparent resize-none outline-none break-words text-[16px] leading-[1.85] tracking-[-0.01em] text-notion-ink dark:text-[#ECECEB] placeholder:text-notion-faint dark:placeholder:text-[#6B6A67]"
+              className="w-full flex-1 bg-transparent resize-none outline-none break-words text-[15.5px] leading-[1.85] tracking-[-0.01em] text-ink placeholder:text-faint/80"
             />
-          </div>
+          </OrnamentCard>
 
-          {/* 渐隐极细中缝分栏条：桌面端可拖动调比例，双击复原 1:1 */}
+          {/* 中缝可拖拽分栏手柄：桌面端可拖动调比例，双击复原 1:1 */}
           <div
             role="separator"
             aria-orientation="vertical"
@@ -1552,42 +1554,35 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
             onPointerUp={handleSplitPointerUp}
             onPointerCancel={handleSplitPointerUp}
             onDoubleClick={handleSplitDoubleClick}
-            className="hidden md:flex items-center justify-center w-3 shrink-0 relative select-none cursor-col-resize z-10 group touch-none"
+            className="hidden md:flex items-center justify-center w-3.5 shrink-0 relative select-none cursor-col-resize z-10 group touch-none"
           >
             <div
-              className={`w-px h-full transition-colors ${isDraggingSplit
-                ? 'bg-notion-char dark:bg-[#ECECEB]'
-                : 'bg-gradient-to-b from-transparent via-notion-300 dark:via-[#2E2E2C] to-transparent group-hover:via-notion-faint'
-                }`}
-            />
-            <div
-              className={`absolute top-1/2 -translate-y-1/2 w-[3px] rounded-full transition-all duration-150 ${isDraggingSplit
-                ? 'h-12 bg-notion-char dark:bg-[#ECECEB]'
-                : 'h-8 bg-transparent group-hover:bg-notion-faint'
+              className={`w-[3px] rounded-full transition-all duration-150 ${isDraggingSplit
+                ? 'h-14 bg-cobalt'
+                : 'h-8 bg-line-strong/60 group-hover:h-12 group-hover:bg-cobalt/70'
                 }`}
             />
             {isDraggingSplit && (
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-notion-char dark:bg-[#ECECEB] text-white dark:text-notion-ink text-[10px] font-mono tracking-tight shadow-md pointer-events-none whitespace-nowrap z-20">
+              <div className="absolute top-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-cobalt text-white text-[10px] font-mono tracking-tight shadow-md pointer-events-none whitespace-nowrap z-20">
                 {Math.round(splitRatio * 100)}% : {Math.round((1 - splitRatio) * 100)}%
               </div>
             )}
           </div>
 
-          {/* 移动端横向微分隔线 */}
-          <div className="md:hidden h-px w-full bg-[#EFEFED] dark:bg-[#2E2E2C] shrink-0" />
-
-          {/* 右页：译文呈现 */}
-          <div
-            className="flex-1 md:flex-initial min-h-0 min-w-0 flex flex-col md:pl-3.5 group/target"
+          {/* 右页：译文呈现装饰卡 */}
+          <OrnamentCard
+            cap="mint"
+            linked={isTranslating}
+            className="flex-1 md:flex-initial min-h-0 min-w-0 flex flex-col p-4 md:p-5 group/target"
             style={isDesktop ? { flex: `${1 - splitRatio} 1 0px` } : undefined}
           >
-            <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
+            <div className="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-line-soft shrink-0">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="text-[11px] font-semibold tracking-[0.06em] uppercase text-notion-muted select-none truncate">
+                <span className="text-[11px] font-semibold tracking-[0.06em] uppercase text-ink-muted select-none truncate">
                   TRANSLATION · {langName(effectiveTarget)}
                 </span>
                 {isTranslating && (
-                  <Loader2 size={12} className="animate-spin text-notion-muted shrink-0" />
+                  <Loader2 size={12} className="animate-spin text-cobalt shrink-0" />
                 )}
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -1606,12 +1601,12 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
               isTranslating={isTranslating}
               progress={progress}
             />
-          </div>
+          </OrnamentCard>
         </div>
 
-        {/* ================= 3. 底部居中「悬浮操作 Dock」（内置 OCR 滚翻槽位） ================= */}
+        {/* ================= 3. 底部居中「悬浮操作 Dock」（接入四主题 .us-island，内置 OCR 滚翻槽位） ================= */}
         <div className="absolute inset-x-0 bottom-3 md:bottom-5 px-2 sm:px-4 flex justify-center pointer-events-none z-20">
-          <div className="pointer-events-auto w-fit max-w-full overflow-x-auto scrollbar-hide rounded-full border border-notion-300 dark:border-[#2E2E2C] bg-white/95 dark:bg-[#20201F]/95 backdrop-blur-md shadow-[0_12px_36px_rgba(25,25,24,0.08),0_2px_6px_rgba(25,25,24,0.04)] px-1.5 sm:px-2 py-1.5">
+          <div className="us-island pointer-events-auto !min-h-0 w-fit max-w-full overflow-x-auto scrollbar-hide !px-2 !py-1.5">
             <OcrProgressBar run={ocrSnapshot.run}>
               <div className="flex items-center gap-0.5 sm:gap-1 w-max">
                 {/* 截图取字 + OCR 语言小触发器 */}
@@ -1731,7 +1726,7 @@ export default function TextTranslateTool({ isActive = true }: { isActive?: bool
             </OcrProgressBar>
           </div>
         </div>
-      </div>
+      </UnifiedStageShell>
     </ToolShell>
   )
 }

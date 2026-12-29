@@ -1948,12 +1948,12 @@ export default function DashboardLayout({
             <button
               type="button"
               onClick={() => setIsCmdOpen(true)}
-              className="h-7 pl-2.5 pr-1.5 flex items-center gap-2 rounded-full bg-white/70 border border-line text-ink-muted hover:text-ink transition-colors cursor-pointer"
+              className="h-7 pl-2.5 pr-1.5 flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-white/70 border border-line text-ink-muted hover:text-ink transition-colors cursor-pointer"
               title="全局命令搜索 (⌘K)"
             >
-              <Search className="w-3.5 h-3.5" />
-              <span className="text-xs">搜索工具、命令…</span>
-              <kbd className="inline-flex items-center justify-center h-[18px] min-w-[18px] px-[5px] rounded-[5px] font-mono text-[10.5px] leading-none text-ink-muted bg-wash border border-[rgba(17,21,28,0.06)] whitespace-nowrap">⌘K</kbd>
+              <Search className="w-3.5 h-3.5 shrink-0" />
+              <span className="text-xs whitespace-nowrap">搜索工具、命令…</span>
+              <kbd className="inline-flex shrink-0 items-center justify-center h-[18px] min-w-[18px] px-[5px] rounded-[5px] font-mono text-[10.5px] leading-none text-ink-muted bg-wash border border-[rgba(17,21,28,0.06)] whitespace-nowrap">⌘K</kbd>
             </button>
 
             {/* 桌面端常驻快捷工具（纯图标幽灵圆按钮，与右侧系统区保持统一视觉语言） */}

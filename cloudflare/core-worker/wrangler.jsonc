@@ -1,0 +1,13 @@
+{
+  "name": "devnotes-core-assets",
+  "main": "index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "update.lzyszds.cn/cores/*", "zone_name": "lzyszds.cn" }],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  }
+}

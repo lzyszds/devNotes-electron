@@ -384,8 +384,8 @@ export const LAN_TRANSFER_PAGE = `<!doctype html>
     </label>
 
     <div class="foot-note">
-      仅在同一局域网下可用<br />
-      电脑端刷新口令或关闭互传后，此页面会失效
+      同一局域网内的设备可直接收发<br />
+      请仅在可信网络中使用
     </div>
   </aside>
 
@@ -449,7 +449,6 @@ export const LAN_TRANSFER_PAGE = `<!doctype html>
 
 <script>
 (function () {
-  var base = location.pathname.replace(/\\/+$/, '');
   var MAX = 200 * 1024 * 1024;
   var toastTimer = null;
   var sentCount = 0;
@@ -708,7 +707,7 @@ export const LAN_TRANSFER_PAGE = `<!doctype html>
   function sendFile(file, item) {
     request(
       'POST',
-      base + '/upload',
+      '/upload',
       file,
       {
         'Content-Type': file.type || 'application/octet-stream',
@@ -779,7 +778,7 @@ export const LAN_TRANSFER_PAGE = `<!doctype html>
     var item = addSent('text', label, value.length + ' 字 · 发送中');
     request(
       'POST',
-      base + '/text',
+      '/text',
       JSON.stringify({ text: value }),
       { 'Content-Type': 'application/json' },
       null,
@@ -861,7 +860,7 @@ export const LAN_TRANSFER_PAGE = `<!doctype html>
           main.appendChild(el('div', 'rec-title', item.name));
           main.appendChild(el('div', 'rec-meta', fmt(item.size) + timeStr));
           var link = el('a', 'act', '下载');
-          link.href = base + '/download/' + item.id;
+          link.href = '/download/' + item.id;
           link.setAttribute('download', item.name);
           right.appendChild(link);
           row.appendChild(icon);
@@ -911,7 +910,7 @@ export const LAN_TRANSFER_PAGE = `<!doctype html>
   }
 
   function poll() {
-    request('GET', base + '/state?_=' + new Date().getTime(), null, null, null, function (ok, status, text) {
+    request('GET', '/state?_=' + new Date().getTime(), null, null, null, function (ok, status, text) {
       if (!ok) {
         failStreak += 1;
         if (failStreak >= 2) setOnline(false);

@@ -11,7 +11,7 @@ import { LAN_TRANSFER_PAGE } from './lanTransferPage'
  * 局域网中转台：一个二维码，同一 Wi-Fi 下的任意设备扫一次就能双向传。
  * - 设备 → 电脑：图片、文件、文字。文件落到应用数据目录，图片 / 文字可以自动复制到剪贴板。
  * - 电脑 → 设备：电脑添加的文件和文字，对方页面上列出来点击下载或复制。
- * 服务只在工具打开期间运行；配对令牌持久化（见 loadPairing），只有用户点「更换」才换。
+ * 浏览器直接访问局域网 IP 和端口；服务启动后切换工具不会断开。
  */
 
 const MAX_UPLOAD_BYTES = 200 * 1024 * 1024
@@ -109,68 +109,12 @@ let inboxLoaded = false
 let outbox: OutboxEntry[] = []
 let server: http.Server | null = null
 let port = 0
-let token = ''
-let autoCopy = true
+let sessionStartedAt = 0
+let autoCopy = false
 let onInbox: ((event: InboxEvent) => void) | null = null
 
-/* ---------------- 配对令牌（持久化） ---------------- */
-
-const pairingFile = () => path.join(dataDir(), 'pairing.json')
-/** 固定默认端口：避开常见开发端口与系统高位随机端口，重启电脑后不易撞车 */
 const DEFAULT_LAN_PORT = 48620
 const PORT_FALLBACK_ATTEMPTS = 10
-
-interface Pairing {
-  token: string
-  /** 上次成功监听的端口；下次优先复用，地址里的哈希和端口都不变 */
-  port: number
-}
-
-let pairing: Pairing | null = null
-
-/**
- * 令牌和端口同步落盘。
- *
- * 只有用户显式调用 rotateLanToken()（点「更换」）才会更换令牌；
- * 首次生成或修复损坏文件时立刻同步写入 pairing.json，避免异步写入未完成就退出导致重启换哈希。
- */
-function loadPairing(): Pairing {
-  if (pairing) return pairing
-  let token = ''
-  let port = 0
-  let dirty = false
-  try {
-    const parsed = JSON.parse(fs.readFileSync(pairingFile(), 'utf8')) as Partial<Pairing>
-    if (typeof parsed?.token === 'string' && /^[a-f0-9]{32}$/.test(parsed.token)) token = parsed.token
-    if (Number.isInteger(parsed?.port) && (parsed.port as number) > 0 && (parsed.port as number) < 65536) {
-      port = parsed.port as number
-    }
-  } catch {
-    // 首次使用 / 文件损坏：下面重新生成并落盘
-    dirty = true
-  }
-  if (!token) {
-    token = crypto.randomBytes(16).toString('hex')
-    dirty = true
-  }
-  if (!port) {
-    port = DEFAULT_LAN_PORT
-    dirty = true
-  }
-  pairing = { token, port }
-  if (dirty) savePairing()
-  return pairing
-}
-
-function savePairing() {
-  if (!pairing) return
-  try {
-    fs.mkdirSync(dataDir(), { recursive: true })
-    fs.writeFileSync(pairingFile(), JSON.stringify(pairing), 'utf8')
-  } catch {
-    // 磁盘只读等极端情况不阻塞服务启动
-  }
-}
 
 /**
  * 收件文件 + 缩略图的索引缓存：id → 磁盘文件名。
@@ -456,7 +400,7 @@ function normalizeIp(address: string): string {
 }
 
 /**
- * 每个过了令牌校验的请求都会走到这里：对端设备按「IP + UA」聚成一条记录。
+ * 对端设备按「IP + UA」聚成一条记录，仅用于展示和归类。
  * 名字、机型这类字段每次请求都覆盖 —— 对方可能刚在落地页改了名字，
  * 浏览器升级也会让 UA 变（此时会多出一条新记录，旧记录自然沉底）。
  */
@@ -588,7 +532,7 @@ function receiveFile(req: http.IncomingMessage, res: http.ServerResponse, peer: 
     return
   }
 
-  const rawName = decodeURIComponent(String(req.headers['x-filename'] ?? 'file'))
+  const rawName = headerText(req, 'x-filename') || 'file'
   const origExt = path.extname(rawName).slice(1).toLowerCase().replace(/[^a-z0-9]/g, '')
   const ext = EXT_BY_MIME[mime] ?? (origExt || 'bin')
   const id = newId()
@@ -690,27 +634,36 @@ function notFound(res: http.ServerResponse) {
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Not Found')
 }
 
+function isLanIp(ip: string): boolean {
+  return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|127\.)/.test(ip)
+}
+
 function handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
-  // 允许手机端 App（Capacitor WebView）跨域直连电脑局域网互传服务
-  res.setHeader('Access-Control-Allow-Origin', '*')
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, HEAD, OPTIONS')
-  // X-Lan-Device：手机端 App 用 fetch 直传时要带本机名称，跨域预检得放行
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Filename, X-Device-Name, X-Lan-Device')
+  // 免口令时只接受本地网络直连，校验 Host 防止外部域名通过 DNS 重绑定访问。
+  const { localAddress, localPort, remoteAddress } = req.socket
+  const { host, origin } = req.headers
+  const localHost = localAddress?.startsWith('127.') && host === `localhost:${localPort}`
+  if (!isLanIp(remoteAddress ?? '') || !isLanIp(localAddress ?? '') ||
+      (!localHost && host !== `${localAddress}:${localPort}`)) {
+    res.writeHead(403).end()
+    return
+  }
+  if (origin === 'https://localhost' || origin === 'capacitor://localhost') {
+    res.setHeader('Access-Control-Allow-Origin', origin)
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, HEAD, OPTIONS')
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Filename, X-Device-Name, X-Lan-Device')
+  } else if (origin !== undefined && origin !== `http://${host}`) {
+    res.writeHead(403).end()
+    return
+  }
   if (req.method === 'OPTIONS') {
     res.writeHead(204).end()
     return
   }
 
-  const pathname = new URL(req.url ?? '/', 'http://localhost').pathname.replace(/\/+$/, '')
-  const base = `/u/${token}`
-  if (!token || !pathname.startsWith(base)) return notFound(res)
-  const rest = pathname.slice(base.length)
-  if (rest !== '' && !rest.startsWith('/')) return notFound(res)
-
-  // 过了令牌校验才登记对端设备：随便扫端口的请求不该出现在设备列表里
-  const peer = touchPeer(req)
-
-  if (req.method === 'GET' && rest === '') {
+  const pathname = (req.url ?? '/').split('?', 1)[0]
+  if (req.method === 'GET' && pathname === '/') {
+    touchPeer(req)
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
@@ -719,14 +672,16 @@ function handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
     res.end(LAN_TRANSFER_PAGE)
     return
   }
-  if (req.method === 'GET' && rest === '/state') {
+  if (req.method === 'GET' && pathname === '/state') {
+    const peer = touchPeer(req)
     sendJson(res, 200, {
       outbox: outbox.map((item) =>
         item.kind === 'file'
           ? { kind: 'file', id: item.id, name: item.name, size: item.size, addedAt: item.addedAt }
           : { kind: 'text', id: item.id, text: item.text, addedAt: item.addedAt, edited: Boolean(item.edited) },
       ),
-      inbox: inbox.slice(0, 50).map((item) =>
+      // 仅回显当前设备本次发来的内容，不把本机历史收件箱广播给整个局域网。
+      inbox: inbox.filter((item) => item.receivedAt >= sessionStartedAt && item.peerId === peer.id).slice(0, 50).map((item) =>
         item.kind === 'file'
           ? { kind: 'file', id: item.id, name: item.name, size: item.size, mime: item.mime, receivedAt: item.receivedAt }
           : { kind: 'text', id: item.id, text: item.text, receivedAt: item.receivedAt },
@@ -734,10 +689,10 @@ function handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
     })
     return
   }
-  if (req.method === 'POST' && rest === '/upload') return receiveFile(req, res, peer)
-  if (req.method === 'POST' && rest === '/text') return void receiveText(req, res, peer)
-  const download = /^\/download\/([a-f0-9]{16})$/.exec(rest)
-  if (download && (req.method === 'GET' || req.method === 'HEAD')) return sendDownload(download[1], res, req.method, peer)
+  if (req.method === 'POST' && pathname === '/upload') return receiveFile(req, res, touchPeer(req))
+  if (req.method === 'POST' && pathname === '/text') return void receiveText(req, res, touchPeer(req))
+  const download = /^\/download\/([a-f0-9]{16})$/.exec(pathname)
+  if (download && (req.method === 'GET' || req.method === 'HEAD')) return sendDownload(download[1], res, req.method, touchPeer(req))
   notFound(res)
 }
 
@@ -761,16 +716,14 @@ function getLanAddress(): string | null {
   const physical: Array<{ name: string; ip: string; score: number }> = []
   const fallback: string[] = []
 
-  const isPrivate = (ip: string) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)
-
   for (const [name, infos] of Object.entries(os.networkInterfaces())) {
     for (const info of infos ?? []) {
       if (info.family !== 'IPv4' || info.internal) continue
       const ip = info.address
       if (ip.startsWith('169.254.')) continue
+      if (!isLanIp(ip)) continue
       fallback.push(ip)
       if (VIRTUAL_IFACE_RE.test(name)) continue
-      if (!isPrivate(ip)) continue
 
       // 优先物理主网卡（en0 / Wi-Fi / WLAN / 以太网）与 192.168.x.x 段，保证重启前后 IP 稳定
       let score = 0
@@ -787,7 +740,7 @@ function getLanAddress(): string | null {
     physical.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
     return physical[0].ip
   }
-  return fallback.find(isPrivate) ?? fallback[0] ?? null
+  return fallback[0] ?? null
 }
 
 function listen(preferred: number): Promise<http.Server> {
@@ -802,23 +755,22 @@ function listen(preferred: number): Promise<http.Server> {
   })
 }
 
-/** 开启服务。优先复用 pairing.json 记住的端口与令牌；仅在端口被占时顺延，最后再退回随机端口 */
+// 主窗和剪贴板可能同时启动，不能留下第二个无法关闭的免口令监听端口。
+let starting: Promise<LanStatus> | null = null
+
 export async function startLanTransfer(): Promise<LanStatus> {
-  loadInbox()
   if (server) return status()
-  const pair = loadPairing()
-  token = pair.token
+  if (starting) return starting
+  starting = openLanServer().finally(() => { starting = null })
+  return starting
+}
 
-  const candidates = [pair.port]
-  for (let i = 0; i <= PORT_FALLBACK_ATTEMPTS; i++) {
-    const p = DEFAULT_LAN_PORT + i
-    if (!candidates.includes(p)) candidates.push(p)
-  }
-
+async function openLanServer(): Promise<LanStatus> {
+  loadInbox()
   let next: http.Server | null = null
-  for (const candidate of candidates) {
+  for (let i = 0; i <= PORT_FALLBACK_ATTEMPTS; i++) {
     try {
-      next = await listen(candidate)
+      next = await listen(DEFAULT_LAN_PORT + i)
       break
     } catch {
       // 该端口被占用，顺延尝试下一个固定端口
@@ -832,19 +784,7 @@ export async function startLanTransfer(): Promise<LanStatus> {
   next.on('error', () => {})
   server = next
   port = (next.address() as AddressInfo).port
-  // 临时撞端口顺延（例如同时开正式版与开发版）不覆写 pairing.json，避免把首选固定端口冲掉
-  return status()
-}
-
-/**
- * 只换令牌、不重启服务：旧二维码 / 旧收藏地址立刻失效，
- * 端口和已经连着的设备都不受影响（令牌只是 URL 前缀）。
- */
-export function rotateLanToken(): LanStatus {
-  const pair = loadPairing()
-  pair.token = crypto.randomBytes(16).toString('hex')
-  savePairing()
-  token = pair.token
+  sessionStartedAt = Date.now()
   return status()
 }
 
@@ -862,12 +802,11 @@ export function stopLanTransfer() {
   server.closeAllConnections()
   server = null
   port = 0
-  token = ''
 }
 
 export function status(): LanStatus {
   const lan = getLanAddress()
-  return { running: !!server, url: server && lan ? `http://${lan}:${port}/u/${token}` : null }
+  return { running: !!server, url: server && lan ? `http://${lan}:${port}` : null }
 }
 
 export function setAutoCopy(on: boolean) {

@@ -18,6 +18,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { UnifiedStageShell } from '@/components/ui/unified'
 import {
   Bot,
   ChevronDown,
@@ -1081,9 +1082,11 @@ export default function AiChatTool() {
   const isEmptySession = !activeSession || (activeSession.messages.length === 0 && !isStreaming)
 
   return (
+    /* L3 沉浸对话页：关闭网格与星盘干扰，保持正文与左侧会话栏质感衔接 */
+    <UnifiedStageShell showGrid={false} intensity="none" className="h-full w-full">
     <div className="flex h-full w-full overflow-hidden bg-transparent text-ink select-none">
       {/* ================= 核心主区：AI 会话交互区（左侧会话栏已接入全局 WorkspaceSidebar） ================= */}
-      <main className="flex-1 flex flex-col bg-transparent overflow-hidden relative min-w-0">
+      <div className="flex-1 flex flex-col bg-transparent overflow-hidden relative min-w-0">
 
         {/*
          * 除空白新对话外都挂 40px 细顶栏（对齐 ToolShell 40px 标准）：
@@ -1270,7 +1273,8 @@ export default function AiChatTool() {
             />
           )}
         </div>
-      </main>
+      </div>
     </div>
+    </UnifiedStageShell>
   )
 }

@@ -10,10 +10,11 @@
  * 因为主进程里核心本来就只有一个。
  */
 import { app } from 'electron'
+import { fetchCoreDirect } from '../netFetch'
 import { spawn, type ChildProcess } from 'child_process'
-import { createHash } from 'crypto'
-import { chmodSync, copyFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'fs'
-import https from 'https'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'fs'
+import { coreAssets, SING_BOX_VERSION } from '../coreAssets'
+import { downloadReleaseAsset } from '../coreDownload'
 import net from 'net'
 import path, { join } from 'path'
 import type Store from 'electron-store'
@@ -34,11 +35,7 @@ import {
 } from './store'
 import type { CoreLogEntry, ProxyNode, ProxyRouteMode, ProxyRuntimeState } from './types'
 
-/** 与 scripts/fetch-singbox.mjs 保持一致：内置二进制按这个版本放置，版本不符会重新安装 */
-export const CORE_VERSION = '1.14.2'
-const RELEASE_HOST = 'https://github.com/SagerNet/sing-box/releases/download'
-/** 空字符串是直连 GitHub，其余为国内可用反代，直连失败时依次回退 */
-const RELEASE_MIRRORS = ['', 'https://ghfast.top/', 'https://gh-proxy.com/', 'https://ghproxy.net/']
+export const CORE_VERSION = SING_BOX_VERSION
 const CORE_STAMP = '.core-version'
 /*
  * 缓存目录的修复标记。cache_file 没写 path 的版本会把 cache.db 丢进进程工作目录；
@@ -183,97 +180,6 @@ function platformArchive(): { name: string; executable: string; kind: 'tar.gz' |
   }
 }
 
-
-/*
- * Node 原生 https 不读 HTTPS_PROXY：用户多半得先连上代理才能访问 GitHub，
- * 而这恰恰是「代理功能第一次启动」时的死结。实测过：没有内置内核、又没有可直达镜像的机器
- * 会卡死在下载上。所以这里与开发脚本一样优先用系统 curl（自动走环境代理、更快），
- * 再退回 Node 下载；两者都按镜像逐个尝试。
- */
-function downloadWithCurl(url: string, destination: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    // --silent --show-error：不输出进度表，失败时仍把原因留在 stderr 给日志
-    const child = spawn('curl', ['-fL', '--retry', '2', '--connect-timeout', '20', '--silent', '--show-error', '-o', destination, url], {
-      windowsHide: true,
-      stdio: ['ignore', 'ignore', 'pipe'],
-    })
-    let stderr = ''
-    child.stderr?.on('data', (chunk) => {
-      stderr += chunk.toString()
-    })
-    child.once('error', reject)
-    child.once('exit', (code) => {
-      if (code === 0) resolve()
-      else reject(new Error(stderr.trim() || `curl 退出码 ${code}`))
-    })
-  })
-}
-
-function downloadWithNode(url: string, destination: string, redirects = 0): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (redirects > 5) {
-      reject(new Error('代理核心下载重定向过多'))
-      return
-    }
-    const request = https.get(url, { headers: { 'User-Agent': 'devnotes-singbox-fetcher' } }, (response) => {
-      const status = response.statusCode ?? 0
-      if (status >= 300 && status < 400 && response.headers.location) {
-        response.resume()
-        const next = new URL(response.headers.location, url).toString()
-        downloadWithNode(next, destination, redirects + 1).then(resolve, reject)
-        return
-      }
-      if (status !== 200) {
-        response.resume()
-        reject(new Error(`代理核心下载失败：HTTP ${status}`))
-        return
-      }
-      const total = Number(response.headers['content-length'] || 0)
-      let received = 0
-      let lastPct = -1
-      const output = createWriteStream(destination)
-      // 首次使用要冷启动下载约 30MB，进度写进日志环，工作台能直接看到卡在哪一档
-      response.on('data', (chunk: Buffer) => {
-        received += chunk.length
-        if (!total) return
-        const pct = Math.floor((received / total) * 100)
-        if (pct !== lastPct && pct % 20 === 0) {
-          lastPct = pct
-          pushLog('info', `sing-box 内核下载 ${pct}%`)
-        }
-      })
-      response.pipe(output)
-      output.on('finish', () => output.close(() => resolve()))
-      output.on('error', reject)
-    })
-    request.on('error', reject)
-    request.setTimeout(120000, () => request.destroy(new Error('代理核心下载超时')))
-  })
-}
-
-/*
- * 按「网络形态 × 镜像」逐个尝试：先 curl（尊重系统代理），全部失败再让 Node 直连试一遍
- * —— 环境里配了失效的代理变量时，curl 会一起失败，而 Node 请求往往反而能通。
- */
-async function downloadRelease(asset: string, destination: string, optional = false): Promise<boolean> {
-  const downloaders: Array<(url: string, dest: string) => Promise<void>> = [downloadWithCurl, downloadWithNode]
-  let lastDownloadError: unknown
-  for (const download of downloaders) {
-    for (const mirror of RELEASE_MIRRORS) {
-      const url = `${mirror}${RELEASE_HOST}/v${CORE_VERSION}/${asset}`
-      try {
-        await download(url, destination)
-        return true
-      } catch (error) {
-        lastDownloadError = error
-        rmSync(destination, { force: true })
-      }
-    }
-  }
-  if (optional) return false
-  throw lastDownloadError instanceof Error ? lastDownloadError : new Error('代理核心下载失败')
-}
-
 function findBinary(directory: string, executable: string): string | null {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const fullPath = path.join(directory, entry.name)
@@ -294,7 +200,7 @@ function findBinary(directory: string, executable: string): string | null {
  * 1. userData 里已缓存、且版本号匹配的副本 —— 首次下载后一直用它，不再重复下载；
  * 2. 内核版本升级（CORE_VERSION 变了）或缓存被删时重新下载一次；
  * 3. 开发态的仓库副本只作离线兜底。
- * 下载带镜像回退 + checksums.txt 校验，失败不会留下半个二进制让下次误用。
+ * 仅从更新域名获取安装包，按应用内置的官方摘要校验后再解压。
  */
 export async function ensureCore(): Promise<string> {
   migrateLegacyCacheFiles()
@@ -321,23 +227,20 @@ export async function ensureCore(): Promise<string> {
   const extractDir = path.join(directory, 'extract')
   mkdirSync(directory, { recursive: true })
   try {
-    await downloadRelease(archive.name, archivePath)
-
-    // GitHub release 附带的 checksums.txt 用来校验下载包，防止镜像或链路篡改
-    const checksumPath = path.join(directory, 'checksums.txt')
-    await downloadRelease('checksums.txt', checksumPath, true)
-    if (existsSync(checksumPath)) {
-      const expected = readFileSync(checksumPath, 'utf8')
-        .split(/\r?\n/)
-        .find((line) => line.trim().endsWith(archive.name))
-        ?.split(/\s+/)[0]
-      if (expected) {
-        const actual = createHash('sha256').update(readFileSync(archivePath)).digest('hex')
-        if (actual !== expected) throw new Error('代理核心校验失败，已拒绝安装')
-      }
-      rmSync(checksumPath, { force: true })
-    }
-
+    let lastPct = -1
+    await downloadReleaseAsset(
+      { name: archive.name, ...coreAssets[archive.name] },
+      archivePath,
+      fetchCoreDirect,
+      (pct, stage) => {
+        if (pct === 0 || pct >= lastPct + 5 || pct === 85) {
+          pushLog('info', `sing-box 内核下载 ${pct}% · ${stage}`)
+          lastPct = pct
+        }
+      },
+      (message) => pushLog('warn', `下载源失败：${message}`),
+    )
+    pushLog('info', 'sing-box 内核校验通过，正在解压 90%')
     mkdirSync(extractDir, { recursive: true })
     await new Promise<void>((resolve, reject) => {
       const args = archive.kind === 'zip' ? ['-xf', archivePath, '-C', extractDir] : ['-xzf', archivePath, '-C', extractDir]

@@ -297,7 +297,7 @@ export default function SpeedTestTool() {
           </div>
         )}
 
-        <div className="bg-sheet border border-black/[0.06] rounded-2xl p-8 flex flex-col items-center justify-center relative overflow-hidden shadow-[0_2px_8px_rgba(0,0,0,0.03)]">
+        <div className="us-card bg-sheet border border-black/[0.06] rounded-2xl p-8 flex flex-col items-center justify-center relative overflow-hidden shadow-[0_2px_8px_rgba(0,0,0,0.03)]">
           <div className="absolute inset-0 bg-[radial-gradient(#1C1C1C_1px,transparent_1px)] [background-size:16px_16px] opacity-[0.03] pointer-events-none" />
 
           <div className="mb-4">
@@ -380,7 +380,7 @@ export default function SpeedTestTool() {
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div className="bg-sheet border border-black/[0.06] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
+          <div className="us-card us-card-compact bg-sheet border border-black/[0.06] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
             <div className="flex items-center gap-1.5 text-xs text-notion-muted mb-1 font-medium">
               <ArrowDownCircle className="w-3.5 h-3.5 text-emerald-600" />
               下载速率
@@ -393,7 +393,7 @@ export default function SpeedTestTool() {
             </div>
           </div>
 
-          <div className="bg-sheet border border-black/[0.06] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
+          <div className="us-card us-card-compact bg-sheet border border-black/[0.06] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
             <div className="flex items-center gap-1.5 text-xs text-notion-muted mb-1 font-medium">
               <ArrowUpCircle className="w-3.5 h-3.5 text-cobalt" />
               上传速率
@@ -406,7 +406,7 @@ export default function SpeedTestTool() {
             </div>
           </div>
 
-          <div className="bg-sheet border border-black/[0.06] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
+          <div className="us-card us-card-compact bg-sheet border border-black/[0.06] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
             <div className="flex items-center gap-1.5 text-xs text-notion-muted mb-1 font-medium">
               <Activity className="w-3.5 h-3.5 text-amber-600" />
               延迟 (Ping)
@@ -419,7 +419,7 @@ export default function SpeedTestTool() {
             </div>
           </div>
 
-          <div className="bg-sheet border border-black/[0.06] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
+          <div className="us-card us-card-compact bg-sheet border border-black/[0.06] rounded-xl p-4 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
             <div className="flex items-center gap-1.5 text-xs text-notion-muted mb-1 font-medium">
               <Globe className="w-3.5 h-3.5 text-purple-600" />
               网络抖动

@@ -83,8 +83,8 @@ const singBox: ResourceDescriptor = {
   isReady: () => isCoreReady(),
   ensure: async (onProgress) => {
     /*
-     * core.ts 只把下载进度写进它自己的日志环（每 20% 一条），没有回调。
-     * 订阅日志比复制一份下载器可靠得多：镜像回退、校验、解压这些阶段都在
+     * core.ts 把下载进度写进它自己的日志环，没有对外回调。
+     * 订阅日志比复制一份下载器可靠得多：重试、校验、解压这些阶段都在
      * core.ts 里，这里只负责把「内核下载 60%」翻译成百分比。
      *
      * 只认百分比数字、不认具体文案：core.ts 的日志措辞随时会变，

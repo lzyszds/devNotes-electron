@@ -384,15 +384,22 @@ export default function OverviewView({
   ]
 
   return (
-    <div className="px-view-in flex h-full min-h-0 flex-col gap-3.5 overflow-y-auto px-4 pt-0.5 pb-3 md:px-5 [scrollbar-gutter:stable]">
+    /* 底部留足 pb-20，防止悬浮星轨控制坞（px-dock）遮挡右下角「出口 IP 与活跃流」卡片 */
+    <div className="px-view-in flex h-full min-h-0 flex-col gap-3.5 overflow-y-auto px-4 pt-0.5 pb-20 md:px-5 [scrollbar-gutter:stable]">
       {/* ROW 1: TRAFFIC ORBIT (7 cols) + 代理内核仪表盘 (5 cols) */}
       <div className="grid grid-cols-1 items-stretch gap-3.5 lg:grid-cols-12">
         {/* LIVE TRAFFIC ORBIT */}
-        <div className="px-deck-panel px-deck-panel-gold relative flex min-h-[264px] flex-col justify-between overflow-hidden rounded-[20px] p-4 lg:col-span-7">
-          <span aria-hidden className="tg-corner tg-corner-tl" />
-          <span aria-hidden className="tg-corner tg-corner-tr" />
-          <span aria-hidden className="tg-corner tg-corner-bl" />
-          <span aria-hidden className="tg-corner tg-corner-br" />
+        <div
+          data-us-cap="butter"
+          className={cn(
+            'us-card px-deck-panel px-deck-panel-gold relative flex min-h-[264px] flex-col justify-between overflow-hidden rounded-[20px] p-4 lg:col-span-7',
+            online && 'is-linked',
+          )}
+        >
+          <span aria-hidden="true" className="us-corner us-c-tl" />
+          <span aria-hidden="true" className="us-corner us-c-tr" />
+          <span aria-hidden="true" className="us-corner us-c-bl" />
+          <span aria-hidden="true" className="us-corner us-c-br" />
           <div
             className="pointer-events-none absolute inset-0"
             style={{ background: 'var(--px-nebula)' }}
@@ -571,9 +578,9 @@ export default function OverviewView({
             </div>
           </div>
 
-          {/* Quick Node Swap Ribbon */}
+          {/* Quick Node Swap Ribbon：允许换行避免窄屏右侧节点标签被截断 */}
           <div
-            className="relative z-10 flex items-center gap-1.5 overflow-x-auto pt-2.5 scrollbar-hide"
+            className="relative z-10 flex flex-wrap items-center gap-1.5 pt-2.5"
             style={{ borderTop: '1px dashed var(--px-border)' }}
           >
             <span className="shrink-0 font-mono text-[10.5px] text-faint">秒切节点</span>
@@ -608,11 +615,16 @@ export default function OverviewView({
 
         {/* 代理内核仪表盘 (SCULPTURAL CELESTIAL INSTRUMENT) */}
         <div
+          data-us-cap="mint"
           className={cn(
-            'px-deck-panel flex flex-col justify-between rounded-[20px] p-4 lg:col-span-5',
-            online && 'px-deck-panel-jade',
+            'us-card px-deck-panel flex flex-col justify-between rounded-[20px] p-4 lg:col-span-5',
+            online && 'px-deck-panel-jade is-linked',
           )}
         >
+          <span aria-hidden="true" className="us-corner us-c-tl" />
+          <span aria-hidden="true" className="us-corner us-c-tr" />
+          <span aria-hidden="true" className="us-corner us-c-bl" />
+          <span aria-hidden="true" className="us-corner us-c-br" />
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-[12.5px] font-semibold text-ink">代理内核</span>
@@ -766,7 +778,14 @@ export default function OverviewView({
       {/* ROW 2: 实时速率采样曲线 (7 cols) + 核心开关 & 出口 IP 与活跃流 (5 cols) */}
       <div className="grid grid-cols-1 items-stretch gap-3.5 lg:grid-cols-12">
         {/* Smooth Spline Telemetry Chart */}
-        <div className="px-deck-panel flex flex-col justify-between rounded-[20px] p-4 lg:col-span-7">
+        <div
+          data-us-cap="blue"
+          className="us-card px-deck-panel flex flex-col justify-between rounded-[20px] p-4 lg:col-span-7"
+        >
+          <span aria-hidden="true" className="us-corner us-c-tl" />
+          <span aria-hidden="true" className="us-corner us-c-tr" />
+          <span aria-hidden="true" className="us-corner us-c-bl" />
+          <span aria-hidden="true" className="us-corner us-c-br" />
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <span className="text-[12.5px] font-semibold text-ink">实时速率采样曲线</span>
@@ -825,7 +844,14 @@ export default function OverviewView({
           </div>
 
           {/* Dual Exit IP + Live Active Streams Snapshot */}
-          <div className="px-deck-panel flex flex-1 flex-col justify-between gap-2.5 rounded-[18px] p-3.5">
+          <div
+            data-us-cap="blush"
+            className="us-card us-card-compact px-deck-panel flex flex-1 flex-col justify-between gap-2.5 rounded-[18px] p-3.5"
+          >
+            <span aria-hidden="true" className="us-corner us-c-tl" />
+            <span aria-hidden="true" className="us-corner us-c-tr" />
+            <span aria-hidden="true" className="us-corner us-c-bl" />
+            <span aria-hidden="true" className="us-corner us-c-br" />
             <div className="flex items-center justify-between">
               <span className="text-[11.5px] font-semibold text-ink">出口 IP 与活跃流</span>
               <button

@@ -1,4 +1,5 @@
 import { platform } from '../../../platform'
+import { UnifiedStageShell } from '@/components/ui/unified'
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import {
   ChevronLeft,
@@ -969,6 +970,7 @@ export default function CalendarTool({ isActive = true }: { isActive?: boolean }
   const extraSectionsInSheet = <DayRailExtraSections {...railSheetProps} prefix="extra" />
 
   return (
+    <UnifiedStageShell showGrid intensity="none" className="h-full w-full">
     <div
       className="cal-root relative flex h-full w-full flex-col gap-3 overflow-hidden text-ink select-none"
       data-rail-mode={railMode}
@@ -1150,23 +1152,19 @@ export default function CalendarTool({ isActive = true }: { isActive?: boolean }
             <span className="hidden whitespace-nowrap lg:inline">点日期选中 · 双击或右键新建事项</span>
           </div>
 
-          {/* 窄条档下三块延伸信息在主瓷片里面（沿页面高度自然排列），跟着日历一起占满整屏 */}
-          {railMode === 'narrow' && (
-            <div className="cal-extra" aria-label="当日简报延伸信息">
-              {extraSections}
-            </div>
-          )}
         </main>
 
-        {/* ================= 右栏：当日简报（宽 / 窄条两档；收起档由顶部「简报」按钮展开成浮层） ================= */}
+        {/* ================= 右栏：当日简报 + 延伸三块（宽 / 窄条两档均在右栏独立纵向滚动；收起档由顶部「简报」按钮展开） ================= */}
         {railMode === 'wide' && (
           <aside className="cal-rail-scroll" aria-label="当日简报">
             <DayRail variant="wide" {...railProps} />
+            {extraSections}
           </aside>
         )}
         {railMode === 'narrow' && (
           <aside className="cal-rail-scroll rail-scroll--narrow cal-rail-narrow" aria-label="当日简报（窄条）">
             <DayRail variant="narrow" {...railProps} />
+            {extraSections}
           </aside>
         )}
       </div>
@@ -1288,6 +1286,7 @@ export default function CalendarTool({ isActive = true }: { isActive?: boolean }
         }}
       />
     </div>
+    </UnifiedStageShell>
   )
 }
 /* ============================================================================

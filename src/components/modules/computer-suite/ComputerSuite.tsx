@@ -3,6 +3,8 @@ import { computerSuiteTools, type ComputerSuiteToolId } from '../../../types'
 import DevToolboxLoader from '../../ui/DevToolboxLoader'
 import ToolIcon from '../../ui/ToolIcon'
 import SpringSegmented from '../../ui/SpringSegmented'
+import { ToolShellSurfaceProvider } from '../../ui/ToolShell'
+import { UnifiedStageShell, FloatingIslandBar } from '../../ui/unified'
 import { createEagerLazy, type EagerLazyComponent } from '../../../utils/eagerLazy'
 import { playRouteReveal } from '../../../utils/focusPull'
 
@@ -122,47 +124,49 @@ export default function ComputerSuite({ subTool, onSelect, isActive = true }: Co
     [onSelect],
   )
 
-  // 内容主画布同上（见 ToolPage）：去掉整屏毛玻璃，用实底暖白，省 GPU 离屏纹理
+  // 统一接入四主题舞台外壳，并用 ToolShellSurfaceProvider(transparent) 透出同一层舞台底色，消除上下色差断层
   return (
-    <div className="h-full w-full bg-sheet/85 flex flex-col overflow-hidden relative">
-      {/* 与 ShareSuite 保持一致的居中带文字分段胶囊，消除左上大片留白与盲猜图标 */}
-      <div className="shrink-0 flex h-11.5 items-center justify-center border-b border-line-soft bg-sheet/65 px-3 overflow-x-auto scrollbar-hide">
-        <nav
-          aria-label="电脑配置子工具"
-          className="rounded-full border border-glass-line bg-glass-strong/85 p-1 shadow-float backdrop-blur-xl backdrop-saturate-150"
-        >
-          <SpringSegmented
-            ariaLabel="电脑配置子工具切换"
-            motion="spring"
-            size="sm"
-            value={subTool}
-            onChange={handleSelectSub}
-            options={COMPUTER_TOOL_OPTIONS}
-          />
-        </nav>
-      </div>
+    <ToolShellSurfaceProvider transparent>
+      <UnifiedStageShell showGrid intensity="none" className="h-full w-full">
+        <FloatingIslandBar
+          className="pt-2.5 pb-1 overflow-x-auto scrollbar-hide"
+          center={
+            <nav aria-label="电脑配置子工具" className="inline-flex">
+              <SpringSegmented
+                ariaLabel="电脑配置子工具切换"
+                motion="spring"
+                size="sm"
+                value={subTool}
+                onChange={handleSelectSub}
+                options={COMPUTER_TOOL_OPTIONS}
+                className="us-island !p-1"
+              />
+            </nav>
+          }
+        />
 
-      {/* 子工具区位于胶囊栏下方，不再钻到胶囊底下 */}
-      <div ref={contentRef} className="relative min-h-0 flex-1">
-        {computerSuiteTools.map((tool) => {
-          const id = tool.id as ComputerSuiteToolId
-          const Sub = subToolComponents[id]
-          if (!Sub || (!visited.includes(id) && id !== subTool)) return null
-          // 子工具真正「在用户眼前」= 模块激活 且 它是当前子工具；隐藏即暂停轮询
-          const subActive = isActive && id === subTool
-          return (
-            <div
-              key={id}
-              className={`absolute inset-0 flex flex-col overflow-hidden ${subActive ? 'visible z-10' : 'hidden'}`}
-              aria-hidden={!subActive}
-            >
-              <Suspense fallback={<SubToolLoading />}>
-                <Sub isActive={subActive} />
-              </Suspense>
-            </div>
-          )
-        })}
-      </div>
-    </div>
+        {/* 子工具区位于悬浮胶囊下方，透出统一舞台底纹 */}
+        <div ref={contentRef} className="relative min-h-0 flex-1">
+          {computerSuiteTools.map((tool) => {
+            const id = tool.id as ComputerSuiteToolId
+            const Sub = subToolComponents[id]
+            if (!Sub || (!visited.includes(id) && id !== subTool)) return null
+            // 子工具真正「在用户眼前」= 模块激活 且 它是当前子工具；隐藏即暂停轮询
+            const subActive = isActive && id === subTool
+            return (
+              <div
+                key={id}
+                className={`absolute inset-0 flex flex-col overflow-hidden ${subActive ? 'visible z-10' : 'hidden'}`}
+                aria-hidden={!subActive}
+              >
+                <Suspense fallback={<SubToolLoading />}>
+                  <Sub isActive={subActive} />
+                </Suspense>
+              </div>
+            )
+          })}
+        </div>
+      </UnifiedStageShell>
+    </ToolShellSurfaceProvider>
   )
 }

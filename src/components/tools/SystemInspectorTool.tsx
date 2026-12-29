@@ -68,7 +68,7 @@ function formatUptimeClock(sec: number): string {
 const HISTORY_LEN = 36
 const POLL_MS = 3000
 
-const CARD = 'rounded-[16px] border border-line bg-sheet/92 shadow-tile'
+const CARD = 'us-card us-card-compact rounded-[16px] border border-line bg-sheet/92 shadow-tile'
 
 /** 迷你面积曲线：固定 0-100%，用稳定 useId 避免每次渲染生成新梯度 ID */
 function Sparkline({ data, color = 'var(--cf-accent)' }: { data: number[]; color?: string }) {
@@ -554,9 +554,9 @@ export default function SystemInspectorTool({ isActive = true }: { isActive?: bo
       scroll={false}
       contentClassName="p-0"
     >
-      <div className="flex h-full min-h-0 flex-col overflow-hidden bg-desk/35">
-        {/* 视图切换 + 简洁状态栏（移出顶栏，避免与右侧浮动按钮重叠） */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line-soft bg-sheet/70 px-4 py-2">
+      <div className="flex h-full min-h-0 flex-col overflow-hidden bg-transparent">
+        {/* 视图切换 + 简洁状态栏（透明底透出外层统一舞台，消除与顶部胶囊栏的上下色差） */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line-soft/70 bg-transparent px-4 py-2">
           <SpringSegmented
             value={tab}
             options={tabOptions}

@@ -46,16 +46,16 @@ export default function TiangongCard({
     <div
       data-linked={linked ? 'true' : undefined}
       data-interactive={interactive ? 'true' : undefined}
-      className={cn('tg-card', glass && 'tg-glass', className)}
+      className={cn('tg-card us-card', glass && 'tg-glass', linked && 'is-linked', className)}
       style={{ borderRadius: RADIUS_VAR[radius], ...style }}
       {...rest}
     >
       {corners && (
         <>
-          <span aria-hidden className="tg-corner tg-corner-tl" />
-          <span aria-hidden className="tg-corner tg-corner-tr" />
-          <span aria-hidden className="tg-corner tg-corner-bl" />
-          <span aria-hidden className="tg-corner tg-corner-br" />
+          <span aria-hidden className="us-corner us-c-tl" />
+          <span aria-hidden className="us-corner us-c-tr" />
+          <span aria-hidden className="us-corner us-c-bl" />
+          <span aria-hidden className="us-corner us-c-br" />
         </>
       )}
       {children}

@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { UnifiedStageShell } from '@/components/ui/unified'
 import type { CSSProperties } from "react";
 import { useNotes } from "../../context/NotesContext";
 import { createEagerLazy } from "../../utils/eagerLazy";
@@ -507,6 +508,12 @@ export default function NotesTool() {
           : "relative"
       }`}
     >
+      {/* L3 沉浸阅读页：关闭网格与背景几何星盘，保持纯静纸面与高可读性 */}
+      <UnifiedStageShell
+        showGrid={false}
+        intensity="none"
+        className="h-full w-full min-h-0 flex-1 bg-sheet"
+      >
 
 
       {/* 兼容性提醒条：只在切进所见即所得、且文档含 Cherry 专有语法时出现 */}
@@ -646,6 +653,7 @@ export default function NotesTool() {
         onConfirm={handleConfirmBookmark}
         onCancel={() => setBookmarkDraft(null)}
       />
+      </UnifiedStageShell>
     </div>
   );
 }

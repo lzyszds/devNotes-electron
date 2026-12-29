@@ -1536,8 +1536,8 @@ html .cherry-notes-editor .cherry {
 .milkdown-notes-editor .milkdown-content mark,
 .cherry-notes-editor .cherry-markdown mark,
 mark {
-  background-color: #fef08a !important;
-  color: #854d0e !important;
+  background-color: #fef08a;
+  color: #854d0e;
   border-radius: 4px;
   padding: 0.12em 0.35em;
   margin: 0 0.15em;
@@ -4758,19 +4758,20 @@ html.dark .toast-viewport .t-btn-sec.is-ok,
   flex-direction: column;
   gap: 8px;
   padding: 0 14px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /*
- * 行高用 basis:0 + min-height:0，让六行严格等分剩余高度；
- * 窗口很矮（<640 视口高）时月格可以压到 ~58px，再矮就在月格区里滚，
- * 而不是把底部图例和整块瓷片顶出可视区。
+ * 行高用 basis:0 + 安全下限 min-height: 58px，让六行等分剩余高度且永远不会相互压扁叠字；
+ * 窗口很矮时由 .cal-month-grid 自身纵向滚动，而不是把日期格压成一条缝。
  */
 .cal-week-row {
   display: grid;
   flex: 1 1 0;
   grid-template-columns: 32px repeat(7, minmax(0, 1fr));
   gap: 8px;
-  min-height: 0;
+  min-height: 58px;
 }
 
 .cal-week-no {
@@ -5765,51 +5766,11 @@ html.dark .toast-viewport .t-btn-sec.is-ok,
 }
 
 /* ---------------- 窄条档（960–1179） ----------------
- * 只放 300px 右栏时月格本来就窄，再在主瓷片里塞一排延伸区块会把月格压矮到读不了。
- * 这一档改成参考设计稿的做法：主瓷片给一个够读的高度，右栏落成单列粘在右侧，
- * 整页纵向滚动 —— 一滚到底就能看到日期行、这一天和下面的节律/工作/黄历。
- * 页面滚动只在窄档发生，宽档和收起档都是一屏装下。
+ * 窄条档同样保持左栏月历满高、右栏 300px 独立纵向滚动（日期 + 这一日 + 定时节律 / 工作安排 / 今日黄历），
+ * 与宽档视觉结构完全一致，不再把延伸三块塞到月历下方导致主瓷片拉长或压扁月格。
  */
-.cal-root[data-rail-mode="narrow"] {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-
-/* 窄条档主瓷片不跟视口等高：它有自己的最小可读高度，下面那排延伸区块跟着往下排 */
-.cal-root[data-rail-mode="narrow"] .cal-box {
-  flex: none;
-  min-height: 0;
-}
-
-.cal-root[data-rail-mode="narrow"] .cal-sheet {
-  min-height: 0;
-}
-
 .rail-scroll--narrow {
   width: 300px;
-}
-
-/*
- * 主瓷片底部那排：三块并排（各 260px 起），放不下换行；
- * 不挂浮层阴影，用淡白底 + 细边分层，避免和下面的日期格叠出一圈框。
- */
-.cal-extra {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 12px;
-  flex: none;
-  padding: 0 14px 14px;
-}
-
-.cal-extra .rail-section {
-  box-shadow: none;
-  background: rgba(255, 255, 255, 0.55);
-}
-
-/* 窄条档的右栏跟主瓷片一样高，粘在右侧；内容超出就自己滚 */
-.cal-rail-narrow {
-  max-height: 760px;
 }
 
 .cal-rail-narrow .rail-hero {
@@ -6021,17 +5982,16 @@ html.dark .toast-viewport .t-btn-sec.is-ok,
   font-weight: 550;
 }
 
-/* 今日速览：整条透亮玻璃条 + 内部极淡发丝分隔线，避免半透明格叠在深色底上显脏 */
+/* 今日速览：与统一舞台卡片对齐，避免半透明格叠在底纹上缺乏边界 */
 .ws-glance {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.68);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset,
-    0 6px 18px -14px rgba(17, 21, 28, 0.14);
-  backdrop-filter: blur(12px);
+  border: 1px solid var(--us-card-border, rgba(59, 91, 217, 0.14));
+  border-radius: 15px;
+  background: var(--us-card-bg, rgba(255, 255, 255, 0.86));
+  box-shadow: var(--us-shadow-card, 0 1px 0 rgba(255, 255, 255, 0.96) inset, 0 8px 22px -16px rgba(17, 21, 28, 0.16));
+  backdrop-filter: blur(14px);
 }
 
 .ws-glance-item {
@@ -6117,7 +6077,7 @@ html.dark .toast-viewport .t-btn-sec.is-ok,
   gap: clamp(8px, 1.2vw, 12px);
 }
 
-/* 状态卡：与上下玻璃面板统一使用 16px 圆角、内高光描边与柔和悬浮感 */
+/* 状态卡：与统一舞台卡片令牌联动，保证默认毛玻璃下清晰分层 */
 .ws-status-card {
   display: flex;
   flex-direction: column;
@@ -6126,12 +6086,11 @@ html.dark .toast-viewport .t-btn-sec.is-ok,
   padding: 16px 18px 15px;
   min-width: 0;
   text-align: left;
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--us-card-border, rgba(59, 91, 217, 0.14));
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.7);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.92) inset,
-    0 8px 20px -16px rgba(17, 21, 28, 0.16);
-  backdrop-filter: blur(12px);
+  background: var(--us-card-bg, rgba(255, 255, 255, 0.86));
+  box-shadow: var(--us-shadow-card, 0 1px 0 rgba(255, 255, 255, 0.96) inset, 0 8px 20px -16px rgba(17, 21, 28, 0.16));
+  backdrop-filter: blur(14px);
   cursor: pointer;
   transition: background 0.18s ease, border-color 0.18s ease,
     box-shadow 0.18s ease, transform 0.18s ease;
@@ -6232,13 +6191,12 @@ html.dark .toast-viewport .t-btn-sec.is-ok,
   flex-direction: column;
   height: 100%;
   min-width: 0;
-  padding: 15px 17px 13px;
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.66);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset,
-    0 10px 26px -18px rgba(17, 21, 28, 0.14);
-  backdrop-filter: blur(12px);
+  padding: 16px 18px 14px;
+  border: 1px solid var(--us-card-border, rgba(59, 91, 217, 0.14));
+  border-radius: 18px;
+  background: var(--us-card-bg, rgba(255, 255, 255, 0.86));
+  box-shadow: var(--us-shadow-card, 0 1px 0 rgba(255, 255, 255, 0.96) inset, 0 10px 26px -18px rgba(17, 21, 28, 0.16));
+  backdrop-filter: blur(14px);
 }
 
 /* 列表在面板里吃掉剩余高度：只有几行时也贴着面板顶部排，不悬在中间 */

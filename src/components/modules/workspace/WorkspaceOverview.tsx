@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { OrnamentCard, UnifiedStageShell } from '@/components/ui/unified'
 import { usePageVisible } from '../../../hooks/usePageVisible'
 import {
   ArrowRight,
@@ -168,8 +169,8 @@ export default function WorkspaceOverview({ onOpenTool, isActive = true }: Works
   }
 
   return (
-    /* 整页是一块撑满画布的板：头部 + 状态卡固定在顶上，下面两块面板吃掉剩余高度。
-       概览页本身是密排卡片网格，不再背后叠加星环与祥云，避免从半透明卡片缝隙里叠穿显得凌乱 */
+    /* L2 工作台概览：保留极淡细点阵底纹、关闭背景星盘避免透底杂乱，主题特色由 OrnamentCard 角饰与顶边高光承载 */
+    <UnifiedStageShell showGrid intensity="none" className="h-full w-full">
     <div className="ws-home relative flex h-full w-full flex-col overflow-y-auto overscroll-contain">
       <div className="ws-home-inner relative z-10 flex flex-1 flex-col">
         {/* ---------- 问候 ---------- */}
@@ -202,7 +203,7 @@ export default function WorkspaceOverview({ onOpenTool, isActive = true }: Works
         </header>
 
         {/* ---------- 今日速览：时间 / 农历 / 写作节奏 / 节律 ---------- */}
-        <div className="ws-glance" role="group" aria-label="今日速览">
+        <OrnamentCard className="ws-glance" compact corners={false} role="group" aria-label="今日速览">
           <span className="ws-glance-item">
             <span className="ws-glance-k">此刻</span>
             <span className="ws-glance-v">{nowTimeHM}</span>
@@ -219,29 +220,45 @@ export default function WorkspaceOverview({ onOpenTool, isActive = true }: Works
             <span className="ws-glance-k">节律</span>
             <span className="ws-glance-v">{runningTasks ? `${runningTasks} 条运行中` : '暂无运行中'}</span>
           </span>
-        </div>
+        </OrnamentCard>
 
         {/* ---------- 四张状态卡：拉伸成一条状态带，撑住第一屏 ---------- */}
         <section className="ws-status-grid" aria-label="工作区状态">
-          <button type="button" className="ws-status-card" onClick={() => onOpenTool('ai-chat')}>
+          <button type="button" className="ws-status-card us-card us-card-compact" onClick={() => onOpenTool('ai-chat')}>
+            <span className="us-corner us-c-tl" aria-hidden="true" />
+            <span className="us-corner us-c-tr" aria-hidden="true" />
+            <span className="us-corner us-c-bl" aria-hidden="true" />
+            <span className="us-corner us-c-br" aria-hidden="true" />
             <span className="ws-status-icon tone-indigo"><MessageSquare /></span>
             <span className="ws-status-label">智聊助手</span>
             <span className="ws-status-value">随时续接上一段会话</span>
           </button>
 
-          <button type="button" className="ws-status-card" onClick={() => onOpenTool('network-proxy')}>
+          <button type="button" className="ws-status-card us-card us-card-compact" onClick={() => onOpenTool('network-proxy')}>
+            <span className="us-corner us-c-tl" aria-hidden="true" />
+            <span className="us-corner us-c-tr" aria-hidden="true" />
+            <span className="us-corner us-c-bl" aria-hidden="true" />
+            <span className="us-corner us-c-br" aria-hidden="true" />
             <span className="ws-status-icon tone-jade"><ShieldCheck /></span>
             <span className="ws-status-label">网络代理</span>
             <span className="ws-status-value">查看连接与分流规则</span>
           </button>
 
-          <button type="button" className="ws-status-card" onClick={() => onOpenTool('text-translate')}>
+          <button type="button" className="ws-status-card us-card us-card-compact" onClick={() => onOpenTool('text-translate')}>
+            <span className="us-corner us-c-tl" aria-hidden="true" />
+            <span className="us-corner us-c-tr" aria-hidden="true" />
+            <span className="us-corner us-c-bl" aria-hidden="true" />
+            <span className="us-corner us-c-br" aria-hidden="true" />
             <span className="ws-status-icon tone-indigo"><Languages /></span>
             <span className="ws-status-label">文本翻译</span>
             <span className="ws-status-value">实时双向</span>
           </button>
 
-          <button type="button" className="ws-status-card" onClick={() => onOpenTool('calendar')}>
+          <button type="button" className="ws-status-card us-card us-card-compact" onClick={() => onOpenTool('calendar')}>
+            <span className="us-corner us-c-tl" aria-hidden="true" />
+            <span className="us-corner us-c-tr" aria-hidden="true" />
+            <span className="us-corner us-c-bl" aria-hidden="true" />
+            <span className="us-corner us-c-br" aria-hidden="true" />
             <span className="ws-status-icon tone-ochre"><CalendarDays /></span>
             <span className="ws-status-label">今日日历</span>
             {/* 说清楚「还有几件没做」：只报「2 完成」会让人以为今天清完了，反而漏掉剩下的 */}
@@ -255,7 +272,7 @@ export default function WorkspaceOverview({ onOpenTool, isActive = true }: Works
 
         <div className="ws-body">
           {/* ---------- 今天的安排 ---------- */}
-          <section className="ws-panel" aria-labelledby="wsAgendaTitle">
+          <OrnamentCard className="ws-panel" cap="blue" aria-labelledby="wsAgendaTitle">
             <div className="ws-panel-head">
               <h2 id="wsAgendaTitle">今天的安排</h2>
               <button type="button" className="ws-link" onClick={() => onOpenTool('calendar')}>
@@ -303,10 +320,10 @@ export default function WorkspaceOverview({ onOpenTool, isActive = true }: Works
               </span>
               <span className="text-faint">{city.name.replace(/市$/, '')}</span>
             </div>
-          </section>
+          </OrnamentCard>
 
           {/* ---------- 最近编辑的笔记 ---------- */}
-          <section className="ws-panel" aria-labelledby="wsNotesTitle">
+          <OrnamentCard className="ws-panel" cap="mint" aria-labelledby="wsNotesTitle">
             <div className="ws-panel-head">
               <h2 id="wsNotesTitle">最近编辑的笔记</h2>
               <button type="button" className="ws-link" onClick={() => onOpenTool('markdown-notes')}>
@@ -352,9 +369,10 @@ export default function WorkspaceOverview({ onOpenTool, isActive = true }: Works
             )}
 
             <p className="ws-panel-foot">共 {aliveCount} 篇存放在本机</p>
-          </section>
+          </OrnamentCard>
         </div>
       </div>
     </div>
+    </UnifiedStageShell>
   )
 }

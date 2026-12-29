@@ -1,0 +1,1810 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-app-theme="macaron">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>devNotes · 四主题统一设计语言与装饰体系样板</title>
+  <style>
+    /* ==========================================================================
+     * devNotes · 统一视觉骨架 × 四主题专属装饰体系
+     * 1. tiangong-jade  玉宇云白：细网格星盘 + 祥云 + 玉金圆弧 L 角饰 + 双色灵波
+     * 2. tiangong-night 九霄玄墨：深空星海 + 星宿光环 + 翡翠鎏金角饰 + 荧光灵波
+     * 3. glass          毛玻璃  ：柔光极光 + 蓝图点阵 + 光学取景准星 + 棱镜光谱波
+     * 4. macaron        马卡龙  ：奶油纸纹 + 缝线罗盘 + 歪斜粉彩文件袋 + 纸胶带手绘波
+     * ========================================================================== */
+    :root {
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
+      --spring: cubic-bezier(0.34, 1.48, 0.64, 1);
+      --r-shell: 24px;
+      --r-card: 20px;
+      --r-inner: 12px;
+      --r-pill: 999px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", Inter, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* ==================== 主题 1：玉宇云白（日间云宫） ==================== */
+    html[data-app-theme="tiangong-jade"] {
+      color-scheme: light;
+      --tg-outer-bg: linear-gradient(155deg, #eaf8f2 0%, #eff5fb 55%, #e8f1fa 100%);
+      --tg-stage-bg: radial-gradient(ellipse at 50% 38%, rgba(255, 255, 255, 0.92) 0%, rgba(236, 249, 244, 0.88) 54%, rgba(230, 241, 252, 0.86) 100%);
+      --tg-grid: rgba(5, 150, 105, 0.058);
+      --tg-ring-gold: rgba(201, 138, 28, 0.24);
+      --tg-ring-jade: rgba(5, 150, 105, 0.17);
+      --tg-cloud-fill: rgba(255, 255, 255, 0.72);
+      --tg-cloud-stroke: rgba(16, 185, 129, 0.18);
+
+      --tg-card-bg: rgba(255, 255, 255, 0.85);
+      --tg-card-solid: #ffffff;
+      --tg-island-bg: rgba(255, 255, 255, 0.86);
+      --tg-island-border: rgba(16, 185, 129, 0.16);
+      --tg-card-border: rgba(201, 138, 28, 0.26);
+      --tg-card-linked: rgba(5, 150, 105, 0.48);
+
+      --tg-ink: #162420;
+      --tg-ink-2: #314942;
+      --tg-muted: #556e66;
+      --tg-faint: #849b93;
+
+      --tg-jade: #059669;
+      --tg-jade-bright: #10b981;
+      --tg-jade-ink: #047857;
+      --tg-jade-soft: rgba(16, 185, 129, 0.12);
+      --tg-jade-line: rgba(5, 150, 105, 0.30);
+
+      --tg-gold: #c98a1c;
+      --tg-gold-soft: rgba(217, 155, 42, 0.13);
+      --tg-gold-line: rgba(201, 138, 28, 0.30);
+
+      --tg-danger: #d1453b;
+      --tg-danger-soft: rgba(209, 69, 59, 0.10);
+      --tg-danger-line: rgba(209, 69, 59, 0.30);
+
+      --tg-line-soft: rgba(15, 118, 110, 0.10);
+      --tg-hover: rgba(16, 185, 129, 0.065);
+      --tg-svc-bg: linear-gradient(135deg, rgba(244, 253, 249, 0.90) 0%, rgba(235, 250, 243, 0.86) 100%);
+      --tg-svc-border: rgba(16, 185, 129, 0.26);
+      --tg-shadow-card: 0 18px 42px -22px rgba(15, 76, 58, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      --tg-shadow-island: 0 8px 24px -14px rgba(15, 76, 58, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      --tg-shadow-pill: 0 2px 8px -2px rgba(15, 76, 58, 0.16), 0 1px 2px rgba(15, 76, 58, 0.05);
+      --tg-switch-off: rgba(75, 99, 91, 0.22);
+      --tg-btn-primary-bg: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      --tg-btn-primary-text: #ffffff;
+      --tg-wave-a: #059669;
+      --tg-wave-b: #c98a1c;
+    }
+
+    /* ==================== 主题 2：九霄玄墨（深空云宫） ==================== */
+    html[data-app-theme="tiangong-night"] {
+      color-scheme: dark;
+      --tg-outer-bg: linear-gradient(160deg, #060913 0%, #0a1022 55%, #05070f 100%);
+      --tg-stage-bg: radial-gradient(ellipse at 50% 35%, rgba(22, 34, 68, 0.88) 0%, rgba(10, 16, 34, 0.94) 56%, rgba(5, 7, 15, 0.98) 100%);
+      --tg-grid: rgba(56, 242, 184, 0.048);
+      --tg-ring-gold: rgba(243, 201, 105, 0.20);
+      --tg-ring-jade: rgba(56, 242, 184, 0.15);
+      --tg-cloud-fill: rgba(148, 185, 255, 0.065);
+      --tg-cloud-stroke: rgba(243, 201, 105, 0.24);
+
+      --tg-card-bg: rgba(14, 21, 40, 0.82);
+      --tg-card-solid: #121b33;
+      --tg-island-bg: rgba(13, 19, 36, 0.84);
+      --tg-island-border: rgba(255, 255, 255, 0.10);
+      --tg-card-border: rgba(243, 201, 105, 0.26);
+      --tg-card-linked: rgba(56, 242, 184, 0.56);
+
+      --tg-ink: #f1f5f9;
+      --tg-ink-2: #cbd5e1;
+      --tg-muted: #94a3b8;
+      --tg-faint: #64748b;
+
+      --tg-jade: #10b981;
+      --tg-jade-bright: #38f2b8;
+      --tg-jade-ink: #5eead4;
+      --tg-jade-soft: rgba(56, 242, 184, 0.13);
+      --tg-jade-line: rgba(56, 242, 184, 0.34);
+
+      --tg-gold: #f3c969;
+      --tg-gold-soft: rgba(243, 201, 105, 0.13);
+      --tg-gold-line: rgba(243, 201, 105, 0.30);
+
+      --tg-danger: #f87171;
+      --tg-danger-soft: rgba(248, 113, 113, 0.14);
+      --tg-danger-line: rgba(248, 113, 113, 0.36);
+
+      --tg-line-soft: rgba(255, 255, 255, 0.075);
+      --tg-hover: rgba(56, 242, 184, 0.08);
+      --tg-svc-bg: linear-gradient(135deg, rgba(14, 42, 38, 0.78) 0%, rgba(11, 28, 34, 0.78) 100%);
+      --tg-svc-border: rgba(56, 242, 184, 0.28);
+      --tg-shadow-card: 0 20px 48px -18px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      --tg-shadow-island: 0 12px 30px -14px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      --tg-shadow-pill: 0 3px 10px -2px rgba(0, 0, 0, 0.58);
+      --tg-switch-off: rgba(148, 163, 184, 0.26);
+      --tg-btn-primary-bg: linear-gradient(135deg, #38f2b8 0%, #10b981 100%);
+      --tg-btn-primary-text: #04130e;
+      --tg-wave-a: #38f2b8;
+      --tg-wave-b: #f3c969;
+    }
+
+    /* ==================== 主题 3：毛玻璃（光学棱镜 × 靛蓝准星） ==================== */
+    html[data-app-theme="glass"] {
+      color-scheme: light;
+      --tg-outer-bg: linear-gradient(180deg, #f7f8fc 0%, #eef1f8 100%);
+      --tg-stage-bg:
+        radial-gradient(640px 480px at 10% -6%, rgba(99, 132, 255, 0.24), transparent 64%),
+        radial-gradient(560px 460px at 94% 8%, rgba(120, 224, 205, 0.24), transparent 62%),
+        radial-gradient(540px 420px at 56% 108%, rgba(255, 178, 214, 0.20), transparent 66%),
+        linear-gradient(180deg, rgba(251, 252, 255, 0.94) 0%, rgba(242, 245, 252, 0.94) 100%);
+      --tg-grid: rgba(59, 91, 217, 0.14);
+      --tg-ring-gold: rgba(122, 85, 210, 0.20);
+      --tg-ring-jade: rgba(59, 91, 217, 0.18);
+      --tg-cloud-fill: rgba(255, 255, 255, 0.50);
+      --tg-cloud-stroke: rgba(59, 91, 217, 0.20);
+
+      --tg-card-bg: rgba(255, 255, 255, 0.74);
+      --tg-card-solid: #ffffff;
+      --tg-island-bg: rgba(255, 255, 255, 0.76);
+      --tg-island-border: rgba(255, 255, 255, 0.92);
+      --tg-card-border: rgba(59, 91, 217, 0.18);
+      --tg-card-linked: rgba(59, 91, 217, 0.44);
+
+      --tg-ink: #11151c;
+      --tg-ink-2: #3a4350;
+      --tg-muted: #5b6474;
+      --tg-faint: #7b8496;
+
+      --tg-jade: #3b5bd9;
+      --tg-jade-bright: #5b7bf0;
+      --tg-jade-ink: #2a44b4;
+      --tg-jade-soft: rgba(59, 91, 217, 0.11);
+      --tg-jade-line: rgba(59, 91, 217, 0.28);
+
+      --tg-gold: #7a55d2;
+      --tg-gold-soft: rgba(122, 85, 210, 0.11);
+      --tg-gold-line: rgba(122, 85, 210, 0.24);
+
+      --tg-danger: #d1453b;
+      --tg-danger-soft: rgba(209, 69, 59, 0.10);
+      --tg-danger-line: rgba(209, 69, 59, 0.28);
+
+      --tg-line-soft: rgba(17, 21, 28, 0.075);
+      --tg-hover: rgba(59, 91, 217, 0.06);
+      --tg-svc-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.78) 0%, rgba(238, 243, 255, 0.78) 100%);
+      --tg-svc-border: rgba(59, 91, 217, 0.22);
+      --tg-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 18px 40px -18px rgba(23, 31, 53, 0.22), 0 1px 3px rgba(17, 21, 28, 0.04);
+      --tg-shadow-island: 0 1px 0 rgba(255, 255, 255, 0.92) inset, 0 10px 24px -14px rgba(23, 31, 53, 0.20);
+      --tg-shadow-pill: 0 2px 8px -2px rgba(23, 31, 53, 0.14), 0 1px 0 rgba(255, 255, 255, 0.95) inset;
+      --tg-switch-off: rgba(91, 100, 116, 0.22);
+      --tg-btn-primary-bg: linear-gradient(150deg, #5b7bf0 0%, #3b5bd9 100%);
+      --tg-btn-primary-text: #ffffff;
+      --tg-wave-a: #3b5bd9;
+      --tg-wave-b: #0ea5a4;
+    }
+
+    /* ==================== 主题 4：马卡龙（触感文具 × 粉彩文件袋） ==================== */
+    html[data-app-theme="macaron"] {
+      color-scheme: light;
+      --tg-outer-bg:
+        radial-gradient(840px 520px at 4% -6%, rgba(243, 229, 188, 0.58), transparent 60%),
+        radial-gradient(760px 500px at 100% 0%, rgba(216, 229, 241, 0.54), transparent 60%),
+        radial-gradient(680px 520px at 60% 114%, rgba(242, 220, 223, 0.42), transparent 64%),
+        #e9e5db;
+      --tg-stage-bg:
+        radial-gradient(540px 360px at 12% 10%, rgba(243, 229, 188, 0.32), transparent 66%),
+        radial-gradient(520px 360px at 90% 16%, rgba(216, 229, 241, 0.30), transparent 66%),
+        radial-gradient(480px 340px at 50% 96%, rgba(221, 232, 222, 0.32), transparent 66%),
+        #f6f4ee;
+      --tg-grid: rgba(140, 118, 86, 0.10);
+      --tg-ring-gold: rgba(154, 116, 46, 0.26);
+      --tg-ring-jade: rgba(63, 107, 76, 0.20);
+      --tg-cloud-fill: #fbfbf8;
+      --tg-cloud-stroke: rgba(154, 116, 46, 0.22);
+
+      --tg-card-bg: rgba(251, 251, 248, 0.94);
+      --tg-card-solid: #ffffff;
+      --tg-island-bg: rgba(251, 251, 248, 0.88);
+      --tg-island-border: rgba(255, 255, 255, 0.95);
+      --tg-card-border: rgba(26, 25, 22, 0.10);
+      --tg-card-linked: rgba(26, 25, 22, 0.26);
+
+      --tg-ink: #1a1916;
+      --tg-ink-2: #4b4740;
+      --tg-muted: #6b665c;
+      --tg-faint: #8a8478;
+
+      --tg-jade: #3f6b4c;
+      --tg-jade-bright: #528562;
+      --tg-jade-ink: #1a1916;
+      --tg-jade-soft: #dde8de;
+      --tg-jade-line: rgba(63, 107, 76, 0.30);
+
+      --tg-gold: #8a6a22;
+      --tg-gold-soft: #f3e5bc;
+      --tg-gold-line: #e2cb8d;
+
+      --tg-danger: #b0473f;
+      --tg-danger-soft: #f8e9e7;
+      --tg-danger-line: rgba(176, 71, 63, 0.30);
+
+      --tg-line-soft: rgba(26, 25, 22, 0.08);
+      --tg-hover: rgba(243, 229, 188, 0.35);
+      --tg-svc-bg: rgba(251, 251, 248, 0.92);
+      --tg-svc-border: rgba(26, 25, 22, 0.12);
+      --tg-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 14px 28px -18px rgba(48, 44, 36, 0.34), 0 1px 3px rgba(48, 44, 36, 0.06);
+      --tg-shadow-island: 0 1px 0 rgba(255, 255, 255, 0.92) inset, 0 8px 18px -12px rgba(48, 44, 36, 0.34), 0 1px 2px rgba(48, 44, 36, 0.06);
+      --tg-shadow-pill: 0 2px 6px -2px rgba(48, 44, 36, 0.22), 0 1px 0 rgba(255, 255, 255, 0.95) inset;
+      --tg-switch-off: rgba(75, 71, 64, 0.22);
+      --tg-btn-primary-bg: linear-gradient(180deg, #2b2926 0%, #161513 100%);
+      --tg-btn-primary-text: #fbfbf8;
+      --tg-wave-a: #2c2a26;
+      --tg-wave-b: #b78529;
+
+      /* 马卡龙粉彩五色卡 */
+      --mac-butter: #f3e5bc;
+      --mac-butter-deep: #e6d198;
+      --mac-blue: #d8e5f1;
+      --mac-blue-deep: #c1d5e8;
+      --mac-blush: #f2dcdf;
+      --mac-blush-deep: #e6c5cb;
+      --mac-mint: #dde8de;
+      --mac-mint-deep: #c7dbc8;
+      --mac-lavender: #e5def2;
+      --mac-lavender-deep: #d4c8e8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      color: var(--tg-ink);
+      background: var(--tg-outer-bg);
+      -webkit-font-smoothing: antialiased;
+      font-size: 13px;
+      transition: background 0.35s var(--ease), color 0.25s var(--ease);
+    }
+
+    /* 马卡龙主题专属纸面微噪点（不抢前景，增加手作纸张触感） */
+    html[data-app-theme="macaron"] body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      pointer-events: none;
+      opacity: 0.025;
+      mix-blend-mode: multiply;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+      padding: 10px 12px 12px;
+      gap: 10px;
+    }
+
+    /* 顶部极简应用条（内含四主题一键切换） */
+    .mac-topbar {
+      height: 42px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      border-radius: 15px;
+      background: var(--tg-island-bg);
+      border: 1px solid var(--tg-island-border);
+      box-shadow: var(--tg-shadow-island);
+      backdrop-filter: blur(20px) saturate(1.4);
+      -webkit-backdrop-filter: blur(20px) saturate(1.4);
+    }
+    .mac-left, .mac-right { display: flex; align-items: center; gap: 10px; }
+    .lights { display: flex; gap: 6px; margin-right: 4px; }
+    .lights span { width: 10px; height: 10px; border-radius: 999px; }
+    .l-r { background: #ff5f57; } .l-y { background: #febc2e; } .l-g { background: #28c840; }
+    .crumb { font-size: 12.5px; color: var(--tg-muted); display: flex; align-items: center; gap: 6px; }
+    .crumb strong { color: var(--tg-ink); font-weight: 600; }
+
+    /* 主题胶囊色点 */
+    .t-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      display: inline-block;
+      flex-shrink: 0;
+      border: 1px solid rgba(0, 0, 0, 0.12);
+    }
+    .t-dot.jade { background: linear-gradient(135deg, #a7f3d0, #059669); }
+    .t-dot.night { background: linear-gradient(135deg, #1e293b, #38f2b8); }
+    .t-dot.glass { background: linear-gradient(135deg, #93c5fd, #3b5bd9); }
+    .t-dot.macaron { background: linear-gradient(135deg, #f3e5bc, #f2dcdf); }
+
+    /* 主体：左导航 + 右侧统一舞台 */
+    .app-body { flex: 1; min-height: 0; display: flex; gap: 12px; }
+
+    .rail {
+      width: 184px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 6px 2px;
+    }
+    .rail-group {
+      padding: 8px 10px 4px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--tg-faint);
+      letter-spacing: 0.04em;
+    }
+    .rail-btn {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      height: 36px;
+      padding: 0 10px;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--tg-muted);
+      font-size: 12.5px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.2s var(--ease);
+    }
+    .rail-btn:hover { background: var(--tg-island-bg); color: var(--tg-ink); }
+    .rail-btn.is-active {
+      background: var(--tg-card-bg);
+      color: var(--tg-jade-ink);
+      border-color: var(--tg-jade-line);
+      font-weight: 600;
+      box-shadow: var(--tg-shadow-island);
+    }
+    .rail-ico {
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      display: grid;
+      place-items: center;
+      background: var(--tg-jade-soft);
+      color: var(--tg-jade-ink);
+      flex-shrink: 0;
+      transition: transform 0.2s var(--spring);
+    }
+    .rail-ico.gold { background: var(--tg-gold-soft); color: var(--tg-gold); }
+    .rail-btn:hover .rail-ico { transform: scale(1.06); }
+
+    /* 马卡龙主题左侧图标：模切粉彩贴纸白边风格 */
+    html[data-app-theme="macaron"] .rail-ico {
+      border: 2px solid #ffffff;
+      box-shadow: 0 4px 8px -5px rgba(48, 44, 36, 0.45), 0 1px 2px rgba(48, 44, 36, 0.10);
+      color: #1a1916;
+    }
+    html[data-app-theme="macaron"] .rail-btn[data-scene="constellation"] .rail-ico { background: var(--mac-butter); }
+    html[data-app-theme="macaron"] .rail-btn[data-scene="deck"] .rail-ico { background: var(--mac-blue); }
+    html[data-app-theme="macaron"] .rail-btn[data-scene="stream"] .rail-ico { background: var(--mac-mint); }
+
+    /* 毛玻璃主题左侧图标：轻浮雕棱镜徽章 */
+    html[data-app-theme="glass"] .rail-ico {
+      border: 1.5px solid rgba(255, 255, 255, 0.92);
+      box-shadow: 0 3px 8px -4px rgba(59, 91, 217, 0.30);
+    }
+    html[data-app-theme="glass"] .rail-btn[data-scene="constellation"] .rail-ico { background: #e6eeff; color: #3b5bd9; }
+    html[data-app-theme="glass"] .rail-btn[data-scene="deck"] .rail-ico { background: #ede7fc; color: #7a55d2; }
+    html[data-app-theme="glass"] .rail-btn[data-scene="stream"] .rail-ico { background: #dcf6ee; color: #0e8a6e; }
+
+    .rail-note {
+      margin-top: auto;
+      padding: 13px;
+      border-radius: 16px;
+      background: var(--tg-card-bg);
+      border: 1px solid var(--tg-card-border);
+      font-size: 11.5px;
+      line-height: 1.55;
+      color: var(--tg-muted);
+      box-shadow: var(--tg-shadow-island);
+      position: relative;
+    }
+    .rail-note strong { color: var(--tg-gold); display: block; margin-bottom: 4px; font-size: 11.5px; }
+    .rail-note .orn-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 8px;
+    }
+    .orn-tag {
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      background: var(--tg-jade-soft);
+      color: var(--tg-jade-ink);
+      font-weight: 500;
+    }
+
+    /* ==========================================================================
+     * 统一舞台画布：4 套主题各自切换专属底纹与动态背景装饰
+     * ========================================================================== */
+    .celestial-stage {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      border-radius: var(--r-shell);
+      border: 1px solid var(--tg-island-border);
+      overflow: hidden;
+      isolation: isolate;
+      box-shadow: var(--tg-shadow-card);
+      transition: background 0.35s var(--ease), border-color 0.3s var(--ease);
+    }
+
+    /* 玉宇云白 & 九霄玄墨：精细经纬线网格 */
+    html[data-app-theme="tiangong-jade"] .celestial-stage,
+    html[data-app-theme="tiangong-night"] .celestial-stage {
+      background-image:
+        linear-gradient(var(--tg-grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--tg-grid) 1px, transparent 1px),
+        var(--tg-stage-bg);
+      background-size: 36px 36px, 36px 36px, 100% 100%;
+    }
+
+    /* 毛玻璃：精密光学蓝图点阵 + 三团极光柔斑 */
+    html[data-app-theme="glass"] .celestial-stage {
+      background-image:
+        radial-gradient(circle, var(--tg-grid) 1.15px, transparent 1.15px),
+        var(--tg-stage-bg);
+      background-size: 28px 28px, 100% 100%;
+    }
+
+    /* 马卡龙：手账细点阵 + 暖奶油纸面 */
+    html[data-app-theme="macaron"] .celestial-stage {
+      background-image:
+        radial-gradient(circle, var(--tg-grid) 1.1px, transparent 1.1px),
+        var(--tg-stage-bg);
+      background-size: 26px 26px, 100% 100%;
+    }
+
+    /* 背景动态艺术层（按主题自动显隐对应的专属 SVG 舞台层） */
+    .stage-bg-art {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+      transition: opacity 0.35s var(--ease);
+    }
+    .stage-bg-art.is-subtle { opacity: 0.44; }
+
+    .art-layer {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transition: opacity 0.4s var(--ease);
+    }
+    html[data-app-theme="tiangong-jade"] .art-tiangong,
+    html[data-app-theme="tiangong-night"] .art-tiangong,
+    html[data-app-theme="glass"] .art-glass,
+    html[data-app-theme="macaron"] .art-macaron {
+      opacity: 1;
+    }
+
+    .astrolabe {
+      position: absolute;
+      left: 50%;
+      top: 52%;
+      width: 680px;
+      height: 680px;
+      transform: translate(-50%, -50%);
+    }
+    .ring-cw { transform-origin: 340px 340px; animation: spinCw 72s linear infinite; }
+    .ring-ccw { transform-origin: 340px 340px; animation: spinCcw 52s linear infinite; }
+    @keyframes spinCw { to { transform: rotate(360deg); } }
+    @keyframes spinCcw { to { transform: rotate(-360deg); } }
+
+    .cloud {
+      position: absolute;
+      fill: var(--tg-cloud-fill);
+      stroke: var(--tg-cloud-stroke);
+      stroke-width: 1.2;
+    }
+    .cloud-a { right: -30px; top: 18%; width: 340px; animation: driftA 18s ease-in-out infinite; }
+    .cloud-b { left: -40px; bottom: 14%; width: 360px; animation: driftB 22s ease-in-out infinite; }
+    @keyframes driftA { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-22px, -6px); } }
+    @keyframes driftB { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(24px, 5px); } }
+
+    /* 毛玻璃专属：斜向棱镜光带 */
+    .prism-beam {
+      position: absolute;
+      width: 560px;
+      height: 110px;
+      border-radius: 999px;
+      filter: blur(36px);
+      opacity: 0.42;
+      transform: rotate(-18deg);
+    }
+    .prism-beam-a {
+      right: -110px;
+      top: 12%;
+      background: linear-gradient(90deg, rgba(99, 132, 255, 0.36), rgba(120, 224, 205, 0.36), transparent);
+      animation: driftA 16s ease-in-out infinite;
+    }
+    .prism-beam-b {
+      left: -120px;
+      bottom: 18%;
+      background: linear-gradient(90deg, rgba(255, 178, 214, 0.34), rgba(147, 197, 253, 0.30), transparent);
+      animation: driftB 20s ease-in-out infinite;
+    }
+
+    /* 马卡龙专属：剪纸波浪山丘与手账贴纸小点 */
+    .paper-hill {
+      position: absolute;
+      stroke-width: 1.5;
+      stroke-dasharray: 4 5;
+    }
+    .hill-a { right: -24px; top: 14%; width: 330px; animation: driftA 20s ease-in-out infinite; }
+    .hill-b { left: -28px; bottom: 12%; width: 350px; animation: driftB 24s ease-in-out infinite; }
+
+    /* ==========================================================================
+     * 顶部悬浮胶囊岛（四主题统一无传统通栏）
+     * ========================================================================== */
+    .stage-float-top {
+      position: relative;
+      z-index: 10;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 14px 20px 6px;
+    }
+    .float-center-row { display: flex; justify-content: center; }
+    .float-islands-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .glass-island {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: var(--r-pill);
+      background: var(--tg-island-bg);
+      border: 1px solid var(--tg-island-border);
+      box-shadow: var(--tg-shadow-island);
+      backdrop-filter: blur(18px) saturate(1.4);
+      -webkit-backdrop-filter: blur(18px) saturate(1.4);
+      font-size: 12px;
+      color: var(--tg-muted);
+    }
+    .island-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 8px;
+      border-radius: var(--r-pill);
+      border: 0;
+      background: transparent;
+      color: var(--tg-muted);
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.16s, color 0.16s, transform 0.14s var(--spring);
+    }
+    .island-btn:hover { background: var(--tg-hover); color: var(--tg-ink); }
+    .island-btn:active { transform: scale(0.95); }
+    .island-btn.is-gold { color: var(--tg-gold); font-weight: 600; }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--tg-jade-bright);
+      box-shadow: 0 0 0 4px var(--tg-jade-soft);
+      flex-shrink: 0;
+    }
+    .pulse-dot.gold { background: var(--tg-gold); box-shadow: 0 0 0 4px var(--tg-gold-soft); }
+
+    /* 通透弹簧胶囊滑块 */
+    .tg-seg {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      border-radius: var(--r-pill);
+      background: var(--tg-island-bg);
+      border: 1px solid var(--tg-island-border);
+      box-shadow: var(--tg-shadow-island);
+      backdrop-filter: blur(16px) saturate(1.3);
+      -webkit-backdrop-filter: blur(16px) saturate(1.3);
+      user-select: none;
+    }
+    .tg-seg-pill {
+      position: absolute;
+      top: 3px;
+      bottom: 3px;
+      left: 3px;
+      border-radius: var(--r-pill);
+      background: var(--tg-card-solid);
+      border: 1px solid var(--tg-jade-line);
+      box-shadow: var(--tg-shadow-pill);
+      pointer-events: none;
+      transition: transform 0.3s var(--spring), width 0.24s var(--ease);
+    }
+    .tg-seg button {
+      position: relative;
+      z-index: 1;
+      height: 28px;
+      padding: 0 13px;
+      border: 0;
+      background: transparent;
+      color: var(--tg-muted);
+      font-size: 12px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: color 0.18s;
+    }
+    .tg-seg button.is-on { color: var(--tg-jade-ink); font-weight: 600; }
+    .tg-seg.sm button { height: 24px; padding: 0 10px; font-size: 11.5px; }
+
+    /* ==========================================================================
+     * 卡片容器 + 四主题专属角饰与装饰工艺（核心创意区！）
+     * 同一套 DOM (<span class="corner c-tl/tr/bl/br">) 在四套主题里自动变身
+     * ========================================================================== */
+    .tg-card {
+      position: relative;
+      isolation: isolate;
+      border-radius: var(--r-card);
+      background: var(--tg-card-bg);
+      border: 1px solid var(--tg-card-border);
+      box-shadow: var(--tg-shadow-card);
+      backdrop-filter: blur(18px) saturate(1.35);
+      -webkit-backdrop-filter: blur(18px) saturate(1.35);
+      transition: transform 0.28s var(--spring), border-color 0.24s var(--ease), box-shadow 0.24s var(--ease), background 0.3s var(--ease);
+    }
+    .tg-card.is-linked {
+      border-color: var(--tg-card-linked);
+      box-shadow: 0 0 36px -14px var(--tg-jade-soft), var(--tg-shadow-card);
+    }
+    .tg-card.is-interactive:hover { transform: translateY(-2px); }
+
+    /* 1 & 2. 玉宇云白 / 九霄玄墨：东方仪轨圆弧 L 角饰 + 顶部细微灵珠刻线 */
+    .corner {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      border-color: var(--tg-gold);
+      opacity: 0.70;
+      pointer-events: none;
+      z-index: 4;
+      transition: all 0.28s var(--ease);
+    }
+    .tg-card.is-linked .corner { border-color: var(--tg-jade); opacity: 0.90; }
+    .c-tl { top: 8px; left: 8px; border-top: 1.8px solid; border-left: 1.8px solid; border-top-left-radius: 10px; }
+    .c-tr { top: 8px; right: 8px; border-top: 1.8px solid; border-right: 1.8px solid; border-top-right-radius: 10px; }
+    .c-bl { bottom: 8px; left: 8px; border-bottom: 1.8px solid; border-left: 1.8px solid; border-bottom-left-radius: 10px; }
+    .c-br { bottom: 8px; right: 8px; border-bottom: 1.8px solid; border-right: 1.8px solid; border-bottom-right-radius: 10px; }
+
+    /* 云宫主题：主卡顶部中央微光菱形印记 */
+    html[data-app-theme="tiangong-jade"] .tg-card.is-linked::before,
+    html[data-app-theme="tiangong-night"] .tg-card.is-linked::before {
+      content: "";
+      position: absolute;
+      top: -4px;
+      left: 50%;
+      width: 7px;
+      height: 7px;
+      transform: translateX(-50%) rotate(45deg);
+      background: var(--tg-card-solid);
+      border: 1.5px solid var(--tg-jade);
+      box-shadow: 0 0 10px var(--tg-jade-soft);
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    /* 3. 毛玻璃主题专属装饰：瑞士光学取景准星直角 L 刻度 + 棱镜虹彩顶边高光 */
+    html[data-app-theme="glass"] .tg-card {
+      border-radius: 18px;
+    }
+    html[data-app-theme="glass"] .tg-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 22px;
+      right: 22px;
+      height: 1.5px;
+      background: linear-gradient(90deg, transparent, rgba(59, 91, 217, 0.55), rgba(14, 165, 164, 0.50), rgba(122, 85, 210, 0.45), transparent);
+      pointer-events: none;
+      z-index: 4;
+      opacity: 0.72;
+    }
+    html[data-app-theme="glass"] .corner {
+      width: 10px;
+      height: 10px;
+      border-radius: 0 !important;
+      border-color: var(--tg-jade);
+      opacity: 0.55;
+    }
+    html[data-app-theme="glass"] .c-tl { top: 9px; left: 9px; border-top-width: 1.5px; border-left-width: 1.5px; }
+    html[data-app-theme="glass"] .c-tr { top: 9px; right: 9px; border-top-width: 1.5px; border-right-width: 1.5px; }
+    html[data-app-theme="glass"] .c-bl { bottom: 9px; left: 9px; border-bottom-width: 1.5px; border-left-width: 1.5px; }
+    html[data-app-theme="glass"] .c-br { bottom: 9px; right: 9px; border-bottom-width: 1.5px; border-right-width: 1.5px; }
+    /* 光学准星微圆点：附在左上与右下角饰内侧 */
+    html[data-app-theme="glass"] .c-tl::after,
+    html[data-app-theme="glass"] .c-br::after {
+      content: "";
+      position: absolute;
+      width: 3px;
+      height: 3px;
+      border-radius: 999px;
+      background: var(--tg-gold);
+    }
+    html[data-app-theme="glass"] .c-tl::after { top: 2.5px; left: 2.5px; }
+    html[data-app-theme="glass"] .c-br::after { bottom: 2.5px; right: 2.5px; }
+    html[data-app-theme="glass"] .tg-card.is-linked .corner {
+      opacity: 0.92;
+      border-color: var(--tg-jade);
+    }
+
+    /* 4. 马卡龙主题专属装饰：法式瓷白糖霜叠边 + 柔和粉彩顶胶囊印 + 温润奶油双弧角饰 */
+    html[data-app-theme="macaron"] .tg-card {
+      border-radius: 22px;
+      background: rgba(252, 251, 248, 0.94);
+      border: 1.5px solid rgba(255, 255, 255, 0.96);
+      box-shadow:
+        0 0 0 1px rgba(154, 126, 78, 0.13),
+        0 14px 30px -18px rgba(68, 56, 38, 0.24),
+        inset 0 1px 0 #ffffff;
+    }
+    html[data-app-theme="macaron"] .tg-card.is-linked {
+      box-shadow:
+        0 0 0 1px rgba(82, 133, 98, 0.26),
+        0 18px 36px -18px rgba(63, 107, 76, 0.22),
+        inset 0 1px 0 #ffffff;
+    }
+    /* 柔和粉彩顶部糖霜胶囊饰条（克制、工整，无歪斜杂乱感） */
+    html[data-app-theme="macaron"] .tg-card.has-pocket::before {
+      content: "";
+      position: absolute;
+      top: -3px;
+      left: 50%;
+      width: 44px;
+      height: 5px;
+      transform: translateX(-50%);
+      border-radius: 999px;
+      background: var(--mac-butter-deep);
+      border: 1px solid #ffffff;
+      box-shadow: 0 2px 6px -2px rgba(68, 56, 38, 0.22);
+      z-index: 6;
+      pointer-events: none;
+    }
+    html[data-app-theme="macaron"] .tg-card.has-pocket.pocket-mint::before { background: #a8cdb1; width: 54px; }
+    html[data-app-theme="macaron"] .tg-card.has-pocket.pocket-blue::before { background: #a9c5df; }
+    html[data-app-theme="macaron"] .tg-card.has-pocket.pocket-blush::before { background: #dfafb9; }
+
+    /* 细腻粉彩实线圆弧角饰（与云宫同级精致度，但换成温润蜂蜜金/鼠尾草绿实线 + 极细内高光） */
+    html[data-app-theme="macaron"] .corner {
+      width: 12px;
+      height: 12px;
+      border-color: rgba(176, 134, 66, 0.44);
+      opacity: 0.90;
+    }
+    html[data-app-theme="macaron"] .tg-card.is-linked .corner {
+      border-color: rgba(74, 128, 92, 0.58);
+      opacity: 0.96;
+    }
+    html[data-app-theme="macaron"] .c-tl { top: 9px; left: 9px; border-top: 1.8px solid; border-left: 1.8px solid; border-top-left-radius: 12px; }
+    html[data-app-theme="macaron"] .c-tr { top: 9px; right: 9px; border-top: 1.8px solid; border-right: 1.8px solid; border-top-right-radius: 12px; }
+    html[data-app-theme="macaron"] .c-bl { bottom: 9px; left: 9px; border-bottom: 1.8px solid; border-left: 1.8px solid; border-bottom-left-radius: 12px; }
+    html[data-app-theme="macaron"] .c-br { bottom: 9px; right: 9px; border-bottom: 1.8px solid; border-right: 1.8px solid; border-bottom-right-radius: 12px; }
+
+    /* 眉标徽章 */
+    .gold-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: var(--r-pill);
+      background: var(--tg-gold-soft);
+      color: var(--tg-gold);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+    }
+    html[data-app-theme="macaron"] .gold-badge {
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 1px 3px rgba(48, 44, 36, 0.08);
+    }
+
+    /* 主胶囊按钮 */
+    .jade-cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 40px;
+      padding: 0 24px;
+      border-radius: var(--r-pill);
+      border: 0;
+      background: var(--tg-btn-primary-bg);
+      color: var(--tg-btn-primary-text);
+      font-size: 13px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      box-shadow: 0 10px 24px -10px var(--tg-jade), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      transition: transform 0.18s var(--spring), filter 0.18s;
+    }
+    .jade-cta:hover { filter: brightness(1.05); }
+    .jade-cta:active { transform: scale(0.965); }
+    .jade-cta.is-off {
+      background: var(--tg-card-solid);
+      color: var(--tg-ink);
+      border: 1px solid var(--tg-jade-line);
+      box-shadow: var(--tg-shadow-pill);
+    }
+
+    /* 轻量次级胶囊/按钮 */
+    .tg-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 12px;
+      border-radius: var(--r-pill);
+      border: 1px solid var(--tg-card-border);
+      background: var(--tg-card-solid);
+      color: var(--tg-ink-2);
+      font-size: 11.5px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.18s var(--ease);
+    }
+    .tg-btn:hover { border-color: var(--tg-jade-line); color: var(--tg-jade-ink); }
+    .tg-btn:active { transform: scale(0.96); }
+    .tg-btn.soft { background: var(--tg-jade-soft); border-color: transparent; color: var(--tg-jade-ink); }
+
+    /* 弹簧开关 */
+    .tg-switch {
+      position: relative;
+      width: 38px;
+      height: 21px;
+      border-radius: var(--r-pill);
+      border: 1px solid var(--tg-island-border);
+      background: var(--tg-switch-off);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.25s var(--ease), border-color 0.25s;
+    }
+    .tg-switch[aria-checked="true"] {
+      background: var(--tg-jade);
+      border-color: var(--tg-jade);
+      box-shadow: 0 0 14px -4px var(--tg-jade);
+    }
+    .tg-switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 15px;
+      height: 15px;
+      border-radius: 999px;
+      background: #ffffff;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+      transition: transform 0.34s var(--spring);
+    }
+    .tg-switch[aria-checked="true"]::after { transform: translateX(17px); }
+
+    /* ==========================================================================
+     * 舞台主内容区（3 种统一范式共享同一骨架）
+     * ========================================================================== */
+    .stage-main {
+      position: relative;
+      z-index: 5;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* 模板 1：星盘仪轨页 */
+    .constellation-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px 32px 86px;
+      gap: 44px;
+    }
+    .orbit-links {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .orbit-line {
+      stroke: var(--tg-gold);
+      stroke-opacity: 0.45;
+      stroke-width: 1.5;
+      stroke-dasharray: 5 7;
+      animation: flowDash 1.4s linear infinite;
+    }
+    .orbit-line.jade { stroke: var(--tg-jade-bright); stroke-opacity: 0.65; }
+    @keyframes flowDash { to { stroke-dashoffset: -24; } }
+
+    .sat-card {
+      position: relative;
+      z-index: 2;
+      width: 246px;
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .hub-card {
+      position: relative;
+      z-index: 3;
+      width: 316px;
+      padding: 26px 26px 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 12px;
+    }
+    .hub-title { font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }
+    .hub-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--tg-muted);
+    }
+
+    /* 模板 2：玉简配置页 */
+    .jade-deck-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 16px 26px 96px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      scrollbar-gutter: stable;
+    }
+    .deck-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+      max-width: 1060px;
+      width: 100%;
+      margin: 0 auto;
+      align-items: start;
+    }
+    .deck-card { padding: 20px 22px; }
+    .deck-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .deck-title { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .deck-rows > * + * { border-top: 1px solid var(--tg-line-soft); }
+    .deck-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 0;
+    }
+    .deck-row:first-child { padding-top: 0; }
+    .deck-row:last-child { padding-bottom: 0; }
+    .row-main { font-size: 12.5px; font-weight: 500; color: var(--tg-ink); }
+    .row-sub { font-size: 11.5px; color: var(--tg-faint); margin-top: 2px; }
+
+    /* 模板 3：星流检视页 */
+    .stream-wrap {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      gap: 16px;
+      padding: 12px 24px 86px;
+      max-width: 1180px;
+      width: 100%;
+      margin: 0 auto;
+      overflow: hidden;
+    }
+    .stream-pane {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-height: 0;
+    }
+    .stream-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--tg-line-soft);
+      flex-shrink: 0;
+    }
+    .stream-list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 6px 8px;
+    }
+    .stream-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--tg-ink);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .stream-item:hover { background: var(--tg-hover); }
+    .stream-item.is-sel { background: var(--tg-jade-soft); border-color: var(--tg-jade-line); }
+    .stream-code {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      padding: 14px 18px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.7;
+      color: var(--tg-ink-2);
+      white-space: pre-wrap;
+    }
+
+    .tg-input {
+      height: 28px;
+      padding: 0 11px;
+      border-radius: var(--r-pill);
+      border: 1px solid var(--tg-card-border);
+      background: var(--tg-card-solid);
+      color: var(--tg-ink);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      outline: none;
+    }
+    .tg-input:focus { border-color: var(--tg-jade); box-shadow: 0 0 0 3px var(--tg-jade-soft); }
+
+    /* ==========================================================================
+     * 底部悬浮灵波服务条（真正悬浮，四主题各自切换波形色与边框装饰）
+     * ========================================================================== */
+    .service-bar-wrap {
+      pointer-events: none;
+      position: absolute;
+      left: 20px;
+      right: 20px;
+      bottom: 14px;
+      z-index: 25;
+      display: flex;
+      justify-content: center;
+    }
+    .service-bar {
+      pointer-events: auto;
+      position: relative;
+      width: 100%;
+      max-width: 1040px;
+      height: 54px;
+      padding: 0 18px;
+      border-radius: 18px;
+      background: var(--tg-svc-bg);
+      border: 1px solid var(--tg-svc-border);
+      box-shadow: var(--tg-shadow-island);
+      backdrop-filter: blur(20px) saturate(1.4);
+      -webkit-backdrop-filter: blur(20px) saturate(1.4);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    html[data-app-theme="macaron"] .service-bar {
+      border: 1.5px solid #ffffff;
+    }
+    .svc-left { flex-shrink: 0; min-width: 152px; }
+    .svc-eyebrow { font-size: 10.5px; color: var(--tg-gold); font-weight: 600; letter-spacing: 0.03em; }
+    .svc-val { font-family: var(--font-mono); font-size: 12.5px; font-weight: 700; color: var(--tg-jade-ink); margin-top: 2px; }
+    .svc-wave { flex: 1; height: 34px; min-width: 80px; }
+    .svc-wave canvas { width: 100%; height: 100%; display: block; }
+    .kbd-chip {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 9px;
+      background: var(--tg-card-solid);
+      border: 1px solid var(--tg-card-border);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--tg-ink-2);
+      cursor: pointer;
+    }
+
+    /* Toast */
+    .toast-host {
+      position: fixed;
+      top: 58px;
+      right: 22px;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+    }
+    .toast {
+      padding: 8px 14px;
+      border-radius: var(--r-pill);
+      background: var(--tg-island-bg);
+      border: 1px solid var(--tg-jade-line);
+      box-shadow: var(--tg-shadow-island);
+      backdrop-filter: blur(18px);
+      font-size: 12px;
+      color: var(--tg-ink);
+      animation: toastPop 0.22s var(--spring);
+    }
+    @keyframes toastPop { from { opacity: 0; transform: translateY(-6px) scale(0.95); } to { opacity: 1; transform: none; } }
+
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .jade-txt { color: var(--tg-jade-ink); font-weight: 600; }
+    .gold-txt { color: var(--tg-gold); font-weight: 600; }
+
+    @media (max-width: 960px) {
+      .rail { display: none; }
+      .constellation-wrap { flex-direction: column; gap: 16px; overflow-y: auto; justify-content: flex-start; padding-top: 12px; }
+      .orbit-links { display: none; }
+      .deck-grid { grid-template-columns: 1fr; }
+      .stream-wrap { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部极简应用条：四主题一键对比体验 -->
+    <header class="mac-topbar">
+      <div class="mac-left">
+        <div class="lights" aria-hidden="true"><span class="l-r"></span><span class="l-y"></span><span class="l-g"></span></div>
+        <div class="crumb">
+          <span id="crumb-theme">云宫 · 玉宇云白</span>
+          <span>/</span>
+          <strong id="crumb-title">星盘仪轨页 · 概览 / 共享 / 代理总控</strong>
+        </div>
+      </div>
+      <div class="mac-right">
+        <div class="tg-seg sm" id="theme-seg" role="tablist" aria-label="四主题切换">
+          <div class="tg-seg-pill"></div>
+          <button type="button" data-val="tiangong-jade"><span class="t-dot jade"></span>玉宇云白</button>
+          <button type="button" data-val="tiangong-night"><span class="t-dot night"></span>九霄玄墨</button>
+          <button type="button" data-val="glass"><span class="t-dot glass"></span>毛玻璃</button>
+          <button type="button" data-val="macaron" class="is-on"><span class="t-dot macaron"></span>马卡龙</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="app-body">
+      <!-- 左侧导航：三类统一范式 + 当前主题装饰语汇卡片 -->
+      <aside class="rail" aria-label="三类页面统一范式导航">
+        <div class="rail-group">三类页面统一范式</div>
+        <button type="button" class="rail-btn is-active" data-scene="constellation">
+          <span class="rail-ico">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/></svg>
+          </span>
+          <span>星盘总控页</span>
+        </button>
+        <button type="button" class="rail-btn" data-scene="deck">
+          <span class="rail-ico gold">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/></svg>
+          </span>
+          <span>玉简配置页</span>
+        </button>
+        <button type="button" class="rail-btn" data-scene="stream">
+          <span class="rail-ico">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </span>
+          <span>星流检视页</span>
+        </button>
+
+        <div class="rail-note" id="theme-orn-note"></div>
+      </aside>
+
+      <!-- 右侧统一舞台：四主题专属背景艺术层 + 同一套前景组件 -->
+      <main class="celestial-stage">
+        <div class="stage-bg-art" id="stage-bg-art" aria-hidden="true">
+          <!-- 层 A：玉宇云白 / 九霄玄墨（星轨罗盘 + 祥云） -->
+          <div class="art-layer art-tiangong">
+            <svg class="astrolabe" viewBox="0 0 680 680" fill="none">
+              <g class="ring-cw">
+                <circle cx="340" cy="340" r="310" stroke="var(--tg-ring-gold)" stroke-width="1" stroke-dasharray="5 9" />
+                <circle cx="340" cy="340" r="262" stroke="var(--tg-ring-jade)" stroke-width="1" />
+                <line x1="340" y1="20" x2="340" y2="42" stroke="var(--tg-ring-gold)" stroke-width="1.5" />
+                <line x1="340" y1="638" x2="340" y2="660" stroke="var(--tg-ring-gold)" stroke-width="1.5" />
+              </g>
+              <g class="ring-ccw">
+                <circle cx="340" cy="340" r="214" stroke="var(--tg-ring-gold)" stroke-width="1" stroke-dasharray="3 7" />
+                <circle cx="340" cy="340" r="168" stroke="var(--tg-ring-jade)" stroke-width="1" />
+                <circle cx="508" cy="340" r="3.5" fill="var(--tg-gold)" opacity="0.6" />
+                <circle cx="172" cy="340" r="3" fill="var(--tg-jade-bright)" opacity="0.65" />
+              </g>
+            </svg>
+            <svg class="cloud cloud-a" viewBox="0 0 360 96">
+              <path d="M12,86 C48,86 64,46 112,48 C144,50 154,18 202,22 C244,26 254,54 294,54 C324,54 338,68 354,86 Z" />
+            </svg>
+            <svg class="cloud cloud-b" viewBox="0 0 380 96">
+              <path d="M8,88 C36,64 68,54 104,56 C142,58 158,24 206,28 C248,32 264,58 312,62 C340,64 356,74 372,88 Z" />
+            </svg>
+          </div>
+
+          <!-- 层 B：毛玻璃专属（光学光圈刻度环 + 十字准星 + 棱镜斜向光带） -->
+          <div class="art-layer art-glass">
+            <div class="prism-beam prism-beam-a"></div>
+            <div class="prism-beam prism-beam-b"></div>
+            <svg class="astrolabe" viewBox="0 0 680 680" fill="none">
+              <g class="ring-cw">
+                <circle cx="340" cy="340" r="306" stroke="rgba(59,91,217,0.16)" stroke-width="1" stroke-dasharray="2 10" />
+                <circle cx="340" cy="340" r="250" stroke="rgba(14,165,164,0.18)" stroke-width="1" stroke-dasharray="48 16" />
+                <!-- 四方位光学十字准星 -->
+                <path d="M340 24 v18 M331 33 h18 M340 638 v18 M331 647 h18 M24 340 h18 M33 331 v18 M638 340 h18 M647 331 v18" stroke="rgba(59,91,217,0.34)" stroke-width="1.3" />
+              </g>
+              <g class="ring-ccw">
+                <circle cx="340" cy="340" r="196" stroke="rgba(122,85,210,0.18)" stroke-width="1" stroke-dasharray="8 8" />
+                <polygon points="340,152 503,434 177,434" stroke="rgba(59,91,217,0.11)" stroke-width="1" fill="none" />
+                <circle cx="536" cy="340" r="4" fill="#3b5bd9" opacity="0.45" />
+                <circle cx="144" cy="340" r="3.5" fill="#0ea5a4" opacity="0.50" />
+              </g>
+            </svg>
+          </div>
+
+          <!-- 层 C：马卡龙专属（法式奶油双环星盘 + 粉彩柔光星点 + 哑光奶白软云） -->
+          <div class="art-layer art-macaron">
+            <svg class="astrolabe" viewBox="0 0 680 680" fill="none">
+              <g class="ring-cw">
+                <circle cx="340" cy="340" r="304" stroke="rgba(186,148,86,0.20)" stroke-width="1" />
+                <circle cx="340" cy="340" r="258" stroke="rgba(116,156,128,0.18)" stroke-width="1" stroke-dasharray="36 14" />
+                <circle cx="340" cy="36" r="5" fill="#f3e5bc" stroke="#ffffff" stroke-width="1.8" />
+                <circle cx="340" cy="644" r="5" fill="#f2dcdf" stroke="#ffffff" stroke-width="1.8" />
+              </g>
+              <g class="ring-ccw">
+                <circle cx="340" cy="340" r="206" stroke="rgba(132,162,194,0.20)" stroke-width="1" />
+                <circle cx="340" cy="340" r="164" stroke="rgba(196,154,166,0.16)" stroke-width="1" stroke-dasharray="18 12" />
+                <circle cx="546" cy="340" r="4.5" fill="#d8e5f1" stroke="#ffffff" stroke-width="1.8" />
+                <circle cx="134" cy="340" r="4.5" fill="#dde8de" stroke="#ffffff" stroke-width="1.8" />
+              </g>
+            </svg>
+            <svg class="cloud cloud-a" viewBox="0 0 360 96" style="fill:rgba(255,254,250,0.72);stroke:rgba(218,196,152,0.34);stroke-width:1.1;">
+              <path d="M12,86 C48,86 64,46 112,48 C144,50 154,18 202,22 C244,26 254,54 294,54 C324,54 338,68 354,86 Z" />
+            </svg>
+            <svg class="cloud cloud-b" viewBox="0 0 380 96" style="fill:rgba(255,254,250,0.68);stroke:rgba(168,194,218,0.34);stroke-width:1.1;">
+              <path d="M8,88 C36,64 68,54 104,56 C142,58 158,24 206,28 C248,32 264,58 312,62 C340,64 356,74 372,88 Z" />
+            </svg>
+          </div>
+        </div>
+
+        <!-- 顶部悬浮胶囊岛（四主题共享同一套悬浮拓扑） -->
+        <div class="stage-float-top">
+          <div class="float-center-row">
+            <div class="tg-seg" id="scene-seg" role="tablist" aria-label="舞台模式切换">
+              <div class="tg-seg-pill"></div>
+              <button type="button" data-val="constellation" class="is-on">星盘总控</button>
+              <button type="button" data-val="deck">玉简配置</button>
+              <button type="button" data-val="stream">星流检视</button>
+            </div>
+          </div>
+
+          <div class="float-islands-row">
+            <div class="glass-island" id="left-island">
+              <span class="pulse-dot" id="island-dot"></span>
+              <span class="gold-txt" id="island-brand">云宫仪轨</span>
+              <span id="island-summary">在线节点 48 · 延迟 31 ms</span>
+              <span style="color:var(--tg-line-soft);">|</span>
+              <button type="button" class="island-btn is-gold" id="wave-toggle-btn">灵波律动</button>
+            </div>
+
+            <div class="glass-island">
+              <button type="button" class="island-btn" id="act-scan">测速</button>
+              <button type="button" class="island-btn" id="act-diag">诊断</button>
+              <button type="button" class="island-btn" id="act-pref">偏好</button>
+              <button type="button" class="island-btn" id="act-log">日志</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 动态主内容舞台 -->
+        <div class="stage-main" id="stage-main"></div>
+
+        <!-- 底部悬浮双色波形服务条 -->
+        <div class="service-bar-wrap">
+          <div class="service-bar">
+            <div class="svc-left">
+              <div class="svc-eyebrow" id="svc-eyebrow">云宫迅音 · 星脉灵波</div>
+              <div class="svc-val" id="svc-val">31 ms · 灵脉同步中</div>
+            </div>
+            <div class="svc-wave">
+              <canvas id="wave-canvas"></canvas>
+            </div>
+            <button type="button" class="kbd-chip" id="svc-kbd" title="点击切换主开关状态">
+              <span id="svc-kbd-txt">Ctrl+Alt+Shift+K</span>
+            </button>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div class="toast-host" id="toast-host" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const THEME_META = {
+        'tiangong-jade': {
+          name: '云宫 · 玉宇云白',
+          brand: '云宫仪轨',
+          eyebrow: '云宫迅音 · 星脉灵波',
+          desc: '经纬玉白星盘 + 祥云飘带，卡片配鎏金/翡翠圆弧 L 角饰与顶部微光菱印，灵动清雅。',
+          tags: ['圆弧 L 角饰', '旋转星轨', '玉金双波'],
+        },
+        'tiangong-night': {
+          name: '云宫 · 九霄玄墨',
+          brand: '九霄星枢',
+          eyebrow: '九霄星音 · 玄墨灵波',
+          desc: '深空玄墨星海 + 翡翠星轨环，卡片配荧光翡翠与鎏金圆弧角饰，夜色下极具仪器仪式感。',
+          tags: ['荧光角饰', '星海星轨', '玄墨双波'],
+        },
+        'glass': {
+          name: '毛玻璃 · 光学棱镜',
+          brand: '光棱视界',
+          eyebrow: '光学谐振 · 棱镜光谱',
+          desc: '冷白极光柔斑 + 精密蓝图点阵与光学光圈准星，卡片配直角取景刻度、微圆点与虹彩顶边高光。',
+          tags: ['光学取景角', '棱镜虹彩边', '十字光圈'],
+        },
+        'macaron': {
+          name: '马卡龙 · 触感文具',
+          brand: '手作工坊',
+          eyebrow: '手作节律 · 纸面声纹',
+          desc: '暖奶油微点阵 + 粉彩双环星盘与哑光软云，卡片配法式瓷白双层边、顶置粉彩糖霜胶囊印与温润圆弧角饰。',
+          tags: ['粉彩糖霜印', '瓷白圆弧角', '奶油双环'],
+        },
+      };
+
+      const state = {
+        theme: 'macaron',
+        scene: 'constellation',
+        engaged: true,
+        waveActive: true,
+        routeMode: 'rule',
+        autoStart: true,
+        tunOn: true,
+        mitmOn: false,
+        port: '7891',
+        query: '',
+        selectedStream: 's1',
+        streams: [
+          { id: 's1', code: 200, host: 'api.github.com:443', node: '香港 01', ms: 31, detail: 'HOST   api.github.com:443\nRULE   DOMAIN-SUFFIX · github.com\nCHAIN  主枢策略组 -> 香港 01 (31 ms)\nTLS    TLSv1.3 · HTTP/2\nUP     12.4 KB   DOWN 248 KB' },
+          { id: 's2', code: 204, host: 'cp.cloudflare.com:80', node: '新加坡 02', ms: 44, detail: 'HOST   cp.cloudflare.com:80\nRULE   PROBE · 测速探针\nCHAIN  自动择优 -> 新加坡 02 (44 ms)\nSTATUS 204 No Content' },
+          { id: 's3', code: 200, host: 'www.figma.com:443', node: '日本 03', ms: 58, detail: 'HOST   www.figma.com:443\nRULE   DOMAIN-SUFFIX · figma.com\nCHAIN  主枢策略组 -> 日本 03 (58 ms)\nPROTO  QUIC / HTTP3' },
+          { id: 's4', code: 200, host: 'szshort.weixin.qq.com', node: '直连放行', ms: 9, detail: 'HOST   szshort.weixin.qq.com:443\nRULE   GEOSITE · cn\nCHAIN  DIRECT (9 ms)\nNOTE   境内直连，未走代理出口' },
+          { id: 's5', code: 403, host: 'metrics.internal.test', node: '已拦截', ms: 2, detail: 'HOST   metrics.internal.test:443\nRULE   DOMAIN-KEYWORD · metrics\nCHAIN  REJECT\nNOTE   已按分流规则静默拦截' },
+        ],
+      };
+
+      const TITLES = {
+        constellation: '星盘总控页 · 概览 / 共享 / 代理总控',
+        deck: '玉简配置页 · 订阅 / 规则 / 参数设置',
+        stream: '星流检视页 · 活动连接 / 抓包 / 日志',
+      };
+
+      const CORNERS = '<span class="corner c-tl"></span><span class="corner c-tr"></span><span class="corner c-bl"></span><span class="corner c-br"></span>';
+
+      function toast(text) {
+        const host = document.getElementById('toast-host');
+        const el = document.createElement('div');
+        el.className = 'toast';
+        el.textContent = text;
+        host.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(-4px)';
+          el.style.transition = 'opacity 0.2s, transform 0.2s';
+          setTimeout(() => el.remove(), 220);
+        }, 1900);
+      }
+
+      function syncSeg(seg) {
+        if (!seg) return;
+        const pill = seg.querySelector('.tg-seg-pill');
+        const on = seg.querySelector('button.is-on');
+        if (!pill || !on) return;
+        pill.style.width = on.offsetWidth + 'px';
+        pill.style.transform = 'translateX(' + (on.offsetLeft - 3) + 'px)';
+      }
+
+      function bindSeg(seg, onChange) {
+        if (!seg) return;
+        syncSeg(seg);
+        seg.querySelectorAll('button[data-val]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            seg.querySelectorAll('button[data-val]').forEach((b) => b.classList.toggle('is-on', b === btn));
+            syncSeg(seg);
+            onChange(btn.dataset.val);
+          });
+        });
+      }
+
+      function syncAllSegs() {
+        document.querySelectorAll('.tg-seg').forEach(syncSeg);
+      }
+      window.addEventListener('resize', syncAllSegs);
+
+      function applyThemeMeta(themeId) {
+        const meta = THEME_META[themeId] || THEME_META['tiangong-jade'];
+        document.getElementById('crumb-theme').textContent = meta.name;
+        document.getElementById('island-brand').textContent = meta.brand;
+        document.getElementById('svc-eyebrow').textContent = meta.eyebrow;
+        document.getElementById('theme-orn-note').innerHTML = `
+          <strong>${meta.name}</strong>
+          ${meta.desc}
+          <div class="orn-tags">${meta.tags.map((t) => `<span class="orn-tag">${t}</span>`).join('')}</div>
+        `;
+      }
+
+      /* 四主题一键切换 */
+      bindSeg(document.getElementById('theme-seg'), (val) => {
+        state.theme = val;
+        document.documentElement.setAttribute('data-app-theme', val);
+        applyThemeMeta(val);
+        toast('已切换主题：' + THEME_META[val].name);
+      });
+
+      /* 场景切换 */
+      function setScene(scene) {
+        state.scene = scene;
+        document.getElementById('crumb-title').textContent = TITLES[scene];
+        document.getElementById('stage-bg-art').classList.toggle('is-subtle', scene !== 'constellation');
+        document.querySelectorAll('.rail-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.scene === scene));
+        const seg = document.getElementById('scene-seg');
+        seg.querySelectorAll('button').forEach((b) => b.classList.toggle('is-on', b.dataset.val === scene));
+        syncSeg(seg);
+        renderScene();
+      }
+
+      bindSeg(document.getElementById('scene-seg'), setScene);
+      document.querySelectorAll('.rail-btn').forEach((b) => b.addEventListener('click', () => setScene(b.dataset.scene)));
+
+      /* 顶部悬浮岛操作 */
+      document.getElementById('wave-toggle-btn').addEventListener('click', () => {
+        state.waveActive = !state.waveActive;
+        toast(state.waveActive ? '底部波形律动已开启' : '底部波形律动已静默');
+      });
+      document.getElementById('act-scan').addEventListener('click', () => toast('全节点测速完成，最快 香港 01 · 31 ms'));
+      document.getElementById('act-diag').addEventListener('click', () => toast('通道自检通过：DNS 与本地端口正常'));
+      document.getElementById('act-pref').addEventListener('click', () => setScene('deck'));
+      document.getElementById('act-log').addEventListener('click', () => setScene('stream'));
+      document.getElementById('svc-kbd').addEventListener('click', () => {
+        state.engaged = !state.engaged;
+        updateStatusBar();
+        renderScene();
+        toast(state.engaged ? '主枢已进入接管态' : '主枢已切回待命态');
+      });
+
+      function updateStatusBar() {
+        document.getElementById('island-dot').className = 'pulse-dot' + (state.engaged ? '' : ' gold');
+        document.getElementById('svc-val').textContent = state.engaged ? '31 ms · 灵脉同步中' : '已待命 · 点击恢复接管';
+      }
+
+      function renderScene() {
+        const root = document.getElementById('stage-main');
+        if (state.scene === 'constellation') renderConstellation(root);
+        else if (state.scene === 'deck') renderDeck(root);
+        else renderStream(root);
+        requestAnimationFrame(syncAllSegs);
+      }
+
+      /* 范式 1：星盘总控页 */
+      function renderConstellation(root) {
+        root.innerHTML = `
+          <div class="constellation-wrap">
+            <svg class="orbit-links" viewBox="0 0 1000 420" preserveAspectRatio="none">
+              <path d="M 270 210 Q 345 198 370 210" fill="none" class="orbit-line ${state.engaged ? 'jade' : ''}" />
+              <path d="M 630 210 Q 685 222 730 210" fill="none" class="orbit-line" />
+            </svg>
+
+            <section class="tg-card has-pocket pocket-blue is-interactive sat-card" id="left-sat" style="cursor:pointer;">
+              ${CORNERS}
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <span style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;" class="gold-txt">
+                  <span class="pulse-dot gold" style="width:6px;height:6px;box-shadow:none;"></span>星宿在线
+                </span>
+                <span style="font-size:11px;color:var(--tg-gold);">当前主力</span>
+              </div>
+              <div style="font-size:16px;font-weight:700;letter-spacing:-0.01em;">香港 01 · IEPL</div>
+              <div class="mono" style="font-size:11.5px;color:var(--tg-muted);">31 ms · VLESS · 自动择优</div>
+              <div style="font-size:11.5px;color:var(--tg-faint);margin-top:4px;">点击前往配置页切换节点</div>
+            </section>
+
+            <section class="tg-card has-pocket pocket-mint ${state.engaged ? 'is-linked' : ''} hub-card">
+              ${CORNERS}
+              <span class="gold-badge">凌霄主枢 // SING-BOX CORE</span>
+              <div class="hub-title">macdeMac-mini-4</div>
+              <div class="hub-meta">
+                <span>127.0.0.1 : ${state.port}</span>
+                <span>·</span>
+                <span>${state.routeMode === 'rule' ? '规则分流' : state.routeMode === 'global' ? '全局代理' : '直连模式'}</span>
+              </div>
+              <button type="button" class="jade-cta ${state.engaged ? '' : 'is-off'}" id="hub-cta" style="margin-top:4px;width:100%;">
+                ${state.engaged ? '主枢已接管 · 点击待命' : '唤醒主枢服务'}
+              </button>
+              <div style="font-size:11.5px;color:var(--tg-muted);">
+                ${state.engaged ? '已接管系统代理与 TUN 通道，分流规则实时生效' : '当前为待命状态，本机流量直接放行'}
+              </div>
+            </section>
+
+            <section class="tg-card has-pocket pocket-blush is-interactive sat-card">
+              ${CORNERS}
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <span style="font-size:11.5px;color:var(--tg-faint);">候命星宿</span>
+                <span style="font-size:11px;color:var(--tg-gold);">备用出口</span>
+              </div>
+              <div style="font-size:15px;font-weight:600;">新加坡 02 · 备用</div>
+              <div class="mono" style="font-size:11.5px;color:var(--tg-muted);">44 ms · 故障自动无感切换</div>
+              <div style="margin-top:4px;">
+                <button type="button" class="tg-btn" id="switch-backup">切换为此节点</button>
+              </div>
+            </section>
+          </div>
+        `;
+
+        document.getElementById('hub-cta').addEventListener('click', () => {
+          state.engaged = !state.engaged;
+          updateStatusBar();
+          renderScene();
+          toast(state.engaged ? '主枢已进入接管态' : '主枢已切回待命态');
+        });
+        document.getElementById('left-sat').addEventListener('click', () => setScene('deck'));
+        document.getElementById('switch-backup').addEventListener('click', () => toast('已切换出口节点为「新加坡 02」'));
+      }
+
+      /* 范式 2：玉简配置页 */
+      function renderDeck(root) {
+        root.innerHTML = `
+          <div class="jade-deck-scroll">
+            <div class="deck-grid">
+              <section class="tg-card has-pocket pocket-mint ${state.engaged ? 'is-linked' : ''} deck-card">
+                ${CORNERS}
+                <div class="deck-head">
+                  <div class="deck-title"><span class="pulse-dot"></span>主枢仪轨与分流</div>
+                  <span class="gold-badge">CORE</span>
+                </div>
+                <div class="deck-rows">
+                  <div class="deck-row">
+                    <div>
+                      <div class="row-main">分流模式</div>
+                      <div class="row-sub">四主题统一使用弹簧胶囊滑块</div>
+                    </div>
+                    <div class="tg-seg sm" id="deck-mode-seg">
+                      <div class="tg-seg-pill"></div>
+                      <button type="button" data-val="rule" class="${state.routeMode === 'rule' ? 'is-on' : ''}">规则</button>
+                      <button type="button" data-val="global" class="${state.routeMode === 'global' ? 'is-on' : ''}">全局</button>
+                      <button type="button" data-val="direct" class="${state.routeMode === 'direct' ? 'is-on' : ''}">直连</button>
+                    </div>
+                  </div>
+
+                  <div class="deck-row">
+                    <div>
+                      <div class="row-main">本地混合端口</div>
+                      <div class="row-sub">HTTP / SOCKS5 共用监听端口</div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                      <input type="text" class="tg-input" id="deck-port" value="${state.port}" style="width:78px;text-align:center;" aria-label="本地端口" />
+                      <button type="button" class="tg-btn soft" id="deck-save-port">应用</button>
+                    </div>
+                  </div>
+
+                  <div class="deck-row">
+                    <div>
+                      <div class="row-main">登录时自动唤醒主枢</div>
+                      <div class="row-sub">系统启动后自动进入接管态</div>
+                    </div>
+                    <button type="button" class="tg-switch" data-sw="autoStart" role="switch" aria-checked="${state.autoStart}" aria-label="登录自启"></button>
+                  </div>
+                </div>
+              </section>
+
+              <section class="tg-card has-pocket pocket-blue deck-card">
+                ${CORNERS}
+                <div class="deck-head">
+                  <div class="deck-title"><span class="pulse-dot gold"></span>通道增强与抓包</div>
+                  <span class="gold-badge">TUN · MITM</span>
+                </div>
+                <div class="deck-rows">
+                  <div class="deck-row">
+                    <div>
+                      <div class="row-main">TUN 虚拟网卡接管</div>
+                      <div class="row-sub">接管终端与 UDP 全流量，开启时主卡泛起主题光晕</div>
+                    </div>
+                    <button type="button" class="tg-switch" data-sw="tunOn" role="switch" aria-checked="${state.tunOn}" aria-label="TUN 开关"></button>
+                  </div>
+
+                  <div class="deck-row">
+                    <div>
+                      <div class="row-main">MITM 报文解密</div>
+                      <div class="row-sub">仅解密白名单域名，其余原样透传</div>
+                    </div>
+                    <button type="button" class="tg-switch" data-sw="mitmOn" role="switch" aria-checked="${state.mitmOn}" aria-label="MITM 开关"></button>
+                  </div>
+
+                  <div class="deck-row">
+                    <div>
+                      <div class="row-main">远程订阅节点源</div>
+                      <div class="row-sub">主力订阅 · 48 个节点 · 10 分钟前同步</div>
+                    </div>
+                    <button type="button" class="tg-btn" id="deck-sync-btn">立即同步</button>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        `;
+
+        bindSeg(document.getElementById('deck-mode-seg'), (val) => {
+          state.routeMode = val;
+          toast('分流模式已更新');
+        });
+        root.querySelectorAll('[data-sw]').forEach((sw) => {
+          sw.addEventListener('click', () => {
+            const k = sw.dataset.sw;
+            state[k] = !state[k];
+            renderScene();
+            toast('配置参数已更新');
+          });
+        });
+        document.getElementById('deck-save-port').addEventListener('click', () => {
+          const val = document.getElementById('deck-port').value.trim();
+          if (val) { state.port = val; toast('端口已更新为 ' + val); }
+        });
+        document.getElementById('deck-sync-btn').addEventListener('click', () => toast('订阅节点已同步'));
+      }
+
+      /* 范式 3：星流检视页 */
+      function renderStream(root) {
+        const q = state.query.trim().toLowerCase();
+        const items = state.streams.filter((x) => !q || x.host.toLowerCase().includes(q) || x.node.toLowerCase().includes(q));
+        const cur = items.find((x) => x.id === state.selectedStream) || items[0] || null;
+        if (cur) state.selectedStream = cur.id;
+
+        root.innerHTML = `
+          <div class="stream-wrap">
+            <section class="tg-card is-linked stream-pane" style="flex:0 0 46%;">
+              ${CORNERS}
+              <div class="stream-head">
+                <input type="text" class="tg-input" id="stream-q" value="${state.query}" placeholder="过滤域名或节点…" style="flex:1;min-width:0;" />
+                <span class="mono" style="font-size:11px;color:var(--tg-faint);">${items.length} 条流</span>
+              </div>
+              <div class="stream-list">
+                ${items.map((x) => `
+                  <button type="button" class="stream-item ${cur && cur.id === x.id ? 'is-sel' : ''}" data-sid="${x.id}">
+                    <span class="${x.code >= 400 ? '' : 'jade-txt'}" style="${x.code >= 400 ? 'color:var(--tg-danger);font-weight:600;' : ''}width:30px;">${x.code}</span>
+                    <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${x.host}</span>
+                    <span style="color:var(--tg-gold);font-size:11px;">${x.node}</span>
+                    <span style="color:var(--tg-faint);width:40px;text-align:right;">${x.ms}ms</span>
+                  </button>
+                `).join('')}
+              </div>
+            </section>
+
+            <section class="tg-card stream-pane" style="flex:1;min-width:0;">
+              ${CORNERS}
+              <div class="stream-head">
+                <span style="font-weight:600;font-size:13px;">灵脉流向详情</span>
+                <button type="button" class="tg-btn soft" id="stream-copy">复制记录</button>
+              </div>
+              <pre class="stream-code">${cur ? cur.detail : '暂无匹配的连接流'}</pre>
+            </section>
+          </div>
+        `;
+
+        const qEl = document.getElementById('stream-q');
+        qEl.addEventListener('input', (e) => {
+          state.query = e.target.value;
+          const pos = e.target.selectionStart;
+          renderStream(root);
+          const next = document.getElementById('stream-q');
+          next.focus();
+          next.setSelectionRange(pos, pos);
+        });
+        root.querySelectorAll('[data-sid]').forEach((b) => {
+          b.addEventListener('click', () => {
+            state.selectedStream = b.dataset.sid;
+            renderStream(root);
+          });
+        });
+        document.getElementById('stream-copy').addEventListener('click', () => {
+          if (cur && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(cur.detail).catch(() => {});
+          }
+          toast('流向详情已复制');
+        });
+      }
+
+      /* 底部双色波形：自动读取当前主题的 --tg-wave-a / --tg-wave-b */
+      const canvas = document.getElementById('wave-canvas');
+      const ctx = canvas.getContext('2d');
+      let phase = 0;
+
+      function drawWave() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = canvas.clientWidth || 300;
+        const h = canvas.clientHeight || 34;
+        if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+
+        const styles = getComputedStyle(document.documentElement);
+        const waveA = styles.getPropertyValue('--tg-wave-a').trim() || '#059669';
+        const waveB = styles.getPropertyValue('--tg-wave-b').trim() || '#c98a1c';
+        const amp = state.waveActive && state.engaged ? 6.5 : 1.2;
+
+        const plot = (color, freq, shift, scale, width, dashed) => {
+          ctx.beginPath();
+          ctx.setLineDash(dashed ? [4, 4] : []);
+          for (let x = 0; x <= w; x += 3) {
+            const norm = x / w;
+            const env = Math.sin(norm * Math.PI);
+            const y = h / 2 + Math.sin(norm * freq + phase + shift) * amp * scale * env;
+            if (x === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+        };
+
+        plot(waveB, 15, 1.3, 0.78, 1.5, false);
+        plot(waveA, 11, 0, 1.0, 2.0, false);
+        if (state.waveActive) phase += state.engaged ? 0.045 : 0.012;
+        requestAnimationFrame(drawWave);
+      }
+
+      applyThemeMeta(state.theme);
+      updateStatusBar();
+      renderScene();
+      requestAnimationFrame(drawWave);
+    })();
+  </script>
+</body>
+</html>

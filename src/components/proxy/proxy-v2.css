@@ -113,11 +113,12 @@ html[data-app-theme='tiangong-jade'] .proxy-v2 {
   );
 }
 
-/* 星轨面板卡片与玻璃层 */
+/* 星轨面板卡片与玻璃层（对齐四主题统一舞台令牌） */
 .proxy-v2 .px-deck-panel {
-  background: var(--px-panel-bg);
-  border: 1px solid var(--px-border);
-  box-shadow: var(--px-specular);
+  position: relative;
+  background: var(--us-card-bg, var(--px-panel-bg));
+  border: 1px solid var(--us-card-border, var(--px-border));
+  box-shadow: var(--us-shadow-card, var(--px-specular));
   backdrop-filter: blur(18px) saturate(1.3);
   -webkit-backdrop-filter: blur(18px) saturate(1.3);
 }
