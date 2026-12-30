@@ -230,6 +230,7 @@ export interface DeskflowRuntimeState {
   coreSource: DeskflowCoreSource
   coreVersion: string
   coreBinaryPath: string
+  coreDownloadUrl: string | null
   downloading: boolean
   downloadPct: number
   downloadStage: string

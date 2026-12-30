@@ -280,7 +280,7 @@ interface Window {
       getConfig: () => Promise<DeskflowConfig>
       saveConfig: (patch: Partial<DeskflowConfig>) => Promise<DeskflowConfig>
       getState: () => Promise<DeskflowRuntimeState>
-      installCore: (force?: boolean) => Promise<{ ok: boolean; error?: string }>
+      installCore: (force?: boolean) => Promise<{ ok: boolean; canceled?: boolean; error?: string }>
       selectCoreBinary: () => Promise<{ canceled: true } | { canceled: false; path: string }>
       claimHost: () => Promise<{ ok: boolean; error?: string }>
       releaseHost: () => Promise<{ ok: boolean }>
@@ -1240,6 +1240,7 @@ interface DeskflowRuntimeState {
   coreSource: DeskflowCoreSource
   coreVersion: string
   coreBinaryPath: string
+  coreDownloadUrl: string | null
   downloading: boolean
   downloadPct: number
   downloadStage: string

@@ -29,6 +29,16 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.5.5',
+    date: '2026-12-30',
+    summary: '修复 macOS 上的 Deskflow 安装问题，新增手动下载入口',
+    entries: [
+      { tag: 'fix', text: 'macOS 安装 Deskflow 时可查看并确认许可协议，解决下载完成后镜像挂载被取消的问题。' },
+      { tag: 'new', text: '支持在浏览器中手动下载适配本机的 Deskflow 安装包，也可以复制下载链接。' },
+      { tag: 'improve', text: '指定路径时，macOS 可直接选择 Deskflow.app，Windows 可选择解压后的 deskflow-core.exe。验证通过后保存路径，也可恢复自动检测。' },
+    ],
+  },
+  {
     version: '3.5.4',
     date: '2026-12-29',
     summary: '内核直连下载、局域网短地址互传与四主题界面更新',

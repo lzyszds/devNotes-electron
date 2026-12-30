@@ -6,7 +6,8 @@
  * - 旧版 IPC 通道（service-install / service-refresh / deploy-* / dismiss-pending-client）保留一个版本，
  *   返回「已弃用」提示避免旧渲染代码报错，下个版本删除；service-uninstall 保留用于一键卸载旧服务。
  */
-import { dialog, ipcMain, Notification, type BrowserWindow } from 'electron'
+import { dialog, ipcMain, Notification, shell, type BrowserWindow } from 'electron'
+import { writeFileSync } from 'node:fs'
 import type Store from 'electron-store'
 import * as coordinator from './coordinator'
 import * as core from './core'
@@ -80,21 +81,43 @@ export function installDeskflowIpc(
   ipcMain.handle('deskflow:get-state', () => coordinator.getRuntimeState())
 
   ipcMain.handle('deskflow:install-core', async (_e, force = false) => {
-    return core.installCore(Boolean(force))
+    return core.installCore(Boolean(force), async (license, file) => {
+      let detail = '安装包附带 GNU GPL 第 2 版许可协议。请选择是否同意并继续安装。'
+      while (true) {
+        const win = options.getMainWindow()
+        if (!win || win.isDestroyed()) return false
+        const { response } = await dialog.showMessageBox(win, {
+          type: 'question',
+          message: 'Deskflow 软件许可协议',
+          detail,
+          buttons: ['同意并安装', '查看协议', '取消'],
+          defaultId: 2,
+          cancelId: 2,
+        })
+        if (response !== 1) return response === 0
+        writeFileSync(file, license, 'utf8')
+        const error = await shell.openPath(file)
+        if (error) detail = `无法打开许可协议：${error}`
+      }
+    })
   })
 
   ipcMain.handle('deskflow:select-core-binary', async () => {
     const win = options.getMainWindow()
-    const result = await dialog.showOpenDialog(win ?? (undefined as any), {
-      title: '选择 deskflow-core 可执行文件',
+    if (!win || win.isDestroyed()) return { canceled: true as const }
+    const mac = process.platform === 'darwin'
+    const result = await dialog.showOpenDialog(win, {
+      title: mac ? '选择 Deskflow.app 或 deskflow-core' : '选择 deskflow-core 可执行文件',
+      message: mac ? '选择已安装的 Deskflow.app，或直接选择 deskflow-core。' : undefined,
+      defaultPath: mac ? '/Applications' : undefined,
       properties: ['openFile'],
-      filters: process.platform === 'win32'
-        ? [{ name: '可执行文件', extensions: ['exe'] }]
-        : undefined,
+      filters: process.platform === 'win32' ? [{ name: 'Deskflow 核心', extensions: ['exe'] }] : undefined,
     })
     if (result.canceled || !result.filePaths[0]) return { canceled: true as const }
-    coordinator.saveConfig({ customBinaryPath: result.filePaths[0] })
-    return { canceled: false as const, path: result.filePaths[0] }
+    const binary = core.validateSelectedCore(result.filePaths[0])
+    coordinator.saveConfig({ customBinaryPath: binary })
+    core.setLastCoreError('')
+    return { canceled: false as const, path: binary }
   })
 
   ipcMain.handle('deskflow:claim-host', () => coordinator.claimHost())

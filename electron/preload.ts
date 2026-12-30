@@ -457,7 +457,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     saveConfig: (patch: Partial<DeskflowConfig>): Promise<DeskflowConfig> =>
       ipcRenderer.invoke('deskflow:save-config', patch),
     getState: (): Promise<DeskflowRuntimeState> => ipcRenderer.invoke('deskflow:get-state'),
-    installCore: (force = false): Promise<{ ok: boolean; error?: string }> =>
+    installCore: (force = false): Promise<{ ok: boolean; canceled?: boolean; error?: string }> =>
       ipcRenderer.invoke('deskflow:install-core', force),
     selectCoreBinary: (): Promise<{ canceled: true } | { canceled: false; path: string }> =>
       ipcRenderer.invoke('deskflow:select-core-binary'),
@@ -1137,7 +1137,7 @@ declare global {
         getConfig: () => Promise<DeskflowConfig>
         saveConfig: (patch: Partial<DeskflowConfig>) => Promise<DeskflowConfig>
         getState: () => Promise<DeskflowRuntimeState>
-        installCore: (force?: boolean) => Promise<{ ok: boolean; error?: string }>
+        installCore: (force?: boolean) => Promise<{ ok: boolean; canceled?: boolean; error?: string }>
         selectCoreBinary: () => Promise<{ canceled: true } | { canceled: false; path: string }>
         start: () => Promise<{ ok: boolean; error?: string }>
         stop: () => Promise<{ ok: boolean }>

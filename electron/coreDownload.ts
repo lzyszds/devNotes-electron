@@ -4,7 +4,7 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { ReadableStream } from 'node:stream/web'
 
-const CORE_BASE_URL = 'https://update.lzyszds.cn/cores/'
+export const CORE_BASE_URL = 'https://update.lzyszds.cn/cores/'
 
 export async function downloadReleaseAsset(
   asset: { name: string; size: number; sha256: string },

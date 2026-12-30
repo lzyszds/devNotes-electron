@@ -163,7 +163,7 @@ interface CableSegment {
 }
 
 export default function DeskflowTool({ isActive = true }: { isActive?: boolean }) {
-  const { showToast } = useToast()
+  const { showToast, showErrorToast } = useToast()
   const api = window.electronAPI?.deskflow
 
   const [config, setConfig] = useState<DeskflowConfig | null>(null)
@@ -646,16 +646,31 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
   const handleInstallCore = async (force = false) => {
     if (!api) return
     const res = await api.installCore(force)
+    if (res.canceled) return
     if (!res.ok) showToast(res.error || '安装核心失败', 'error')
     else showToast('Deskflow 核心安装完成', 'success')
   }
 
+  const handleManualDownload = async () => {
+    const url = state?.coreDownloadUrl
+    if (!url) return
+    try {
+      if (!window.electronAPI?.openExternal) throw new Error('无法打开浏览器')
+      await window.electronAPI.openExternal(url)
+    } catch {
+      showToast('无法打开浏览器，请复制下载链接后手动打开。', 'error')
+    }
+  }
+
   const handleSelectBinary = async () => {
     if (!api) return
-    const res = await api.selectCoreBinary()
-    if (!res.canceled) {
-      showToast('已更新自定义 deskflow-core 路径', 'success')
+    try {
+      const res = await api.selectCoreBinary()
+      if (res.canceled) return
       await refreshAll()
+      showToast(state?.coreRunning ? '路径已保存，下次启动键鼠共享时生效' : '已验证并保存 Deskflow 核心路径', 'success')
+    } catch (err) {
+      showErrorToast(err)
     }
   }
 
@@ -710,6 +725,28 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
   const stageMode = state?.mode || 'idle'
   const primaryIp = state?.diagnostics.localIps[0] || '未获取'
   const showError = Boolean(state?.lastError && state.lastError !== dismissedError)
+  const manualHint = state?.platform === 'darwin'
+    ? '打开 DMG，将 Deskflow.app 拖到「应用程序」，再点「指定路径」选择该应用。'
+    : state?.platform === 'win32'
+      ? '完整解压 ZIP，保留同目录的依赖文件，再点「指定路径」选择 deskflow-core.exe。'
+      : '请先安装 Deskflow，再点「指定路径」选择 deskflow-core。'
+  const manualActions = (
+    <>
+      {state?.coreDownloadUrl && (
+        <>
+          <Button size="xs" variant="outline" onClick={() => void handleManualDownload()} aria-label="手动下载 Deskflow 安装包（在浏览器中打开）">
+            <Download className="h-3 w-3" />
+            手动下载
+          </Button>
+          <CopyButton value={state.coreDownloadUrl} size={12} label="复制下载链接" toast="已复制 Deskflow 下载链接" />
+        </>
+      )}
+      <Button size="xs" variant="outline" onClick={() => void handleSelectBinary()}>
+        <FolderOpen className="h-3 w-3" />
+        指定路径
+      </Button>
+    </>
+  )
 
   const renderNodeCard = (
     item:
@@ -957,21 +994,17 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
                   <div className="flex items-center gap-2 text-[12px]">
                     <Download className="h-4 w-4 shrink-0 text-cobalt" />
                     <span className="font-semibold text-ink">尚未安装 Deskflow 传输核心</span>
-                    <span className="text-ink-muted">按需下载，支持国内镜像</span>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      size="xs"
-                      onClick={() => void handleInstallCore(false)}
-                      disabled={state.downloading}
-                    >
-                      {state.downloading ? '安装中...' : '一键安装'}
-                    </Button>
-                    <Button size="xs" variant="outline" onClick={() => void handleSelectBinary()}>
-                      指定路径
-                    </Button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {state.coreDownloadUrl && (
+                      <Button size="xs" onClick={() => void handleInstallCore(false)} disabled={state.downloading}>
+                        {state.downloading ? '安装中...' : '一键安装'}
+                      </Button>
+                    )}
+                    {manualActions}
                   </div>
                 </div>
+                <p className="mt-2 text-[11px] leading-relaxed text-ink-muted">{manualHint}</p>
                 {state.downloading && (
                   <div className="mt-2 space-y-1">
                     <div className="flex justify-between text-[11px] text-ink-muted">
@@ -1413,20 +1446,22 @@ export default function DeskflowTool({ isActive = true }: { isActive?: boolean }
                       {state?.coreInstalled ? coreSourceLabel(state.coreSource) : '未安装'}
                     </span>
                   </div>
+                  {state?.coreBinaryPath && (
+                    <code className="block break-all text-[11px] text-ink-muted select-text">{state.coreBinaryPath}</code>
+                  )}
+                  <p className="text-[11px] leading-relaxed text-ink-muted">{manualHint}</p>
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={state?.downloading}
-                      onClick={() => void handleInstallCore(true)}
-                    >
-                      <Download className="h-3 w-3" />
-                      重装核心
-                    </Button>
-                    <Button size="xs" variant="outline" onClick={() => void handleSelectBinary()}>
-                      <FolderOpen className="h-3 w-3" />
-                      指定路径
-                    </Button>
+                    {state?.coreDownloadUrl && (
+                      <Button size="xs" variant="outline" disabled={state.downloading} onClick={() => void handleInstallCore(true)}>
+                        重装核心
+                      </Button>
+                    )}
+                    {manualActions}
+                    {config.customBinaryPath && (
+                      <Button size="xs" variant="ghost" onClick={() => void handleSaveConfig({ customBinaryPath: '' })}>
+                        恢复自动检测
+                      </Button>
+                    )}
                     <Button size="xs" variant="outline" onClick={() => void handleOpenPreview()}>
                       <Code2 className="h-3 w-3" />
                       预览配置

@@ -826,6 +826,7 @@ export function getRuntimeState(): DeskflowRuntimeState {
     coreSource: coreSnap.coreSource,
     coreVersion: coreSnap.coreVersion,
     coreBinaryPath: coreSnap.coreBinaryPath,
+    coreDownloadUrl: coreSnap.coreDownloadUrl,
     downloading: coreSnap.downloading,
     downloadPct: coreSnap.downloadPct,
     downloadStage: coreSnap.downloadStage,

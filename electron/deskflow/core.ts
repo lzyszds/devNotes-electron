@@ -23,7 +23,9 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { coreAssets, DESKFLOW_VERSION } from '../coreAssets'
-import { downloadReleaseAsset } from '../coreDownload'
+import { CORE_BASE_URL, downloadReleaseAsset } from '../coreDownload'
+import { deskflowAssetName, resolveSelectedBinary } from './coreSelection'
+import { withDeskflowDmg } from './macDmg'
 import { buildDeskflowSettingsIni, buildServerTopologyConf, sanitizeScreenName } from './configBuilder'
 import * as clipboardSync from './clipboardSync'
 import { WIN_RUNTIME_DIR } from './systemService'
@@ -213,6 +215,16 @@ function probeBinaryVersion(binaryPath: string): string {
 
 let cachedResolved: { path: string; source: DeskflowCoreSource; version: string } | null = null
 
+export function validateSelectedCore(selected: string): string {
+  const binary = resolveSelectedBinary(selected)
+  const version = probeBinaryVersion(binary)
+  if (!/^\d+\.\d+\.\d+$/.test(version)) {
+    throw new Error('无法读取 Deskflow 核心版本，请检查系统权限、架构和安装目录是否完整。')
+  }
+  cachedResolved = { path: binary, source: 'custom', version }
+  return binary
+}
+
 export function resolveCoreBinary(customPath?: string): {
   path: string
   source: DeskflowCoreSource
@@ -252,41 +264,18 @@ export function resolveCoreBinary(customPath?: string): {
 
 /* ---------------- 在线下载与安装 deskflow-core ---------------- */
 
-function extractMacDmg(dmgPath: string, targetAppDir: string): void {
-  const mountPoint = path.join(os.tmpdir(), `devnotes-deskflow-mnt-${process.pid}-${Date.now()}`)
-  mkdirSync(mountPoint, { recursive: true })
-  let mounted = false
-  try {
-    const attach = spawnSync(
-      'hdiutil',
-      ['attach', '-nobrowse', '-readonly', '-mountpoint', mountPoint, dmgPath],
-      { encoding: 'utf8', timeout: 60000 },
-    )
-    if (attach.status !== 0) {
-      throw new Error(`挂载镜像失败：${attach.stderr || attach.stdout || '未知错误'}`)
-    }
-    mounted = true
-
-    const entries = readdirSync(mountPoint)
-    const appName = entries.find((name) => name.toLowerCase().endsWith('.app'))
-    if (!appName) throw new Error('DMG 镜像中未找到 Deskflow.app')
-
-    const sourceApp = path.join(mountPoint, appName)
-    rmSync(targetAppDir, { recursive: true, force: true })
-    const copyRes = spawnSync('ditto', [sourceApp, targetAppDir], { encoding: 'utf8', timeout: 120000 })
-    if (copyRes.status !== 0) {
-      throw new Error(`复制 Deskflow.app 失败：${copyRes.stderr || '未知错误'}`)
-    }
-    spawnSync('xattr', ['-dr', 'com.apple.quarantine', targetAppDir], { encoding: 'utf8' })
-    const coreBin = path.join(targetAppDir, 'Contents', 'MacOS', 'deskflow-core')
-    if (!existsSync(coreBin)) throw new Error('Deskflow.app 中缺少 deskflow-core 可执行文件')
-    chmodSync(coreBin, 0o755)
-  } finally {
-    if (mounted) {
-      spawnSync('hdiutil', ['detach', mountPoint, '-force'], { encoding: 'utf8' })
-    }
-    rmSync(mountPoint, { recursive: true, force: true })
+function copyMacApp(mountPoint: string, targetAppDir: string): void {
+  const appName = readdirSync(mountPoint).find((name) => name.toLowerCase().endsWith('.app'))
+  if (!appName) throw new Error('DMG 镜像中未找到 Deskflow.app')
+  const sourceApp = path.join(mountPoint, appName)
+  const binary = path.join('Contents', 'MacOS', 'deskflow-core')
+  if (!existsSync(path.join(sourceApp, binary))) throw new Error('Deskflow.app 中缺少 deskflow-core 可执行文件')
+  rmSync(targetAppDir, { recursive: true, force: true })
+  const copyRes = spawnSync('ditto', [sourceApp, targetAppDir], { encoding: 'utf8', timeout: 120000 })
+  if (copyRes.status !== 0) {
+    throw new Error(`复制 Deskflow.app 失败：${copyRes.stderr || copyRes.error?.message || '未知错误'}`)
   }
+  chmodSync(path.join(targetAppDir, binary), 0o755)
 }
 
 function extractWinZip(zipPath: string, runtimeDir: string): void {
@@ -328,7 +317,10 @@ function extractWinZip(zipPath: string, runtimeDir: string): void {
   }
 }
 
-export async function installCore(force = false): Promise<{ ok: boolean; error?: string }> {
+export async function installCore(
+  force: boolean,
+  confirmLicense: (license: string, file: string) => Promise<boolean>,
+): Promise<{ ok: boolean; canceled?: boolean; error?: string }> {
   if (downloading) return { ok: false, error: '核心正在下载中，请稍候' }
   const cached = cachedBinaryPath()
   const stampPath = path.join(deskflowDir(), CORE_STAMP)
@@ -343,11 +335,8 @@ export async function installCore(force = false): Promise<{ ok: boolean; error?:
   const tempDir = path.join(os.tmpdir(), `devnotes-deskflow-dl-${process.pid}-${Date.now()}`)
   try {
     mkdirSync(tempDir, { recursive: true })
-    const arm = process.arch === 'arm64'
-    const suffix = process.platform === 'darwin' ? (arm ? 'macos-arm64.dmg' : 'macos-x86_64.dmg')
-      : process.platform === 'win32' ? (arm ? 'win-arm64-portable.zip' : 'win-x64-portable.zip') : null
-    if (!suffix) throw new Error(`当前平台（${process.platform}/${process.arch}）暂不支持自动下载，请手动指定 deskflow-core 路径`)
-    const name = `deskflow-${DESKFLOW_VERSION}-${suffix}`
+    const name = deskflowAssetName(DESKFLOW_VERSION)
+    if (!name) throw new Error(`当前平台（${process.platform}/${process.arch}）暂不支持自动下载，请手动指定 deskflow-core 路径`)
     const archivePath = path.join(tempDir, name)
     pushLog('info', `开始下载 ${name}`)
     await downloadReleaseAsset(
@@ -368,7 +357,21 @@ export async function installCore(force = false): Promise<{ ok: boolean; error?:
 
     mkdirSync(deskflowDir(), { recursive: true })
     if (process.platform === 'darwin') {
-      extractMacDmg(archivePath, path.join(deskflowDir(), 'Deskflow.app'))
+      const installed = await withDeskflowDmg(
+        archivePath,
+        async (license) => {
+          downloadStage = '等待确认 Deskflow 软件许可协议…'
+          notifyChanged()
+          const accepted = await confirmLicense(license, path.join(tempDir, 'Deskflow-license.txt'))
+          if (accepted) {
+            downloadStage = '正在安装 Deskflow.app…'
+            notifyChanged()
+          }
+          return accepted
+        },
+        (mount) => copyMacApp(mount, path.join(deskflowDir(), 'Deskflow.app')),
+      )
+      if (!installed) return { ok: false, canceled: true }
     } else {
       extractWinZip(archivePath, path.join(deskflowDir(), 'runtime'))
     }
@@ -818,7 +821,9 @@ export function updateRunningClipboardConfig(enableClipboard: boolean, clipboard
 
 export function getCoreSnapshot(customBinaryPath?: string) {
   const resolved = resolveCoreBinary(customBinaryPath)
+  const asset = deskflowAssetName(DESKFLOW_VERSION)
   return {
+    coreDownloadUrl: asset && coreAssets[asset] ? CORE_BASE_URL + asset : null,
     coreInstalled: Boolean(resolved.path),
     coreSource: resolved.source,
     coreVersion: resolved.version,
