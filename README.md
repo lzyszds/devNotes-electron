@@ -87,38 +87,38 @@ devNotes-electron/
 ### 环境要求
 
 - Node.js 20+
-- npm / bun
+- Bun
 
 ### 常用命令
 
 ```bash
 # 安装依赖
-npm install
+bun install --frozen-lockfile
 
 # 启动 Electron 桌面端开发模式
-npm run dev
+bun run dev
 
 # 仅启动 Web 版开发调试（浏览器直接访问，无需拉起 Electron 窗口）
-BUILD_TARGET=capacitor npx vite
+BUILD_TARGET=capacitor bunx vite
 
 # TypeScript 类型检查
-npx tsc --noEmit -p tsconfig.json
+bunx tsc --noEmit -p tsconfig.json
 
 # UI 规范门禁检查（校验组件登记、禁用原生 select / alert / 默认色阶等）
-npm run check:ui
+bun run check:ui
 
 # 快速验证 Web 与 Electron 主进程构建
-npx vite build
+bunx vite build
 
 # 完整桌面端打包（自动递增版本号并调用 electron-builder）
-npm run build
+bun run build
 
 # 仅打包不生成安装包（调试打包产物）
-npm run build:dir
+bun run build:dir
 
 # Capacitor Android 移动端构建与同步
-npm run build:mobile
-npm run cap:sync
+bun run build:mobile
+bun run cap:sync
 ```
 
 ---
@@ -126,7 +126,7 @@ npm run cap:sync
 ## 组件与扩展规范
 
 1. **新增工具 / 模块**：在 `src/types/index.ts` 的 `tools` 或 `standaloneModules` 中登记元数据，在对应目录下实现组件并接入 `DashboardLayout` 渲染映射。
-2. **复用标准组件**：所有通用按钮、输入框、下拉框、弹窗、确认框、开关、分段器与质感原子控件统一从 `@/components/ui` 导入；新增公共组件需同步登记至 `src/components/design-system/registry.ts` 并在展示页渲染真实效果，改动后执行 `npm run check:ui` 确认零违规。
+2. **复用标准组件**：所有通用按钮、输入框、下拉框、弹窗、确认框、开关、分段器与质感原子控件统一从 `@/components/ui` 导入；新增公共组件需同步登记至 `src/components/design-system/registry.ts` 并在展示页渲染真实效果，改动后执行 `bun run check:ui` 确认零违规。
 
 ---
 

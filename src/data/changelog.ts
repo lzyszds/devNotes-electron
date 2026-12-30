@@ -29,6 +29,14 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.5.6',
+    date: '2026-12-30',
+    summary: '优化截图选区界面的渲染性能',
+    entries: [
+      { tag: 'improve', text: '截图与录屏组件 electron-capture-kit 升级至 0.3.2，提升截图时拖动选区的流畅度。' },
+    ],
+  },
+  {
     version: '3.5.5',
     date: '2026-12-30',
     summary: '修复 macOS 上的 Deskflow 安装问题，新增手动下载入口',

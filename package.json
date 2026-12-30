@@ -1,7 +1,7 @@
 {
   "name": "devnotes",
   "productName": "devNotes",
-  "version": "3.5.5",
+  "version": "3.5.6",
   "description": "devNotes (React + TypeScript + Tailwind)",
   "main": "dist-electron/main.js",
   "_scriptNotes": {
@@ -37,13 +37,13 @@
     "check:ui": "node scripts/check-ui.mjs",
     "build:win-capture": "node scripts/build-win-capture.cjs",
     "electron:dev": "vite",
-    "electron:build": "npm run build",
+    "electron:build": "bun run build",
     "icons": "node scripts/generate-iconset.cjs && node scripts/generate-ico.cjs && node scripts/generate-icns.cjs"
   },
   "dependencies": {
     "@arcships/light-ocr": "^0.5.9",
     "@xitanggg/node-insert-text": "^1.5.1",
-    "electron-capture-kit": "0.3.1",
+    "electron-capture-kit": "0.3.2",
     "ws": "8.22.0"
   },
   "devDependencies": {
