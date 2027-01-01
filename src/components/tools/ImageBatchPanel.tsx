@@ -42,6 +42,7 @@ import {
 } from '../../utils/imageConvertCore'
 import { bundleZip, downloadBlob, type BundleEntry } from '../../utils/zipBundle'
 import { setToolBusy } from '../../utils/toolTabs'
+import { useToolDirty } from '../../utils/toolDirtyBus'
 
 type BatchStatus = 'idle' | 'working' | 'done' | 'error'
 
@@ -255,6 +256,7 @@ export default function ImageBatchPanel() {
   const { showToast } = useToast()
   const inputRef = useRef<HTMLInputElement>(null)
   const [items, setItems] = useState<BatchItem[]>([])
+  useToolDirty('image-convert', items.length > 0)
   const [running, setRunning] = useState(false)
   const [format, setFormat] = useState<FormatValue>('webp')
   const [quality, setQuality] = useState(90)

@@ -10,6 +10,7 @@ import {
   Button,
   InlineConfirm,
   Input,
+  Textarea,
   JadeSwitch,
   Select,
   SpringSegmented,
@@ -19,9 +20,10 @@ import {
 import { useToast } from '@/components/ui/Toast'
 import { copyText } from '@/utils/clipboard'
 import { cn } from '@/lib/utils'
+import { platform } from '@/platform'
 import { getProxyWorkbench } from '@/platform/proxyWorkbench'
 import { activeProfileOf, useProxyStore } from '../useProxyStore'
-import type { CoreLogEntry, DnsConfig, SpeedTestConfig, TunAppMode, TunAppRule } from '../proxyTypes'
+import type { CoreLogEntry, DnsConfig, NetBirdConfig, SpeedTestConfig, TunAppMode, TunAppRule } from '../proxyTypes'
 
 type SettingsTab = 'config' | 'logs'
 
@@ -81,7 +83,7 @@ function parseManualTunApp(raw: string): TunAppRule | null {
   return { name: value, matchType: 'process', value, enabled: true }
 }
 
-export default function SettingsView() {
+export default function SettingsView({ onToggleTun, switching }: { onToggleTun: (on: boolean) => void; switching: boolean }) {
   const runtime = useProxyStore((s) => s.runtime)
   const config = useProxyStore((s) => s.config)
   const logs = useProxyStore((s) => s.logs)
@@ -151,6 +153,61 @@ export default function SettingsView() {
     } catch (error) {
       showErrorToast(error)
     }
+  }
+
+  const saveNetBird = async (patch: Partial<NetBirdConfig>, toastText = 'NetBird 旁路配置已更新') => {
+    if (!profile) return
+    try {
+      await getProxyWorkbench().updateProfile(profile.id, { netbird: { ...profile.netbird, ...patch } })
+      await refreshConfig()
+      showToast(toastText)
+    } catch (error) {
+      showErrorToast(error)
+    }
+  }
+
+  const rawNetBird = profile?.netbird
+  const netBird: NetBirdConfig = {
+    enabled: rawNetBird?.enabled ?? true,
+    cidrs: rawNetBird?.cidrs ?? [],
+    domains: rawNetBird?.domains ?? [],
+    dnsServers: rawNetBird?.dnsServers ?? [],
+    appWhitelist: rawNetBird?.appWhitelist ?? [],
+  }
+  const netBirdApps = netBird.appWhitelist ?? []
+  const addNetBirdApp = async () => {
+    const parsed = parseManualTunApp(tunAppDraft)
+    if (!parsed) return
+    setTunAppDraft('')
+    const exists = netBirdApps.some((item) => item.matchType === parsed.matchType && item.value.toLowerCase() === parsed.value.toLowerCase())
+    if (exists) {
+      showToast('该应用已在 NetBird 旁路列表中')
+      return
+    }
+    await saveNetBird({ appWhitelist: [...netBirdApps, parsed] }, `已添加 ${parsed.name} 到 NetBird 旁路`)
+  }
+
+  const pickNetBirdApp = async () => {
+    try {
+      const picked = await getProxyWorkbench().pickTunApp()
+      const existing = new Set(netBirdApps.map((item) => `${item.matchType}:${item.value.toLowerCase()}`))
+      const added = picked.filter((item) => !existing.has(`${item.matchType}:${item.value.toLowerCase()}`))
+      if (!added.length) {
+        if (picked.length) showToast('所选应用已在 NetBird 旁路列表中')
+        return
+      }
+      await saveNetBird({ appWhitelist: [...netBirdApps, ...added] }, `已添加 ${added.length} 个应用到 NetBird 旁路`)
+    } catch (error) {
+      showErrorToast(error)
+    }
+  }
+
+  const removeNetBirdApp = (index: number) => {
+    void saveNetBird({ appWhitelist: netBirdApps.filter((_, itemIndex) => itemIndex !== index) }, '已从 NetBird 旁路移除')
+  }
+
+  const toggleNetBirdApp = (index: number, enabled: boolean) => {
+    void saveNetBird({ appWhitelist: netBirdApps.map((item, itemIndex) => (itemIndex === index ? { ...item, enabled } : item)) })
   }
 
   const speedTest: SpeedTestConfig = { ...DEFAULT_SPEED_TEST, ...(profile?.speedTest ?? {}) }
@@ -366,6 +423,92 @@ export default function SettingsView() {
                   </div>
                 </section>
               )}
+
+              {profile && (
+                <section className="rounded-2xl border border-line bg-sheet/88 p-4 shadow-tile">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-[13px] font-semibold text-ink">NetBird 旁路</h3>
+                      <p className="mt-1 text-[11.5px] text-faint">自动发现结果与下面的手动配置合并；每行填写一个值</p>
+                    </div>
+                    <JadeSwitch
+                      size="sm"
+                      checked={netBird.enabled}
+                      ariaLabel="启用 NetBird 旁路"
+                      onChange={(enabled) => void saveNetBird({ enabled })}
+                    />
+                  </div>
+                  <div className="mt-3 space-y-3">
+                    <MultilineSettingField
+                      id="netbird-cidrs"
+                      label="直连网段"
+                      hint="例如 100.97.0.0/16；支持 IPv4 / IPv6 CIDR"
+                      value={netBird.cidrs.join('\n')}
+                      onCommit={(value) => void saveNetBird({ cidrs: listLines(value) })}
+                    />
+                    <MultilineSettingField
+                      id="netbird-domains"
+                      label="内部域名"
+                      hint="例如 admin.example.com；按域名后缀直连"
+                      value={netBird.domains.join('\n')}
+                      onCommit={(value) => void saveNetBird({ domains: listLines(value) })}
+                    />
+                    <MultilineSettingField
+                      id="netbird-dns"
+                      label="内部 DNS"
+                      hint="例如 100.97.255.254；留空则使用自动发现的 DNS"
+                      value={netBird.dnsServers.join('\n')}
+                      onCommit={(value) => void saveNetBird({ dnsServers: listLines(value) })}
+                    />
+                    <div className="border-t border-line-soft pt-3">
+                      <p className="text-[12.5px] font-medium text-ink">旁路应用（仅 TUN 白名单模式）</p>
+                      <p className="mt-1 text-[11.5px] text-faint">这些应用允许进入 TUN，访问上面的 NetBird 网段</p>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <Button type="button" variant="outline" size="sm" onClick={() => void pickNetBirdApp()}>
+                          <FolderPlus size={13} />
+                          选择应用
+                        </Button>
+                        <Input
+                          inputSize="sm"
+                          value={tunAppDraft}
+                          onChange={(event) => setTunAppDraft(event.target.value)}
+                          placeholder="进程名或应用路径"
+                          aria-label="添加 NetBird 旁路应用"
+                          className="min-w-[160px] flex-1 font-mono"
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                              event.preventDefault()
+                              void addNetBirdApp()
+                            }
+                          }}
+                        />
+                        <Button type="button" variant="outline" size="sm" disabled={!tunAppDraft.trim()} onClick={() => void addNetBirdApp()}>
+                          <Plus size={13} />
+                          添加
+                        </Button>
+                      </div>
+                      {netBirdApps.length > 0 && (
+                        <div className="mt-2 divide-y divide-line-soft rounded-xl border border-line-soft bg-sheet/75">
+                          {netBirdApps.map((item, index) => (
+                            <div key={`${item.matchType}:${item.value}`} className="flex items-center gap-2.5 px-3 py-2">
+                              <JadeSwitch
+                                size="sm"
+                                checked={item.enabled !== false}
+                                ariaLabel={`启用 NetBird 旁路应用 ${item.name}`}
+                                onChange={(enabled) => toggleNetBirdApp(index, enabled)}
+                              />
+                              <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-ink" title={item.value}>{item.value}</span>
+                              <Button type="button" variant="ghost" size="icon-xs" aria-label={`移除 NetBird 旁路应用 ${item.name}`} onClick={() => removeNetBirdApp(index)}>
+                                <X size={13} />
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </section>
+              )}
             </div>
 
             {/* 右列：节点测速 + TUN 增强模式 */}
@@ -438,7 +581,7 @@ export default function SettingsView() {
                         ? tunAppMode === 'whitelist'
                           ? `白名单接管 (${enabledWhitelistCount})`
                           : '全流量已接管'
-                        : '未启用'}
+                        : platform.kind === 'mobile' ? '随 VPN 启动' : profile.tun.enabled ? '下次启动代理时生效' : '未启用'}
                     </span>
                   </div>
 
@@ -450,12 +593,10 @@ export default function SettingsView() {
                       </div>
                       <JadeSwitch
                         size="sm"
-                        checked={runtime.tunActive}
-                        disabled={Boolean(runtime.devDisabled) || runtime.busy}
+                        checked={platform.kind === 'mobile' ? runtime.tunActive : profile.tun.enabled}
+                        disabled={platform.kind === 'mobile' || Boolean(runtime.devDisabled) || switching || runtime.busy}
                         ariaLabel="启用 TUN 模式"
-                        onChange={(on) =>
-                          void run(() => getProxyWorkbench().setTunEnabled(on), on ? 'TUN 已开启' : 'TUN 已关闭')
-                        }
+                        onChange={onToggleTun}
                       />
                     </div>
 
@@ -666,6 +807,50 @@ export default function SettingsView() {
           </div>
         </section>
       )}
+    </div>
+  )
+}
+
+function listLines(value: string): string[] {
+  return [...new Set(value.split(/\r?\n|[,;]+/).map((item) => item.trim()).filter(Boolean))]
+}
+
+function MultilineSettingField({
+  id,
+  label,
+  hint,
+  value,
+  onCommit,
+}: {
+  id: string
+  label: string
+  hint: string
+  value: string
+  onCommit: (value: string) => void
+}) {
+  const [draft, setDraft] = useState(value)
+  const hintId = `${id}-hint`
+  useEffect(() => setDraft(value), [value])
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="block text-[11.5px] font-medium text-ink-muted">{label}</label>
+      <p id={hintId} className="text-[11px] text-faint">{hint}</p>
+      <Textarea
+        id={id}
+        name={id}
+        rows={3}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => {
+          const normalized = listLines(draft).join('\n')
+          if (normalized !== value) onCommit(normalized)
+        }}
+        aria-describedby={hintId}
+        spellCheck={false}
+        autoCapitalize="none"
+        autoCorrect="off"
+        className="min-h-[72px] resize-y font-mono text-[12px] leading-relaxed"
+      />
     </div>
   )
 }

@@ -185,10 +185,11 @@ const KeepAliveItem = React.memo(
  * 淘汰 = 卸载组件，它内部的 useState 随之释放。恢复时重新挂载、重新加载 chunk。
  */
 const KEEP_ALIVE_LIMIT = 5
-const KEEP_ALIVE_ALWAYS = new Set(['markdown-notes', 'ai-chat'])
+const KEEP_ALIVE_ALWAYS = new Set(['markdown-notes', 'ai-chat', 'text-translate'])
 
 function isKeepAliveProtected(id: string): boolean {
-  return KEEP_ALIVE_ALWAYS.has(id) || isToolDirty(id) || isToolBusy(id)
+  const dirtyId = id === 'base64' || id === 'url' ? 'en-decode' : id
+  return KEEP_ALIVE_ALWAYS.has(id) || isToolDirty(dirtyId) || isToolBusy(id)
 }
 
 export default function ToolPage({ toolId }: { toolId: string }) {
@@ -222,7 +223,7 @@ export default function ToolPage({ toolId }: { toolId: string }) {
    * 长时收进托盘后回收后台工具（见 main.ts scheduleHiddenKeepAliveRelease）。
    * 只清「非当前 + 无脏内容 + 没在跑任务」的实例：当前页要保证唤醒零白屏，
    * 有未保存内容的不能动。若此刻还有流式/WS/转换在跑，它会被 isKeepAliveProtected
-   * 挡住，也就自然保留。下一次 30 分钟会再问一次。
+   * 挡住，也就自然保留。
    */
   useEffect(() => {
     return platform.notes.onKeepAliveReleaseRequest(() => {

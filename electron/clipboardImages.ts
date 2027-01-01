@@ -58,17 +58,14 @@ async function atomicWrite(file: string, buffer: Buffer): Promise<void> {
 }
 
 /**
- * 把带 inline base64 的图片条目落盘为文件态条目。
+ * 新采集的图片直接写 PNG；迁移旧记录才需要解码 base64。
  *
  * 返回新 entry（imageId 指针 + 字节数，imageDataUrl 摘除）。失败时原样返回，
  * 调用方继续用 inline 数据兜底，宁可内存贵一点也不能把图片弄丢。
  */
-export async function saveImageEntryToDisk(entry: ClipboardEntry): Promise<ClipboardEntry> {
-  const dataUrl = entry.imageDataUrl
-  if (!dataUrl || entry.imageId) return entry
-
-  const base64 = dataUrl.split(',')[1] ?? ''
-  const png = Buffer.from(base64, 'base64')
+export async function saveImageEntryToDisk(entry: ClipboardEntry, bytes?: Buffer): Promise<ClipboardEntry> {
+  if (entry.imageId) return entry
+  const png = bytes ?? Buffer.from(entry.imageDataUrl?.split(',')[1] ?? '', 'base64')
   if (png.length === 0 || png.length > MAX_IMAGE_BYTES) return entry
 
   assertSafeId(entry.id)

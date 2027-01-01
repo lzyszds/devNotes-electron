@@ -32,6 +32,7 @@ import {
   OUTBOUND_REJECT,
 } from './store'
 import { isPseudoNode, parseHostsText, type HostRewrite } from './parser'
+import { getNetBirdIntegration } from '../netbird'
 import type {
   DnsConfig,
   PolicyGroup,
@@ -105,6 +106,13 @@ export function normalizeProfile(profile: ProxyProfile | null): ProxyProfile {
     customRules: Array.isArray(source?.customRules) ? source.customRules : [],
     ruleSets: Array.isArray(source?.ruleSets) ? source.ruleSets : [],
     dns: { ...DEFAULT_DNS, ...(source?.dns ?? {}) },
+    netbird: {
+      enabled: source?.netbird?.enabled ?? true,
+      cidrs: Array.isArray(source?.netbird?.cidrs) ? source.netbird.cidrs : [],
+      domains: Array.isArray(source?.netbird?.domains) ? source.netbird.domains : [],
+      dnsServers: Array.isArray(source?.netbird?.dnsServers) ? source.netbird.dnsServers : [],
+      appWhitelist: Array.isArray(source?.netbird?.appWhitelist) ? source.netbird.appWhitelist : [],
+    },
     mitm: source?.mitm ?? { enabled: false, hostnames: [], urlRewrites: [], headerRewrites: [], mapLocals: [], maxBodyBytes: 2 * 1024 * 1024 },
     tun: {
       enabled: false,
@@ -384,8 +392,14 @@ export function buildDnsConfig(
   proxyDetour: string,
   cnRuleSets: string[],
   hasPrivateRuleSet = false,
+  netBirdDomains: string[] = [],
+  netBirdDnsServers: string[] = [],
 ): Json {
   const servers: Json[] = []
+  const netBirdDnsTags = netBirdDnsServers.map((server, index) => `netbird-dns-${index}`)
+  for (const [index, server] of netBirdDnsServers.entries()) {
+    servers.push({ tag: netBirdDnsTags[index], type: 'udp', server, detour: SB_DIRECT })
+  }
   const domestic = dnsServerFromUrl(dns.domestic, SB_DNS_DOMESTIC)
   if (domestic) servers.push(domestic)
   // 专用于节点域名解析的直连 UDP DNS：避免解析中转域名时走 DoH TLS 握手拖慢测速与建连
@@ -393,6 +407,11 @@ export function buildDnsConfig(
   const foreign = dnsServerFromUrl(dns.foreign, SB_DNS_FOREIGN, proxyDetour)
   if (foreign) servers.push(foreign)
   const rules: Json[] = []
+
+  // NetBird 管理的域名必须交给其内部 DNS；没有发现 DNS 时不添加规则，保持普通代理行为。
+  if (netBirdDomains.length && netBirdDnsTags.length) {
+    rules.push({ domain_suffix: netBirdDomains, server: netBirdDnsTags[0] })
+  }
 
   // 直连模式下 DNS 全部直连，不依赖代理出口
   rules.push({ clash_mode: 'direct', server: SB_DNS_DOMESTIC })
@@ -753,7 +772,14 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
   if (hasPrivateRuleSet) {
     routeRules.push({ rule_set: [BUILTIN_RULESET_PRIVATE], outbound: SB_DIRECT })
   }
-  const tunBypassRule = tunEnabled ? buildTunWhitelistBypassRule(profile.tun) : null
+  const netBird = getNetBirdIntegration(profile.netbird)
+  if (netBird.cidrs.length) routeRules.push({ ip_cidr: netBird.cidrs, outbound: SB_DIRECT })
+  if (netBird.domains.length) routeRules.push({ domain_suffix: netBird.domains, outbound: SB_DIRECT })
+  const netBirdApps = profile.netbird.enabled ? profile.netbird.appWhitelist ?? [] : []
+  const tunForNetBird = profile.tun?.appMode === 'whitelist' && netBirdApps.length
+    ? { ...profile.tun, appWhitelist: [...(profile.tun.appWhitelist ?? []), ...netBirdApps] }
+    : profile.tun
+  const tunBypassRule = tunEnabled ? buildTunWhitelistBypassRule(tunForNetBird) : null
   if (tunBypassRule) routeRules.push(tunBypassRule)
   /*
    * 全局 / 直连两种模式靠 clash_mode 规则表达。
@@ -791,7 +817,15 @@ export function buildFromContext(ctx: BuildContext): BuiltConfig {
   const finalIsReject = finalTarget === SB_REJECT || rejectGroups.has(finalTarget)
   if (finalIsReject) routeRules.push({ action: 'reject' })
 
-  const dnsConfig = buildDnsConfig(profile.dns, useFakeIp, proxyDetour, cnRuleSetTags, hasPrivateRuleSet)
+  const dnsConfig = buildDnsConfig(
+    profile.dns,
+    useFakeIp,
+    proxyDetour,
+    cnRuleSetTags,
+    hasPrivateRuleSet,
+    netBird.domains,
+    netBird.dnsServers,
+  )
 
   const config: Json = {
     log: { level: 'info', timestamp: true },

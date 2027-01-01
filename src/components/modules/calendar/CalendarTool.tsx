@@ -53,6 +53,7 @@ import {
 } from '../../../store/calendarStore'
 import { runTimedTaskNow } from '../../../hooks/useAppReminderRunner'
 import { usePageVisible } from '../../../hooks/usePageVisible'
+import { useToolDirty } from '../../../utils/toolDirtyBus'
 import {
   formatDateKey,
   parseDateKey,
@@ -572,6 +573,7 @@ export default function CalendarTool({ isActive = true }: { isActive?: boolean }
   const [timedTaskModalOpen, setTimedTaskModalOpen] = useState(false)
   const [almanacModalOpen, setAlmanacModalOpen] = useState(false)
   const [cityModalOpen, setCityModalOpen] = useState(false)
+  useToolDirty('calendar', eventModalOpen || timedTaskModalOpen || cityModalOpen)
 
   const [nowTick, setNowTick] = useState<number>(() => Date.now())
 

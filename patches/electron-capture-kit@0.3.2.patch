@@ -1,0 +1,49 @@
+diff --git a/dist/main/session.js b/dist/main/session.js
+index 795126e42372d82980cbf84792a8784d7f96a2b1..00c69f8afc66579e118f3016c749752227056d0b 100644
+--- a/dist/main/session.js
++++ b/dist/main/session.js
+@@ -16,6 +16,7 @@ class CaptureSessionController {
+     active = null;
+     overlayWindow = null;
+     overlayLoaded = false;
++    idleTimer;
+     opening = false;
+     togglingHideMain = false;
+     quitting = false;
+@@ -93,6 +94,9 @@ class CaptureSessionController {
+             const windows = await this.collectDisplayWindows(shot.bounds);
+             const sessionId = (0, node_crypto_1.randomUUID)();
+             const window = this.ensureOverlayWindow(shot.bounds);
++            clearTimeout(this.idleTimer);
++            if (process.platform === 'darwin' && window.webContents.backgroundThrottling)
++                window.webContents.setBackgroundThrottling(false);
+             this.applyOverlayBounds(window, shot.bounds);
+             const loadTimer = setTimeout(() => {
+                 this.fail(new Error(i18n.messages['error.overlayTimeout']));
+@@ -348,6 +352,7 @@ class CaptureSessionController {
+                 }
+                 active.window.hide();
+                 active.window.webContents.send('capture:session', null);
++                if (process.platform === 'darwin') this.scheduleIdleOverlay(active.window);
+             }
+         }
+         if (shouldRestoreMain) {
+@@ -357,7 +362,18 @@ class CaptureSessionController {
+             }
+         }
+     }
++    scheduleIdleOverlay(window) {
++        clearTimeout(this.idleTimer);
++        this.idleTimer = setTimeout(() => {
++            if (this.active || this.quitting || this.overlayWindow !== window || window.isDestroyed() || window.isVisible()) return;
++            if (this.opening) return this.scheduleIdleOverlay(window);
++            // Keep the page warm but release the full-resolution compositor surface.
++            window.webContents.setBackgroundThrottling(true);
++            window.setSize(64, 64, false);
++        }, 30000);
++    }
+     destroyOverlayWindow() {
++        clearTimeout(this.idleTimer);
+         const window = this.overlayWindow;
+         this.overlayWindow = null;
+         this.overlayLoaded = false;

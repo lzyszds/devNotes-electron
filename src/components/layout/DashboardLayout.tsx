@@ -804,6 +804,11 @@ export default function DashboardLayout({
     if (isSettingsActive) setSettingsVisited(true);
   }, [isSettingsActive]);
 
+  useEffect(() => platform.notes.onKeepAliveReleaseRequest(() => {
+    if (!isOverviewActive) setOverviewVisited(false);
+    if (!isDesignSystemActive) setDesignSystemVisited(false);
+  }), [isOverviewActive, isDesignSystemActive]);
+
   // 胶囊 Tab 内已打开的工具标签页列表（持久化到 uiPrefsStore）
   const openedToolTabsRaw = useUiPrefsStore((s) => s.openedToolTabs);
   const setOpenedToolTabsStore = useUiPrefsStore((s) => s.setOpenedToolTabs);

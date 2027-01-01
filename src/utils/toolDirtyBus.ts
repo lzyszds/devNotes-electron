@@ -15,16 +15,11 @@
 
 import { useEffect } from 'react'
 
-const dirtyIds = new Set<string>()
-
-/** 工具自己上报是否「有未保存内容」。id 用 ToolPage 的 toolId */
-export function setToolDirty(id: string, isDirty: boolean) {
-  if (isDirty) dirtyIds.add(id)
-  else dirtyIds.delete(id)
-}
+// 同一个工具的多个子页可同时挂载，不能由空白子页清除其他子页的草稿标记。
+const dirtyCounts = new Map<string, number>()
 
 export function isToolDirty(id: string): boolean {
-  return dirtyIds.has(id)
+  return dirtyCounts.has(id)
 }
 
 /**
@@ -33,7 +28,12 @@ export function isToolDirty(id: string): boolean {
  */
 export function useToolDirty(id: string, isDirty: boolean) {
   useEffect(() => {
-    setToolDirty(id, isDirty)
+    if (!isDirty) return
+    dirtyCounts.set(id, (dirtyCounts.get(id) ?? 0) + 1)
+    return () => {
+      const count = dirtyCounts.get(id)!
+      if (count === 1) dirtyCounts.delete(id)
+      else dirtyCounts.set(id, count - 1)
+    }
   }, [id, isDirty])
-  useEffect(() => () => setToolDirty(id, false), [id])
 }

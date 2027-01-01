@@ -17,7 +17,7 @@ export interface SystemProxyConfig {
 }
 
 interface MacProxyBackup {
-  services: Record<string, { web: string; secure: string; socks: string }>
+  services: Record<string, { web: string; secure: string; socks: string; bypass?: string }>
 }
 
 interface WindowsProxyBackup {
@@ -77,6 +77,10 @@ async function macProxy(service: string, kind: 'web' | 'secure' | 'socks'): Prom
   return run('/usr/sbin/networksetup', [`-get${kind === 'web' ? 'web' : kind === 'secure' ? 'secureweb' : 'socksfirewall'}proxy`, service])
 }
 
+async function macProxyBypassDomains(service: string): Promise<string> {
+  return run('/usr/sbin/networksetup', ['-getproxybypassdomains', service])
+}
+
 function macProxyEnabled(output: string): boolean {
   return /Enabled:\s*Yes/i.test(output)
 }
@@ -94,20 +98,19 @@ function isSameLocalProxy(output: string, host: string, port: number): boolean {
   return Boolean(endpoint && endpoint.host === host && endpoint.port === port)
 }
 
+function parseMacBypassDomains(output: string): string[] {
+  return output
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .filter((item) => item && !/^There aren't any/i.test(item))
+}
+
 async function macActiveServices(): Promise<string[]> {
   const services = await macServices()
-  const active: string[] = []
-  for (const service of services) {
-    try {
-      const info = await run('/usr/sbin/networksetup', ['-getinfo', service])
-      // 只认真正拿到 IPv4 地址的网卡；之前负向先行断言后面没有约束字符，会把空值也误算进去
-      if (/IP address:\s*\d+\.\d+\.\d+\.\d+/i.test(info)) {
-        active.push(service)
-      }
-    } catch {
-      // 某些虚拟网络服务可能无法读取，跳过即可
-    }
-  }
+  const infos = await Promise.all(services.map((service) =>
+    run('/usr/sbin/networksetup', ['-getinfo', service]).catch(() => ''),
+  ))
+  const active = services.filter((_, index) => /IP address:\s*\d+\.\d+\.\d+\.\d+/i.test(infos[index]))
   return active.length ? active : services.filter((service) => !/Thunderbolt Bridge|Bluetooth PAN/i.test(service))
 }
 
@@ -126,13 +129,16 @@ async function getMacStatus(): Promise<SystemProxyConfig> {
   let candidate: { host: string; port: number } | null = null
   let allHttpUniform = true
   let anyEnabled = false
+  const bypassDomains = new Set<string>()
 
   for (const service of services) {
-    const [webOut, secureOut, socksOut] = await Promise.all([
+    const [webOut, secureOut, socksOut, bypassOut] = await Promise.all([
       macProxy(service, 'web'),
       macProxy(service, 'secure'),
       macProxy(service, 'socks'),
+      macProxyBypassDomains(service),
     ])
+    for (const domain of parseMacBypassDomains(bypassOut)) bypassDomains.add(domain)
     const webOn = macProxyEnabled(webOut)
     const secureOn = macProxyEnabled(secureOut)
     const socksOn = macProxyEnabled(socksOut)
@@ -165,6 +171,7 @@ async function getMacStatus(): Promise<SystemProxyConfig> {
     host: candidate.host,
     port: candidate.port,
     protocol: 'http',
+    bypass: [...bypassDomains].join(','),
   }
 }
 
@@ -191,15 +198,17 @@ async function setMacProxy(store: Store, config: SystemProxyConfig): Promise<voi
     if (!(saved?.platform === 'darwin' && saved.mac)) {
       const existing: MacProxyBackup = { services: {} }
       for (const service of services) {
-        const [web, secure, socks] = await Promise.all([
+        const [web, secure, socks, bypass] = await Promise.all([
           macProxy(service, 'web'),
           macProxy(service, 'secure'),
           macProxy(service, 'socks'),
+          macProxyBypassDomains(service),
         ])
         existing.services[service] = {
           web: sanitizeMacBackupOutput(web, config.host, config.port),
           secure: sanitizeMacBackupOutput(secure, config.host, config.port),
           socks: sanitizeMacBackupOutput(socks, config.host, config.port),
+          bypass,
         }
       }
       store.set(STORE_KEY, { platform: process.platform, mac: existing } satisfies ProxyBackup)
@@ -233,6 +242,7 @@ async function setMacProxy(store: Store, config: SystemProxyConfig): Promise<voi
       await restoreMacProxy(service, 'web', sanitizeMacBackupOutput(values.web, config.host, config.port))
       await restoreMacProxy(service, 'secure', sanitizeMacBackupOutput(values.secure, config.host, config.port))
       await restoreMacProxy(service, 'socks', sanitizeMacBackupOutput(values.socks, config.host, config.port))
+      if (values.bypass !== undefined) await restoreMacProxyBypassDomains(service, values.bypass)
     }
     store.delete(STORE_KEY)
   }
@@ -271,6 +281,15 @@ async function restoreMacProxy(service: string, kind: 'web' | 'secure' | 'socks'
   if (!host || !port) throw new Error(`无法恢复网络服务 ${service} 的代理配置`)
   await run('/usr/sbin/networksetup', [setFlag, service, host, port])
   await run('/usr/sbin/networksetup', [stateFlag, service, 'on'])
+}
+
+async function restoreMacProxyBypassDomains(service: string, output: string | undefined): Promise<void> {
+  const domains = parseMacBypassDomains(output ?? '')
+  await run('/usr/sbin/networksetup', [
+    '-setproxybypassdomains',
+    service,
+    ...(domains.length ? domains : ['Empty']),
+  ])
 }
 
 async function windowsRead(): Promise<WindowsProxyBackup> {
@@ -432,16 +451,35 @@ export function restoreSystemDnsSync(store: Store): void {
   }
 }
 
+export function getOriginalProxyBypass(store: Store): string | undefined {
+  const backup = store.get(STORE_KEY) as ProxyBackup | undefined
+  if (backup?.platform === 'darwin' && backup.mac) {
+    const domains = new Set<string>()
+    let hasBypassBackup = false
+    for (const values of Object.values(backup.mac.services)) {
+      if (values.bypass !== undefined) hasBypassBackup = true
+      for (const domain of parseMacBypassDomains(values.bypass ?? '')) domains.add(domain)
+    }
+    return hasBypassBackup ? [...domains].join(',') : undefined
+  }
+  if (backup?.platform === 'win32' && backup.windows) return backup.windows.proxyOverride
+  return undefined
+}
+
 export async function getSystemProxy(store: Store): Promise<SystemProxyConfig> {
   if (process.platform === 'darwin') return getMacStatus()
   if (process.platform === 'win32') return getWindowsStatus()
   return { ...DEFAULT_CONFIG }
 }
 
-export async function setSystemProxy(store: Store, input: Partial<SystemProxyConfig>): Promise<SystemProxyConfig> {
+export async function applySystemProxy(store: Store, input: Partial<SystemProxyConfig>): Promise<void> {
   const config = normalize({ ...DEFAULT_CONFIG, ...input })
   if (process.platform === 'darwin') await setMacProxy(store, config)
   else if (process.platform === 'win32') await setWindowsProxy(store, config)
   else throw new Error('当前系统暂不支持修改系统代理')
+}
+
+export async function setSystemProxy(store: Store, input: Partial<SystemProxyConfig>): Promise<SystemProxyConfig> {
+  await applySystemProxy(store, input)
   return getSystemProxy(store)
 }

@@ -14,6 +14,7 @@ import { isPseudoNode } from './parser'
 import type {
   DnsConfig,
   MitmConfig,
+  NetBirdConfig,
   PolicyGroup,
   ProxyConfigSummary,
   ProxyProfile,
@@ -65,6 +66,14 @@ export const DEFAULT_DNS: DnsConfig = {
   fakeIpRange: '198.18.0.0/15',
   fakeIpv6Range: 'fc00::/18',
   useRuleSet: true,
+}
+
+export const DEFAULT_NETBIRD: NetBirdConfig = {
+  enabled: true,
+  cidrs: [],
+  domains: [],
+  dnsServers: [],
+  appWhitelist: [],
 }
 
 export const DEFAULT_MITM: MitmConfig = {
@@ -431,6 +440,7 @@ export function createProfile(store: Store, name: string): ProxyProfileRecord {
     customRules: structuredClone(DEFAULT_CUSTOM_RULES),
     ruleSets: structuredClone(DEFAULT_RULESETS),
     dns: { ...DEFAULT_DNS },
+    netbird: structuredClone(DEFAULT_NETBIRD),
     mitm: { ...DEFAULT_MITM },
     tun: { ...DEFAULT_TUN },
   }
@@ -594,6 +604,7 @@ export function ensureMigrated(store: Store): { migrated: boolean; legacy: Legac
       customRules: structuredClone(DEFAULT_CUSTOM_RULES),
       ruleSets: structuredClone(DEFAULT_RULESETS),
       dns: { ...DEFAULT_DNS },
+      netbird: structuredClone(DEFAULT_NETBIRD),
       mitm: { ...DEFAULT_MITM },
       tun: { ...DEFAULT_TUN },
     }

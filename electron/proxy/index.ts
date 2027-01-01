@@ -18,7 +18,7 @@ import * as core from './core'
 import * as clashApi from './clashApi'
 import * as mitm from './mitm'
 import * as storeApi from './store'
-import { createTunManager } from './tun'
+import { createTunManager, ensureTunPrivilege } from './tun'
 import { recoverStaleSystemDns } from '../systemProxy'
 import { extractHosts, formatHosts, parseLinks, parseSubscription, parseSubscriptionUserinfo, toShareUri } from './parser'
 import { resolveOutboundTag, SB_REJECT, testRule as runRuleTest } from './configBuilder'
@@ -114,6 +114,7 @@ async function tcpPingAllNodes(
 let activeLatencyTest: { runId: string; controller: AbortController } | null = null
 
 let currentStore: Store | null = null
+let tun: ReturnType<typeof createTunManager>
 let pushSink: ((event: ProxyPushEvent) => void) | null = null
 let unsubscribers: Array<() => void> = []
 let trafficActive = false
@@ -193,10 +194,15 @@ export function getTraySpeed(): { up: number; down: number } {
  * 状态变化时推一次。签名去重：Clash API / 订阅都会频繁触发 getRuntimeState，
  * 每次都推会让渲染层无谓重渲染；状态对象里除了 log 尾巴之外都影响界面。
  */
-async function pushState(): Promise<void> {
+let stateRequest = 0
+async function pushState(immediate = false): Promise<void> {
   const store = currentStore
   if (!store || !pushSink) return
-  const state = await core.getRuntimeState(store).catch(() => core.getRuntimeStateSync(store))
+  const request = ++stateRequest
+  const state = immediate || core.isProxyBusy()
+    ? core.getRuntimeStateSync(store)
+    : await core.getRuntimeState(store).catch(() => core.getRuntimeStateSync(store))
+  if (request !== stateRequest) return
   const sig = [
     state.running,
     state.busy,
@@ -467,11 +473,12 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
   storeApi.purgePseudoNodes(store)
   syncGroupMembers(store)
 
-  const tun = createTunManager(store)
-  tun.registerTunCoreHooks({
-    reloadCore: async () => {
-      await core.reloadCore(store)
-    },
+  tun = createTunManager(store, {
+    isRunning: core.isProxyRunning,
+    isBusy: core.isProxyBusy,
+    prepareTun: async () => ensureTunPrivilege(await core.ensureCore()),
+    reloadCore: async () => { await core.reloadCore(store) },
+    restoreCore: async () => { await core.restartProxy(store) },
   })
   core.registerStatusProviders({
     tun: () => {
@@ -494,14 +501,14 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
     push({ type: 'connections', connections: clashApi.markAllConnectionsClosed(Date.now()) })
   }
 
-  const notifyState = () => {
-    // 代理起停会改变「是否该订阅托盘速率」；每次状态变化顺手对齐一次
-    syncTraySpeedSubscriber()
-    void pushState().finally(() => {
+  core.registerBusyListener(() => {
+    void pushState(true)
+    if (!core.isProxyBusy()) {
+      syncTraySpeedSubscriber()
       if (!core.isProxyRunning()) pushIdleConnections()
-      options.onStateChanged?.()
-    })
-  }
+    }
+    options.onStateChanged?.()
+  })
 
   /** 包一层：捕获异常转成可读中文错误，同时刷新状态（busy / error 都会变） */
   const wrap =
@@ -526,11 +533,7 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
     await startMitmWithProfileIfEnabled(store)
     return core.startProxy(store)
   }))
-  ipcMain.handle('proxy:stop', wrap(async () => {
-    if (core.isDevProxyDisabled()) return core.getRuntimeState(store)
-    if (mitm.isRunning()) await stopMitmAndRestore(store)
-    return core.stopProxy(store)
-  }))
+  ipcMain.handle('proxy:stop', wrap(() => proxyActions.stop(store)))
   ipcMain.handle('proxy:restart', wrap(() => {
     assertProxyAllowedInDev()
     return core.restartProxy(store)
@@ -545,13 +548,7 @@ export function installProxyIpc(store: Store, options: InstallOptions = {}): voi
     storeApi.persistAutoStart(store, Boolean(enabled))
     return core.getRuntimeState(store)
   }))
-  ipcMain.handle('proxy:set-tun-enabled', wrap(async (enabled: boolean) => {
-    assertProxyAllowedInDev()
-    // TUN 需要 setuid 的二进制路径；先确保核心就绪再提权
-    const binary = await core.ensureCore()
-    await tun.setTunEnabled(Boolean(enabled), binary)
-    return core.getRuntimeState(store)
-  }))
+  ipcMain.handle('proxy:set-tun-enabled', wrap((enabled: boolean) => proxyActions.setTunEnabled(store, Boolean(enabled))))
   ipcMain.handle('proxy:pick-tun-app', wrap(async (): Promise<TunAppRule[]> => {
     const isMac = process.platform === 'darwin'
     const isWin = process.platform === 'win32'
@@ -1022,8 +1019,13 @@ export const proxyActions = {
     return core.startProxy(store)
   },
   stop: async (store: Store) => {
-    if (mitm.isRunning()) await stopMitmAndRestore(store)
-    return core.stopProxy(store)
+    if (core.isDevProxyDisabled()) return core.getRuntimeStateSync(store)
+    // 还原系统代理时仍须识别抓包端口；内核停止后再释放监听，不必重载。
+    const state = await core.stopProxy(store)
+    if (!mitm.isRunning()) return state
+    await stopMitmAndRestore(store)
+    void pushState(true)
+    return core.getRuntimeStateSync(store)
   },
   setRouteMode: (store: Store, mode: ProxyRouteMode) => {
     assertProxyAllowedInDev()
@@ -1031,15 +1033,14 @@ export const proxyActions = {
   },
   setTunEnabled: async (store: Store, enabled: boolean) => {
     assertProxyAllowedInDev()
-    const binary = await core.ensureCore()
-    const tun = createTunManager(store)
-    tun.registerTunCoreHooks({
-      reloadCore: async () => {
-        await core.reloadCore(store)
-      },
-    })
-    await tun.setTunEnabled(enabled, binary)
-    return core.getRuntimeState(store)
+    try {
+      await tun.setTunEnabled(enabled)
+    } finally {
+      const profile = storeApi.activeProfile(store)
+      if (profile) push({ type: 'tun', profileId: profile.id, enabled: profile.tun.enabled })
+      void pushState(true)
+    }
+    return core.getRuntimeStateSync(store)
   },
   setMitmEnabled: async (store: Store, enabled: boolean): Promise<MitmStatus> => {
     assertProxyAllowedInDev()

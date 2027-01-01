@@ -172,6 +172,14 @@ export interface TunAppRule {
   enabled?: boolean
 }
 
+export interface NetBirdConfig {
+  enabled: boolean
+  cidrs: string[]
+  domains: string[]
+  dnsServers: string[]
+  appWhitelist: TunAppRule[]
+}
+
 export interface TunConfig {
   enabled: boolean
   /** 自动选择 route.auto_route 等 */
@@ -206,6 +214,7 @@ export interface ProxyProfile {
   customRules: ProxyRule[]
   ruleSets: RuleSetConfig[]
   dns: DnsConfig
+  netbird: NetBirdConfig
   mitm: MitmConfig
   tun: TunConfig
   speedTest?: SpeedTestConfig
@@ -299,6 +308,7 @@ export interface RuleMatchResult {
 /** 主进程推给渲染层的实时事件 */
 export type ProxyPushEvent =
   | { type: 'state'; state: ProxyRuntimeState }
+  | { type: 'tun'; profileId: string; enabled: boolean }
   | { type: 'traffic'; sample: TrafficSample }
   | { type: 'connections'; connections: ProxyConnection[] }
   | { type: 'log'; entry: CoreLogEntry }

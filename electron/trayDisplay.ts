@@ -25,6 +25,8 @@ export type TrayColumn = [TrayCell, TrayCell]
 /** 托盘图标上的代理状态角标：off=未运行，G=全局，R=规则，D=直连 */
 export type TrayProxyBadge = 'off' | 'G' | 'R' | 'D'
 
+type NativeTrayPainter = (icon: Buffer, spec: Buffer) => Buffer | undefined
+
 const SCALE = 2
 /** 菜单栏图标逻辑高度（pt） */
 const HEIGHT_PT = 22
@@ -198,24 +200,40 @@ function cropLeft(shot: NativeImage, width: number, height: number): NativeImage
   return nativeImage.createFromBitmap(out, { width, height, scaleFactor: 1 })
 }
 
-/** 仅绘制单色模板 devNotes 图标（含代理状态角标），用于「仅图标」模式 */
-export async function renderTrayIcon(
-  badge: TrayProxyBadge = 'off',
-  baseIcon?: NativeImage | null,
-): Promise<NativeImage | null> {
-  return paintTrayHtml('', '', '', badge, baseIcon)
+let cachedTrayPng: Buffer | undefined
+let cachedTraySource: NativeImage | undefined
+
+function paintNative(columns: TrayColumn[], badge: TrayProxyBadge, icon: NativeImage, paint: NativeTrayPainter) {
+  if (cachedTraySource !== icon || !cachedTrayPng) {
+    cachedTrayPng = icon.resize({ width: ICON_PT * SCALE, height: ICON_PT * SCALE, quality: 'best' }).toPNG()
+    cachedTraySource = icon
+  }
+  const rows = columns.map((column) => column.map(({ label, value, minValueWidth }) => ({
+    label, value: value.padStart(minValueWidth ?? 0),
+  })))
+  const bitmap = paint(cachedTrayPng, Buffer.from(JSON.stringify({ badge, columns: rows })))
+  if (!bitmap?.length) return null
+  const height = HEIGHT_PT * SCALE
+  const image = nativeImage.createFromBitmap(bitmap, { width: bitmap.length / (height * 4), height, scaleFactor: SCALE })
+  image.setTemplateImage(true)
+  return image
 }
 
 /**
  * 把若干列画成一张单色模板托盘位图（单色模板图标 + 代理角标 + 多列读数）。
- * 返回 null 表示没有可画的内容（调用方退回仅图标模式）。
+ * 原生模块不可用时沿用离屏绘制，避免缺少读数或角标。
  */
 export async function renderTrayDual(
   columns: TrayColumn[],
   proxyBadge: TrayProxyBadge = 'off',
   baseIcon?: NativeImage | null,
+  paint?: NativeTrayPainter,
 ): Promise<NativeImage | null> {
-  if (columns.length === 0) return null
+  if (paint && baseIcon) {
+    const image = paintNative(columns, proxyBadge, baseIcon, paint)
+    if (image) return image
+  }
+  if (!columns.length) return paintTrayHtml('', '', '', proxyBadge, baseIcon)
   const columnsHtml = columns
     .map((col) => {
       const labelW = Math.max(col[0].label.length, col[1].label.length)

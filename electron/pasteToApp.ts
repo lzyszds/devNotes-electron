@@ -179,14 +179,9 @@ export function lastPasteFailure(): string | null {
  * 面板里图片条目的「复制」按钮走这里：用户只想把图拿回剪贴板、自己去别处
  * ⌘V，而不是当场粘进某个应用。
  */
-export async function copyImageToClipboard(imageDataUrl: string): Promise<boolean> {
-  const base64 = imageDataUrl.split(',')[1]
-  if (!base64) return false
-
-  // dataURL → PNG Buffer → Blob，走 Electron 44 的 ClipboardItem 写回剪贴板。
-  // Buffer 是 Uint8Array（ArrayBufferView），直接给 Blob 即可，别断言成 ArrayBuffer。
-  const binary = Buffer.from(base64, 'base64')
-  const blob = new Blob([binary], { type: 'image/png' })
+export async function copyPngBufferToClipboard(png: Buffer): Promise<boolean> {
+  if (png.length === 0) return false
+  const blob = new Blob([png], { type: 'image/png' })
   try {
     await clipboard.write([new ClipboardItem({ 'image/png': blob })])
   } catch (error) {
@@ -196,6 +191,12 @@ export async function copyImageToClipboard(imageDataUrl: string): Promise<boolea
     return false
   }
   return true
+}
+
+export async function copyImageToClipboard(imageDataUrl: string): Promise<boolean> {
+  const base64 = imageDataUrl.split(',')[1]
+  if (!base64) return false
+  return copyPngBufferToClipboard(Buffer.from(base64, 'base64'))
 }
 
 /**

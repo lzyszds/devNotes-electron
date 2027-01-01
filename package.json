@@ -1,7 +1,7 @@
 {
   "name": "devnotes",
   "productName": "devNotes",
-  "version": "3.5.6",
+  "version": "3.5.7",
   "description": "devNotes (React + TypeScript + Tailwind)",
   "main": "dist-electron/main.js",
   "_scriptNotes": {
@@ -283,5 +283,8 @@
       "node_modules/@arcships/light-ocr-win32-*/**/*",
       "node_modules/@arcships/light-ocr-darwin-*/**/*"
     ]
+  },
+  "patchedDependencies": {
+    "electron-capture-kit@0.3.2": "patches/electron-capture-kit@0.3.2.patch"
   }
 }

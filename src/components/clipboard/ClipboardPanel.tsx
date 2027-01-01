@@ -202,14 +202,21 @@ export default function ClipboardPanel() {
 
   useEffect(() => {
     let alive = true
+    let receivedUpdate = false
+    const off = api?.onClipboardChanged?.((list) => {
+      receivedUpdate = true
+      setEntries(list)
+    })
     void api?.clipboardList?.().then((list) => {
-      if (alive && list) setEntries(list)
+      if (alive && !receivedUpdate && list) setEntries(list)
     })
     const syncOnShow = () => {
-      if (document.visibilityState !== 'visible') return
-      void api?.clipboardList?.().then((list) => {
-        if (alive && list) setEntries(list)
-      })
+      if (document.visibilityState !== 'visible') {
+        if (hoverImgTimerRef.current !== null) window.clearTimeout(hoverImgTimerRef.current)
+        hoverImgTimerRef.current = null
+        setHoverImg(null)
+        return
+      }
       void api?.lanStatus?.().then((st) => {
         if (alive && st) setLanStatus(st)
       })
@@ -219,7 +226,6 @@ export default function ClipboardPanel() {
     }
     window.addEventListener('focus', syncOnShow)
     document.addEventListener('visibilitychange', syncOnShow)
-    const off = api?.onClipboardChanged?.((list) => setEntries(list))
     return () => {
       alive = false
       window.removeEventListener('focus', syncOnShow)
@@ -300,6 +306,7 @@ export default function ClipboardPanel() {
     void initLan()
 
     const timer = window.setInterval(() => {
+      if (document.hidden) return
       void api?.lanPeers?.().then((ps) => {
         if (alive && ps) setLanPeers(ps)
       })
@@ -393,15 +400,16 @@ export default function ClipboardPanel() {
 
   type RenderItem =
     | { kind: 'header'; key: string; label: string; count: number }
-    | { kind: 'entry'; entry: ClipboardEntry; index: number }
+    | { kind: 'entry'; entry: ClipboardEntry; index: number; headerIndex: number }
   const renderItems = useMemo<RenderItem[]>(() => {
     const items: RenderItem[] = []
     let index = 0
     for (const g of grouped) {
+      const headerIndex = items.length
       items.push({ kind: 'header', key: g.key, label: g.label, count: g.entries.length })
       if (isExpanded(g.key)) {
         for (const entry of g.entries) {
-          items.push({ kind: 'entry', entry, index })
+          items.push({ kind: 'entry', entry, index, headerIndex })
           index++
         }
       }
@@ -457,9 +465,7 @@ export default function ClipboardPanel() {
       if (itemOffsets[mid] + itemHeights[mid] <= scrollTop) lo = mid + 1
       else hi = mid
     }
-    let start = Math.max(0, lo - 1)
-    while (start > 0 && renderItems[start].kind !== 'header') start--
-    return Math.max(0, start - OVERSCAN)
+    return Math.max(0, lo - OVERSCAN)
   }, [renderItems, itemOffsets, itemHeights, scrollTop])
 
   const rangeEnd = useMemo(() => {
@@ -474,7 +480,14 @@ export default function ClipboardPanel() {
     return Math.min(renderItems.length, lo + OVERSCAN)
   }, [renderItems.length, itemOffsets, viewportH, scrollTop])
 
-  const topPad = itemOffsets[rangeStart] ?? 0
+  const rows = renderItems.slice(rangeStart, rangeEnd)
+  // 只补当前组的吸顶标题，不能把组首到可视区之间的上千行也挂上。
+  let topPad = itemOffsets[rangeStart] ?? 0
+  const firstRow = rows[0]
+  if (firstRow?.kind === 'entry') {
+    rows.unshift(renderItems[firstRow.headerIndex])
+    topPad -= HEADER_H
+  }
   const bottomPad = totalHeight - (itemOffsets[rangeEnd - 1] ?? 0) - (itemHeights[rangeEnd - 1] ?? 0)
 
   useEffect(() => {
@@ -1039,7 +1052,7 @@ export default function ClipboardPanel() {
                 </div>
               ) : (
                 <div style={{ paddingTop: topPad, paddingBottom: bottomPad }}>
-                  {renderItems.slice(rangeStart, rangeEnd).map((item) => {
+                  {rows.map((item) => {
                     if (item.kind === 'header') {
                       const expanded = isExpanded(item.key)
                       return (

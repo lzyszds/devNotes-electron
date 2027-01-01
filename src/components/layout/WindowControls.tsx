@@ -17,19 +17,25 @@ export default function WindowControls({ className = '' }: WindowControlsProps) 
   return (
     <div className={`no-drag flex items-center gap-1.5 ${className}`}>
       <Tooltip content="关闭窗口">
-        <div
+        <button
+          type="button"
+          aria-label="关闭窗口"
           onClick={() => platform.window.close()}
           className="w-3 h-3 rounded-full bg-rose-500/80 hover:brightness-110 cursor-pointer transition-transform active:scale-90"
         />
       </Tooltip>
       <Tooltip content="最小化">
-        <div
+        <button
+          type="button"
+          aria-label="最小化"
           onClick={() => platform.window.minimize()}
           className="w-3 h-3 rounded-full bg-amber-500/80 hover:brightness-110 cursor-pointer transition-transform active:scale-90"
         />
       </Tooltip>
       <Tooltip content="最大化 / 还原">
-        <div
+        <button
+          type="button"
+          aria-label="最大化或还原"
           onClick={() => platform.window.maximize()}
           className="w-3 h-3 rounded-full bg-emerald-500/80 hover:brightness-110 cursor-pointer transition-transform active:scale-90"
         />

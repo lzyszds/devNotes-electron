@@ -1,8 +1,7 @@
 /*
  * 剪贴板历史采集。
  *
- * 为什么不走事件：Electron 在 macOS 上没有剪贴板变化事件，只能轮询读。
- * 系统剪贴板是一次只能读一份的全局资源，多读几次没有额外代价。
+ * macOS 先比较系统剪贴板变更序号，避免每轮都复制整份图片。
  *
  * 全部存本地，绝不进云同步白名单。所有内容原样保留，不做任何过滤
  * （用户明确要求：密钥、Token 之类也照存）。
@@ -18,12 +17,7 @@ export interface ClipboardEntry {
   type: 'text' | 'image' | 'file'
   /** type='text' 时的正文。超长的会截断，见 MAX_TEXT_LENGTH */
   text?: string
-  /*
-   * type='image' 时的 PNG dataURL —— 仅作为「采集 → 落盘」之间的内存传输通道。
-   * 落盘后即被摘除（见 clipboardImages.saveImageEntryToDisk），持久化的 History
-   * JSON 里图片只有 imageId 指针。历史上它曾随 entry 直接入库，是历史库膨胀到
-   * 74MB + 每次复制全量重写 110MB config 的直接原因。
-   */
+  /** 只用于兼容旧记录和图片落盘失败时的兜底。 */
   imageDataUrl?: string
   /** type='image' 时磁盘上的原图文件指针（clipboard-images/<imageId>.png） */
   imageId?: string
@@ -56,7 +50,8 @@ function truncateUtf8Bytes(text: string, maxBytes: number): { text: string; trun
     used += bytes
     endIndex += ch.length
   }
-  return { text: text.slice(0, endIndex), truncated: true }
+  // 拷贝截断后的短串，避免 V8 的切片继续引用整份大文本。
+  return { text: Buffer.from(text.slice(0, endIndex)).toString(), truncated: true }
 }
 
 /**
@@ -107,12 +102,10 @@ export function buildEntry(text: string): ClipboardEntry {
   }
 }
 
-/** 造一条图片记录。imageDataUrl 只是内存传输，落盘由 main 侧转换（见 clipboardImages） */
-export function buildImageEntry(imageDataUrl: string): ClipboardEntry {
+function buildImageEntry(): ClipboardEntry {
   return {
     id: `clip_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
     type: 'image',
-    imageDataUrl,
     at: Date.now(),
   }
 }
@@ -139,10 +132,12 @@ export function buildFileEntry(filePath: string): ClipboardEntry {
  * 时读到上一次的内容。写盘不在这里做 —— 调用方攒够一批再落盘。
  */
 export function startClipboardWatch(
-  onCapture: (entry: ClipboardEntry) => void,
-  intervalMs = 700
+  onCapture: (entry: ClipboardEntry, png?: Buffer) => void,
+  intervalMs = 700,
+  changeCount?: () => number,
 ): () => void {
-  let lastText = ''
+  let lastChange: number | undefined
+  let lastText: string | undefined
   let lastImageHash = ''
   let lastFilePath = ''
   /** 上一轮还没读完就跳过这一轮，避免慢读时请求堆积 */
@@ -150,6 +145,8 @@ export function startClipboardWatch(
 
   const tick = async () => {
     if (reading) return
+    const change = changeCount?.()
+    if (change !== undefined && change === lastChange) return
     reading = true
     /*
      * 整个 tick 走 try/finally 释放 reading：图片分支要 await 多次（read /
@@ -175,9 +172,13 @@ export function startClipboardWatch(
 
       // 文本优先：剪贴板里有文本就记文本，不再看图片
       if (typeof text === 'string' && text) {
+        lastChange = change
         if (text === lastText) return
-        lastText = text
-        onCapture(buildEntry(text))
+        const entry = buildEntry(text)
+        if (entry.truncated && entry.text === lastText) return
+        lastText = entry.text
+        lastImageHash = lastFilePath = ''
+        onCapture(entry)
         return
       }
 
@@ -209,15 +210,18 @@ export function startClipboardWatch(
            * 用原始字节的指纹先挡掉绝大多数 tick，只有真的换了图才付这份成本。
            */
           const rawHash = hashImagePng(buffer)
-          if (rawHash === lastImageHash) return
-          lastImageHash = rawHash
-
+          if (rawHash === lastImageHash) {
+            lastChange = change
+            return
+          }
           const image = nativeImage.createFromBuffer(buffer)
-          if (image.isEmpty()) continue // 拿到的不是能解码的图片，跳过
-
+          if (image.isEmpty()) continue
           const png = image.toPNG()
-          if (png.length > MAX_IMAGE_BYTES) return // 离谱大图，跳过
-          onCapture(buildImageEntry(`data:image/png;base64,${png.toString('base64')}`))
+          lastChange = change
+          lastImageHash = rawHash
+          lastText = lastFilePath = ''
+          if (!png.length || png.length > MAX_IMAGE_BYTES) return
+          onCapture(buildImageEntry(), png)
           return
         }
 
@@ -234,11 +238,14 @@ export function startClipboardWatch(
             continue // url 不是合法 file:// 就跳过
           }
           if (!filePath) continue
-          if (filePath === lastFilePath) return // 同一文件，去重
+          lastChange = change
+          if (filePath === lastFilePath) return
           lastFilePath = filePath
+          lastText = lastImageHash = ''
           onCapture(buildFileEntry(filePath))
           return
         }
+        lastChange = change
       } catch {
         // 读图片/文件失败（剪贴板里没有可读的内容等），静默跳过
       }

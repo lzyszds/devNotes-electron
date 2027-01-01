@@ -107,11 +107,8 @@ import {
 } from './systemInfo'
 import {
   renderTrayDual,
-  renderTrayIcon,
-  renderTrayStack,
   formatTrayMoney,
   disposeTrayPainter,
-  type TrayCell,
   type TrayColumn,
   type TrayProxyBadge,
 } from './trayDisplay'
@@ -155,6 +152,7 @@ import {
   markCaptureRendererLoading,
   markCaptureRendererReady,
 } from './capture/destination'
+import { createTrayMenuCapture } from './capture/trayMenu'
 import { lightOcrRecognize, shutdownLightOcr } from './lightOcr'
 import { initDebugLog, mainLog, registerRendererLogIpc } from './debugLog'
 import {
@@ -195,6 +193,9 @@ import type { IpcMainInvokeEvent } from 'electron'
  * showInactive 的过渡方案，保证非 mac 平台不崩。
  */
 interface NativeMacWindowAddon {
+  pasteboardChangeCount?: () => number
+  renderTrayBitmap?: (icon: Buffer, spec: Buffer) => Buffer | undefined
+  isMenuShortcutDown?: (key: number, modifiers: number) => boolean
   makeNonActivating?: (handle: Buffer) => void
   disableWindowAnimation?: (handle: Buffer) => void
   prepareNonActivatingPanel?: (handle: Buffer) => void
@@ -238,6 +239,7 @@ function canClipboardWindowFocus(): boolean {
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
+let trayMenuCapture: ReturnType<typeof createTrayMenuCapture> | undefined
 
 /**
  * 活跃系统通知池。
@@ -291,8 +293,10 @@ function selfPasteTarget(): BrowserWindow | null {
 let quitting = false
 /** 草稿纸小窗。单例 —— 反复唤起只把它调出来，不开第二个 */
 let scratchWindow: BrowserWindow | null = null
+let scratchBoundsPersistTimer: ReturnType<typeof setTimeout> | null = null
 /** 剪贴板取词面板。同样是单例 */
 let clipboardWindow: BrowserWindow | null = null
+let clipboardBoundsPersistTimer: ReturnType<typeof setTimeout> | null = null
 /** 剪贴板面板打开系统文件选择框时临时抑制 blur 自动隐藏 */
 let suppressClipboardBlurHide = false
 /**
@@ -321,9 +325,16 @@ function commitClipboardEntries(next: ClipboardEntry[], persist = true): void {
     // 清理 config.json 中可能残留的旧副本，避免下次启动迁移时重复搬运或混淆真值
     if (store.has(CLIPBOARD_HISTORY_KEY)) store.delete(CLIPBOARD_HISTORY_KEY)
   }
-  if (clipboardWindow && !clipboardWindow.isDestroyed() && clipboardWindow.isVisible()) {
-    clipboardWindow.webContents.send('clipboard:changed', next)
-  }
+  clipboardListPending = true
+  if (clipboardWindow && !clipboardWindow.isDestroyed() && clipboardWindow.isVisible()) syncClipboardPanel(clipboardWindow)
+}
+
+let clipboardListPending = false
+
+function syncClipboardPanel(window: BrowserWindow) {
+  if (!clipboardListPending || window.isDestroyed()) return
+  window.webContents.send('clipboard:changed', clipboardEntries)
+  clipboardListPending = false
 }
 /** 剪贴板轮询计时器 */
 let clipboardTimer: NodeJS.Timeout | null = null
@@ -672,24 +683,28 @@ function applyGlobalShortcuts(): { failed: string[] } {
   globalShortcut.unregisterAll()
   const map = readShortcutMap()
   const failed: string[] = []
+  const captureShortcuts = []
 
   for (const [id, action] of Object.entries(GLOBAL_SHORTCUT_ACTIONS)) {
     const accelerator = map[id]
     if (!accelerator) continue
     try {
       if (!globalShortcut.register(accelerator, action)) failed.push(id)
+      else if (id === 'open-screenshot' || id === 'screenshot-translate') captureShortcuts.push({ accelerator, action })
     } catch {
       // 非法 accelerator 写法会抛异常，同样按失败处理
       failed.push(id)
     }
   }
 
+  trayMenuCapture?.setShortcuts(captureShortcuts)
   return { failed }
 }
 
 /** 快捷键与按钮共用入口；截图会话自身负责单例、权限、窗口和清理。 */
 function openCapture(destination: 'translate' | 'screenshot' = 'translate'): Promise<void> {
-  return initCaptureKit().open(destination)
+  const open = () => initCaptureKit().open(destination)
+  return trayMenuCapture ? trayMenuCapture.capture(open) : open()
 }
 
 /* ==================== 草稿纸：置顶小窗 ==================== */
@@ -788,16 +803,23 @@ function openScratchWindow(): void {
 
   window.once('ready-to-show', () => window.show())
 
-  // 拖动 / 缩放结束后落盘。用 'resized' + 'moved' 而不是监听 'resize' 过程中的每一帧，
-  // 避免拖拽时几十次写盘
   const persistBounds = () => {
+    scratchBoundsPersistTimer = null
     if (window.isDestroyed() || window.isMinimized() || window.isMaximized()) return
     store.set(SCRATCH_BOUNDS_KEY, window.getBounds())
   }
-  window.on('resized', persistBounds)
-  window.on('moved', persistBounds)
+  const schedulePersistBounds = () => {
+    if (scratchBoundsPersistTimer !== null) clearTimeout(scratchBoundsPersistTimer)
+    scratchBoundsPersistTimer = setTimeout(persistBounds, 180)
+  }
+  window.on('resized', schedulePersistBounds)
+  window.on('moved', schedulePersistBounds)
 
   window.on('closed', () => {
+    if (scratchBoundsPersistTimer !== null) {
+      clearTimeout(scratchBoundsPersistTimer)
+      scratchBoundsPersistTimer = null
+    }
     scratchWindow = null
   })
 }
@@ -902,14 +924,14 @@ function deleteImageFilesForIds(ids: string[]): void {
  */
 let appendEntryChain: Promise<void> = Promise.resolve()
 
-function appendClipboardEntry(entry: ClipboardEntry): void {
+function appendClipboardEntry(entry: ClipboardEntry, png?: Buffer): void {
   appendEntryChain = appendEntryChain.then(async () => {
     let settled = entry
-    if (entry.type === 'image' && entry.imageDataUrl) {
+    if (png) {
       try {
-        settled = await saveImageEntryToDisk(entry)
+        settled = await saveImageEntryToDisk(entry, png)
       } catch {
-        // 转换失败保留 inline base64 兜底，图不能丢
+        settled = { ...entry, imageDataUrl: `data:image/png;base64,${png.toString('base64')}` }
       }
     }
 
@@ -952,7 +974,7 @@ function startClipboardCapture(): void {
     .then(() => migrateLegacyInlineClipboardImages())
     .catch((error) => console.warn('[clipboard] 旧图片迁移失败：', error))
 
-  clipboardStop = startClipboardWatch((entry) => {
+  clipboardStop = startClipboardWatch((entry, png) => {
     /*
      * 只对文本走 shouldCapture（敏感词过滤 + 与最新一条去重）。
      * 图片在采集层已经按 PNG 指纹去重过了，且没有「敏感」问题，
@@ -960,8 +982,8 @@ function startClipboardCapture(): void {
      * shouldCapture，非字符串一律返回 false，图片全被丢掉了。
      */
     if (entry.type === 'text' && !shouldCapture(entry.text, clipboardEntries[0])) return
-    appendClipboardEntry(entry)
-  })
+    appendClipboardEntry(entry, png)
+  }, 700, loadNativeMacWindowAddon()?.pasteboardChangeCount)
 }
 
 let clipboardStop: (() => void) | null = null
@@ -1020,12 +1042,7 @@ function openClipboardWindow(): void {
 
   if (clipboardWindow && !clipboardWindow.isDestroyed()) {
     if (clipboardWindow.isMinimized()) clipboardWindow.restore()
-    /*
-     * 先把最新列表推到面板的「同步缓存」，再 show —— 渲染层的 show 监听
-     * 会立刻读缓存，所以面板挂起期间新复制的条目是「唤起即就位」，
-     * 不会先闪一帧旧列表。send 本身是异步投递，缓存保证顺序不错。
-     */
-    clipboardWindow.webContents.send('clipboard:changed', clipboardEntries)
+    syncClipboardPanel(clipboardWindow)
     if (focusable) {
       clipboardWindow.show()
       clipboardWindow.focus()
@@ -1070,6 +1087,7 @@ function openClipboardWindow(): void {
 
   // 设置 nonactivating mask（追加 + 私有 SPI 同步），要在 show 之前生效
   nonactivating?.(window.getNativeWindowHandle())
+  loadNativeMacWindowAddon()?.disableWindowAnimation?.(window.getNativeWindowHandle())
 
   const devServerUrl = process.env.VITE_DEV_SERVER_URL
   if (devServerUrl) {
@@ -1108,25 +1126,25 @@ function openClipboardWindow(): void {
     hideClipboardWindow()
   })
 
-  /*
-   * 每次重新露出都让面板重拉一份列表。
-   *
-   * clipboard:changed 只在面板可见时推全量（隐藏时推上万条等于白克隆），
-   * 所以面板挂起期间入库的新条目它并不知道 —— 这里补一次唤醒同步。
-   * 首次加载由挂载时的 clipboard-list 覆盖。
-   */
-  window.on('show', () => {
-    if (!window.isDestroyed()) window.webContents.send('clipboard:changed', lastClipboardList)
-  })
+  window.on('show', () => syncClipboardPanel(window))
 
   const persistBounds = () => {
+    clipboardBoundsPersistTimer = null
     if (window.isDestroyed() || window.isMinimized() || window.isMaximized()) return
     store.set(CLIPBOARD_BOUNDS_KEY, window.getBounds())
   }
-  window.on('resized', persistBounds)
-  window.on('moved', persistBounds)
+  const schedulePersistBounds = () => {
+    if (clipboardBoundsPersistTimer !== null) clearTimeout(clipboardBoundsPersistTimer)
+    clipboardBoundsPersistTimer = setTimeout(persistBounds, 180)
+  }
+  window.on('resized', schedulePersistBounds)
+  window.on('moved', schedulePersistBounds)
   window.on('closed', () => {
     cancelClipboardIdleDestroy()
+    if (clipboardBoundsPersistTimer !== null) {
+      clearTimeout(clipboardBoundsPersistTimer)
+      clipboardBoundsPersistTimer = null
+    }
     clipboardWindow = null
   })
 }
@@ -1256,12 +1274,12 @@ function requestNotesFlush() {
  * 主窗口收进托盘 / 被隐藏足够久后，回收后台闲置的工具实例。
  *
  * ToolPage 的 Keep-Alive 让每个打开过的工具都常驻，长时挂机时这块渲染堆
- * 只增不减。窗口藏起来之后用户看不见后台页，正是腾内存的时机：30 分钟
+ * 只增不减。窗口藏起来之后用户看不见后台页，正是腾内存的时机：3 分钟
  * （期间没被重新唤起）发一次请求，由渲染层把「非当前 + 无未保存内容 +
  * 没有在跑任务」的工具卸载。核心页（笔记/智聊）与脏/忙的工具不动，
  * 唤醒主窗口依旧零白屏（当前页一直在）。只发请求不等待：渲染层自己判断。
  */
-const HIDDEN_KEEPALIVE_RELEASE_MS = 30 * 60_000
+const HIDDEN_KEEPALIVE_RELEASE_MS = 3 * 60_000
 let hiddenKeepAliveTimer: ReturnType<typeof setTimeout> | null = null
 
 function cancelHiddenKeepAliveRelease() {
@@ -1275,7 +1293,8 @@ function scheduleHiddenKeepAliveRelease() {
   cancelHiddenKeepAliveRelease()
   hiddenKeepAliveTimer = setTimeout(() => {
     hiddenKeepAliveTimer = null
-    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isVisible()) return
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    if (mainWindow.isVisible() && !mainWindow.isMinimized()) return
     mainWindow.webContents.send('keepalive:release-request')
   }, HIDDEN_KEEPALIVE_RELEASE_MS)
 }
@@ -1289,6 +1308,36 @@ function scheduleHiddenKeepAliveRelease() {
  * ?noSplash=1，让 index.html 在首帧前直接跳过动画。
  */
 let initialMainWindowLaunched = false
+const MAIN_WINDOW_BOUNDS_KEY = 'main-window-bounds'
+let mainBoundsPersistTimer: ReturnType<typeof setTimeout> | null = null
+let captureWarmUpTimer: ReturnType<typeof setTimeout> | null = null
+
+function readMainWindowBounds(): Partial<Electron.Rectangle> | undefined {
+  const saved = store.get(MAIN_WINDOW_BOUNDS_KEY) as Partial<Electron.Rectangle> | undefined
+  if (!saved || ![saved.x, saved.y, saved.width, saved.height].every((value) => typeof value === 'number' && Number.isFinite(value))) {
+    return undefined
+  }
+  const width = Math.max(380, saved.width as number)
+  const height = Math.max(520, saved.height as number)
+  const x = saved.x as number
+  const y = saved.y as number
+  const visible = screen.getAllDisplays().some(({ workArea }) => (
+    x < workArea.x + workArea.width
+    && x + width > workArea.x
+    && y < workArea.y + workArea.height
+    && y + height > workArea.y
+  ))
+  return visible ? { x, y, width, height } : undefined
+}
+
+function scheduleCaptureWarmUp(): void {
+  if (captureWarmUpTimer !== null) clearTimeout(captureWarmUpTimer)
+  captureWarmUpTimer = setTimeout(() => {
+    captureWarmUpTimer = null
+    if (mainWindow?.isDestroyed() || !mainWindow?.isVisible()) return
+    captureKit?.warmUp()
+  }, 1200)
+}
 
 function loadRendererWindow(window: BrowserWindow, toolName?: string, skipSplash = false) {
   const params = new URLSearchParams()
@@ -1338,9 +1387,11 @@ function registerWindowShortcuts(window: BrowserWindow) {
 }
 
 function createMainWindow() {
+  const savedBounds = readMainWindowBounds()
   mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 800,
+    width: savedBounds?.width ?? 1280,
+    height: savedBounds?.height ?? 800,
+    ...(savedBounds?.x !== undefined && savedBounds?.y !== undefined ? { x: savedBounds.x, y: savedBounds.y } : {}),
     minWidth: 380,
     minHeight: 520,
     title: 'devNotes',
@@ -1404,6 +1455,22 @@ function createMainWindow() {
 
   // 开发模式下不默认弹出 DevTools，需要调试时用 F12 / ⌘⇧I 或顶部「视图 → 切换开发者工具」手动打开
 
+  const persistMainBounds = () => {
+    mainBoundsPersistTimer = null
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMinimized() || mainWindow.isMaximized()) return
+    store.set(MAIN_WINDOW_BOUNDS_KEY, mainWindow.getNormalBounds())
+  }
+  const schedulePersistMainBounds = () => {
+    if (mainBoundsPersistTimer !== null) clearTimeout(mainBoundsPersistTimer)
+    mainBoundsPersistTimer = setTimeout(persistMainBounds, 180)
+  }
+  mainWindow.on('moved', schedulePersistMainBounds)
+  mainWindow.on('resized', schedulePersistMainBounds)
+  mainWindow.on('closed', () => {
+    if (mainBoundsPersistTimer !== null) clearTimeout(mainBoundsPersistTimer)
+    mainBoundsPersistTimer = null
+  })
+
   mainWindow.once('ready-to-show', () => {
     // 开启了「开机自启 + 静默启动到后台托盘」时，仅首次登录拉起跳过弹出主窗口，
     // 仍保持托盘常驻与全局快捷键可用，避免每次开机打断桌面工作。
@@ -1415,6 +1482,7 @@ function createMainWindow() {
         Boolean(store.get('autoLaunchOpenAsHidden', false)))
     if (openedHidden) return
     mainWindow?.show()
+    scheduleCaptureWarmUp()
   })
 
   /*
@@ -1424,6 +1492,7 @@ function createMainWindow() {
    * 下最常走的一条兜底路径。挂在窗口上而不是 app 上：只有这个窗口里有编辑器。
    */
   mainWindow.on('hide', () => {
+    persistMainBounds()
     setProxyWindowVisible(false)
     requestNotesFlush()
     scheduleHiddenKeepAliveRelease()
@@ -1431,16 +1500,19 @@ function createMainWindow() {
 
   mainWindow.on('minimize', () => {
     setProxyWindowVisible(false)
+    scheduleHiddenKeepAliveRelease()
   })
 
   // 重新露出就取消回收：用户回来了，后台窗口马上要显示，别把保活清掉再重建
   mainWindow.on('show', () => {
     setProxyWindowVisible(true)
     cancelHiddenKeepAliveRelease()
+    scheduleCaptureWarmUp()
   })
   mainWindow.on('restore', () => {
     setProxyWindowVisible(true)
     cancelHiddenKeepAliveRelease()
+    scheduleCaptureWarmUp()
   })
   mainWindow.on('focus', cancelHiddenKeepAliveRelease)
 
@@ -1647,6 +1719,12 @@ function showOrCreateMainWindow() {
   mainWindow.focus()
 }
 
+function setTrayMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | null) {
+  const menu = Menu.buildFromTemplate(buildTrayMenuTemplate(cfg, stat))
+  if (trayMenuCapture) trayMenuCapture.install(menu)
+  else tray?.setContextMenu(menu)
+}
+
 /** 托盘右键菜单模板：窗口入口置顶，代理与工具分区分层，避免未运行时铺满灰色禁用项 */
 function buildTrayMenuTemplate(cfg: TrayStatusConfig, memStat?: MemoryQuickStat | null): Electron.MenuItemConstructorOptions[] {
   const items: Electron.MenuItemConstructorOptions[] = [
@@ -1666,7 +1744,11 @@ function buildTrayMenuTemplate(cfg: TrayStatusConfig, memStat?: MemoryQuickStat 
           start: () => proxyActions.start(store).then(() => renderTrayTitleAndMenu(readTrayStatusConfig(), lastMemStat)),
           stop: () => proxyActions.stop(store).then(() => renderTrayTitleAndMenu(readTrayStatusConfig(), lastMemStat)),
           setRouteMode: (mode) => proxyActions.setRouteMode(store, mode).then(() => renderTrayTitleAndMenu(readTrayStatusConfig(), lastMemStat)),
-          setTunEnabled: (enabled) => proxyActions.setTunEnabled(store, enabled).then(() => renderTrayTitleAndMenu(readTrayStatusConfig(), lastMemStat)),
+          setTunEnabled: (enabled) => proxyActions.setTunEnabled(store, enabled).finally(() => {
+            // 原生复选菜单先翻转勾选，取消授权时也要按真实配置重建。
+            lastTrayMenuSignature = ''
+            renderTrayTitleAndMenu(readTrayStatusConfig(), lastMemStat)
+          }),
           setMitmEnabled: (enabled) => proxyActions.setMitmEnabled(store, enabled).then(() => renderTrayTitleAndMenu(readTrayStatusConfig(), lastMemStat)),
           selectNode: (groupTag, nodeTag) => proxyActions.selectNode(store, groupTag, nodeTag).then(() => renderTrayTitleAndMenu(readTrayStatusConfig(), lastMemStat)),
           copyTerminalCommand: (port) => {
@@ -1878,20 +1960,15 @@ function formatTraySpeed(bytes: number): string {
   return `${gb.toFixed(1)} GB/s`
 }
 
-function getTrayProxyBadge(): TrayProxyBadge {
-  try {
-    const st = getTraySnapshot(store).state
-    if (!st.running) return 'off'
-    if (st.routeMode === 'global') return 'G'
-    if (st.routeMode === 'direct') return 'D'
-    return 'R'
-  } catch {
-    return 'off'
-  }
+function getTrayProxyBadge(st: ReturnType<typeof getTraySnapshot>['state']): TrayProxyBadge {
+  if (!st.running) return 'off'
+  if (st.routeMode === 'global') return 'G'
+  if (st.routeMode === 'direct') return 'D'
+  return 'R'
 }
 
 /** 按用户勾选的 metrics 列表组装多列仪表：可同时包含 净值/浮盈 + RAM/CPU + ↑/↓ 网速 */
-function buildTrayColumns(cfg: TrayStatusConfig, stat?: MemoryQuickStat | null): TrayColumn[] {
+function buildTrayColumns(cfg: TrayStatusConfig, running: boolean, stat?: MemoryQuickStat | null): TrayColumn[] {
   if (!cfg.enabled) return []
   const columns: TrayColumn[] = []
 
@@ -1922,7 +1999,6 @@ function buildTrayColumns(cfg: TrayStatusConfig, stat?: MemoryQuickStat | null):
   }
 
   if (cfg.metrics.includes('net')) {
-    const running = getTraySnapshot(store).state.running
     const speed = running ? getTraySpeed() : { up: 0, down: 0 }
     columns.push([
       { label: '', value: formatTraySpeed(speed.up), minValueWidth: 8 },
@@ -1945,13 +2021,14 @@ function noteTrayBitmapFailure() {
 function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | null) {
   if (!tray) return
 
+  const proxySnap = getTraySnapshot(store)
   // 1. macOS 托盘单色模板图标 + 多列指标渲染（即使仅图标模式也走模板图标 + 代理角标 G/R/D）
   if (process.platform === 'darwin') {
-    const proxyBadge = getTrayProxyBadge()
+    const proxyBadge = getTrayProxyBadge(proxySnap.state)
     const wantsNet = cfg.enabled && cfg.metrics.includes('net')
     setTraySpeedWanted(wantsNet)
 
-    const columns = buildTrayColumns(cfg, stat)
+    const columns = buildTrayColumns(cfg, proxySnap.state.running, stat)
     const renderedKey = `${cfg.enabled ? cfg.metrics.join(',') : 'off'}`
     if (renderedKey !== lastTrayRenderedMode) {
       lastTrayRenderedMode = renderedKey as TrayTitleMode
@@ -1974,11 +2051,9 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
       const pendingMode = lastTrayRenderedMode
       lastTrayBitmapKey = pendingKey
       const baseIcon = traySourceIcon ?? trayBaseIcon
-      const render = columns.length > 0
-        ? renderTrayDual(columns, proxyBadge, baseIcon)
-        : renderTrayIcon(proxyBadge, baseIcon)
-      void render.then((img) => {
-        if (pendingMode !== lastTrayRenderedMode) return
+      const render = renderTrayDual(columns, proxyBadge, baseIcon, loadNativeMacWindowAddon()?.renderTrayBitmap)
+      void render.catch(() => null).then((img) => {
+        if (pendingMode !== lastTrayRenderedMode || pendingKey !== lastTrayBitmapKey) return
         if (!tray) return
         if (!img) {
           if (lastTrayBitmapKey === pendingKey) lastTrayBitmapKey = ''
@@ -2021,12 +2096,12 @@ function renderTrayTitleAndMenu(cfg: TrayStatusConfig, stat?: MemoryQuickStat | 
 
   // 3. 构建并更新右键菜单。签名要把状态和错误文本算进去，否则 -- / 0 会被当成同一个菜单而不重绘
   // 代理状态也进签名：开关代理 / 切模式 / 切节点后菜单必须重绘
-  const proxySnap = getTraySnapshot(store)
-  const proxySig = `${proxySnap.state.running}_${proxySnap.state.routeMode}_${proxySnap.state.tunActive}_${proxySnap.state.mitmActive}_${proxySnap.state.activeNodeId ?? ''}_${proxySnap.summary.nodes.length}_${proxySnap.summary.profiles.length}`
+  const tunEnabled = proxySnap.summary.profiles.find((p) => p.id === proxySnap.summary.activeProfileId)?.tun.enabled
+  const proxySig = `${proxySnap.state.running}_${proxySnap.state.busy}_${proxySnap.state.routeMode}_${proxySnap.state.tunActive}_${tunEnabled}_${proxySnap.state.mitmActive}_${proxySnap.state.activeNodeId ?? ''}_${proxySnap.summary.nodes.length}_${proxySnap.summary.profiles.length}`
   const menuSig = `${Math.round(stat?.percent ?? 0)}_${Math.round(stat?.cpuPercent ?? 0)}_${trayAccountState}_${trayAccountError}_${cachedTrayAccount?.updatedAt ?? 0}_${cachedTrayAccount?.unrealisedPnl ?? '-'}_${cachedTrayAccount?.total ?? '-'}_${cachedTrayAccount?.openPositions?.length ?? '-'}_${cachedTrayQuotes.length}_${cfg.enabled}_${cfg.metrics.join(',')}_${cfg.showMarketInMenu}_${proxySig}`
   if (menuSig !== lastTrayMenuSignature) {
     lastTrayMenuSignature = menuSig
-    tray.setContextMenu(Menu.buildFromTemplate(buildTrayMenuTemplate(cfg, stat)))
+    setTrayMenu(cfg, stat)
   }
 }
 
@@ -2047,7 +2122,7 @@ function resetTrayStatus() {
   }
   if (process.platform === 'darwin') tray.setTitle('')
   tray.setToolTip('devNotes')
-  tray.setContextMenu(Menu.buildFromTemplate(buildTrayMenuTemplate(readTrayStatusConfig(), null)))
+  setTrayMenu(readTrayStatusConfig(), null)
 }
 
 /** 按当前配置起/停托盘状态轮询 */
@@ -2230,7 +2305,7 @@ function createTray() {
   }
   
   try {
-    traySourceIcon = icon
+    traySourceIcon = process.platform === 'darwin' ? icon.resize({ width: 40, height: 40, quality: 'best' }) : null
     const trayIcon = process.platform === 'darwin'
       ? icon.resize({ width: 22, height: 22, quality: 'best' })
       : icon.resize({ width: 16, height: 16, quality: 'best' })
@@ -2238,6 +2313,9 @@ function createTray() {
       trayIcon.setTemplateImage(true)
     }
     tray = new Tray(trayIcon)
+    if (process.platform === 'darwin') {
+      trayMenuCapture = createTrayMenuCapture(tray, loadNativeMacWindowAddon()?.isMenuShortcutDown)
+    }
     trayBaseIcon = trayIcon
   } catch (e) {
     console.warn('Failed to create tray:', e)
@@ -2245,7 +2323,7 @@ function createTray() {
   }
   
   tray.setToolTip('devNotes')
-  tray.setContextMenu(Menu.buildFromTemplate(buildTrayMenuTemplate(readTrayStatusConfig(), null)))
+  setTrayMenu(readTrayStatusConfig(), null)
   
   tray.on('click', () => {
     if (!mainWindow || mainWindow.isDestroyed()) {
@@ -2421,7 +2499,12 @@ function setupIpc() {
   })
 
   /** 面板读全量列表。渲染端挂载时拉一次，之后的增量走 clipboard:changed 推送 */
-  ipcMain.handle('clipboard-list', () => lastClipboardList)
+  ipcMain.handle('clipboard-list', (event) => {
+    if (clipboardWindow && !clipboardWindow.isDestroyed() && event.sender === clipboardWindow.webContents) {
+      clipboardListPending = false
+    }
+    return lastClipboardList
+  })
 
   /**
    * 上云用的剪贴板投影。
@@ -2974,8 +3057,10 @@ function setupIpc() {
    * 录制框就收不到这次按键了。这里只是临时注销，不动存储里的配置。
    */
   ipcMain.handle('set-shortcut-recording', (_, recording: boolean) => {
-    if (recording) globalShortcut.unregisterAll()
-    else applyGlobalShortcuts()
+    if (recording) {
+      trayMenuCapture?.setShortcuts([])
+      globalShortcut.unregisterAll()
+    } else applyGlobalShortcuts()
   })
 
   /** 渲染层主动请求开截图（比如翻译页上的按钮） */
@@ -3857,7 +3942,7 @@ function setupApplicationMenu(): void {
         { type: 'separator' },
         {
           label: '截图到剪贴板',
-          click: () => void captureSession.open('screenshot'),
+          click: () => void openCapture('screenshot'),
         },
         {
           label: '剪贴板历史',
@@ -3932,7 +4017,7 @@ app.whenReady().then(async () => {
 
   // dnclip:// 图片协议：面板缩略图 <img> 直接走它，不经过 IPC/JSON 搬运
   installClipProtocolHandler()
-  const kit = initCaptureKit()
+  initCaptureKit()
 
   await applyProxyConfig(store)
   loadGateCredentials()
@@ -3946,8 +4031,6 @@ app.whenReady().then(async () => {
     console.error('Failed to initialize tray:', err)
   }
   createMainWindow()
-  // 主窗就绪后延迟预热截图常驻窗，不抢占冷启动资源，同时保证首次截图秒开
-  setTimeout(() => kit.warmUp(), 1200)
   // 登录时自动开启代理（有开关才拉起）：放在窗口/托盘建好之后，状态变化才能推到界面与托盘
   autoStartProxyIfEnabled(store)
   // 键鼠共享同样按持久化开关在登录后自动拉起，失败只记日志不阻塞启动
@@ -4041,6 +4124,7 @@ function armQuitWatchdog() {
 app.on('before-quit', (event) => {
   // 截图会话可能正开着全屏框选层：先统一 teardown，再处理窗口
   quitting = true
+  trayMenuCapture?.setShortcuts([])
   captureKit?.dispose()
   armQuitWatchdog()
   if (notesFlushPending && proxyShutdownPending) return

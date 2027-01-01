@@ -313,6 +313,17 @@
   -webkit-app-region: drag;
 }
 
+.drag-region button,
+.drag-region a,
+.drag-region input,
+.drag-region textarea,
+.drag-region select,
+.drag-region [role='button'],
+.drag-region .no-drag,
+.drag-region .no-drag * {
+  -webkit-app-region: no-drag;
+}
+
 .no-drag {
   -webkit-app-region: no-drag;
 }

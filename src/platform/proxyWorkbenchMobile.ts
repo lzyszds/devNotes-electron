@@ -708,6 +708,7 @@ function createDefaultProfile(): ProxyProfile {
       fakeIpRange: '',
       useRuleSet: false,
     },
+    netbird: { enabled: true, cidrs: [], domains: [], dnsServers: [], appWhitelist: [] },
     mitm: {
       enabled: false,
       hostnames: [],

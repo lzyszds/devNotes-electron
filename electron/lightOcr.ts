@@ -245,12 +245,12 @@ async function ensureEngine(
         pending.delete(id)
         clearTimeout(entry.timer)
         busy = false
+        scheduleIdleShutdown()
         if (typeof message.text === 'string') {
           const lines = Array.isArray(message.lines) ? (message.lines as LightOcrLine[]) : undefined
           const imageWidth = typeof message.imageWidth === 'number' ? message.imageWidth : undefined
           const imageHeight = typeof message.imageHeight === 'number' ? message.imageHeight : undefined
           entry.resolve({ text: message.text, lines, imageWidth, imageHeight })
-          scheduleIdleShutdown()
         } else {
           entry.reject(new Error(String(message.error ?? '识别失败')))
         }

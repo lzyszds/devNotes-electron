@@ -119,6 +119,7 @@ const DEFAULT_PROFILE: ProxyProfile = {
     fakeIpRange: '198.18.0.0/15',
     useRuleSet: true,
   },
+  netbird: { enabled: true, cidrs: [], domains: [], dnsServers: [], appWhitelist: [] },
   mitm: {
     enabled: true,
     hostnames: ['api.github.com', '*.example.com', '-auth.bank.com'],
@@ -367,14 +368,14 @@ export function createMockProxyWorkbench(): ProxyWorkbenchApi {
     },
     async start() {
       await delay(220)
-      runtime = { ...runtime, running: true, systemProxy: true }
+      runtime = { ...runtime, running: true, systemProxy: true, tunActive: Boolean(activeProfile()?.tun.enabled) }
       emit({ type: 'state', state: { ...runtime } })
       emit({ type: 'log', entry: { t: Date.now(), level: 'info', message: 'proxy started (browser preview mock)' } })
       return { ...runtime }
     },
     async stop() {
       await delay(180)
-      runtime = { ...runtime, running: false, systemProxy: false }
+      runtime = { ...runtime, running: false, systemProxy: false, tunActive: false }
       emit({ type: 'state', state: { ...runtime } })
       emit({ type: 'log', entry: { t: Date.now(), level: 'info', message: 'proxy stopped (browser preview mock)' } })
       return { ...runtime }
@@ -530,7 +531,12 @@ export function createMockProxyWorkbench(): ProxyWorkbenchApi {
     },
     async setTunEnabled(enabled) {
       await delay(180)
-      runtime = { ...runtime, tunActive: enabled }
+      const profile = activeProfile()
+      if (profile) {
+        profile.tun.enabled = enabled
+        emit({ type: 'tun', profileId: profile.id, enabled })
+      }
+      runtime = { ...runtime, tunActive: runtime.running && enabled }
       emit({ type: 'state', state: { ...runtime } })
       return { ...runtime }
     },

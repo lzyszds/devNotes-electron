@@ -161,6 +161,17 @@ function applyFrame(set: (partial: Partial<ProxyStore> | ((s: ProxyStore) => Par
 }
 
 function enqueue(event: ProxyPushEvent, set: Parameters<typeof applyFrame>[0]) {
+  if (event.type === 'tun') {
+    set(({ config }) => ({
+      config: {
+        ...config,
+        profiles: config.profiles.map((profile) => profile.id === event.profileId
+          ? { ...profile, tun: { ...profile.tun, enabled: event.enabled } }
+          : profile),
+      },
+    }))
+    return
+  }
   if (!pending) pending = { logs: [], mitm: [], latency: [] }
   switch (event.type) {
     case 'state':

@@ -1,5 +1,5 @@
 import { BrowserWindow } from 'electron'
-import { copyImageToClipboard } from '../pasteToApp'
+import { copyPngBufferToClipboard } from '../pasteToApp'
 import { mainLog } from '../debugLog'
 import type { CaptureDestination } from './types'
 
@@ -29,7 +29,7 @@ export async function deliverCapture(
   deps: CaptureDestinationDeps,
 ): Promise<void> {
   if (destination === 'screenshot') {
-    const ok = await copyImageToClipboard(toDataUrl(png))
+    const ok = await copyPngBufferToClipboard(png)
     if (!ok) throw new Error('截图写入剪贴板失败')
     return
   }

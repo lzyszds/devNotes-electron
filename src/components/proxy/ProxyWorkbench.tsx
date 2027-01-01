@@ -36,6 +36,7 @@ import {
 import { UnifiedStageShell } from '@/components/ui/unified'
 import { useToast } from '@/components/ui/Toast'
 import { cn } from '@/lib/utils'
+import { platform } from '@/platform'
 import { getProxyWorkbench } from '@/platform/proxyWorkbench'
 import { activeProfileOf, useProxyStore } from './useProxyStore'
 import { pushProxyToast, useToastBridge } from './motion/toastBridge'
@@ -88,7 +89,9 @@ export default function ProxyWorkbench() {
   const [view, setView] = useState<PrimaryView>('cockpit')
   const [matrixSub, setMatrixSub] = useState<MatrixSub>('nodes')
   const [insightSub, setInsightSub] = useState<InsightSub>('live')
-  const [switching, setSwitching] = useState(false)
+  const [pendingAction, setPendingAction] = useState('')
+  const switching = Boolean(pendingAction)
+  const actionInFlight = useRef(false)
   const [importOpen, setImportOpen] = useState(false)
   const [importBusy, setImportBusy] = useState(false)
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
@@ -179,26 +182,36 @@ export default function ProxyWorkbench() {
   const activeConnCount = proxyOn ? connections.filter((c) => !c.closedAt).length : 0
 
   const devDisabled = Boolean(runtime.devDisabled)
-  const togglePower = async () => {
-    if (devDisabled || switching || runtime.busy) return
-    setSwitching(true)
+  const runSwitch = async (label: string, action: () => Promise<void>) => {
+    if (devDisabled || actionInFlight.current || runtime.busy) return
+    actionInFlight.current = true
+    setPendingAction(label)
     try {
-      const api = getProxyWorkbench()
-      if (proxyOn) {
-        await api.stop()
-        showToast('代理已停止，系统网络恢复直连')
-      } else {
-        if (routeMode === 'direct') await api.setRouteMode('rule')
-        await api.start()
-        showToast('代理已启动')
-      }
+      await action()
     } catch (error) {
       showErrorToast(error)
-    } finally {
-      setSwitching(false)
       await refresh().catch(() => undefined)
+    } finally {
+      actionInFlight.current = false
+      setPendingAction('')
     }
   }
+
+  const togglePower = () => runSwitch(proxyOn ? '正在停止代理' : '正在启动代理', async () => {
+    const api = getProxyWorkbench()
+    if (!proxyOn && routeMode === 'direct') await api.setRouteMode('rule')
+    const state = proxyOn ? await api.stop() : await api.start()
+    if (platform.kind === 'mobile') await refresh()
+    else useProxyStore.setState({ runtime: state })
+    if (state.running === proxyOn) throw new Error(state.error || '代理状态未改变')
+    showToast(state.running ? '代理已启动' : '代理已停止')
+  })
+
+  const toggleTun = (enabled: boolean) => runSwitch(proxyOn ? '正在切换 TUN' : '正在保存 TUN 设置', async () => {
+    const state = await getProxyWorkbench().setTunEnabled(enabled)
+    if (!state.running) showToast(enabled ? '已预选 TUN，下次启动代理时生效' : '已取消预选 TUN')
+    else showToast(state.tunActive ? 'TUN 已开启' : 'TUN 已关闭')
+  })
 
   const changeMode = async (mode: ProxyRouteMode) => {
     if (mode === routeMode) return
@@ -266,17 +279,10 @@ export default function ProxyWorkbench() {
     else showToast(bridgeToast.message)
   }, [bridgeToast, showToast, showErrorToast])
 
+  const powerStatus = proxyOn ? '运行中' : routeMode === 'direct' ? '直连模式' : '已停止'
   const statusLabel = devDisabled
     ? '开发模式已禁用'
-    : runtime.busy
-      ? runtime.busyText || '处理中…'
-      : switching
-        ? '切换中…'
-        : proxyOn
-          ? '运行中'
-          : routeMode === 'direct'
-            ? '直连模式'
-            : '已停止'
+    : pendingAction || (runtime.busy ? runtime.busyText || '处理中…' : powerStatus)
 
   return (
     <div
@@ -597,7 +603,8 @@ export default function ProxyWorkbench() {
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden pt-2.5">
             <OverviewView
               onTogglePower={() => void togglePower()}
-              switching={switching}
+              pendingAction={pendingAction}
+              onToggleTun={toggleTun}
               onJump={handleJump}
             />
           </div>
@@ -651,7 +658,7 @@ export default function ProxyWorkbench() {
 
         {view === 'kernel' && (
           <div className="px-view-in min-h-0 flex-1 overflow-hidden pt-2.5">
-            <SettingsView />
+            <SettingsView onToggleTun={toggleTun} switching={switching} />
           </div>
         )}
       </div>

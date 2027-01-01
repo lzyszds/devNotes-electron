@@ -12,6 +12,7 @@ import { ArrowRight, Power, RefreshCw } from 'lucide-react'
 import { JadeSwitch } from '@/components/ui'
 import { useToast } from '@/components/ui/Toast'
 import { cn } from '@/lib/utils'
+import { platform } from '@/platform'
 import { getProxyWorkbench } from '@/platform/proxyWorkbench'
 import { activeProfileOf, useProxyStore, type NodeLatency } from '../useProxyStore'
 import TrafficChart from '../components/TrafficChart'
@@ -34,7 +35,8 @@ interface OrbitPipe {
 
 export interface OverviewViewProps {
   onTogglePower?: () => void
-  switching?: boolean
+  pendingAction: string
+  onToggleTun: (on: boolean) => void
   onJump?: (target: 'matrix' | 'insights', sub?: string) => void
 }
 
@@ -102,10 +104,13 @@ function resolveGroupExit(
 
 export default function OverviewView({
   onTogglePower,
-  switching = false,
+  pendingAction,
+  onToggleTun,
   onJump,
 }: OverviewViewProps) {
   const runtime = useProxyStore((s) => s.runtime)
+  const actionLabel = pendingAction || (runtime.busy ? runtime.busyText || '处理中…' : '')
+  const switching = Boolean(actionLabel)
   const config = useProxyStore((s) => s.config)
   const traffic = useProxyStore((s) => s.traffic)
   const connections = useProxyStore((s) => s.connections)
@@ -330,7 +335,7 @@ export default function OverviewView({
 
   const kernelStatusBadge = devDisabled
     ? 'DISABLED'
-    : runtime.busy || switching
+    : switching
       ? 'SYNCING'
       : online
         ? 'RUNNING'
@@ -349,16 +354,15 @@ export default function OverviewView({
       key: 'tun',
       label: 'TUN 增强',
       sub: !online
-        ? '先启动代理切换'
+        ? platform.kind === 'mobile' ? '随 VPN 启动' : profile?.tun.enabled ? '下次启动时生效' : '可预选，下次生效'
         : tunWhitelistMode
           ? tunWhitelistCount > 0
             ? `白名单 ${tunWhitelistCount} 个应用`
             : '白名单（未添加）'
           : '虚拟网卡全流量',
-      on: online && runtime.tunActive,
-      disabled: runtime.busy || !online,
-      onChange: (on: boolean) =>
-        void toggle(() => getProxyWorkbench().setTunEnabled(on), on ? 'TUN 已开启' : 'TUN 已关闭'),
+      on: platform.kind === 'mobile' ? runtime.tunActive : Boolean(profile?.tun.enabled),
+      disabled: platform.kind === 'mobile' || devDisabled || switching || !profile,
+      onChange: onToggleTun,
     },
     {
       key: 'mitm',
@@ -647,7 +651,9 @@ export default function OverviewView({
           <div className="relative my-2 flex items-center justify-center">
             <button
               type="button"
-              disabled={devDisabled || switching || runtime.busy}
+              disabled={devDisabled || switching}
+              aria-label={actionLabel || (online ? '停止代理' : '启动代理')}
+              aria-busy={switching}
               onClick={() => onTogglePower?.()}
               title={
                 devDisabled
@@ -658,7 +664,7 @@ export default function OverviewView({
               }
               className={cn(
                 'px-tactile group relative flex h-[158px] w-[158px] items-center justify-center rounded-full',
-                devDisabled || switching || runtime.busy ? 'cursor-not-allowed opacity-70' : 'cursor-pointer',
+                devDisabled || switching ? 'cursor-not-allowed opacity-70' : 'cursor-pointer',
               )}
             >
               <svg
@@ -727,16 +733,21 @@ export default function OverviewView({
                   className="mb-0.5 transition-colors"
                   style={{ color: online ? 'var(--px-jade)' : 'var(--cf-faint)' }}
                 />
-                <div className="font-mono text-[21px] leading-tight font-bold text-ink tabular-nums">
-                  {downSplit.value}
-                </div>
-                <div className="font-mono text-[9.5px] text-ink-muted">{downSplit.unit} 下行</div>
-                <div
-                  className="mt-0.5 font-mono text-[9.5px] tabular-nums"
-                  style={{ color: 'var(--px-gold)' }}
-                >
-                  ↑ {formatRate(upNow)}
-                </div>
+                {switching ? (
+                  <span className="mt-1 text-[11px] font-semibold text-ochre">
+                    {actionLabel}
+                  </span>
+                ) : (
+                  <>
+                    <div className="font-mono text-[21px] leading-tight font-bold text-ink tabular-nums">
+                      {downSplit.value}
+                    </div>
+                    <div className="font-mono text-[9.5px] text-ink-muted">{downSplit.unit} 下行</div>
+                    <div className="mt-0.5 font-mono text-[9.5px] tabular-nums" style={{ color: 'var(--px-gold)' }}>
+                      ↑ {formatRate(upNow)}
+                    </div>
+                  </>
+                )}
               </div>
             </button>
           </div>

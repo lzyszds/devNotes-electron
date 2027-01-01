@@ -210,7 +210,124 @@ static napi_value SendScrollWheel(napi_env env, napi_callback_info info) {
   return nullptr;
 }
 
+// NSMenu 跟踪期间不会把所有按键交给应用事件循环，只判断指定快捷键是否按下。
+static napi_value IsMenuShortcutDown(napi_env env, napi_callback_info info) {
+  size_t argc = 2;
+  napi_value args[2], result;
+  uint32_t key, modifiers;
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  if (argc != 2 || napi_get_value_uint32(env, args[0], &key) != napi_ok || key > 127 ||
+      napi_get_value_uint32(env, args[1], &modifiers) != napi_ok) {
+    napi_throw_type_error(env, nullptr, "expected macOS key code and modifiers");
+    return nullptr;
+  }
+  const auto source = kCGEventSourceStateCombinedSessionState;
+  const auto mask = kCGEventFlagMaskCommand | kCGEventFlagMaskControl |
+                    kCGEventFlagMaskAlternate | kCGEventFlagMaskShift;
+  bool down = (CGEventSourceFlagsState(source) & mask) == modifiers &&
+              CGEventSourceKeyState(source, static_cast<CGKeyCode>(key));
+  napi_get_boolean(env, down, &result);
+  return result;
+}
+
+static napi_value PasteboardChangeCount(napi_env env, napi_callback_info info) {
+  napi_value result;
+  napi_create_int64(env, [NSPasteboard generalPasteboard].changeCount, &result);
+  return result;
+}
+
+static napi_value RenderTrayBitmap(napi_env env, napi_callback_info info) {
+  @autoreleasepool {
+    size_t argc = 2, iconLength = 0, jsonLength = 0;
+    napi_value args[2], result;
+    void *iconBytes = nullptr, *jsonBytes = nullptr;
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc != 2 || napi_get_buffer_info(env, args[0], &iconBytes, &iconLength) != napi_ok ||
+        napi_get_buffer_info(env, args[1], &jsonBytes, &jsonLength) != napi_ok) return nullptr;
+    NSData *json = [NSData dataWithBytesNoCopy:jsonBytes length:jsonLength freeWhenDone:NO];
+    NSDictionary *spec = [NSJSONSerialization JSONObjectWithData:json options:0 error:nil];
+    if (![spec isKindOfClass:[NSDictionary class]]) return nullptr;
+    NSArray *columns = spec[@"columns"];
+    NSString *badge = spec[@"badge"];
+    if (![columns isKindOfClass:[NSArray class]] || ![badge isKindOfClass:[NSString class]]) return nullptr;
+    NSImage *icon = [[[NSImage alloc] initWithData:[NSData dataWithBytes:iconBytes length:iconLength]] autorelease];
+    if (!icon) return nullptr;
+    NSDictionary *labelStyle = @{NSFontAttributeName: [NSFont systemFontOfSize:15 weight:NSFontWeightMedium],
+                                 NSForegroundColorAttributeName: [NSColor colorWithWhite:0 alpha:0.62]};
+    NSDictionary *valueStyle = @{NSFontAttributeName: [NSFont monospacedSystemFontOfSize:17 weight:NSFontWeightRegular],
+                                 NSForegroundColorAttributeName: NSColor.blackColor};
+    CGFloat widths[3] = {}, labels[3] = {};
+    if (columns.count > 3) return nullptr;
+    CGFloat width = 52;
+    for (NSUInteger i = 0; i < columns.count; i++) {
+      NSArray *column = columns[i];
+      if (![column isKindOfClass:[NSArray class]] || column.count != 2) return nullptr;
+      for (NSDictionary *cell in column) {
+        if (![cell isKindOfClass:[NSDictionary class]] || ![cell[@"label"] isKindOfClass:[NSString class]] ||
+            ![cell[@"value"] isKindOfClass:[NSString class]]) return nullptr;
+        labels[i] = MAX(labels[i], ceil([cell[@"label"] sizeWithAttributes:labelStyle].width));
+        widths[i] = MAX(widths[i], ceil([cell[@"value"] sizeWithAttributes:valueStyle].width));
+      }
+      width += (i ? 20 : 10) + (labels[i] ? labels[i] + 6 : 0) + widths[i];
+    }
+    width = MIN(720, ceil(width / 2) * 2);
+    NSBitmapImageRep *bitmap = [[[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:width
+        pixelsHigh:44 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace
+        bytesPerRow:width * 4 bitsPerPixel:32] autorelease];
+    NSGraphicsContext *context = [NSGraphicsContext graphicsContextWithBitmapImageRep:bitmap];
+    if (!context) return nullptr;
+    [NSGraphicsContext saveGraphicsState];
+    [NSGraphicsContext setCurrentContext:context];
+    CGContextRef cg = context.CGContext;
+    CGContextClearRect(cg, CGRectMake(0, 0, width, 44));
+    BOOL active = ![badge isEqualToString:@"off"];
+    [icon drawInRect:NSMakeRect(4, 2, 40, 40) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:active ? 1 : 0.58];
+    if (active) {
+      CGContextSetBlendMode(cg, kCGBlendModeClear);
+      [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(24, 2, 20, 20) xRadius:6 yRadius:6] fill];
+      CGContextSetBlendMode(cg, kCGBlendModeNormal);
+      [NSColor.blackColor setFill];
+      [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(25.5, 3.5, 17, 17) xRadius:4.7 yRadius:4.7] fill];
+      NSDictionary *style = @{NSFontAttributeName: [NSFont systemFontOfSize:13.5 weight:NSFontWeightHeavy],
+                              NSForegroundColorAttributeName: NSColor.blackColor};
+      NSSize size = [badge sizeWithAttributes:style];
+      CGContextSetBlendMode(cg, kCGBlendModeDestinationOut);
+      [badge drawAtPoint:NSMakePoint(34 - size.width / 2, 12 - size.height / 2) withAttributes:style];
+      CGContextSetBlendMode(cg, kCGBlendModeNormal);
+    }
+    CGFloat x = 54;
+    for (NSUInteger i = 0; i < columns.count; i++) {
+      CGFloat right = x + (labels[i] ? labels[i] + 6 : 0) + widths[i];
+      for (NSUInteger row = 0; row < 2; row++) {
+        NSDictionary *cell = columns[i][row];
+        NSString *value = cell[@"value"];
+        CGFloat y = row ? 0 : 24;
+        [cell[@"label"] drawAtPoint:NSMakePoint(x, y + 1) withAttributes:labelStyle];
+        [value drawAtPoint:NSMakePoint(right - [value sizeWithAttributes:valueStyle].width, y) withAttributes:valueStyle];
+      }
+      x = right + 20;
+    }
+    [NSGraphicsContext restoreGraphicsState];
+    // 模板图只使用 alpha；将 RGB 置零后 RGBA 与 Electron 的 BGRA 字节布局一致。
+    unsigned char *pixels = bitmap.bitmapData;
+    for (NSUInteger i = 0; i < width * 44 * 4; i += 4) pixels[i] = pixels[i + 1] = pixels[i + 2] = 0;
+    napi_create_buffer_copy(env, width * 44 * 4, pixels, nullptr, &result);
+    return result;
+  }
+}
+
 NAPI_MODULE_INIT() {
+  napi_value changeCount, renderTray;
+  napi_create_function(env, "pasteboardChangeCount", NAPI_AUTO_LENGTH, PasteboardChangeCount, nullptr, &changeCount);
+  napi_set_named_property(env, exports, "pasteboardChangeCount", changeCount);
+  napi_create_function(env, "renderTrayBitmap", NAPI_AUTO_LENGTH, RenderTrayBitmap, nullptr, &renderTray);
+  napi_set_named_property(env, exports, "renderTrayBitmap", renderTray);
+
+  napi_value menuShortcutFn;
+  napi_create_function(env, "isMenuShortcutDown", NAPI_AUTO_LENGTH,
+                       IsMenuShortcutDown, nullptr, &menuShortcutFn);
+  napi_set_named_property(env, exports, "isMenuShortcutDown", menuShortcutFn);
+
   napi_value fn;
   napi_create_function(env, "makeNonActivating", NAPI_AUTO_LENGTH,
                        MakeNonActivating, nullptr, &fn);

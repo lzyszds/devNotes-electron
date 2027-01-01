@@ -171,7 +171,7 @@ export function buildProxyTrayItems(options: BuildProxyTrayOptions): MenuItemCon
         : '网络代理 · 已停止',
   ]
   if (state.tunActive) headerParts.push('增强模式')
-  else if (state.running && profile?.tun.enabled) headerParts.push('增强模式待生效')
+  else if (profile?.tun.enabled) headerParts.push('增强模式待生效')
   if (state.systemProxy) headerParts.push('系统代理')
 
   const items: MenuItemConstructorOptions[] = [

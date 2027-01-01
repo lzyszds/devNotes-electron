@@ -18,7 +18,9 @@ import { downloadReleaseAsset } from '../coreDownload'
 import net from 'net'
 import path, { join } from 'path'
 import type Store from 'electron-store'
-import { applySystemDns, getSystemProxy, recoverStaleSystemDns, restoreSystemDns, setSystemProxy, type SystemProxyConfig } from '../systemProxy'
+import { getNetBirdIntegration, refreshNetBirdIntegration } from '../netbird'
+import { applySystemDns, applySystemProxy, getOriginalProxyBypass, getSystemProxy, recoverStaleSystemDns, restoreSystemDns, type SystemProxyConfig } from '../systemProxy'
+import { ensureTunPrivilege } from './tun'
 import * as clashApi from './clashApi'
 import { buildConfigFor, resolveChain } from './configBuilder'
 import {
@@ -512,6 +514,7 @@ async function syncSystemDns(store: Store, tunOn: boolean): Promise<void> {
 
 async function ensureSystemProxy(store: Store, preRead?: Promise<SystemProxyConfig | null>): Promise<void> {
   const port = desiredSystemProxyPort(store)
+  const netBird = getNetBirdIntegration(activeProfile(store)?.netbird)
   // 读系统代理要跑一串 networksetup，跟内核启动没有依赖关系，调用方可以提前发起
   const current = await (preRead ?? getSystemProxySafe(store))
   if (!current) return
@@ -521,14 +524,23 @@ async function ensureSystemProxy(store: Store, preRead?: Promise<SystemProxyConf
     return
   }
   activeStoreHeldByOther = false
-  // 已经指到同一个端口就别再走一遍 networksetup：切节点不该碰系统代理
-  if (current.enabled && current.host === '127.0.0.1' && current.port === port && current.protocol === 'http') return
-  await setSystemProxy(store, {
+  const originalBypass = getOriginalProxyBypass(store) ?? current.bypass ?? '<local>'
+  const bypass = [...new Set([
+    '<local>',
+    ...originalBypass.split(/[;,\s]+/).filter(Boolean),
+    ...netBird.proxyBypassDomains,
+  ])].join(process.platform === 'win32' ? ';' : ',')
+  const currentBypass = new Set((current.bypass || '').split(/[;,\s]+/).filter(Boolean))
+  const desiredBypass = new Set(bypass.split(/[;,\s]+/).filter(Boolean))
+  const bypassReady = currentBypass.size === desiredBypass.size && [...desiredBypass].every((domain) => currentBypass.has(domain))
+  // 已经指到同一个端口且绕过列表也完整时，别再走一遍 networksetup：切节点不该碰系统代理
+  if (current.enabled && current.host === '127.0.0.1' && current.port === port && current.protocol === 'http' && bypassReady) return
+  await applySystemProxy(store, {
     enabled: true,
     host: '127.0.0.1',
     port,
     protocol: 'http',
-    bypass: current.bypass || '<local>',
+    bypass,
   })
 }
 
@@ -566,7 +578,7 @@ async function restoreSystemProxy(): Promise<void> {
   const pointsToUs = Boolean(current && current.host === '127.0.0.1' && ours.includes(current.port))
   if (!hasBackup && !pointsToUs) return
   const targetPort = (pointsToUs && current?.port) || desiredSystemProxyPort(store)
-  await setSystemProxy(store, {
+  await applySystemProxy(store, {
     ...(current ?? {}),
     enabled: false,
     host: '127.0.0.1',
@@ -758,16 +770,36 @@ function restoreLastGoodConfig(): void {
   }
 }
 
-async function withBusy<T>(text: string, task: () => Promise<T>): Promise<T> {
+export function isProxyBusy(): boolean {
+  return busy
+}
+
+let onBusyChanged: (() => void) | undefined
+
+export function registerBusyListener(listener: () => void): void {
+  onBusyChanged = () => {
+    try {
+      listener()
+    } catch (error) {
+      // 退出时托盘可能已销毁，不能因此中断网络还原。
+      console.warn('[proxy] 刷新状态失败', error)
+    }
+  }
+}
+
+async function withBusy(store: Store, text: string, task: () => Promise<void>): Promise<ProxyRuntimeState> {
   if (busy) throw new Error(`代理正在${busyText ?? '处理中'}，请稍候`)
   busy = true
   busyText = text
   try {
-    return await task()
+    onBusyChanged?.()
+    await task()
   } finally {
     busy = false
     busyText = undefined
+    onBusyChanged?.()
   }
+  return getRuntimeStateSync(store)
 }
 
 /**
@@ -784,16 +816,21 @@ export async function startProxy(store: Store): Promise<ProxyRuntimeState> {
   activeStore = store
   if (isDevProxyDisabled()) return getRuntimeState(store)
   if (isRunning()) return getRuntimeState(store)
-  return withBusy('启动中', async () => {
+  return withBusy(store, '正在启动代理', async () => {
     lastError = ''
     // 上次被强杀可能留下「系统 DNS 指向已消失的 TUN」，先自愈再启动（见 recoverStaleSystemDns）
     await recoverStaleSystemDns(store).catch(() => undefined)
-    pushLog('info', '正在准备 sing-box 核心…')
-    // 读系统代理（macOS 上一串 networksetup）跟内核启动互不依赖，提前并行发起
     const systemProxyRead = getSystemProxySafe(store)
+    if (activeProfile(store)?.netbird?.enabled !== false) await refreshNetBirdIntegration()
+    const netBird = getNetBirdIntegration(activeProfile(store)?.netbird)
+    if (netBird.cidrs.length || netBird.domains.length) {
+      pushLog('info', `已接入 NetBird 直连：${netBird.cidrs.length} 个网段、${netBird.domains.length} 个域名`)
+    }
+    pushLog('info', '正在准备 sing-box 核心…')
     let binary: string
     try {
       binary = await ensureCore()
+      if (tunEnabledInProfile(store)) await ensureTunPrivilege(binary)
     } catch (error) {
       lastError = singleLine(error instanceof Error ? error.message : String(error))
       pushLog('error', lastError)
@@ -829,23 +866,22 @@ export async function startProxy(store: Store): Promise<ProxyRuntimeState> {
     await syncSystemDns(store, tunEnabledInProfile(store))
     await ensureSystemProxy(store, systemProxyRead)
     pushLog('info', `sing-box ${CORE_VERSION} 已启动，混合端口 ${getLocalPort(store)}`)
-    return getRuntimeState(store)
   })
 }
 
 /**
- * 平滑重载配置：先校验、再换进程。系统代理保持指向本机端口不动。
+ * 只重载运行中的内核，停机时不启动。先校验、再换进程。
  * 校验失败时抛错且旧进程照常运行 —— 这是「绝不因改配置断网」的核心保证。
  */
 export async function reloadCore(store: Store): Promise<ProxyRuntimeState> {
   activeStore = store
   if (isDevProxyDisabled()) return getRuntimeState(store)
-  if (!isRunning()) return startProxy(store)
+  if (!isRunning()) return getRuntimeStateSync(store)
   // 系统代理归别的实例时只换内核进程，不去别人的端口上折腾
   const systemProxyHeldByOther = activeStoreHeldByOther
-  return withBusy('重载配置', async () => {
-    // 同 startProxy：读系统代理与 check / 拉起内核并行；归别人就干脆不读
+  return withBusy(store, '正在重载配置', async () => {
     const systemProxyRead = systemProxyHeldByOther ? Promise.resolve(null) : getSystemProxySafe(store)
+    if (activeProfile(store)?.netbird?.enabled !== false) await refreshNetBirdIntegration()
     let binary: string
     try {
       binary = await ensureCore()
@@ -884,14 +920,13 @@ export async function reloadCore(store: Store): Promise<ProxyRuntimeState> {
     await syncSystemDns(store, tunEnabledInProfile(store))
     if (!systemProxyHeldByOther) await ensureSystemProxy(store, systemProxyRead)
     pushLog('info', '配置已平滑重载')
-    return getRuntimeState(store)
   })
 }
 
 export async function stopProxy(store: Store): Promise<ProxyRuntimeState> {
   activeStore = store
   if (isDevProxyDisabled()) return getRuntimeState(store)
-  return withBusy('停止中', async () => {
+  return withBusy(store, '正在停止代理', async () => {
     stopping = true
     reloading = false
     // 先还原系统代理再杀进程：反过来的话中间那几百毫秒系统代理指向死端口
@@ -900,7 +935,6 @@ export async function stopProxy(store: Store): Promise<ProxyRuntimeState> {
     coreProcess = null
     if (child) await killChild(child, 3000)
     stopping = false
-    return getRuntimeState(store)
   })
 }
 

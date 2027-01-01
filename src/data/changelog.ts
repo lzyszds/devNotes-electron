@@ -29,6 +29,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.5.7',
+    date: '2027-01-01',
+    summary: '降低后台内存占用，优化截图、剪贴板和代理开关',
+    entries: [
+      { tag: 'improve', text: 'macOS 状态栏改用原生绘制，截图窗口闲置后释放大画布并保留预热，减少后台资源占用。' },
+      { tag: 'improve', text: '剪贴板面板减少重复加载，优化长列表滚动和连续唤起速度。' },
+      { tag: 'fix', text: '修复 macOS 状态栏菜单展开时无法截图或截图翻译的问题。' },
+      { tag: 'fix', text: '代理停止时切换 TUN 增强模式只保存偏好，不再自动开启代理。' },
+      { tag: 'improve', text: '加快代理启停，切换时立即显示进度并防止重复点击。' },
+      { tag: 'new', text: '代理设置新增 NetBird 旁路，支持自动发现和手动配置直连网段、内部域名与 DNS。' },
+    ],
+  },
+  {
     version: '3.5.6',
     date: '2026-12-30',
     summary: '优化截图选区界面的渲染性能',

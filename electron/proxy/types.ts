@@ -176,6 +176,19 @@ export interface TunAppRule {
   enabled?: boolean
 }
 
+export interface NetBirdConfig {
+  /** 是否启用 NetBird 旁路；启用后自动发现结果与手动配置合并 */
+  enabled: boolean
+  /** 手动追加的 NetBird / 企业网 IPv4、IPv6 网段 */
+  cidrs: string[]
+  /** 手动追加的内部域名，按后缀匹配 */
+  domains: string[]
+  /** 手动指定的内部 DNS 地址 */
+  dnsServers: string[]
+  /** TUN 白名单模式下，允许经 TUN 访问 NetBird 的应用 */
+  appWhitelist: TunAppRule[]
+}
+
 export interface TunConfig {
   enabled: boolean
   /** 自动选择 route.auto_route 等 */
@@ -210,6 +223,7 @@ export interface ProxyProfile {
   customRules: ProxyRule[]
   ruleSets: RuleSetConfig[]
   dns: DnsConfig
+  netbird: NetBirdConfig
   mitm: MitmConfig
   tun: TunConfig
   speedTest?: SpeedTestConfig
@@ -306,6 +320,7 @@ export interface RuleMatchResult {
 /** 主进程推给渲染层的实时事件 */
 export type ProxyPushEvent =
   | { type: 'state'; state: ProxyRuntimeState }
+  | { type: 'tun'; profileId: string; enabled: boolean }
   | { type: 'traffic'; sample: TrafficSample }
   | { type: 'connections'; connections: ProxyConnection[] }
   | { type: 'log'; entry: CoreLogEntry }

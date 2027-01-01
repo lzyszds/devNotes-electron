@@ -18,12 +18,10 @@
  * 两条硬规矩：
  * 1. 提权脚本里的路径一律 shellQuote 转义，用户目录里有空格 / 引号 / $ 也不会跑偏。
  * 2. 「绝不把用户断网」：授权被拒 / 取消 / 内核加载失败一律抛中文错误，
- *    只有整套流程成功后才把 enabled=true 落盘；失败会回滚成 false。
+ *    运行中切换失败时回滚；停机时只记录偏好，启动时再授权。
  *
  * 本文件不 import core.ts / index.ts，只依赖 store 与 Node 运行时，避免环形依赖；
- * 「改完配置要重载内核」由调用方通过 registerTunCoreHooks 注入。所有临时状态（内核
- * 路径、重载钩子）放进 createTunManager 的闭包里，不在模块作用域留可变全局，
- * 这样单测里可以并存多个实例。
+ * 内核状态与操作由调用方注入。
  */
 import { execFileSync } from 'child_process'
 import { existsSync, readdirSync, statSync } from 'fs'
@@ -43,8 +41,11 @@ export interface TunStatus {
 }
 
 export interface TunCoreHooks {
-  /** 让内核按最新 Profile 重新生成配置；代理未运行时调用方可以做成 no-op */
-  reloadCore(): Promise<void> | void
+  isRunning(): boolean
+  isBusy(): boolean
+  prepareTun(): Promise<void>
+  reloadCore(): Promise<void>
+  restoreCore(): Promise<void>
 }
 
 export interface TunManager {
@@ -55,9 +56,7 @@ export interface TunManager {
   cleanupRoutes(binaryPath: string): void
   /** getTunStatus(内核路径)；不传时 macOS 的 privileged 只能给 false（平台级判断不了 setuid） */
   getTunStatus(binaryPath?: string): TunStatus
-  /** 开关 TUN：先拿特权 → 落盘 → 重载内核；任一步失败都回滚并抛中文错误 */
-  setTunEnabled(enabled: boolean, binaryPath: string): Promise<void>
-  registerTunCoreHooks(hooks: TunCoreHooks): void
+  setTunEnabled(enabled: boolean): Promise<void>
 }
 
 /* ---------------- 平台与权限检查 ---------------- */
@@ -158,7 +157,7 @@ function canPrepareSetuid(binaryPath: string): boolean {
 
 /**
  * 首次开启 TUN 时确保内核能建 utun / wintun。已是特权则直接返回，否则走平台各自的提权流程。
- * 抛出的错误都是给界面直接展示的中文；调用方必须捕获后不落盘 enabled=true。
+ * 抛出的错误都是给界面直接展示的中文。
  */
 export async function ensureTunPrivilege(binaryPath: string): Promise<void> {
   if (!isTunSupportedPlatform()) {
@@ -257,8 +256,7 @@ function describeError(err: unknown): string {
  * 目录级工厂：把 store 与重载钩子绑在一起，对外只暴露开关。
  * index.ts 创建一次，IPC / 托盘共用同一个实例（开关串行执行，避免并发重载）。
  */
-export function createTunManager(store: Store): TunManager {
-  let hooks: TunCoreHooks | null = null
+export function createTunManager(store: Store, hooks: TunCoreHooks): TunManager {
   // 串行化：托盘连点或渲染层 + 托盘同时切换时，两次 reload 不能交错
   let queue: Promise<void> = Promise.resolve()
 
@@ -276,51 +274,33 @@ export function createTunManager(store: Store): TunManager {
     return { supported, privileged, enabled: Boolean(profile?.tun?.enabled) }
   }
 
-  const apply = async (enabled: boolean, binaryPath: string): Promise<void> => {
+  const apply = async (enabled: boolean): Promise<void> => {
+    if (hooks.isBusy()) throw new Error('代理正在切换，请稍候')
     const profile = activeProfile(store)
     if (!profile) throw new Error('还没有代理配置，请先在代理页创建配置')
     if (Boolean(profile.tun.enabled) === enabled) return
+    if (enabled && !isTunSupportedPlatform()) throw new Error('当前系统暂不支持 TUN 增强模式')
 
-    // 关闭永远放行：即便内核当前没起，也要把开关落盘，界面和配置保持一致
-    if (!enabled) {
-      updateProfile(store, profile.id, { tun: { ...profile.tun, enabled: false } })
-      /*
-       * 这里故意不收回 setuid。收回要再弹一次管理员授权框，而 macOS 15+ 对 setuid
-       * 文件连 root 都 chmod/chown 不了（Operation not permitted），实际只会删掉
-       * 二进制逼下次重新下载 —— 用户每关一次 TUN 就输一次密码，再开又要输一次。
-       * 保留 setuid 的代价只是内核继续以 root 运行、cache.db 属主是 root；这个
-       * 启动时 repairCacheFileOwnership 已经能自愈（挪开重建），不值得为它反复弹框。
-       */
-      try {
-        await hooks?.reloadCore()
-      } catch (err) {
-        // 还原失败时把开关退回，避免「界面关了、内核还开着 TUN」
-        updateProfile(store, profile.id, { tun: { ...profile.tun, enabled: true } })
-        throw new Error(`关闭 TUN 失败：${describeError(err)}`)
-      }
+    // 停机时只保存偏好，下载和授权留到真正启动时。
+    if (!hooks.isRunning()) {
+      updateProfile(store, profile.id, { tun: { ...profile.tun, enabled } })
       return
     }
 
-    if (!isTunSupportedPlatform()) throw new Error('当前系统暂不支持 TUN 增强模式')
-
-    // 第一步：先拿特权。被拒 / 取消直接抛，此时 Profile 还没动过
-    await ensureTunPrivilege(binaryPath)
-
-    /*
-     * 第二步：落盘 enabled=true（configBuilder 据此生成 TUN inbound）并重载内核。
-     * 失败就回滚成 false 再重载一次 —— 绝不留下「界面写着开着、内核却起不来」的半开状态。
-     */
-    updateProfile(store, profile.id, { tun: { ...profile.tun, enabled: true } })
-    try {
-      await hooks?.reloadCore()
-    } catch (err) {
-      updateProfile(store, profile.id, { tun: { ...profile.tun, enabled: false } })
-      try {
-        await hooks?.reloadCore()
-      } catch {
-        /* 回滚重载失败时保留原始错误，下一次操作会再试 */
+    if (enabled) {
+      await hooks.prepareTun()
+      if (hooks.isBusy() || !hooks.isRunning() || activeProfile(store)?.id !== profile.id) {
+        throw new Error('代理状态已改变，请重新切换 TUN')
       }
-      throw new Error(`开启 TUN 失败：${describeError(err)}`)
+    }
+    updateProfile(store, profile.id, { tun: { ...profile.tun, enabled } })
+    try {
+      await hooks.reloadCore()
+    } catch (err) {
+      updateProfile(store, profile.id, { tun: profile.tun })
+      // 校验失败时原进程仍在运行；只有换进程失败才需要重新拉起旧配置。
+      if (!hooks.isRunning() && !hooks.isBusy()) await hooks.restoreCore().catch(() => undefined)
+      throw new Error(`${enabled ? '开启' : '关闭'} TUN 失败：${describeError(err)}`)
     }
   }
 
@@ -331,15 +311,11 @@ export function createTunManager(store: Store): TunManager {
     cleanupRoutes,
     getTunStatus,
 
-    setTunEnabled(enabled: boolean, binaryPath: string): Promise<void> {
-      const run = queue.then(() => apply(enabled, binaryPath))
+    setTunEnabled(enabled: boolean): Promise<void> {
+      const run = queue.then(() => apply(enabled))
       // 队列自身吞掉错误防 unhandled rejection；调用方拿到的仍是同一个 Promise
       queue = run.catch(() => undefined)
       return run
-    },
-
-    registerTunCoreHooks(next: TunCoreHooks) {
-      hooks = next
     },
   }
 }
