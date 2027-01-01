@@ -292,8 +292,8 @@ function dnsServerFromUrl(url: string, tag: string, detour?: string): Json | nul
   const text = (url || '').trim()
   if (!text) return null
   const base: Json = { tag }
-  // detour 只在境外 DNS 上用：绕过代理出口防污染；国内 DNS 直连
-  if (detour) base.detour = detour
+  // 新版 DNS 默认直连；显式绕到空的 direct 出站会在 sing-box 启动时失败。
+  if (detour && detour !== SB_DIRECT) base.detour = detour
   try {
     const parsed = new URL(text)
     const scheme = parsed.protocol.replace(':', '').toLowerCase()
@@ -398,7 +398,7 @@ export function buildDnsConfig(
   const servers: Json[] = []
   const netBirdDnsTags = netBirdDnsServers.map((server, index) => `netbird-dns-${index}`)
   for (const [index, server] of netBirdDnsServers.entries()) {
-    servers.push({ tag: netBirdDnsTags[index], type: 'udp', server, detour: SB_DIRECT })
+    servers.push({ tag: netBirdDnsTags[index], type: 'udp', server })
   }
   const domestic = dnsServerFromUrl(dns.domestic, SB_DNS_DOMESTIC)
   if (domestic) servers.push(domestic)

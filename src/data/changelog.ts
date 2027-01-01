@@ -29,6 +29,15 @@ export interface ChangelogRelease {
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.5.8',
+    date: '2027-01-01',
+    summary: '修复 DNS 配置导致代理无法启动的问题',
+    entries: [
+      { tag: 'fix', text: '修复启用 NetBird 旁路并使用内部 DNS 时，代理启动或自动重启失败的问题。' },
+      { tag: 'fix', text: '修复未配置主代理组时，境外 DNS 回退到直连导致代理无法启动的问题。' },
+    ],
+  },
+  {
     version: '3.5.7',
     date: '2027-01-01',
     summary: '降低后台内存占用，优化截图、剪贴板和代理开关',
